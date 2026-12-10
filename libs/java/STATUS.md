@@ -11,16 +11,19 @@ Command, from the repository root (the root is mounted so the tests can read `ve
       -v /tmp/emt-java-m2:/tmp/.m2 -v "$PWD":/w -w /w/libs/java \
       maven:3.9-eclipse-temurin-17 mvn -B -Dmaven.repo.local=/tmp/.m2/repository clean verify
 
-Last run on 2026-12-10 against spec **1.0-draft2** (the "earliest instant in the interval" parse rule and
-the `roundtrip` vectors) on JDK 8 and JDK 17, same result each time: **25 tests, 0 failures, 0 errors,
-0 skipped** (core 21, Jackson 2, Joda 2), BUILD SUCCESS. JDK 21 was last run against draft 1 (24 tests,
-all passing) and has **not been re-run** since the draft-2 change.
+Last run on 2026-12-10 against spec **1.0-draft3** (the "earliest instant in the interval" parse rule, the
+`roundtrip` vectors, and duration parsing with the `duration_ok` / `duration_bad` vectors), BUILD SUCCESS,
+0 failures, 0 errors, 0 skipped on each JDK:
+
+- **JDK 17 and JDK 21: 32 tests** (core 24, Jackson 2: 3, Jackson 3: 3, Joda 2).
+- **JDK 8: 29 tests** (core 24, Jackson 2: 3, Joda 2). The Jackson 3 module needs Java 17 and is left out of
+  the build on older JDKs by a Maven profile; it was therefore not built or run on JDK 8.
 
 | Image | JVM |
 |---|---|
 | `maven:3.9-eclipse-temurin-8` | 1.8.0_504 (compiled with `-source 1.8 -target 1.8`) |
-| `maven:3.9-eclipse-temurin-17` | 17 (compiled with `--release 8`) |
-| `maven:3.9-eclipse-temurin-21` | 21.0.12 (compiled with `--release 8`) |
+| `maven:3.9-eclipse-temurin-17` | 17.0.20 (compiled with `--release 8`; `emt-jackson3` with `--release 17`) |
+| `maven:3.9-eclipse-temurin-21` | 21.0.12 (compiled with `--release 8`; `emt-jackson3` with `--release 17`) |
 
 **Java 8 compatibility is kept and verified**: the sources compile against the Java 8 API and the whole
 suite passes on a Java 8 JVM.
@@ -39,7 +42,9 @@ The tests assert the row counts, so a short or missing file fails rather than pa
 | `time_bad` | 17 | all rejected |
 | `years` | 863 | start day and length, plus first/last-day checks |
 | `plus_years` | 9 | clamp mode; error mode throws exactly on the clamped rows |
-| `durations` | 9 | pass |
+| `durations` | 9 | pass; every written form also parses back, truncated toward zero, and `format(parse(s))` reproduces it (apart from the sign of a negative zero) |
+| `duration_ok` | 17 | `EmtDuration.parseNanos` (BigInteger) and `EmtDuration.parse` (`java.time.Duration`) both give the row's nanoseconds exactly |
+| `duration_bad` | 20 | all rejected by both |
 | `roundtrip` | 407 | at 12, 14 and 18 digits: `formatStamp`/`formatMjd` equal `stampN`/`mjdN`; parsing the stamp, restricted, URL and day-count forms gives `parsedN`; `format(parse(s), p) == s`; `time18` formats and parses to the row's nanoseconds of day |
 
 All 6576 instants (years -5000 to 20000) fit in `java.time.Instant`, so nothing is skipped for range.
@@ -58,8 +63,10 @@ Beyond the vectors, over all 6576 instants:
 - Independent oracles: `java.time`'s `IsoFields.WEEK_BASED_YEAR` / `WEEK_OF_WEEK_BASED_YEAR` /
   `DayOfWeek` / `JulianFields.MODIFIED_JULIAN_DAY`, and Joda-Time's `weekyear` / `weekOfWeekyear` /
   `dayOfWeek`, agree with `getWeekYear()`, `getWeek()+1`, `getWeekday()+1`, `getMjdDay()` on every row.
-- Jackson: the default module now writes 14-digit stamps and times (values and map keys) and round-trips
-  every row exactly; `new EmtModule(5)`/`(9)` output equals `stamp5`/`stamp9`; the Unix-nanosecond mode
+- Jackson 2 (`emt-jackson`, tested with 2.17.2) and Jackson 3 (`emt-jackson3`, tested with 3.2.4; same tests):
+  the default module writes **18-digit** stamps and times (values and map keys) and round-trips
+  every row exactly; all 407 `roundtrip` rows are written as `stamp18`/`time18` and their 12-, 14- and 18-digit
+  stamps and day counts read back as `parsedN`; 14-digit output is read back exactly; `new EmtModule(5)`/`(9)` output equals `stamp5`/`stamp9`; the Unix-nanosecond mode
   (`EmtModule.lossless()`) round-trips every row; all forms are read whichever mode wrote them;
   every `parse_bad` and `time_bad` string is rejected through JSON; JSON numbers are rejected.
 - Joda-Time: millisecond floor on every row, zone independence.
@@ -84,13 +91,15 @@ Beyond the vectors, over all 6576 instants:
   `ChronoField.YEAR` or any month field.
 - `java.sql.Date` / `java.sql.Time` passed to `EmtInstant.of(Date)` are read by their millisecond value;
   this path is implemented but **not covered by a test**.
-- Duration **parsing** is not implemented: the spec defines no grammar for it.
+- Duration parsing returns `BigInteger` nanoseconds (`parseNanos`, any size) or a `java.time.Duration` (`parse`,
+  which throws `DateTimeParseException` beyond `Duration`'s range of about ±292 billion years).
 - Precision arguments above 18 throw `IllegalArgumentException` (the reference does not bound them when
   formatting; the spec says 1-18).
 - Years are limited to what `Instant` holds (about ±1 000 000 000); day counts to 12 digits.
 - No JPMS `module-info.java`; the jars carry `Automatic-Module-Name` (`com.earthmetrictime`,
-  `.jackson`, `.joda`). Not tested on the module path.
-- Not tested: Android, GraalVM native image, Jackson 3.x, Kotlin interop, Gradle consumption.
+  `.jackson`, `.jackson3`, `.joda`). Not tested on the module path.
+- Not tested: Android, GraalVM native image, Jackson 2 versions other than 2.17.2, Jackson 3 versions other than
+  3.2.4, Kotlin interop, Gradle consumption.
 - Javadoc is written but `mvn javadoc:javadoc` was **not run**. No sources/javadoc jars, signing or
   Central publishing configuration yet.
 

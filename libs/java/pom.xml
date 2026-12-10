@@ -86,6 +86,15 @@
 
   <profiles>
     <profile>
+      <!-- Jackson 3 requires Java 17: its module joins the build only on JDK 17 or later, so
+           `mvn verify` on a JDK 8-16 still builds and tests everything else. -->
+      <id>jackson3</id>
+      <activation><jdk>[17,)</jdk></activation>
+      <modules>
+        <module>emt-jackson3</module>
+      </modules>
+    </profile>
+    <profile>
       <!-- On JDK 9+ compile strictly against the Java 8 API, so nothing newer can slip in. -->
       <id>release-8</id>
       <activation><jdk>[9,)</jdk></activation>

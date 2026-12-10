@@ -17,7 +17,8 @@ Not yet published to Maven Central. Build and install locally with `mvn install`
 </dependency>
 ```
 
-Optional modules, same group and version: `emt-jackson` (Jackson 2.x) and `emt-joda` (Joda-Time).
+Optional modules, same group and version: `emt-jackson` (Jackson 2.x), `emt-jackson3` (Jackson 3.x,
+`tools.jackson`; needs Java 17) and `emt-joda` (Joda-Time).
 
 ## Example
 
@@ -58,7 +59,7 @@ Days, weeks, weekdays and quarters count from 0. Weekday 0 is Monday. Quarter 4 
 | Day count `mjd61384.534` | `formatMjd(precision)` | `EmtInstant.parse` (also `MJD 61384.534`) |
 | Restricted `2026emt346.534` | `formatRestricted(precision)` | `EmtInstant.parse` |
 | URL `2026%40346.534` | `formatUrl(precision)` | `EmtInstant.parseUrl` |
-| Duration `0.062d`, `62.5md`, `62500ud` | `EmtDuration.format(duration, unit, precision)` | not specified, not parsed |
+| Duration `0.062d`, `62.5md`, `62500ud` | `EmtDuration.format(duration, unit, precision)` | `EmtDuration.parse` (a `Duration`), `EmtDuration.parseNanos` (`BigInteger`) |
 
 Fractions are **truncated, never rounded**: a stamp names the interval that contains the instant, and
 parsing returns the earliest nanosecond inside that interval (the floor of its start if it holds none).
@@ -73,6 +74,9 @@ Parse failures throw `java.time.format.DateTimeParseException`.
 `until(other)` are plain addition on the instant. `plusYears(n)` keeps the day number and clamps a
 leap-week day to day 363 in a short year; `plusYears(n, YearOverflow.ERROR)` throws instead.
 Durations are `java.time.Duration`; `EmtDuration.ofDays / ofMillidays / ofMicrodays` create them.
+`EmtDuration.parse("62.5md")` reads `-?DIGITS[.DIGITS](d|md|ud|µd)` strictly (no spaces, no `+`, no leading
+zeros, at most 18 decimals) and truncates toward zero to the nanosecond; `parseNanos` returns the same value as
+a `BigInteger` for durations too long for a `long`.
 
 ## Adapters
 
@@ -91,7 +95,8 @@ used to find the instant and then dropped; on the way out everything is UTC.
 | `java.sql.Timestamp` | `EmtSql.toEmt(ts)` | `EmtSql.toTimestamp(emt)` | exact (nanoseconds) |
 | epoch milliseconds | `EmtInstant.ofEpochMilli(ms)` | `toEpochMilli()` | floors |
 | Unix nanoseconds | `EmtInstant.ofUnixNanos(long or BigInteger)` | `toUnixNanos()`, `toUnixNanosExact()` | exact |
-| Jackson (`emt-jackson`) | `mapper.registerModule(new EmtModule())` | | JSON strings only; the default writes 14-digit stamps (lossless), `new EmtModule(5)` writes shorter readings, `EmtModule.lossless()` writes Unix nanoseconds as a string; reads all of them |
+| Jackson 2 (`emt-jackson`) | `mapper.registerModule(new EmtModule())` | | JSON strings only; the default writes 18-digit stamps (lossless; 14 digits already are), `new EmtModule(5)` writes shorter readings, `EmtModule.lossless()` writes Unix nanoseconds as a string; reads all of them |
+| Jackson 3 (`emt-jackson3`, Java 17+) | `JsonMapper.builder().addModule(new com.earthmetrictime.jackson3.EmtModule()).build()` | | identical behaviour to the Jackson 2 module |
 | Joda-Time (`emt-joda`) | `EmtJoda.toEmt(readableInstant)`, `EmtJoda.ofUtcDay(localDate)` | `EmtJoda.toJodaInstant`, `toDateTime`, `toUtcLocalDate` | Joda is millisecond resolution: to Joda floors |
 
 ## A stamp looks like an e-mail address
