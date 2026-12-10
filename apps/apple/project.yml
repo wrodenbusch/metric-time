@@ -18,6 +18,10 @@ options:
 packages:
   EarthMetricTime:
     path: ../../libs/swift
+  # The apps' non-UI plumbing (strings on the face, spoken forms, widget timelines, clock
+  # setting). A separate local package so that it is not part of the published library.
+  EMTKit:
+    path: EMTKit
 
 settings:
   base:
@@ -47,7 +51,7 @@ targets:
     dependencies:
       - package: EarthMetricTime
         product: EarthMetricTime
-      - package: EarthMetricTime
+      - package: EMTKit
         product: EMTKit
       - target: EMTWidgets
       - target: EMTWatch
@@ -86,7 +90,7 @@ targets:
     dependencies:
       - package: EarthMetricTime
         product: EarthMetricTime
-      - package: EarthMetricTime
+      - package: EMTKit
         product: EMTKit
     settings:
       base:
@@ -115,7 +119,7 @@ targets:
     dependencies:
       - package: EarthMetricTime
         product: EarthMetricTime
-      - package: EarthMetricTime
+      - package: EMTKit
         product: EMTKit
       - target: EMTWatchWidgets
     settings:
@@ -146,7 +150,7 @@ targets:
     dependencies:
       - package: EarthMetricTime
         product: EarthMetricTime
-      - package: EarthMetricTime
+      - package: EMTKit
         product: EMTKit
     settings:
       base:
@@ -172,7 +176,7 @@ targets:
     dependencies:
       - package: EarthMetricTime
         product: EarthMetricTime
-      - package: EarthMetricTime
+      - package: EMTKit
         product: EMTKit
       - target: EMTMacWidgets
     settings:
@@ -203,7 +207,7 @@ targets:
     dependencies:
       - package: EarthMetricTime
         product: EarthMetricTime
-      - package: EarthMetricTime
+      - package: EMTKit
         product: EMTKit
     settings:
       base:
@@ -235,7 +239,7 @@ targets:
       - target: EMTPhone
       - package: EarthMetricTime
         product: EarthMetricTime
-      - package: EarthMetricTime
+      - package: EMTKit
         product: EMTKit
     settings:
       base:
@@ -251,7 +255,7 @@ targets:
       - target: EMTWatch
       - package: EarthMetricTime
         product: EarthMetricTime
-      - package: EarthMetricTime
+      - package: EMTKit
         product: EMTKit
     settings:
       base:
@@ -273,7 +277,7 @@ targets:
       - target: EMTPhone
       - package: EarthMetricTime
         product: EarthMetricTime
-      - package: EarthMetricTime
+      - package: EMTKit
         product: EMTKit
     settings:
       base:

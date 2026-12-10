@@ -73,14 +73,26 @@ public enum EMTSpoken {
         return "\(f.weekYear) at day \(f.day)" + (time.isEmpty ? "" : ", " + time)
     }
 
-    /// A whole clock face aloud:
-    /// `five thirty-four E M T. Thursday, day 346 of 2026, week 49, quarter 3.`
+    /// A whole clock face aloud, with the day also written out (SPEC §3a):
+    /// `five thirty-four E M T. Thursday, day 346 of 2026, week 50: the 11th Thursday of the fourth quarter.`
+    /// In the leap week: `… Friday, day 368 of 2026, week 53: the Friday of the leap week.`
     public static func face(_ reading: EMTReading) -> String {
-        let f = reading.instant.fields
+        let l = reading.instant.labels
         let time = time(reading.instant, fractionDigits: reading.fractionDigits)
-        let calendar =
-            "\(EMTNames.weekday(f.weekday)), \(date(reading.instant)), week \(f.week), \(EMTNames.quarter(f.quarter))."
+        let inQuarter = l.weekOfQuarter.map { "the \(EMT.ordinal($0)) \(l.weekdayName) of \(EMTNames.spokenQuarter(l))" }
+            ?? "the \(l.weekdayName) of the leap week"
+        let calendar = "\(l.weekdayName), \(date(reading.instant)), week \(l.isoWeek): \(inQuarter)."
         return time.isEmpty ? calendar : time + ". " + calendar
+    }
+
+    /// The day written out, as it should be said (SPEC §3a's quarter form, with the quarter
+    /// named in full): `the 11th Thursday of the fourth quarter of 2026`; in the leap week,
+    /// the specification's long form `the Friday of the leap week, 2026`.
+    public static func words(_ instant: EMTInstant) -> String {
+        let l = instant.labels
+        let wy = instant.weekYear
+        guard let n = l.weekOfQuarter else { return "the \(l.weekdayName) of the leap week, \(wy)" }
+        return "the \(EMT.ordinal(n)) \(l.weekdayName) of \(EMTNames.spokenQuarter(l)) of \(wy)"
     }
 
     /// A duration aloud: `62.5 millidays`, `1 day`, `0.25 days`.

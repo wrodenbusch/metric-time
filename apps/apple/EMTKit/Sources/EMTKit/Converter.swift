@@ -15,6 +15,8 @@ public enum EMTConverter {
         case dayCount
         /// `534emt` — a time of day, placed on the current EMT day.
         case timeToday
+        /// `the 11th Thursday of Q4 2026`, `Thursday of week 50, 2026`, … — a whole day in words.
+        case words
     }
 
     /// The result of reading a typed string.
@@ -31,7 +33,8 @@ public enum EMTConverter {
     /// The library's parsers are strict and this does not loosen them: the only allowance,
     /// made here at the user-interface edge, is that surrounding white space (a stray space or
     /// the newline that comes with a paste) is trimmed first. A time alone such as `534emt`
-    /// has no date, so it is placed on the EMT day of `now`.
+    /// has no date, so it is placed on the EMT day of `now`. A date in words
+    /// (`the 11th Thursday of Q4 2026`) is read with the library's strict `parseWords`.
     public static func parse(_ text: String, now: EMTInstant) throws -> Parsed {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let nanos = try? EMTInstant.nanosecondOfDay(parsingTimeAlone: trimmed) {
@@ -40,6 +43,9 @@ public enum EMTConverter {
                 kind: .timeToday,
                 instant: try EMTInstant(unixDay: now.unixDay, nanosecondOfDay: nanos),
                 span: span(fractionDigits: digits))
+        }
+        if let instant = try? EMTInstant(parsingWords: trimmed) {
+            return Parsed(kind: .words, instant: instant, span: .days(1))
         }
         let instant = try EMTInstant(parsingURLForm: trimmed)
         let kind: InputKind
@@ -93,16 +99,16 @@ public enum EMTConverter {
     /// `precision` is the number of fraction digits (3 for everyday use, 5 with a seconds hand).
     public static func emtRows(for instant: EMTInstant, precision: Int = 3) -> [Row] {
         let p = min(max(precision, 0), EMT.maxFractionDigits)
-        let f = instant.fields
+        let l = instant.labels
         return [
             Row(id: "stamp", label: "Stamp", value: instant.stamp(precision: p),
                 spoken: EMTSpoken.stamp(instant, fractionDigits: p)),
             Row(id: "time", label: "Time alone", value: instant.timeAlone(precision: max(p, 3)),
                 spoken: EMTSpoken.time(instant, fractionDigits: max(p, 3))),
             Row(id: "date", label: "Date", value: instant.dateStamp, spoken: EMTSpoken.date(instant)),
-            Row(id: "calendar", label: "Calendar",
-                value: "\(EMTNames.weekday(f.weekday)) · week \(f.week) · \(EMTNames.quarter(f.quarter))",
-                spoken: "\(EMTNames.weekday(f.weekday)), week \(f.week), \(EMTNames.quarter(f.quarter))"),
+            Row(id: "calendar", label: "Calendar", value: instant.words(.display),
+                spoken: "\(l.weekdayName), week \(l.isoWeek), \(EMTNames.spokenQuarter(l))"),
+            Row(id: "words", label: "In words", value: instant.words(.quarter), spoken: EMTSpoken.words(instant)),
             Row(id: "mjd", label: "Day count", value: instant.mjdStamp(precision: p),
                 spoken: "Modified Julian Date " + String(instant.mjdStamp(precision: p).dropFirst(3))),
             Row(id: "restricted", label: "Where @ is not allowed", value: instant.restrictedStamp(precision: p),

@@ -93,7 +93,7 @@ struct DayLine: View {
 }
 
 /// The whole face, as the iPhone app, the watch app and the Mac popover show it:
-/// label, reading, day line, stamp, calendar line.
+/// label, reading, day line, stamp, calendar line, the day in words.
 struct ClockFace: View {
     let reading: EMTReading
     var size: CGFloat = 96
@@ -113,6 +113,10 @@ struct ClockFace: View {
                 Text(verbatim: reading.calendarLine)
                     .font(.subheadline)
                     .foregroundStyle(Theme.secondary)
+                // The day written out (SPEC §3a): "the 11th Thursday of Q4 2026".
+                Text(verbatim: reading.wordsLine)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.tertiary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -50,20 +50,30 @@ public struct EMTReading: Sendable, Hashable, Codable {
     /// `Thu`.
     public var shortWeekdayName: String { EMTNames.shortWeekday(fields.weekday) }
 
-    /// `week 49` (weeks count from 0).
-    public var weekLabel: String { "week \(fields.week)" }
+    /// The 1-based display labels: ISO week, quarter number, week of the quarter (SPEC §3a).
+    public var labels: EMTLabels { instant.labels }
 
-    /// `quarter 3`, or `leap week`.
-    public var quarterLabel: String { EMTNames.quarter(fields.quarter) }
+    /// `week 50` — the ISO week, counted from 1.
+    public var weekLabel: String { "week \(labels.isoWeek)" }
 
-    /// `Thursday · week 49 · quarter 3`
-    public var calendarLine: String { "\(weekdayName) · \(weekLabel) · \(quarterLabel)" }
+    /// `Q4`, or `leap week`.
+    public var quarterLabel: String { EMTNames.quarter(labels) }
 
-    /// `Thu · W49 · Q3`
+    /// `Thursday · week 50 · Q4`, or `Friday · leap week` — the specification's display line.
+    public var calendarLine: String { instant.words(.display) }
+
+    /// `Thu · W50 · Q4`, or `Fri · W53 · LW`
     public var shortCalendarLine: String {
-        let f = fields
-        return "\(EMTNames.shortWeekday(f.weekday)) · W\(f.week) · \(EMTNames.shortQuarter(f.quarter))"
+        let l = labels
+        return "\(EMTNames.shortWeekday(fields.weekday)) · W\(l.isoWeek) · \(EMTNames.shortQuarter(l))"
     }
+
+    /// The day written out: `the 11th Thursday of Q4 2026`, or `leap Friday 2026`.
+    public var wordsLine: String { instant.words(.quarter) }
+
+    /// The day written out, as it should be said: `the 11th Thursday of the fourth quarter of 2026`,
+    /// or `the Friday of the leap week, 2026`.
+    public var spokenWords: String { EMTSpoken.words(instant) }
 
     /// The fraction of the day elapsed, 0 ..< 1. **For drawing only** (the position of the
     /// fill on the day line); never show, store or compare this number.
@@ -83,6 +93,6 @@ public struct EMTReading: Sendable, Hashable, Codable {
     public var spokenTime: String { EMTSpoken.time(instant, fractionDigits: fractionDigits) }
 
     /// What VoiceOver should say for the whole face:
-    /// `five thirty-four E M T. Thursday, day 346 of 2026, week 49, quarter 3.`
+    /// `five thirty-four E M T. Thursday, day 346 of 2026, week 50: the 11th Thursday of the fourth quarter.`
     public var spokenFace: String { EMTSpoken.face(self) }
 }

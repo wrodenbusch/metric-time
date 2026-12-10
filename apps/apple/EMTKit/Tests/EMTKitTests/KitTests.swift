@@ -11,8 +11,7 @@ final class SpokenTests: XCTestCase {
 
     /// SPEC §3 (draft 4): applications that speak a time must match the `spoken` vectors.
     func testEverySpokenVector() throws {
-        var url = URL(fileURLWithPath: #filePath)
-        for _ in 0..<5 { url.deleteLastPathComponent() }
+        let url = repositoryRoot
         struct File: Decodable {
             struct Row: Decodable {
                 let millidays: Int
@@ -70,8 +69,11 @@ final class SpokenTests: XCTestCase {
         XCTAssertEqual(EMTNames.weekday(0), "Monday")
         XCTAssertEqual(EMTNames.weekday(6), "Sunday")
         XCTAssertEqual(EMTNames.shortWeekday(-1), "Sun")
-        XCTAssertEqual(EMTNames.quarter(0), "quarter 0")
-        XCTAssertEqual(EMTNames.quarter(4), "leap week")
+        let q1 = try! EMT.labels(weekYear: 2026, day: 0), q4 = try! EMT.labels(weekYear: 2026, day: 346)
+        let leap = try! EMT.labels(weekYear: 2026, day: 368)
+        XCTAssertEqual([q1, q4, leap].map(EMTNames.quarter), ["Q1", "Q4", "leap week"])
+        XCTAssertEqual([q1, q4, leap].map(EMTNames.shortQuarter), ["Q1", "Q4", "LW"])
+        XCTAssertEqual([q1, q4, leap].map(EMTNames.spokenQuarter), ["the first quarter", "the fourth quarter", "the leap week"])
     }
 }
 
@@ -92,6 +94,10 @@ final class ConverterTests: XCTestCase {
             ("625emt", .timeToday, "2026@346.625000000", .millidays(1)),
             ("625 EMT", .timeToday, "2026@346.625000000", .millidays(1)),
             ("041.6emt", .timeToday, "2026@346.041600000", .microdays(100)),
+            ("the 11th Thursday of Q4 2026", .words, "2026@346.000000000", .days(1)),
+            (" Thursday of week 50, 2026\n", .words, "2026@346.000000000", .days(1)),
+            ("leap Friday 2026", .words, "2026@368.000000000", .days(1)),
+            ("2026 day 346", .words, "2026@346.000000000", .days(1)),
         ]
         for (text, kind, stamp, span) in cases {
             let parsed = try EMTConverter.parse(text, now: now)
@@ -102,14 +108,13 @@ final class ConverterTests: XCTestCase {
     }
 
     func testStaysStrict() {
-        for bad in ["", "534", ".534", "@346.534", "2026@346.534Z", "2026 @ 346", "2025@364", "12:48", "2026-12-10", "534 emt"] {
+        for bad in ["", "534", ".534", "@346.534", "2026@346.534Z", "2026 @ 346", "2025@364", "12:48", "2026-12-10", "534 emt", "the 11st Thursday of Q4 2026", "thursday of week 50, 2026", "leap Thursday 2025"] {
             XCTAssertThrowsError(try EMTConverter.parse(bad, now: now), bad)
         }
         // And every string the specification says a parser must reject stays rejected
         // (apart from the two that differ only by the white space the UI trims, and the
         // forms the converter deliberately adds: the URL spelling and a time alone).
-        var url = URL(fileURLWithPath: #filePath)
-        for _ in 0..<5 { url.deleteLastPathComponent() }
+        let url = repositoryRoot
         struct Bad: Decodable { let parse_bad: [String] }
         let bad = try! JSONDecoder().decode(Bad.self, from: Data(contentsOf: url.appendingPathComponent("vectors/vectors.json")))
         XCTAssertEqual(bad.parse_bad.count, 41)
@@ -131,12 +136,15 @@ final class ConverterTests: XCTestCase {
 
     func testEMTRows() {
         let rows = EMTConverter.emtRows(for: now, precision: 3)
-        XCTAssertEqual(rows.map(\.id), ["stamp", "time", "date", "calendar", "mjd", "restricted"])
+        XCTAssertEqual(rows.map(\.id), ["stamp", "time", "date", "calendar", "words", "mjd", "restricted"])
         XCTAssertEqual(rows.map(\.value), [
-            "2026@346.534", "534emt", "2026@346", "Thursday · week 49 · quarter 3", "mjd61384.534", "2026emt346.534",
+            "2026@346.534", "534emt", "2026@346", "Thursday · week 50 · Q4", "the 11th Thursday of Q4 2026",
+            "mjd61384.534", "2026emt346.534",
         ])
         XCTAssertEqual(rows[0].spoken, "2026 at day 346, five thirty-four E M T")
-        XCTAssertEqual(rows[4].spoken, "Modified Julian Date 61384.534")
+        XCTAssertEqual(rows[3].spoken, "Thursday, week 50, the fourth quarter")
+        XCTAssertEqual(rows[4].spoken, "the 11th Thursday of the fourth quarter of 2026")
+        XCTAssertEqual(rows[5].spoken, "Modified Julian Date 61384.534")
         XCTAssertEqual(EMTConverter.emtRows(for: now, precision: 5).map(\.value).prefix(2), ["2026@346.53412", "534.12emt"])
         XCTAssertEqual(EMTConverter.emtRows(for: now, precision: 0).map(\.value).prefix(2), ["2026@346", "534emt"])
     }
@@ -156,8 +164,7 @@ final class ConverterTests: XCTestCase {
 
 final class CivilTests: XCTestCase {
     func testCivilDateIsTheInverseOfTheReferenceAlgorithm() throws {
-        var url = URL(fileURLWithPath: #filePath)
-        for _ in 0..<5 { url.deleteLastPathComponent() }
+        let url = repositoryRoot
         struct Rows: Decodable {
             struct Row: Decodable { let unix_ns: String }
             let instants: [Row]
@@ -303,6 +310,11 @@ final class MyDayTests: XCTestCase {
         // The examples in the text are real: 1 January 2027 is 2026@368, and .534 is 534emt.
         XCTAssertEqual(UTCCivilTime(try EMTInstant(parsing: "2026@368")).iso8601, "2027-01-01T00:00:00Z")
         XCTAssertEqual(try EMTInstant(parsing: "2026@346.534").timeAlone(), "534emt")
+        // "day 346 of 2026 is a Thursday in week 50, the 11th Thursday of Q4"
+        let day346 = try EMTInstant(parsing: "2026@346")
+        XCTAssertEqual(day346.words(.display), "Thursday · week 50 · Q4")
+        XCTAssertEqual(day346.words(.quarter), "the 11th Thursday of Q4 2026")
+        XCTAssertTrue(EMTExplainer.sections[3].body.contains("week 50, the 11th Thursday of Q4"))
         for section in EMTExplainer.sections { XCTAssertFalse(section.body.contains("@"), "stamps belong in `example`, shown verbatim") }
     }
 }
@@ -372,3 +384,13 @@ final class ClockSettingTests: XCTestCase {
     }
     #endif
 }
+
+/// The repository root: the first directory above this file holding `vectors/vectors.json`.
+let repositoryRoot: URL = {
+    var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    for _ in 0..<10 {
+        if FileManager.default.fileExists(atPath: dir.appendingPathComponent("vectors/vectors.json").path) { return dir }
+        dir.deleteLastPathComponent()
+    }
+    fatalError("vectors/vectors.json not found above \(#filePath)")
+}()
