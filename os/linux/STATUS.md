@@ -20,7 +20,7 @@ Nothing here has ever set a system clock (see `../cli/STATUS.md`).
 | `preload` `make test` | core: 400 082 checks under ASan + UBSan, 0 failures; real programs: **49 passed, 0 failed, 0 skipped** |
 | `tests/run-tests.sh` | **59 passed, 0 failed, 1 skipped** (zsh absent on the host; covered in the container) |
 
-`make deb-test` (ubuntu:24.04 container): **29 checks, all passed**.
+`make deb-test` (ubuntu:24.04 container): **29 checks, all passed**. `make cron-test`: 3 container runs, 9 checks, all passed. `make deb-arm64`: built, not run.
 
 ## By piece
 
@@ -28,7 +28,7 @@ Nothing here has ever set a system clock (see `../cli/STATUS.md`).
 |---|---|---|
 | `emt` | verified | `../cli/STATUS.md` |
 | `emt timer` / `emt at` with systemd | verified | `systemd-analyze calendar` on every generated line; `systemd-analyze verify` on the units; a real job scheduled with `systemd-run --user` and seen to fire. A timer unit has **not** been enabled and left to fire on its schedule. |
-| `emt cron` | output only | never run under a cron daemon |
+| `emt cron` | verified under two real cron daemons, in containers | `make cron-test`: generated lines installed as a crontab inside an ubuntu:24.04 container and left to fire. **Ubuntu cron 3.0pl1-184, zone UTC:** a sub-minute daily job fired 3 ms after its instant, a week-year job guarded by `emt is` fired on the right day and not on the same weekday a week earlier, a `%` in the command survived (4/4). **cronie 1.7.1, zone Asia/Kolkata:** the same 4/4, so cronie honours `CRON_TZ=UTC`. **Ubuntu cron, zone Asia/Kolkata:** no job fired at the UTC time, i.e. that cron ignores `CRON_TZ`; this is asserted, and is why the help text says to run such machines in UTC or use `emt timer`. One firing each; no multi-day run. |
 | LD_PRELOAD shim, strftime hook | verified on real programs | a C program (`strftime` local/UTC/hand-built `tm`, `wcsftime`, `ctime`, `ctime_r`, `asctime`, buffer limits, fixed-offset users), Python (`time.strftime`, `datetime.strftime`, `logging`), Perl `POSIX::strftime`, bash `printf %()T`, gawk `strftime()`, `git log --date=format:`, tmux formats. Expected values come from the `emt` tool. Also asserted **not** reached: GNU `date`, GNU `ls`, Python `time.ctime`, Perl `scalar localtime`, git's built-in date styles, C++ `std::put_time`, static busybox. |
 | LD_PRELOAD shim, `tm_zone` hook | verified | GNU `ls -l --time-style=+%Z` on 41 files, GNU `date +%Z`, with and without `-u` |
 | shim on musl, in threads, in long-running daemons | **not tested** | |
@@ -43,7 +43,7 @@ Nothing here has ever set a system clock (see `../cli/STATUS.md`).
 | KDE Plasma applet | **UNTESTED** | static only: `metadata.json` valid; config XML well-formed and consistent with the QML; every `Emt.*` function the QML calls exists. **The QML itself was not parsed by any tool** (no `qmllint` here). Written from memory of the Plasma 6 `PlasmoidItem` API. |
 | desktop JS core | verified | `desktop/js/emt-core.js` in node on all 6 576 vector instants (floored to the millisecond) and 863 years, 120 103 checks; both packaged copies are byte-identical to it (GNOME's plus an export line) |
 | `make install` / `uninstall` | verified | into a `DESTDIR`: 16 expected files present, binary runs, uninstall leaves no file |
-| `.deb` | verified | built with `dpkg-deb`; in an `ubuntu:24.04` container: `dpkg -i`, tool, man page, shim, completions, `dpkg -r` leaves nothing. Not lintian-clean and not a Debian source package. Only amd64 was built. |
+| `.deb` | verified | built with `dpkg-deb`; in an `ubuntu:24.04` container: `dpkg -i`, tool, man page, shim, completions, `dpkg -r` leaves nothing. Not lintian-clean and not a Debian source package. **arm64:** `make deb-arm64` cross-compiles the package in a container (gcc-aarch64-linux-gnu); the binaries are verified to be AArch64 ELF files needing at most GLIBC_2.38, and the package metadata is right, but it has **never been installed or run** (no arm64 machine or emulation here). To check it on an arm64 Debian/Ubuntu 24.04 machine: `sudo dpkg -i emt_0.1.0_arm64.deb && emt -d 2026-12-10T12:48:57.6Z` (expect `2026@346.534`), then `make -C os/cli test` from a checkout. |
 
 ## Commands to check the untested desktop pieces
 

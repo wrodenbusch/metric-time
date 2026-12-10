@@ -250,8 +250,8 @@ week-year is always the Monday between 29 December and 4 January and needs no li
 .B emt cron
 emits
 .B CRON_TZ=UTC
-(honoured by cronie; if your cron ignores it, run the machine in UTC or use
-timers), reaches times that are not on a whole minute by starting at the minute
+(honoured by cronie 1.7; ignored by the cron of Debian and Ubuntu, which reads the hour as
+local time: there, run the machine in UTC or use timers), reaches times that are not on a whole minute by starting at the minute
 before and sleeping the rest with
 .BR "emt at \-\-wait" ,
 and guards week-year and quarter schedules with
