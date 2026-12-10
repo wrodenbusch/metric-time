@@ -146,6 +146,10 @@ jobs:
           xcrun simctl io "$WATCH_SIM" screenshot "$OUT/watch-clock.png"
           sleep 90
           xcrun simctl io "$WATCH_SIM" screenshot "$OUT/watch-clock-90s-later.png"
+          xcrun simctl terminate "$WATCH_SIM" com.earthmetrictime.app.watchkitapp || true
+          xcrun simctl launch "$WATCH_SIM" com.earthmetrictime.app.watchkitapp -startPage 1
+          sleep 6
+          xcrun simctl io "$WATCH_SIM" screenshot "$OUT/watch-myday.png"
           xcrun simctl shutdown "$WATCH_SIM" || true
           # The smallest watch available, for the height of the face (checklist item 22).
           if [ -n "$SMALL_WATCH_SIM" ]; then
@@ -179,6 +183,33 @@ jobs:
             || echo "Could not click the menu-bar item (no accessibility permission?)"
           pkill EMTMac || true
           ls -la "$OUT"
+
+      # The UI tests read the face's accessibility label (the spoken form of the reading on
+      # screen) and compare it with the reading computed in the test process from the same
+      # clock. The widget render tests draw every widget layout to PNG outside WidgetKit.
+      - name: Tests — iPhone UI and widget renders
+        if: always()
+        working-directory: apps/apple
+        env:
+          TEST_RUNNER_EMT_SHOT_DIR: ${{ runner.temp }}/screenshots
+        run: |
+          xcodebuild -project EarthMetricTime.xcodeproj -scheme EMTPhone \
+            -destination "platform=iOS Simulator,id=$IOS_SIM" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO test > "$RUNNER_TEMP/logs/test-ios.log" 2>&1; status=$?
+          grep -E "EMT-UI|EMT-WIDGET|Test Case .*(passed|failed|skipped)|error: |XCTSkip|Executed" "$RUNNER_TEMP/logs/test-ios.log" | sort -u | head -80
+          [ $status -eq 0 ] || tail -40 "$RUNNER_TEMP/logs/test-ios.log"
+          exit $status
+
+      - name: Tests — watch UI
+        if: always()
+        working-directory: apps/apple
+        run: |
+          xcodebuild -project EarthMetricTime.xcodeproj -scheme EMTWatch \
+            -destination "platform=watchOS Simulator,id=$WATCH_SIM" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO test > "$RUNNER_TEMP/logs/test-watch.log" 2>&1; status=$?
+          grep -E "EMT-UI|Test Case .*(passed|failed|skipped)|error: |Executed" "$RUNNER_TEMP/logs/test-watch.log" | sort -u | head -40
+          [ $status -eq 0 ] || tail -40 "$RUNNER_TEMP/logs/test-watch.log"
+          exit $status
 
       - name: Upload screenshots
         if: always()

@@ -58,19 +58,6 @@ enum WidgetFamilies {
     #endif
 }
 
-/// What WidgetKit shows at one moment: an entry of the plan made by `EMTWidgetTimelinePlanner`.
-struct EMTWidgetEntry: TimelineEntry {
-    let date: Date
-    let planned: EMTTimelineEntry
-
-    init(_ planned: EMTTimelineEntry) {
-        self.date = planned.date
-        self.planned = planned
-    }
-
-    var reading: EMTReading { planned.reading }
-}
-
 /// Turns the plan into a WidgetKit timeline. All the decisions — which entries, how precise,
 /// when to reload — are made in `EMTWidgetTimelinePlanner` (EMTKit), where they are tested.
 struct EMTTimelineProvider: TimelineProvider {

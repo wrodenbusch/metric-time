@@ -42,6 +42,7 @@ struct ClockScreen: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint(fine ? "Shows three digits" : "Shows five digits")
+        .accessibilityIdentifier("emt.face")  // read by the UI tests
     }
 
     /// The stretch of today between the earliest and latest "my day" times, on the day line.
