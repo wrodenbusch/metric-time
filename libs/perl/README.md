@@ -45,8 +45,11 @@ Days, weeks, weekdays and quarters all count from 0.
 | Durations | `format_duration($ns, 'd'\|'md'\|'ud', $p)` |
 | Year table | `year_start($week_year)`, `year_length`, `is_long_year` |
 
-Fractions are truncated, never rounded, and no floating point is used: an instant is held as two
-64-bit integers (Unix day, nanoseconds of day). `Math::BigInt` is loaded only when a nanosecond count
+Fractions are truncated, never rounded, and no floating point is used. `parse` returns the earliest
+nanosecond inside the interval a string names, so `parse($t->stamp($p))->stamp($p)` never changes and
+`parse($t->stamp(14)) == $t` exactly: write 14 or more digits (18 at most) when a stamp must be lossless.
+An instant is held as two
+64-bit integers (Unix day, nanoseconds of day):  `Math::BigInt` is loaded only when a nanosecond count
 does not fit in 64 bits. Week-years are limited to ±999 999 999.
 
 ## Adapters

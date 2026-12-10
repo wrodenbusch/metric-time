@@ -12,7 +12,7 @@ my $v = load_vectors();
 
 # Section sizes are pinned so that a truncated or partly loaded file cannot pass.
 my %expect = (instants => 6576, parse_ok => 29, parse_bad => 41, parse_url_ok => 3, time_ok => 9,
-              time_bad => 17, years => 863, plus_years => 9, durations => 9);
+              time_bad => 17, years => 863, plus_years => 9, durations => 9, roundtrip => 407);
 is(scalar @{ $v->{$_} }, $expect{$_}, "$_ has $expect{$_} cases") for sort keys %expect;
 
 subtest 'instants: every row, field for field' => sub {
@@ -44,6 +44,18 @@ subtest 'instants: every row, field for field' => sub {
         my $f = Time::EarthMetric->from_fields($r->{week_year}, $r->{day}, $r->{ns_of_day});
         $bad++, diag("from_fields differs for $r->{unix_ns}") unless $f == $t && $f->unix_ns eq $r->{unix_ns};
         # spec section 3: parse(format(t, p)) <= t < parse(format(t, p)) + 10^-p day
+        # 14 or more digits carry a nanosecond exactly; format(parse(s), p) eq s at every precision
+        for my $p (14, 18) {
+            for my $form ($t->stamp($p), $t->restricted($p), $t->mjd($p)) {
+                $bad++, diag("parse('$form') is not exactly $r->{unix_ns}") unless Time::EarthMetric->parse($form) == $t;
+            }
+        }
+        for my $p (11, 12, 13) {
+            my ($s1, $m1) = ($t->stamp($p), $t->mjd($p));
+            $bad++, diag("format(parse('$s1'), $p) changed") unless Time::EarthMetric->parse($s1)->stamp($p) eq $s1;
+            $bad++, diag("format(parse('$m1'), $p) changed") unless Time::EarthMetric->parse($m1)->mjd($p) eq $m1;
+            $bad++, diag("parse('$s1') is later than the instant") unless Time::EarthMetric->parse($s1) <= $t;
+        }
         for my $form ($t->stamp(9), $t->restricted(9), $t->mjd(9)) {
             my $p = Time::EarthMetric->parse($form);
             my $d = $t->diff_ns($p);
@@ -58,6 +70,38 @@ subtest 'instants: every row, field for field' => sub {
     }
     is($n, 6576, 'all 6576 rows were visited, none skipped');
     is($beyond64, 1279, '1279 of them lie outside a signed 64-bit nanosecond count');
+    is($bad, 0, 'no mismatches');
+};
+
+subtest 'roundtrip (draft 2: parsing returns the earliest nanosecond in the named interval)' => sub {
+    my ($bad, $n) = (0, 0);
+    for my $r (@{ $v->{roundtrip} }) {
+        $n++;
+        my $t = Time::EarthMetric->from_unix_ns($r->{unix_ns});
+        for my $p (12, 14, 18) {
+            my ($stamp, $mjd, $want) = @$r{"stamp$p", "mjd$p", "parsed$p"};
+            my %got = (
+                "stamp$p"             => $t->stamp($p),
+                "mjd$p"               => $t->mjd($p),
+                "parse(stamp$p)"      => Time::EarthMetric->parse($stamp)->unix_ns,
+                "parse(mjd$p)"        => Time::EarthMetric->parse($mjd)->unix_ns,
+                "parse(restricted$p)" => Time::EarthMetric->parse($t->restricted($p))->unix_ns,
+                "parse_url(url$p)"    => Time::EarthMetric->parse_url($t->url($p))->unix_ns,
+                "format(parse(stamp$p))" => Time::EarthMetric->parse($stamp)->stamp($p),
+                "format(parse(mjd$p))"   => Time::EarthMetric->parse($mjd)->mjd($p),
+            );
+            my %want = ("stamp$p" => $stamp, "mjd$p" => $mjd, "format(parse(stamp$p))" => $stamp, "format(parse(mjd$p))" => $mjd);
+            for my $k (sort keys %got) {
+                my $w = $want{$k} // $want;
+                next if $got{$k} eq $w;
+                $bad++;
+                diag("unix_ns $r->{unix_ns}: $k is '$got{$k}', expected '$w'") if $bad <= 20;
+            }
+        }
+        $bad++, diag("time18 of $r->{unix_ns} is " . $t->time(18)) unless $t->time(18) eq $r->{time18};
+        $bad++, diag("parse_time('$r->{time18}') is not " . $t->ns_of_day) unless parse_time($r->{time18}) == $t->ns_of_day;
+    }
+    is($n, 407, 'all 407 rows visited');
     is($bad, 0, 'no mismatches');
 };
 

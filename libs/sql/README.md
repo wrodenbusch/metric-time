@@ -15,7 +15,7 @@ to PostgreSQL (complete), MySQL 8.0 (stored functions) and SQLite (a formatting 
 ```sql
 SELECT emt.stamp(now(), 3);                          -- 2026@346.534
 SELECT emt.time(now()), emt.mjd(now(), 3);           -- 534emt   mjd61384.534
-SELECT emt.parse('2026@346.534');                    -- 2026-12-10 12:48:57.6+00 (start of the interval)
+SELECT emt.parse('2026@346.534');                    -- 2026-12-10 12:48:57.6+00 (earliest instant in the interval)
 SELECT emt.week_year(ts), emt.day(ts), emt.weekday(ts) FROM (SELECT now() AS ts) t;
 CREATE INDEX ON events (emt.week_year(created_at), emt.day(created_at));
 ```
@@ -66,8 +66,11 @@ Adapters: `timestamptz` is the instant type. For `timestamp` (without zone) say 
 For Unix seconds or milliseconds in a `bigint`: `emt.stamp_ns(sec * 1000000000::numeric)`.
 
 Facts worth knowing: fractions are truncated, never rounded; nothing depends on the session `TimeZone`,
-`DateStyle` or `search_path`; `timestamptz` holds microseconds, so `emt.parse` floors the parsed
-nanosecond to a microsecond (use `emt.parse_ns` for the exact value); `'infinity'` gives NULL; week-years
+`DateStyle` or `search_path`; parsing returns the earliest representable instant inside the interval a string names, so
+`emt.stamp_ns(emt.parse_ns(s), p) = s` always and `emt.parse_ns(emt.stamp_ns(ns, 14)) = ns` exactly (write 14+
+digits, 18 at most, when a stamp must be lossless); `timestamptz` holds microseconds, so `emt.parse` applies the
+same rule at microsecond resolution (earliest microsecond in the interval, else the floor of its start) and
+`emt.parse(emt.stamp(ts, 11)) = ts` for every `timestamptz`; `'infinity'` gives NULL; week-years
 are limited to ±999 999 999; day arithmetic is ordinary `ts + interval '1 day'`.
 
 ## MySQL
@@ -80,7 +83,7 @@ functions (`emt_week_year`, …), `emt_parse`, `emt_try_parse` (NULL instead of 
 
 | MySQL type | To EMT | From EMT |
 |---|---|---|
-| `DATETIME(6)` holding UTC | `emt_from_utc(dt)` → `unix_ns` | `emt_to_utc(unix_ns)` (floors to the microsecond; NULL outside years 1–9999) |
+| `DATETIME(6)` holding UTC | `emt_from_utc(dt)` → `unix_ns` | `emt_to_utc(unix_ns)` (floors to the microsecond; NULL outside years 1–9999); `emt_parse_utc(text)` parses straight to the earliest microsecond in the named interval |
 | `TIMESTAMP` | `emt_from_utc(CONVERT_TZ(ts, @@session.time_zone, '+00:00'))` | |
 | Unix seconds | `sec * 1000000000` | |
 

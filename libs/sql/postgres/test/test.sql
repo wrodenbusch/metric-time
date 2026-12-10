@@ -38,7 +38,7 @@ END $$;
 -- section sizes are pinned so that a partly loaded file cannot pass
 SELECT emt_test.check('vectors: ' || k, jsonb_array_length(j->k)::bigint, n)
 FROM emt_test.doc, (VALUES ('instants', 6576), ('parse_ok', 29), ('parse_bad', 41), ('parse_url_ok', 3), ('time_ok', 9),
-                           ('time_bad', 17), ('years', 863), ('plus_years', 9), ('durations', 9)) v(k, n);
+                           ('time_bad', 17), ('years', 863), ('plus_years', 9), ('durations', 9), ('roundtrip', 407)) v(k, n);
 
 -- 1. every instants row, field for field, through the exact (numeric nanosecond) functions
 SELECT emt_test.check('instants via *_ns: rows matching on all 23 values', count(*), 6576)
@@ -119,8 +119,8 @@ SELECT emt_test.check('timestamptz: AD rows cross-checked', count(*), 6401) FROM
 -- 3. parsing
 SELECT emt_test.check('parse_ok', count(*) FILTER (WHERE emt.parse_ns(c->>'input') = (c->>'unix_ns')::numeric AND emt.is_valid(c->>'input')), 29)
 FROM emt_test.doc, jsonb_array_elements(j->'parse_ok') c;
-SELECT emt_test.check('parse_ok through timestamptz (floored to the microsecond)',
-       count(*) FILTER (WHERE emt.unix_ns(emt.parse(c->>'input')) = (c->>'unix_ns')::numeric - emt._fmod(((c->>'unix_ns')::numeric % 1000)::bigint, 1000)), 29)
+SELECT emt_test.check('parse_ok through timestamptz equals the nanosecond result on rows that are whole microseconds',
+       count(*) FILTER (WHERE (c->>'unix_ns')::numeric % 1000 <> 0 OR emt.unix_ns(emt.parse(c->>'input')) = (c->>'unix_ns')::numeric), 29)
 FROM emt_test.doc, jsonb_array_elements(j->'parse_ok') c;
 SELECT emt_test.check('parse_bad: rejected by parse_ns, parse and is_valid',
        count(*) FILTER (WHERE emt_test.raises(format('SELECT emt.parse_ns(%L)', s)) AND emt_test.raises(format('SELECT emt.parse(%L)', s))
@@ -132,6 +132,59 @@ SELECT emt_test.check('time_ok', count(*) FILTER (WHERE emt.parse_time(c->>'inpu
 FROM emt_test.doc, jsonb_array_elements(j->'time_ok') c;
 SELECT emt_test.check('time_bad: rejected', count(*) FILTER (WHERE emt_test.raises(format('SELECT emt.parse_time(%L)', s))), 17)
 FROM emt_test.doc, jsonb_array_elements_text(j->'time_bad') s;
+
+-- 3b. draft 2: parsing returns the earliest representable instant inside the named interval
+CREATE TABLE emt_test.roundtrip AS
+SELECT (r->>'unix_ns')::numeric AS unix_ns, p.digits, r->>('stamp' || p.digits) AS stamp, r->>('mjd' || p.digits) AS mjd,
+       (r->>('parsed' || p.digits))::numeric AS parsed, r->>'time18' AS time18
+FROM emt_test.doc, jsonb_array_elements(j->'roundtrip') r, (VALUES (12), (14), (18)) p(digits);
+
+SELECT emt_test.check('roundtrip: format, parse and format(parse) at 12, 14 and 18 digits (407 rows x 3)', count(*), 1221)
+FROM emt_test.roundtrip t
+WHERE emt.stamp_ns(t.unix_ns, t.digits) = t.stamp AND emt.mjd_ns(t.unix_ns, t.digits) = t.mjd
+  AND emt.parse_ns(t.stamp) = t.parsed AND emt.parse_ns(t.mjd) = t.parsed
+  AND emt.parse_ns(emt.restricted_ns(t.unix_ns, t.digits)) = t.parsed AND emt.parse_url_ns(emt.url_ns(t.unix_ns, t.digits)) = t.parsed
+  AND emt.stamp_ns(emt.parse_ns(t.stamp), t.digits) = t.stamp AND emt.mjd_ns(emt.parse_ns(t.mjd), t.digits) = t.mjd
+  AND emt.time_ns(t.unix_ns, 18) = t.time18 AND emt.parse_time(t.time18) = (emt._split(t.unix_ns)).ns_of_day;
+
+SELECT emt_test.check('instants: parse_ns(format(t, 14)) = t and parse_ns(format(t, 18)) = t exactly, stamp and mjd', count(*), 6576)
+FROM emt_test.instants i
+WHERE emt.parse_ns(emt.stamp_ns(i.unix_ns, 14)) = i.unix_ns AND emt.parse_ns(emt.stamp_ns(i.unix_ns, 18)) = i.unix_ns
+  AND emt.parse_ns(emt.mjd_ns(i.unix_ns, 14)) = i.unix_ns AND emt.parse_ns(emt.mjd_ns(i.unix_ns, 18)) = i.unix_ns;
+SELECT emt_test.check('instants: format(parse(s), p) = s at 11, 12 and 13 digits, and parse(format(t, p)) <= t', count(*), 6576)
+FROM emt_test.instants i
+WHERE NOT EXISTS (SELECT 1 FROM (VALUES (11), (12), (13)) p(d)
+                  WHERE emt.stamp_ns(emt.parse_ns(emt.stamp_ns(i.unix_ns, d)), d) <> emt.stamp_ns(i.unix_ns, d)
+                     OR emt.mjd_ns(emt.parse_ns(emt.mjd_ns(i.unix_ns, d)), d) <> emt.mjd_ns(i.unix_ns, d)
+                     OR emt.parse_ns(emt.stamp_ns(i.unix_ns, d)) > i.unix_ns);
+
+-- The same rule at timestamptz resolution. The expected microsecond is worked out here from the
+-- written digits, independently of emt.sql: with the interval [a, a + day) in units of ns/scale,
+-- the earliest multiple of 1000 ns at or after a if it lies inside, else the floor of a.
+CREATE TABLE emt_test.roundtrip_us AS
+SELECT t.*, x.a, x.sc,
+       CASE WHEN x.c * x.sc < x.a + 86400000000000::numeric THEN x.c ELSE x.c - 1000 END AS expected_ns
+FROM emt_test.roundtrip t,
+     LATERAL (SELECT emt.parse_ns(split_part(t.stamp, '.', 1)) * ('1' || repeat('0', t.digits))::numeric
+                     + split_part(t.stamp, '.', 2)::numeric * 86400000000000 AS a,
+                     ('1' || repeat('0', t.digits))::numeric AS sc) y,
+     LATERAL (SELECT y.a, y.sc, ceil(y.a / (y.sc * 1000)) * 1000 AS c) x
+WHERE t.unix_ns >= -210866803200000000000::numeric;
+SELECT emt_test.check('roundtrip via timestamptz: rows x digits inside the range of the type', count(*), (SELECT count(*) FROM emt_test.roundtrip WHERE unix_ns >= -210866803200000000000::numeric)) FROM emt_test.roundtrip_us;
+SELECT emt_test.check('roundtrip via timestamptz: emt.parse gives the earliest microsecond in the interval, else the floor of its start',
+       count(*) FILTER (WHERE emt.unix_ns(emt.parse(t.stamp)) = t.expected_ns AND emt.unix_ns(emt.parse(t.mjd)) = t.expected_ns
+                          AND emt.unix_ns(emt.parse_url(replace(t.stamp, '@', '%40'))) = t.expected_ns), count(*))
+FROM emt_test.roundtrip_us t;
+SELECT emt_test.check('roundtrip via timestamptz: equals the vector''s parsed value whenever that is a whole microsecond',
+       count(*) FILTER (WHERE emt.unix_ns(emt.parse(t.stamp)) = t.parsed), count(*) FILTER (WHERE t.parsed % 1000 = 0))
+FROM emt_test.roundtrip_us t;
+SELECT emt_test.check('roundtrip via timestamptz: rows where the interval holds no microsecond (floor applies)', count(*) FILTER (WHERE t.expected_ns * t.sc < t.a), count(*) FILTER (WHERE t.expected_ns * t.sc < t.a))
+FROM emt_test.roundtrip_us t;
+SELECT emt_test.check('timestamptz: parse(stamp(ts, 11)) = ts and stamp(parse(s), p) = s for p <= 10, all representable rows', count(*), 6572)
+FROM emt_test.native n
+WHERE emt.parse(emt.stamp(n.ts, 11)) = n.ts AND emt.parse(emt.mjd(n.ts, 11)) = n.ts AND emt.parse(emt.stamp(n.ts, 18)) = n.ts
+  AND emt.stamp(emt.parse(emt.stamp_ns(n.unix_ns, 10)), 10) = emt.stamp_ns(n.unix_ns, 10)
+  AND emt.stamp(emt.parse(n.stamp9), 9) = n.stamp9 AND emt.mjd(emt.parse(n.mjd5), 5) = n.mjd5;
 
 -- 4. years, year arithmetic, durations
 SELECT emt_test.check('years', count(*) FILTER (WHERE emt.year_start((c->>'week_year')::int) = (c->>'start_unix_day')::bigint
@@ -197,7 +250,7 @@ BEGIN
                        WHERE ns.nspname = 'emt' AND p.proname IN ('year', 'year_ns')), 'no bare year function';
     ASSERT NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace ns ON ns.oid = p.pronamespace
                        WHERE ns.nspname = 'emt' AND p.proname <> 'now' AND (p.provolatile <> 'i' OR NOT p.proisstrict OR p.proparallel <> 's')
-                         AND p.proname <> '_frac_to_ns'),
+                         AND p.proname <> '_frac_to_units'),
            'every function but now() is immutable, strict and parallel safe';
     RAISE NOTICE 'ok   spot checks, error paths and NULL handling';
 END $$;

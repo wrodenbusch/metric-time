@@ -70,6 +70,10 @@ is(Time::EarthMetric->parse('mjd-1')->plus_ns(1)->mjd(3), 'mjd-1.000', 'one nano
 is(Time::EarthMetric->parse('mjd-1')->plus_ns(1)->mjd(0), 'mjd-1', '... and to -1');
 is(Time::EarthMetric->parse('mjd0')->plus_ns(-1)->mjd(0), 'mjd-1', 'just before MJD 0');
 is(Time::EarthMetric->parse('mjd-0.000000000000000001')->unix_ns, '-3506716800000000001', 'a tiny negative MJD floors to -1 ns');
+is(Time::EarthMetric->parse('mjd-0.74999999999999')->unix_ns, '-3506781599999999999', 'earliest nanosecond inside a negative MJD interval');
+is(Time::EarthMetric->parse('2026@346.193999999999')->unix_ns, '1796877561599999914', '12 digits: the earliest nanosecond inside the interval, not the floor of its start');
+is(Time::EarthMetric->parse('2026@346.000000000000000001')->unix_ns, '1796860800000000000', 'an interval holding no nanosecond gives the floor of its start');
+is(parse_time('999.999999999988425emt'), 86_399_999_999_999, 'parse_time follows the same rule');
 is(Time::EarthMetric->parse('mjd-12.000000000000000000')->mjd(1), 'mjd-12.0', 'negative with a zero fraction');
 
 # arithmetic

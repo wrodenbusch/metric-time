@@ -411,21 +411,35 @@ sub mjd {
 
 # ---------- parsing (strict) ----------
 
-# floor(0.DIGITS * $per) and whether that was exact, by Horner's rule from the last
-# digit: no intermediate value exceeds 10 * $per.
-sub _frac_to_units {
-    use integer;
-    my ($digits, $per) = @_;
-    my ($x, $exact) = (0, 1);
-    for my $d (reverse split //, ($digits // '')) {
-        my $t = $d * $per + $x;
-        $x = $t / 10;
-        $exact = 0 if $t - $x * 10;
+# 0.DIGITS of a day in nanoseconds: (floor, exact, up_ok, down_ok).
+#   exact    the value is a whole number of nanoseconds
+#   up_ok    floor + 1 still lies inside the interval [0.DIGITS, 0.DIGITS + 10**-len) day
+#   down_ok  the same for the mirrored interval of a negative day count
+# Up to 11 digits the value is always exact (10**11 divides the nanoseconds in a day) and
+# native integers suffice; from 12 digits the product needs Math::BigInt.
+sub _frac_parts {
+    my ($digits) = @_;
+    return (0, 1, 1, 1) unless defined $digits && length $digits;
+    my $len = length $digits;
+    if ($len <= 11) {
+        use integer;
+        return ($digits * (NS_PER_DAY / (10**$len)), 1, 1, 1);
     }
-    return ($x, $exact);
+    require Math::BigInt;
+    my $scale = Math::BigInt->new('1' . ('0' x $len));
+    my ($q, $r) = Math::BigInt->new($digits)->bmul(NS_PER_DAY)->bdiv($scale);
+    return (0 + $q->bstr, 1, 1, 1) if $r->is_zero;
+    my $up_ok   = $r->copy->badd(NS_PER_DAY)->bcmp($scale) > 0 ? 1 : 0;    # scale - r < day
+    my $down_ok = $r->bcmp(NS_PER_DAY) < 0 ? 1 : 0;                        # r < day
+    return (0 + $q->bstr, 0, $up_ok, $down_ok);
 }
 
-sub _frac_to_ns { return (_frac_to_units($_[0], NS_PER_DAY))[0] }
+# The earliest whole nanosecond inside the interval a fraction names; if the interval is
+# narrower than a nanosecond and holds none, the floor of its start (SPEC section 3).
+sub _frac_to_ns {
+    my ($floor, $exact, $up_ok) = _frac_parts($_[0]);
+    return $floor + (!$exact && $up_ok ? 1 : 0);
+}
 
 sub parse {
     my ($class, $s) = @_;
@@ -445,13 +459,15 @@ sub parse {
         croak "non-canonical day count in '$s'" if length($n) > 1 && substr($n, 0, 1) eq '0';
         croak "day count out of range in '$s'" if length($n) > 12;
         $n = 0 + $n;
-        my ($ns, $exact) = _frac_to_units($f, NS_PER_DAY);
         if (!$sign) {
-            return $class->_new($n - MJD_UNIX_EPOCH, $ns);
+            return $class->_new($n - MJD_UNIX_EPOCH, _frac_to_ns($f));
         }
         croak "negative zero in '$s'" if $n == 0 && $f !~ /[1-9]/;
-        # floor(-(n + 0.f) days): the fraction's nanoseconds round UP before negating.
-        $ns += 1 unless $exact;
+        # The value is -(n + 0.f) days and names the interval [-(n + 0.f), -(n + 0.f) + 10**-len).
+        # Its earliest nanosecond is -(n days + floor) when that is exact or still inside;
+        # otherwise the floor of the start, -(n days + floor + 1).
+        my ($floor, $exact, undef, $down_ok) = _frac_parts($f);
+        my $ns = $floor + ($exact || $down_ok ? 0 : 1);
         return $class->_new(-$n - MJD_UNIX_EPOCH, 0) if $ns == 0;
         return $class->_new(-$n - 1 - MJD_UNIX_EPOCH, NS_PER_DAY - $ns);
     }
@@ -558,7 +574,7 @@ An object is immutable and holds the Unix day and the nanoseconds of that day as
 native 64-bit integers. No floating point is used anywhere. L<Math::BigInt> is loaded
 only when a count of nanoseconds since the epoch does not fit in 64 bits (instants outside
 about 1678-2262, when you ask for C<unix_ns_bigint>, C<diff_ns> across more than about 290
-years, or pass such a value in).
+years, or pass such a value in), and when parsing a fraction of 12 or more digits.
 
 B<There is no C<year> method.> The year number is the ISO 8601 week-numbering year and
 differs from the Gregorian year on a few days around most New Years (1 January 2027 is
@@ -585,8 +601,9 @@ Dies if the day does not exist in that week-year.
 =item parse($string)
 
 Strict parser for the stamp (C<2026@346.534>), the restricted form (C<2026emt346.534>) and
-the day count (C<mjd61384.534>, C<MJD 61384.534>). Returns the B<start> of the interval the
-string names, floored to the nanosecond. Dies on anything else.
+the day count (C<mjd61384.534>, C<MJD 61384.534>). Returns the B<earliest nanosecond inside the interval> the string names (the floor of its
+start when the interval is narrower than a nanosecond and holds none), so that
+C<< parse($t->stamp($p))->stamp($p) >> is always the same string and C<< parse($t->stamp(14)) == $t >>. Dies on anything else.
 
 =item parse_url($string)
 

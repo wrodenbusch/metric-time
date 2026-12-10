@@ -72,6 +72,7 @@ CALL emt_check('vectors: time_bad', JSON_LENGTH(@doc, '$.time_bad'), 17);
 CALL emt_check('vectors: years', JSON_LENGTH(@doc, '$.years'), 863);
 CALL emt_check('vectors: plus_years', JSON_LENGTH(@doc, '$.plus_years'), 9);
 CALL emt_check('vectors: durations', JSON_LENGTH(@doc, '$.durations'), 9);
+CALL emt_check('vectors: roundtrip', JSON_LENGTH(@doc, '$.roundtrip'), 407);
 
 CALL emt_check('instants: rows matching on all nine fields', (SELECT COUNT(*) FROM emt_test_instants i WHERE
     emt_week_year(unix_ns) = week_year AND emt_day(unix_ns) = day AND emt_ns_of_day(unix_ns) = ns_of_day
@@ -106,6 +107,47 @@ SET time_zone = '+14:00';
 CALL emt_check('DATETIME: same answers with session time_zone +14:00', (SELECT COUNT(*) FROM emt_test_native WHERE
     BINARY emt_stamp(emt_from_utc(utc), 5) = stamp5 AND emt_to_utc(unix_ns) = utc), 6081);
 SET time_zone = 'SYSTEM';
+
+-- draft 2: parsing returns the earliest representable instant inside the named interval
+DROP TABLE IF EXISTS emt_test_roundtrip;
+CREATE TABLE emt_test_roundtrip AS
+SELECT t.unix_ns, 12 AS digits, t.stamp12 AS stamp, t.mjd12 AS mjd, t.parsed12 AS parsed, t.time18 FROM JSON_TABLE(@doc, '$.roundtrip[*]' COLUMNS (
+    unix_ns DECIMAL(40,0) PATH '$.unix_ns', stamp12 VARCHAR(64) PATH '$.stamp12', mjd12 VARCHAR(64) PATH '$.mjd12', parsed12 DECIMAL(40,0) PATH '$.parsed12', time18 VARCHAR(64) PATH '$.time18')) t
+UNION ALL
+SELECT t.unix_ns, 14, t.stamp14, t.mjd14, t.parsed14, t.time18 FROM JSON_TABLE(@doc, '$.roundtrip[*]' COLUMNS (
+    unix_ns DECIMAL(40,0) PATH '$.unix_ns', stamp14 VARCHAR(64) PATH '$.stamp14', mjd14 VARCHAR(64) PATH '$.mjd14', parsed14 DECIMAL(40,0) PATH '$.parsed14', time18 VARCHAR(64) PATH '$.time18')) t
+UNION ALL
+SELECT t.unix_ns, 18, t.stamp18, t.mjd18, t.parsed18, t.time18 FROM JSON_TABLE(@doc, '$.roundtrip[*]' COLUMNS (
+    unix_ns DECIMAL(40,0) PATH '$.unix_ns', stamp18 VARCHAR(64) PATH '$.stamp18', mjd18 VARCHAR(64) PATH '$.mjd18', parsed18 DECIMAL(40,0) PATH '$.parsed18', time18 VARCHAR(64) PATH '$.time18')) t;
+CALL emt_check('roundtrip: format, parse and format(parse) at 12, 14 and 18 digits (407 rows x 3)', (SELECT COUNT(*) FROM emt_test_roundtrip WHERE
+    BINARY emt_stamp(unix_ns, digits) = stamp AND BINARY emt_mjd(unix_ns, digits) = mjd
+    AND emt_parse(stamp) = parsed AND emt_parse(mjd) = parsed
+    AND emt_parse(emt_restricted(unix_ns, digits)) = parsed AND emt_parse_url(emt_url(unix_ns, digits)) = parsed
+    AND BINARY emt_stamp(emt_parse(stamp), digits) = stamp AND BINARY emt_mjd(emt_parse(mjd), digits) = mjd
+    AND BINARY emt_time(unix_ns, 18) = time18 AND emt_parse_time(time18) = emt_ns_of_day(unix_ns)), 1221);
+CALL emt_check('instants: parse(format(t, 14)) = t exactly (stamp and mjd); format(parse(s), 12) = s', (SELECT COUNT(*) FROM emt_test_instants WHERE
+    emt_parse(emt_stamp(unix_ns, 14)) = unix_ns AND emt_parse(emt_mjd(unix_ns, 14)) = unix_ns AND emt_parse(emt_stamp(unix_ns, 18)) = unix_ns
+    AND emt_stamp(emt_parse(emt_stamp(unix_ns, 12)), 12) = emt_stamp(unix_ns, 12) AND emt_mjd(emt_parse(emt_mjd(unix_ns, 12)), 12) = emt_mjd(unix_ns, 12)
+    AND emt_parse(emt_stamp(unix_ns, 12)) <= unix_ns), 6576);
+-- The same rule at DATETIME(6) resolution, with the expected microsecond worked out here from the
+-- written digits: interval [a, a + day) in units of ns/scale; c = the first multiple of 1000 ns at or after a.
+DROP TABLE IF EXISTS emt_test_roundtrip_us;
+CREATE TABLE emt_test_roundtrip_us AS
+SELECT x.*, IF(MOD(a, sc * 1000) = 0, a / sc, (a - MOD(a, sc * 1000)) / sc + 1000) AS c FROM (
+    SELECT r.*, CAST(CONCAT('1', REPEAT('0', digits)) AS DECIMAL(40,0)) AS sc,
+           CAST(emt_parse(SUBSTRING_INDEX(stamp, '.', 1)) AS DECIMAL(65,0)) * CAST(CONCAT('1', REPEAT('0', digits)) AS DECIMAL(40,0))
+             + CAST(SUBSTRING_INDEX(stamp, '.', -1) AS DECIMAL(65,0)) * 86400000000000 AS a
+    FROM emt_test_roundtrip r WHERE unix_ns >= 0 AND unix_ns < 253402300800000000000) x;
+CALL emt_check('roundtrip via DATETIME(6): rows x digits tested (unix_ns >= 0, so that the expected value needs no floor arithmetic)',
+    (SELECT COUNT(*) FROM emt_test_roundtrip_us), (SELECT COUNT(*) FROM emt_test_roundtrip WHERE unix_ns >= 0 AND unix_ns < 253402300800000000000));
+CALL emt_check('roundtrip via DATETIME(6): emt_parse_utc gives the earliest microsecond in the interval, else the floor of its start',
+    (SELECT COUNT(*) FROM emt_test_roundtrip_us WHERE emt_from_utc(emt_parse_utc(stamp)) = IF(c * sc < a + 86400000000000, c, c - 1000)
+        AND emt_parse_utc(mjd) = emt_parse_utc(stamp)), (SELECT COUNT(*) FROM emt_test_roundtrip_us));
+CALL emt_check('roundtrip via DATETIME(6): equals the vector''s parsed value whenever that is a whole microsecond',
+    (SELECT COUNT(*) FROM emt_test_roundtrip_us WHERE emt_from_utc(emt_parse_utc(stamp)) = parsed), (SELECT COUNT(*) FROM emt_test_roundtrip_us WHERE MOD(parsed, 1000) = 0));
+CALL emt_check('DATETIME(6): emt_parse_utc(stamp at 11 digits) = the DATETIME itself, all rows in range', (SELECT COUNT(*) FROM emt_test_native WHERE
+    emt_parse_utc(emt_stamp(emt_from_utc(utc), 11)) = utc AND emt_parse_utc(emt_mjd(emt_from_utc(utc), 11)) = utc
+    AND BINARY emt_stamp(emt_from_utc(emt_parse_utc(stamp9)), 9) = stamp9), 6081);
 
 CALL emt_check('parse_ok', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.parse_ok[*]' COLUMNS (input VARCHAR(100) PATH '$.input', unix_ns DECIMAL(40,0) PATH '$.unix_ns')) c
     WHERE emt_parse(input) = unix_ns AND emt_is_valid(input)), 29);
@@ -164,6 +206,6 @@ CALL emt_check('trigger-maintained stamp column equals the vectors (distinct mic
 UPDATE emt_test_events SET utc = '2027-01-01 00:00:00' WHERE id = 1;
 CALL emt_check('... and follows an UPDATE', (SELECT COUNT(*) FROM emt_test_events WHERE id = 1 AND stamp = '2026@368.00000'), 1);
 
-DROP TABLE emt_test_events; DROP TABLE emt_test_native; DROP TABLE emt_test_instants;
+DROP TABLE emt_test_events; DROP TABLE emt_test_native; DROP TABLE emt_test_instants; DROP TABLE emt_test_roundtrip; DROP TABLE emt_test_roundtrip_us;
 DROP PROCEDURE emt_check; DROP FUNCTION emt_parse_raises; DROP FUNCTION emt_time_raises; DROP FUNCTION emt_plus_raises; DROP FUNCTION emt_stamp_raises;
 SELECT 'ALL MYSQL TESTS PASSED' AS result;

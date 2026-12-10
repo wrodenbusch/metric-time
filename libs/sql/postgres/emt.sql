@@ -15,10 +15,15 @@
 -- There is deliberately no emt.year(). Days, weeks, weekdays and quarters count from 0.
 --
 -- The script is idempotent (CREATE OR REPLACE) and runs in one transaction.
+-- Implements specification 1.0 draft 2.
 
 BEGIN;
 
 CREATE SCHEMA IF NOT EXISTS emt;
+
+-- helpers of earlier versions of this script
+DROP FUNCTION IF EXISTS emt._frac_to_ns(text);
+DROP FUNCTION IF EXISTS emt._try_parse_ns(text);
 
 -- ---------------------------------------------------------------------------
 -- integer helpers: FLOOR division (PostgreSQL's / and % truncate toward zero)
@@ -330,15 +335,33 @@ $$;
 -- parsing (strict)
 -- ---------------------------------------------------------------------------
 
-CREATE OR REPLACE FUNCTION emt._frac_to_ns(digits text) RETURNS bigint
-LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
-    SELECT CASE WHEN digits IS NULL OR digits = '' THEN 0::bigint
-                ELSE div(digits::numeric * 86400000000000, emt._pow10(length(digits)))::bigint END
+-- The earliest whole unit inside the interval [units/scale, (units+1)/scale) days, where a day
+-- holds per_day units (86400000000000 for nanoseconds, 86400000000 for microseconds). If the
+-- interval is narrower than one unit and contains none, the floor of its start. This gives
+-- format(parse(s), p) = s, and parse(format(t, p)) = t once p >= 14 (SPEC section 3).
+CREATE OR REPLACE FUNCTION emt._earliest(units numeric, scale numeric, per_day numeric) RETURNS numeric
+LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
+DECLARE
+    c numeric := -emt._nfdiv(-units * per_day, scale);    -- ceiling of the interval start
+BEGIN
+    IF c * scale < (units + 1) * per_day THEN
+        RETURN c;
+    END IF;
+    RETURN emt._nfdiv(units * per_day, scale);
+END
 $$;
 
--- The parser proper: NULL when the string is not valid. It never raises, so that
--- emt.is_valid needs no exception block and stays parallel safe.
-CREATE OR REPLACE FUNCTION emt._try_parse_ns(s text) RETURNS numeric
+-- fraction digits of a day -> units of the day (earliest inside the named interval)
+CREATE OR REPLACE FUNCTION emt._frac_to_units(digits text, per_day numeric) RETURNS numeric
+LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+    SELECT CASE WHEN digits IS NULL OR digits = '' THEN 0::numeric
+                ELSE emt._earliest(digits::numeric, emt._pow10(length(digits)), per_day) END
+$$;
+
+-- The parser proper, at a chosen resolution: units since the Unix epoch (per_day of them in a
+-- day), or NULL when the string is not valid. It never raises, so that emt.is_valid needs no
+-- exception block and stays parallel safe.
+CREATE OR REPLACE FUNCTION emt._try_parse(s text, per_day numeric) RETURNS numeric
 LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
 DECLARE
     m     text[];
@@ -359,7 +382,7 @@ BEGIN
         IF d >= emt._year_start(y + 1) - emt._year_start(y) THEN    -- the day must exist in that year
             RETURN NULL;
         END IF;
-        RETURN (emt._year_start(y) + d)::numeric * 86400000000000 + emt._frac_to_ns(m[4]);
+        RETURN (emt._year_start(y) + d)::numeric * per_day + emt._frac_to_units(m[4], per_day);
     END IF;
     m := regexp_match(s, '^(?:mjd|MJD ?)(-?)([0-9]+)(?:\.([0-9]{1,18}))?$');
     IF m IS NOT NULL THEN
@@ -374,19 +397,20 @@ BEGIN
             END IF;
             units := -units;
         END IF;
-        RETURN emt._nfdiv(units * 86400000000000, emt._pow10(length(f))) - 40587::numeric * 86400000000000;
+        RETURN emt._earliest(units, emt._pow10(length(f)), per_day) - 40587::numeric * per_day;
     END IF;
     RETURN NULL;
 END
 $$;
 
 -- Stamp ('2026@346.534'), restricted form ('2026emt346.534') or day count ('mjd61384.534',
--- 'MJD 61384.534') -> integer nanoseconds of the START of the interval the string names.
+-- 'MJD 61384.534') -> integer nanoseconds: the EARLIEST nanosecond inside the interval the
+-- string names (the floor of its start if the interval holds no whole nanosecond).
 -- Strict: raises invalid_datetime_format on anything else.
 CREATE OR REPLACE FUNCTION emt.parse_ns(s text) RETURNS numeric
 LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
 DECLARE
-    r numeric := emt._try_parse_ns(s);
+    r numeric := emt._try_parse(s, 86400000000000);
 BEGIN
     IF r IS NULL THEN
         RAISE EXCEPTION 'emt: not a valid Earth Metric Time string: "%"', s USING ERRCODE = 'invalid_datetime_format';
@@ -411,14 +435,14 @@ BEGIN
     IF m IS NULL THEN
         RAISE EXCEPTION 'emt: not an Earth Metric Time time of day: "%"', s USING ERRCODE = 'invalid_datetime_format';
     END IF;
-    RETURN emt._frac_to_ns(m[1] || coalesce(m[2], ''));
+    RETURN emt._frac_to_units(m[1] || coalesce(m[2], ''), 86400000000000)::bigint;
 END
 $$;
 
 -- True when emt.parse_ns would accept the string. For CHECK constraints.
 CREATE OR REPLACE FUNCTION emt.is_valid(s text) RETURNS boolean
 LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
-    SELECT emt._try_parse_ns(s) IS NOT NULL
+    SELECT emt._try_parse(s, 86400000000000) IS NOT NULL
 $$;
 
 -- True when the whole string has the SHAPE of a stamp. Use it to keep stamps away from
@@ -508,11 +532,23 @@ LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$ SELECT emt.clock_ns(emt.unix_n
 CREATE OR REPLACE FUNCTION emt.mjd(ts timestamptz, digits integer DEFAULT 5) RETURNS text
 LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$ SELECT emt.mjd_ns(emt.unix_ns(ts), digits) $$;
 
--- Parsers returning timestamptz: the start of the named interval, floored to the microsecond.
+-- Parsers returning timestamptz. The same rule at the type's own resolution: the earliest
+-- MICROSECOND inside the interval the string names, or the floor of its start if the interval
+-- holds none (13 or more digits). So emt.stamp(emt.parse(s), p) = s whenever p <= 10, and
+-- emt.parse(emt.stamp(ts, 11)) = ts exactly for every timestamptz.
 CREATE OR REPLACE FUNCTION emt.parse(s text) RETURNS timestamptz
-LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$ SELECT emt.to_timestamptz(emt.parse_ns(s)) $$;
+LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
+DECLARE
+    us numeric := emt._try_parse(s, 86400000000);
+BEGIN
+    IF us IS NULL THEN
+        RAISE EXCEPTION 'emt: not a valid Earth Metric Time string: "%"', s USING ERRCODE = 'invalid_datetime_format';
+    END IF;
+    RETURN emt.to_timestamptz(us * 1000);
+END
+$$;
 CREATE OR REPLACE FUNCTION emt.parse_url(s text) RETURNS timestamptz
-LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$ SELECT emt.to_timestamptz(emt.parse_url_ns(s)) $$;
+LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$ SELECT emt.parse(regexp_replace(s, '%40', '@')) $$;
 
 CREATE OR REPLACE FUNCTION emt.make(week_year integer, day integer, ns_of_day bigint DEFAULT 0) RETURNS timestamptz
 LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$ SELECT emt.to_timestamptz(emt.make_ns(week_year, day, ns_of_day)) $$;
@@ -538,6 +574,6 @@ $$;
 CREATE OR REPLACE FUNCTION emt.now(digits integer DEFAULT 5) RETURNS text
 LANGUAGE sql STABLE STRICT PARALLEL SAFE AS $$ SELECT emt.stamp(transaction_timestamp(), digits) $$;
 
-COMMENT ON SCHEMA emt IS 'Earth Metric Time 1.0-draft: https://earthmetrictime.com';
+COMMENT ON SCHEMA emt IS 'Earth Metric Time 1.0-draft2: https://earthmetrictime.com';
 
 COMMIT;

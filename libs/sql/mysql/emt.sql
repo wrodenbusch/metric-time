@@ -260,14 +260,27 @@ END //
 
 -- ---------- parsing (strict) ----------
 
-DROP FUNCTION IF EXISTS emt_frac_to_ns //
-CREATE FUNCTION emt_frac_to_ns(digits VARCHAR(32)) RETURNS BIGINT DETERMINISTIC NO SQL
-    RETURN IF(digits IS NULL OR digits = '', 0,
-              emt_nfdiv(CAST(digits AS DECIMAL(65,0)) * 86400000000000, emt_pow10(CHAR_LENGTH(digits)))) //
+-- The earliest whole unit inside the interval [units/scale, (units+1)/scale) days, where a day
+-- holds per_day units (86400000000000 for nanoseconds, 86400000000 for microseconds); if the
+-- interval is narrower than one unit and contains none, the floor of its start (SPEC section 3).
+DROP FUNCTION IF EXISTS emt_earliest //
+CREATE FUNCTION emt_earliest(units DECIMAL(65,0), scale DECIMAL(40,0), per_day DECIMAL(20,0)) RETURNS DECIMAL(65,0) DETERMINISTIC NO SQL
+BEGIN
+    DECLARE c DECIMAL(65,0) DEFAULT -emt_nfdiv(-units * per_day, scale);    -- ceiling of the interval start
+    IF c * scale < (units + 1) * per_day THEN RETURN c; END IF;
+    RETURN emt_nfdiv(units * per_day, scale);
+END //
 
--- The parser proper: NULL when the string is not valid.
-DROP FUNCTION IF EXISTS emt_try_parse //
-CREATE FUNCTION emt_try_parse(s VARCHAR(1024) CHARACTER SET utf8mb4) RETURNS DECIMAL(40,0) DETERMINISTIC NO SQL
+DROP FUNCTION IF EXISTS emt_frac_to_ns //
+DROP FUNCTION IF EXISTS emt_frac_to_units //
+CREATE FUNCTION emt_frac_to_units(digits VARCHAR(32), per_day DECIMAL(20,0)) RETURNS BIGINT DETERMINISTIC NO SQL
+    RETURN IF(digits IS NULL OR digits = '', 0,
+              emt_earliest(CAST(digits AS DECIMAL(65,0)), emt_pow10(CHAR_LENGTH(digits)), per_day)) //
+
+-- The parser proper, at a chosen resolution (per_day units in a day): units since the Unix
+-- epoch, or NULL when the string is not valid.
+DROP FUNCTION IF EXISTS emt_try_parse_res //
+CREATE FUNCTION emt_try_parse_res(s VARCHAR(1024) CHARACTER SET utf8mb4, per_day DECIMAL(20,0)) RETURNS DECIMAL(40,0) DETERMINISTIC NO SQL
 BEGIN
     DECLARE pat VARCHAR(128);
     DECLARE sgn VARCHAR(1);
@@ -291,7 +304,7 @@ BEGIN
             SET y = -y;
         END IF;
         IF CAST(dd AS SIGNED) >= emt_year_length(y) THEN RETURN NULL; END IF;   -- the day must exist
-        RETURN CAST(emt_year_start(y) + CAST(dd AS SIGNED) AS DECIMAL(40,0)) * 86400000000000 + emt_frac_to_ns(f);
+        RETURN CAST(emt_year_start(y) + CAST(dd AS SIGNED) AS DECIMAL(40,0)) * per_day + emt_frac_to_units(f, per_day);
     END IF;
     SET pat = '^(?:mjd|MJD ?)(-?)([0-9]+)(?:\\.([0-9]{1,18}))?\\z';
     IF REGEXP_LIKE(s, pat, 'c') THEN
@@ -304,13 +317,19 @@ BEGIN
             IF units = 0 THEN RETURN NULL; END IF;   -- no negative zero
             SET units = -units;
         END IF;
-        RETURN emt_nfdiv(units * 86400000000000, emt_pow10(CHAR_LENGTH(f))) - 3506716800000000000;
+        RETURN emt_earliest(units, emt_pow10(CHAR_LENGTH(f)), per_day) - 40587 * per_day;
     END IF;
     RETURN NULL;
 END //
 
+-- NULL instead of an error when the string is not valid.
+DROP FUNCTION IF EXISTS emt_try_parse //
+CREATE FUNCTION emt_try_parse(s VARCHAR(1024) CHARACTER SET utf8mb4) RETURNS DECIMAL(40,0) DETERMINISTIC NO SQL
+    RETURN emt_try_parse_res(s, 86400000000000) //
+
 -- Stamp ('2026@346.534'), restricted form ('2026emt346.534') or day count ('mjd61384.534',
--- 'MJD 61384.534') -> unix_ns of the START of the interval the string names. Raises otherwise.
+-- 'MJD 61384.534') -> unix_ns: the EARLIEST nanosecond inside the interval the string names
+-- (the floor of its start if the interval holds no whole nanosecond). Raises otherwise.
 DROP FUNCTION IF EXISTS emt_parse //
 CREATE FUNCTION emt_parse(s VARCHAR(1024) CHARACTER SET utf8mb4) RETURNS DECIMAL(40,0) DETERMINISTIC NO SQL
 BEGIN
@@ -345,7 +364,7 @@ BEGIN
     IF NOT REGEXP_LIKE(s, pat, 'c') THEN
         SIGNAL SQLSTATE '22007' SET MESSAGE_TEXT = 'emt: not an Earth Metric Time time of day';
     END IF;
-    RETURN emt_frac_to_ns(REGEXP_REPLACE(s, pat, '$1$2', 1, 0, 'c'));
+    RETURN emt_frac_to_units(REGEXP_REPLACE(s, pat, '$1$2', 1, 0, 'c'), 86400000000000);
 END //
 
 -- ---------- native types ----------
@@ -362,6 +381,20 @@ BEGIN
     DECLARE d BIGINT DEFAULT emt_unix_day(unix_ns);
     IF d < -719162 OR d > 2932896 THEN RETURN NULL; END IF;
     RETURN CAST('1970-01-01 00:00:00' AS DATETIME(6)) + INTERVAL d DAY + INTERVAL (emt_ns_of_day(unix_ns) DIV 1000) MICROSECOND;
+END //
+
+-- Parse straight to a UTC DATETIME(6), applying the rule at the type's own resolution: the
+-- earliest MICROSECOND inside the interval the string names, or the floor of its start if the
+-- interval holds none. (emt_to_utc(emt_parse(s)) would instead floor the nanosecond result.)
+-- NULL outside 0001-01-01 .. 9999-12-31.
+DROP FUNCTION IF EXISTS emt_parse_utc //
+CREATE FUNCTION emt_parse_utc(s VARCHAR(1024) CHARACTER SET utf8mb4) RETURNS DATETIME(6) DETERMINISTIC NO SQL
+BEGIN
+    DECLARE us DECIMAL(40,0) DEFAULT emt_try_parse_res(s, 86400000000);
+    IF s IS NOT NULL AND us IS NULL THEN
+        SIGNAL SQLSTATE '22007' SET MESSAGE_TEXT = 'emt: not a valid Earth Metric Time string';
+    END IF;
+    RETURN emt_to_utc(us * 1000);
 END //
 
 DELIMITER ;
