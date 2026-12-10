@@ -1,0 +1,93 @@
+# Status: libs/java
+
+Everything in this directory was compiled and its tests run on this machine (Linux x86-64) in the
+official Maven Docker images. Nothing has been published.
+
+## What was run
+
+Command, from the repository root (the root is mounted so the tests can read `vectors/vectors.json`):
+
+    docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e MAVEN_CONFIG=/tmp/.m2 \
+      -v /tmp/emt-java-m2:/tmp/.m2 -v "$PWD":/w -w /w/libs/java \
+      maven:3.9-eclipse-temurin-17 mvn -B -Dmaven.repo.local=/tmp/.m2/repository clean verify
+
+Run on 2026-12-10 with three JDKs, same result each time: **24 tests, 0 failures, 0 errors, 0 skipped**
+(core 20, Jackson 2, Joda 2), BUILD SUCCESS.
+
+| Image | JVM |
+|---|---|
+| `maven:3.9-eclipse-temurin-8` | 1.8.0_504 (compiled with `-source 1.8 -target 1.8`) |
+| `maven:3.9-eclipse-temurin-17` | 17 (compiled with `--release 8`) |
+| `maven:3.9-eclipse-temurin-21` | 21.0.12 (compiled with `--release 8`) |
+
+**Java 8 compatibility is kept and verified**: the sources compile against the Java 8 API and the whole
+suite passes on a Java 8 JVM. (JDK 21 prints a warning that `--release 8` is deprecated; it still works.)
+
+## Vector coverage (`vectors/vectors.json`, read from the repository, not copied)
+
+The tests assert the row counts, so a short or missing file fails rather than passing vacuously.
+
+| Section | Rows | Result |
+|---|---|---|
+| `instants` | 6576 of 6576, none skipped | every field and all 14 written forms, field for field |
+| `parse_ok` | 29 | pass |
+| `parse_bad` | 41 | all rejected |
+| `parse_url_ok` | 3 | pass |
+| `time_ok` | 9 | pass |
+| `time_bad` | 17 | all rejected |
+| `years` | 863 | start day and length, plus first/last-day checks |
+| `plus_years` | 9 | clamp mode; error mode throws exactly on the clamped rows |
+| `durations` | 9 | pass |
+
+All 6576 instants (years -5000 to 20000) fit in `java.time.Instant`, so nothing is skipped for range.
+
+Beyond the vectors, over all 6576 instants:
+
+- `parse(format(t, p)) <= t < parse(format(t, p)) + 10^-p day` for stamp, restricted, URL and day-count
+  forms at precisions 0, 1, 3, 5, 9, 14 and 18; the overflow-free 64-bit fraction arithmetic is checked
+  against `BigInteger` at all precisions 1-18.
+- Adapters: `Instant`, `OffsetDateTime`, `ZonedDateTime` (including non-UTC zones), `LocalDate` as a UTC
+  day, `java.sql.Timestamp` (exact), `java.util.Date` and epoch milliseconds (floor), `TemporalAccessor`
+  (`Instant.from`, `OffsetDateTime.from`, `ZonedDateTime.from`, `LocalDate.from`) and
+  `TemporalQuery` (`query(EmtInstant::from)`).
+- Independent oracles: `java.time`'s `IsoFields.WEEK_BASED_YEAR` / `WEEK_OF_WEEK_BASED_YEAR` /
+  `DayOfWeek` / `JulianFields.MODIFIED_JULIAN_DAY`, and Joda-Time's `weekyear` / `weekOfWeekyear` /
+  `dayOfWeek`, agree with `getWeekYear()`, `getWeek()+1`, `getWeekday()+1`, `getMjdDay()` on every row.
+- Jackson: stamp output equals `stamp5`/`stamp9` on every row; lossless mode round-trips every row;
+  every `parse_bad` and `time_bad` string is rejected through JSON; JSON numbers are rejected.
+- Joda-Time: millisecond floor on every row, zone independence.
+- Also: range limits (`Instant.MIN`/`MAX`), precision argument checks, Java serialization, `now(Clock)`.
+
+## SPEC section 4 guards (measured, in `InteropGuardTest`)
+
+- Apache Commons Validator 1.9.0 `EmailValidator` (with and without local addresses) and `UrlValidator`
+  **reject** `2026@346.534`, `2026@046.534`, `2026@100.5`. Asserted.
+- **Hibernate Validator 6.2.5.Final `@Email` ACCEPTS all three stamps as e-mail addresses.** This is a
+  real hazard, not a pass. The test asserts the acceptance so that the README warning stays accurate and
+  a future change is noticed. Only 6.2.5 (the `javax.validation` line, the last that runs on Java 8) was
+  run; the 8.x/9.x `jakarta.validation` line was **not tested**, though its e-mail check is believed
+  unchanged.
+- `http://2026@046.534/` parses with user-info `2026` and host `046.534` (`java.net.URL`); the
+  `formatUrl` form in a path does not. Asserted.
+
+## Design notes and limits
+
+- `EmtInstant` implements `TemporalAccessor` (read-only fields) but **not `Temporal`**, and there is no
+  custom `Chronology` or `TemporalField` for week-year/day. It deliberately does not support
+  `ChronoField.YEAR` or any month field.
+- `java.sql.Date` / `java.sql.Time` passed to `EmtInstant.of(Date)` are read by their millisecond value;
+  this path is implemented but **not covered by a test**.
+- Duration **parsing** is not implemented: the spec defines no grammar for it.
+- Precision arguments above 18 throw `IllegalArgumentException` (the reference does not bound them when
+  formatting; the spec says 1-18).
+- Years are limited to what `Instant` holds (about ±1 000 000 000); day counts to 12 digits.
+- No JPMS `module-info.java`; the jars carry `Automatic-Module-Name` (`com.earthmetrictime`,
+  `.jackson`, `.joda`). Not tested on the module path.
+- Not tested: Android, GraalVM native image, Jackson 3.x, Kotlin interop, Gradle consumption.
+- Javadoc is written but `mvn javadoc:javadoc` was **not run**. No sources/javadoc jars, signing or
+  Central publishing configuration yet.
+
+## Licence
+
+The owner has not chosen a licence. The POMs have no `<licenses>` element (Maven does not require one;
+Maven Central will). No LICENSE file was added.
