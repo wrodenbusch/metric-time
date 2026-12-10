@@ -46,6 +46,15 @@ jobs:
           grep -q "with 0 failures" "$RUNNER_TEMP/swift-test.log"
           ! grep -E "with [1-9][0-9]* failure" "$RUNNER_TEMP/swift-test.log"
 
+      - name: EMTKit tests (apps' shared package, macOS, native)
+        if: always()
+        working-directory: apps/apple/EMTKit
+        run: |
+          set -o pipefail
+          swift test 2>&1 | tee "$RUNNER_TEMP/emtkit-test.log" | grep -E "Executed|error|warning:" || true
+          grep -q "with 0 failures" "$RUNNER_TEMP/emtkit-test.log"
+          ! grep -E "with [1-9][0-9]* failure" "$RUNNER_TEMP/emtkit-test.log"
+
       - name: Generate the Xcode project
         if: always()
         working-directory: apps/apple
