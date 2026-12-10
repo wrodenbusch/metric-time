@@ -28,6 +28,11 @@ for name, argv in shells:
     script = "set -- --stamp 0\n" + "".join(
         l for l in open("xbar/emt.30s.sh") if True).split('if [ "${1:-}" = "--stamp" ]')[0]
     script += "\n".join(f"emt_stamp {int(r['unix_ns']) // 10**9}; echo" for r in rows) + "\n"
+    # draft 6: the display line and the quarter form for every words row from 1970 on
+    wrows = [r for r in vec["words"] if r["week_year"] >= 1970]
+    for r in wrows:
+        sec = emt_ref.to_unix_ns(r["week_year"], int(r["day"].split()[-1])) // 10**9
+        script += f"emt_fields {sec}; emt_words; printf '%s|%s\\n' \"$DISPLAY\" \"$WORDS\"\n"
     out = subprocess.run(argv + ["-s"], input=script, capture_output=True, text=True)
     got = out.stdout.split("\n")
     # the plugin only has whole seconds (date +%s), so the expected reading is the reference's
@@ -37,7 +42,13 @@ for name, argv in shells:
         want = emt_ref.format_stamp(int(r["unix_ns"]) // 10**9 * 10**9, 3)
         if i >= len(got) or got[i] != want or got[i].split(".")[0] != r["date"]:
             bad += 1
-    print(f"{name}: plugin stamp for {len(rows)} instants (1970 on), {bad} failures {out.stderr[:200]}")
+    for j, r in enumerate(wrows):
+        k = len(rows) + j
+        if k >= len(got) or got[k] != r["display"] + "|" + r["quarter"]:
+            bad += 1
+            if bad < 5:
+                print(f"  FAIL words {r['day']}: {got[k] if k < len(got) else None!r}")
+    print(f"{name}: plugin stamp for {len(rows)} instants and display line + words for {len(wrows)} words rows (1970 on), {bad} failures {out.stderr[:200]}")
     bad_total += bad; tested += 1
 sys.exit(1 if bad_total or not tested else 0)
 PY
@@ -47,6 +58,8 @@ echo "$out" | head -1 | grep -Eq '^[0-9]{4}@[0-9]{3}\.[0-9]{3} \| font=' && echo
 [ "$(echo "$out" | grep -c '^---$')" = 2 ] && echo "ok plugin menu separators" || { echo "FAIL separators"; fail=1; }
 [ "$(sh xbar/emt.30s.sh --stamp 1796906937)" = "2026@346.533" ] && echo "ok plugin --stamp" || { echo "FAIL --stamp"; fail=1; }
 [ "$(sh xbar/emt.30s.sh --stamp 1798761600)" = "2026@368.000" ] && echo "ok 1 January 2027 is 2026@368" || { echo "FAIL new year"; fail=1; }
+[ "$(sh xbar/emt.30s.sh --words 1796906937 | tr '\n' '|')" = "Thursday · week 50 · Q4|the 11th Thursday of Q4 2026|" ] && echo "ok plugin --words" || { echo "FAIL --words: $(sh xbar/emt.30s.sh --words 1796906937)"; fail=1; }
+[ "$(sh xbar/emt.30s.sh --words 1798761600 | tr '\n' '|')" = "Friday · leap week|leap Friday 2026|" ] && echo "ok plugin --words in the leap week" || { echo "FAIL --words leap"; fail=1; }
 
 python3 - <<'PY' && echo "ok launchd plist parses" || fail=1
 import plistlib

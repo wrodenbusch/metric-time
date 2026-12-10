@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const vectors = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const coreText = readFileSync(join(here, 'emt-core.js'), 'utf8');
-let checks = 0, failures = 0;
+let checks = 0, failures = 0, wordsRows = 0;
 
 function expect(got, want, what) {
     checks++;
@@ -43,6 +43,10 @@ function testCore(text, label) {
         expect(f.leapWeek, r.leap_week, `${label} leapWeek`);
         expect(f.longYear, r.long_year, `${label} longYear`);
         expect(f.mjdDay, r.mjd_day, `${label} mjdDay`);
+        expect(f.isoWeek, r.week + 1, `${label} isoWeek`);
+        expect(f.isoWeekday, r.weekday + 1, `${label} isoWeekday`);
+        expect(f.quarterNumber, r.leap_week ? null : r.quarter + 1, `${label} quarterNumber`);
+        expect(f.weekOfQuarter, r.leap_week ? null : Math.floor((r.day % 91) / 7) + 1, `${label} weekOfQuarter`);
         expect(String(f.msOfDay), String(BigInt(r.ns_of_day) / 1000000n), `${label} msOfDay`);
         // 5 digits (0.864 s) is coarser than a millisecond, so flooring to ms cannot change them
         expect(ctx.emtFormatStamp(unixMs, 3), r.stamp3, `${label} stamp3`);
@@ -75,6 +79,40 @@ function testCore(text, label) {
         } catch (e) { /* expected */ }
     }
     expect(ctx.emtFormatStamp(Date.UTC(2027, 0, 1), 0), '2026@368', `${label} 1 January 2027`);
+    // draft 6: the whole words and words_bad sections
+    const styles = ['day', 'quarter', 'season', 'year', 'week', 'display'];
+    for (const r of vectors.words) {
+        const day = Number(r.day.split(' ').pop());
+        const L = ctx.emtLabels(r.week_year, day);
+        for (const k of ['iso_week', 'iso_weekday', 'quarter_number', 'week_of_quarter', 'weekday_name', 'leap_week']) {
+            const jk = k.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
+            expect(L[jk], r[k], `${label} labels ${r.day} ${k}`);
+        }
+        for (const st of styles) {
+            expect(ctx.emtWords(r.week_year, day, st), r[st], `${label} words ${r.day} ${st}`);
+            if (st === 'display')
+                continue;
+            let got;
+            try { got = ctx.emtParseWords(r[st]); } catch (e) { got = String(e); }
+            expect(JSON.stringify(got), JSON.stringify({weekYear: r.week_year, day}), `${label} parseWords ${r[st]}`);
+            if (st === 'season' && r[st].includes(' of Fall ')) {
+                const autumn = r[st].replace(' of Fall ', ' of Autumn ');
+                try { got = ctx.emtParseWords(autumn); } catch (e) { got = String(e); }
+                expect(JSON.stringify(got), JSON.stringify({weekYear: r.week_year, day}), `${label} parseWords ${autumn}`);
+            }
+        }
+        wordsRows++;
+    }
+    for (const s of vectors.words_bad) {
+        checks++;
+        try {
+            ctx.emtParseWords(s);
+            failures++;
+            console.error(`FAIL ${label} parseWords(${JSON.stringify(s)}) should throw`);
+        } catch (e) { /* expected */ }
+    }
+    // the instant form agrees with the day form, at the last millisecond of the day
+    expect(ctx.emtFormatWords(Date.UTC(2026, 11, 10, 23, 59, 59, 999), 'display'), 'Thursday \u00b7 week 50 \u00b7 Q4', `${label} formatWords`);
     expect(ctx.emtDescribe(1796906937600).length, 5, `${label} describe`);
     return rows;
 }
@@ -97,5 +135,6 @@ for (const [path, strip] of [
         text = text.replace(strip, '\n');
     expect(text === coreText, true, `${path} is in sync with emt-core.js`);
 }
-console.log(`desktop JS core: ${rows} of ${vectors.instants.length} instants, ${vectors.years.length} years, ${checks} checks, ${failures} failures`);
+console.log(`desktop JS core: ${rows} of ${vectors.instants.length} instants, ${vectors.years.length} years, ` +
+            `${wordsRows} words rows (labels, 6 styles, read back) and ${vectors.words_bad.length} words_bad, ${checks} checks, ${failures} failures`);
 process.exit(failures ? 1 : 0);
