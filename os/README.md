@@ -16,7 +16,7 @@ It is not always the Gregorian year: 1 January 2027 is `2026@368`.
 
 | | Linux | Windows | macOS |
 |---|---|---|---|
-| State | **tested** on Ubuntu 24.04, clock set for real on a CI machine | **tested** on Windows Server 2025 (CI), clock set for real | **tested** on macOS 26 arm64 (CI), clock set for real |
+| State | **tested** on Ubuntu 24.04, clock set for real on a CI machine | **tested** on Windows Server 2025 (CI), clock set for real | **tested** on macOS 26 arm64 and 15 Intel (CI), clock set for real |
 | Tool | `emt` | PowerShell module `EarthMetricTime` | `emt` (same sources) |
 | Details | [`linux/`](linux), [`cli/`](cli) | [`windows/`](windows) | [`macos/`](macos) |
 
@@ -80,7 +80,7 @@ from Startup; delete the scheduled tasks you created; `w32tm /resync` restores t
 
 ## macOS
 
-Tested on macOS 26 on Apple silicon (GitHub's hosted runner): the tool, its suite, the clock set,
+Tested on macOS 26 on Apple silicon and macOS 15 on Intel (GitHub's hosted runners): the tool, its suite, the clock set,
 the launchd agent and the Homebrew formula; see `os/macos/STATUS.md`.
 
 **Install.** `make -C os/cli && sudo make -C os/cli install` (the same `emt` as on Linux), or
@@ -114,6 +114,6 @@ It is the one operation here that affects other programs. On all three systems:
   checks and scheduled jobs.
 
 On developers' machines the clock-setting paths are exercised only as dry runs and as
-unprivileged calls that must fail. On throw-away CI virtual machines (Ubuntu 24.04, macOS 26,
+unprivileged calls that must fail. On throw-away CI virtual machines (Ubuntu 24.04, macOS 26 and 15,
 Windows Server 2025) the clock was set for real from a stamp, read back with both this project's
 tool and the system's own (`date -u`, `Get-Date`), and restored.

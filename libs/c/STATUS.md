@@ -3,7 +3,7 @@
 Implements specification **draft 5** (`vectors.json` `spec_version` `1.0-draft5`).
 
 Verified on Linux x86-64, gcc 13.3.0, glibc 2.39, on 2026-12-10, and on GitHub's hosted runners:
-**macOS 26.7 on arm64** (Apple clang 21, the Darwin branch of the Makefile: `make check` with
+**macOS 26.7 on arm64 and macOS 15.7 on Intel** (Apple clang 21 and 17, the Darwin branch of the Makefile: `make check` with
 the same counts as Linux, 0 failures, sanitizers and fuzzing included, `.dylib` built, installed
 and linked against), **Windows Server 2025 with MSVC 19.52** (Visual Studio 2026, CMake, `ctest`
 3/3) and **with MinGW-w64 gcc 15.2** (CMake, `ctest` 3/3), and under MSYS2 gcc 16.2 (`make test`
@@ -31,7 +31,7 @@ Licence: none chosen by the project owner. No LICENSE file; `emt.pc` has no lice
 | Runner image | Toolchain | What ran | Result |
 |---|---|---|---|
 | `ubuntu-24.04` 20261129.29 | gcc 13.3.0 | `make check`; CMake with `-DEMT_SANITIZE=ON` and `ctest` | as above, 0 failures; 3/3 |
-| `macos-26-arm64` 20261130.0538 (macOS 26.7.2) | Apple clang 21.0.0, GNU make 3.81 | `make && make check` (Darwin branch: `libemt.0.dylib` with `-install_name`, `install_name_tool` for `test_shared`); `make install PREFIX=/tmp/...`, then a program compiled against the installed header and dylib | 831 111 checks, 216 twice, the same under ASan + UBSan, fuzz 3 000 000, 0 failures, no compiler diagnostics |
+| `macos-26-arm64` 20261130.0538 (macOS 26.7.2) and `macos-15` Intel 20260824.0482 (macOS 15.7.9) | Apple clang 21.0.0 and 17.0.0, GNU make 3.81 | `make && make check` (Darwin branch: `libemt.0.dylib` with `-install_name`, `install_name_tool` for `test_shared`); `make install PREFIX=/tmp/...`, then a program compiled against the installed header and dylib | 831 111 checks, 216 twice, the same under ASan + UBSan, fuzz 3 000 000, 0 failures, no compiler diagnostics |
 | `windows-2025-vs2026` 20261129.326 | MSVC 19.52.37029 (Visual Studio 18 2026), CMake | `emt.dll` + `emt.lib` + tests; `ctest -C Release` | 3/3 (vectors, api, fuzz 1 000 000) |
 | same | MinGW-w64 gcc 15.2.0, CMake, MinGW Makefiles | `libemt.dll`, `libemt.a`, tests; `ctest` | 3/3 |
 | same | MSYS2 gcc 16.2.0 | `make` test targets | 831 111 checks and 216, 0 failures |

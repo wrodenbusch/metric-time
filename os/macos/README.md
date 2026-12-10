@@ -1,6 +1,6 @@
 # Earth Metric Time on macOS
 
-Built and run on macOS 26 (Apple silicon, GitHub's hosted runner): the tool and library pass
+Built and run on macOS 26 (Apple silicon) and macOS 15 (Intel), on GitHub's hosted runners: the tool and library pass
 their suites, `sudo emt --set` set the clock, the launchd agent fired on time and the formula
 installed. See [`STATUS.md`](STATUS.md) for exactly what ran and what has not. (A native menu-bar app
 is being written separately; this directory is the command line, scheduling and a menu-bar

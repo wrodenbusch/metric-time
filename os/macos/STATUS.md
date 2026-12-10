@@ -1,12 +1,12 @@
 # STATUS: os/macos
 
-**Ran on macOS** (GitHub's hosted `macos-26-arm64` runner: macOS 26.7.2 on Apple silicon, Apple
-clang 21, on 2026-12-10). The C library and `emt` built with no diagnostics and passed their
+**Ran on macOS** (GitHub's hosted runners on 2026-12-10: macOS 26.7.2 on Apple silicon with
+Apple clang 21, and macOS 15.7.9 on Intel with Apple clang 17). The C library and `emt` built with no diagnostics and passed their
 suites (libemt 831 111 checks, `emt` 147 passed with 3 BSD/systemd skips), **`sudo emt --set`
 really set the system clock** from a stamp, read back with `emt` and `date -u` and restored, the
 launchd agent fired its job 59 ms after the EMT instant, the xbar plugin's output agrees with
 `emt`, and the Homebrew formula installed, tested and uninstalled from a local tap. Never
-done: the plugin inside xbar or SwiftBar, behaviour across sleep, Intel Macs, and macOS before 26.
+done: the plugin inside xbar or SwiftBar, behaviour across sleep, and macOS before 15.
 
 Licence: none chosen by the project owner. The Homebrew formula has no `license` line and says
 why; Homebrew core would not accept it as is.
@@ -31,19 +31,21 @@ macOS build may find another.
 
 ## Ran on macOS (GitHub-hosted runner, workflow `.github/workflows/os.yml`, job "macOS")
 
-Machine: `macos-26-arm64` image 20261130.0538: macOS 26.7.2 (25G332), arm64, Apple clang 21.0.0
-(Xcode 26.6), GNU make 3.81, Python 3.15, `/bin/bash` 3.2.57, zsh 5.9, Homebrew 7.0. Network
-time was already off on the image. The workflow follows the numbered script below:
+Machines: `macos-26-arm64` image 20261130.0538: macOS 26.7.2 (25G332), arm64, Apple clang 21.0.0
+(Xcode 26.6), GNU make 3.81, Python 3.15, `/bin/bash` 3.2.57, zsh 5.9, Homebrew 7.0; and
+`macos-15` (Intel) image 20260824.0482: macOS 15.7.9, x86_64, Apple clang 17.0.0. Network time
+was already off on both images. The workflow follows the numbered script below; the numbers
+are from the arm64 Mac unless an Intel figure is given, and both passed every step:
 
 | Step | Result |
 |---|---|
 | 2. libemt, Darwin branch of `libs/c/Makefile` | no compiler diagnostics with `-Werror -pedantic`; 831 111 checks, `test_api` 216 static and 216 through `libemt.0.dylib` (the `install_name_tool -change ... @loader_path` line works), the same under ASan + UBSan, `fuzz_parse` 3 000 000 inputs, 0 failures |
 | 3. `emt` with Apple clang | builds clean; all seven exact outputs match (including `TZ=America/Chicago ... -l -I` = `2026-12-10T06:48:57-06:00`) |
 | 4. its test suite | **147 passed, 0 failed, 3 skipped**: "this ls has no --time-style (BSD ls)", "systemd-analyze not installed", "no systemd user session", as predicted; the unprivileged `--set` section ran |
-| 5. static tests with the real `/bin/sh` | plugin stamp for 5 359 instants: 0 failures each under dash, bash, `bash --posix`, zsh (busybox absent); `plutil -lint` OK; the plugin's title equals `emt -p 3` |
-| 6. install/uninstall in a scratch prefix | files as listed; man page renders; uninstall leaves nothing. **Found and fixed:** the installed dylib kept the install name of the earlier build (`/usr/local/lib/...`), so a program linked against `/tmp/emt-prefix/lib` failed with "Library not loaded"; `make install` now resets the install name |
-| 7. **real clock set** (`../ci/clock-set.sh`) | unprivileged `emt --set` fails with EPERM, changes nothing; `--dry-run` changes nothing; `sudo emt --set <stamp 3 md ahead>` stepped the clock +258.56 s (against the monotonic clock), `emt` read the target back 90 ms after, `date -u` agreed; held 5 s; `sudo emt -s <time alone>` kept the date; restored from the monotonic clock to within 93 ms. `sntp -sS time.apple.com` timed out on the runner (no NTP egress), so the restore above is what put the time back |
-| 8. launchd (`ci/launchd.sh`) | `plutil -lint` OK; `launchctl bootstrap gui/501` works; the job ran exactly once, **59 ms after** its EMT instant (never early); KeepAlive started the next day's wait; `bootout` removes it. Right after bootstrap `launchctl print` can say `state = xpcproxy` for a moment before `running` |
+| 5. static tests with the real `/bin/sh` | plugin stamp for 5 359 instants: 0 failures each under dash, bash, `bash --posix`, zsh (busybox absent); `plutil -lint` OK; the plugin's title equals `emt -p 3` (after the SIGPIPE fix to the check, Intel Mac) |
+| 6. install/uninstall in a scratch prefix | files as listed; man page renders; uninstall leaves nothing. **Found and fixed:** the installed dylib kept the install name of the earlier build (`/usr/local/lib/...`), so a program linked against `/tmp/emt-prefix/lib` failed with "Library not loaded"; `make install` now resets the install name, and after the fix the program prints `2026@346.534` (seen on the Intel Mac) |
+| 7. **real clock set** (`../ci/clock-set.sh`), both Macs | unprivileged `emt --set` fails with EPERM, changes nothing; `--dry-run` changes nothing; `sudo emt --set <stamp 3 md ahead>` stepped the clock +258.56 s (against the monotonic clock), `emt` read the target back 90 ms after, `date -u` agreed; held 5 s; `sudo emt -s <time alone>` kept the date; restored from the monotonic clock to within 93 ms. Intel: +258.79 s, read back 41 ms after, restored within 121 ms. `sntp -sS time.apple.com` timed out on the runner (no NTP egress), so the restore above is what put the time back |
+| 8. launchd (`ci/launchd.sh`) | `plutil -lint` OK; `launchctl bootstrap gui/501` works; the job ran exactly once, **59 ms after** its EMT instant (Intel: 195 ms) (never early); KeepAlive started the next day's wait; `bootout` removes it. Right after bootstrap `launchctl print` can say `state = xpcproxy` for a moment before `running` |
 | 9. Homebrew (`ci/brew.sh`) | from a local tap with a tarball of the checkout: `brew install --build-from-source` (20 files), the brewed `emt` works, `brew test` (CLI checks and a C program linked against the brewed libemt) passes, `brew style` no offenses, `brew uninstall` clean. `brew audit --strict` complains as expected (no licence, placeholder `url`) |
 | 10. zsh prompt helper | `emt_stamp` equals `emt -p 3`; `emt_prompt_install` sets the prompt; bash 3.2 helper too |
 
@@ -54,7 +56,7 @@ time was already off on the image. The workflow follows the numbered script belo
   and its `sntp` cannot reach a server).
 - The plugin inside xbar or SwiftBar (only its output was checked).
 - launchd behaviour across sleep and wake.
-- Intel Macs and macOS versions before 26.
+- macOS versions before 15.
 - The formula's real `url`, `sha256` and `head`: still placeholders, there is no release tarball.
 - `ls -l -D ... | emt filter` with BSD `ls`.
 
