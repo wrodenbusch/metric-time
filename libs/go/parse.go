@@ -15,10 +15,11 @@ func digitRun(s string) int {
 
 var pow10 = [...]uint64{1, 10, 100, 1_000, 10_000, 100_000, 1_000_000, 10_000_000}
 
-// fracToNs converts 1-18 fraction digits of a day to nanoseconds, floored. exact reports
-// whether nothing was lost. NanosPerDay is 864 x 10^11, which is used to stay within
-// 64 bits: value = D x 864 x 10^11 / 10^len.
-func fracToNs(digits string) (ns int64, exact bool) {
+// fracParts converts 0-18 fraction digits of a day to nanoseconds: the interval start is
+// floor + rem/p nanoseconds, and the interval is 864/p nanoseconds wide. NanosPerDay is
+// 864 x 10^11, which is used to stay within 64 bits: value = D x 864 x 10^11 / 10^len.
+// Up to 11 digits the start is a whole nanosecond (rem 0, p 1).
+func fracParts(digits string) (floor int64, rem, p uint64) {
 	var d uint64
 	for k := 0; k < len(digits); k++ {
 		d = d*10 + uint64(digits[k]-'0')
@@ -27,12 +28,34 @@ func fracToNs(digits string) (ns int64, exact bool) {
 		for k := len(digits); k < 11; k++ {
 			d *= 10
 		}
-		return int64(d * 864), true
+		return int64(d * 864), 0, 1
 	}
-	p := pow10[len(digits)-11]
+	p = pow10[len(digits)-11]
 	hi, lo := d/p, d%p
 	t := lo * 864
-	return int64(hi*864 + t/p), t%p == 0
+	return int64(hi*864 + t/p), t % p, p
+}
+
+// fracToNs returns the earliest whole nanosecond inside the interval the digits name,
+// [D, D+1) x 10^-len day; if the interval is narrower than a nanosecond and contains
+// none, the floor of its start (SPEC section 3).
+func fracToNs(digits string) int64 {
+	floor, rem, p := fracParts(digits)
+	if rem != 0 && p-rem < 864 { // ceil(start) < start + width
+		return floor + 1
+	}
+	return floor
+}
+
+// fracToNsNegative is the same rule for a negative day count -(n + 0.D), whose interval
+// starts at -(n + D x 10^-len) days and runs toward zero: it returns how many nanoseconds
+// to go back from -n days.
+func fracToNsNegative(digits string) int64 {
+	floor, rem, _ := fracParts(digits)
+	if rem < 864 { // the ceiling of the (negative) start lies inside the interval
+		return floor
+	}
+	return floor + 1
 }
 
 // smallInt parses up to 15 ASCII digits.
@@ -71,7 +94,9 @@ func optionalFraction(s string, max int) (digits string, ok bool) {
 
 // Parse reads a stamp ("2026@346.534"), a date ("2026@346"), the restricted form
 // ("2026emt346.534") or a labelled day count ("mjd61384.534", "MJD 61384.534") and
-// returns the START of the interval it names, floored to the nanosecond.
+// returns the earliest nanosecond inside the interval it names (for up to 11 fraction
+// digits that is exactly the interval's start). Consequently i.Stamp(p) parses back to
+// exactly i for p >= 14, and Parse(s) formats back to exactly s.
 //
 // Parsing is strict: the whole string must match, with no surrounding white space, no
 // sign on non-negative years, ASCII digits only, and the day must exist in that
@@ -124,8 +149,7 @@ func parseStamp(s string) (Instant, error) {
 	if neg {
 		y = -y
 	}
-	ns, _ := fracToNs(frac)
-	return Date(int(y), int(smallInt(day)), ns)
+	return Date(int(y), int(smallInt(day)), fracToNs(frac))
 }
 
 func parseMJD(s string) (Instant, error) {
@@ -154,14 +178,10 @@ func parseMJD(s string) (Instant, error) {
 		return Instant{}, ErrRange
 	}
 	m := smallInt(whole)
-	ns, exact := fracToNs(frac)
 	if !neg {
-		return FromUnixDay(m-MJDUnixEpoch, ns)
+		return FromUnixDay(m-MJDUnixEpoch, fracToNs(frac))
 	}
-	// -(m + f) floored to the nanosecond is -m days minus ceil(f) nanoseconds.
-	if !exact {
-		ns++
-	}
+	ns := fracToNsNegative(frac)
 	day := -m - MJDUnixEpoch
 	if ns > 0 {
 		day--
@@ -176,8 +196,8 @@ func ParseURL(s string) (Instant, error) {
 }
 
 // ParseTimeOfDay reads a time alone ("534emt", "534.12emt", or the prose form "534 EMT")
-// and returns nanoseconds since the start of the day, floored. A time alone is not an
-// instant: it has no date.
+// and returns nanoseconds since the start of the day (the earliest nanosecond inside
+// the named interval). A time alone is not an instant: it has no date.
 func ParseTimeOfDay(s string) (nsOfDay int64, err error) {
 	switch {
 	case strings.HasSuffix(s, " EMT"):
@@ -194,8 +214,7 @@ func ParseTimeOfDay(s string) (nsOfDay int64, err error) {
 	if !ok {
 		return 0, ErrSyntax
 	}
-	ns, _ := fracToNs(s[:3] + frac)
-	return ns, nil
+	return fracToNs(s[:3] + frac), nil
 }
 
 // IsStamp reports whether s is a valid stamp or date in the '@' form ("2026@346.534").

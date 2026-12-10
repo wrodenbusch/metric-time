@@ -20,7 +20,7 @@ go install earthmetrictime.com/go/emt/cmd/emt@latest   # optional command-line t
 i := emt.FromTime(time.Now())            // or emt.Now()
 fmt.Println(i)                           // 2026@346.53412   (5 fraction digits)
 fmt.Println(i.Stamp(3), i.TimeOfDay(3))  // 2026@346.534 534emt
-j, err := emt.Parse("2026@346.534")      // strict; the start of the interval it names
+j, err := emt.Parse("2026@346.534")      // strict; the earliest instant in the interval
 fmt.Println(j.Time(), j.WeekYear(), j.Day(), err)
 ```
 
@@ -43,17 +43,17 @@ quarters all count from 0.
 | `int64` Unix nanoseconds | `i.UnixNano()` → `(ns, ok)` | `emt.FromUnixNano(ns)` | `ok` is false outside 1677–2262. |
 | `*big.Int` Unix nanoseconds | `i.BigUnixNano()` | `emt.FromBigUnixNano(n)` | Any instant in range. |
 | `fmt.Stringer` | `i.String()` | — | The stamp with 5 fraction digits. |
-| `encoding.TextMarshaler` / `TextUnmarshaler` | `MarshalText` | `UnmarshalText` | 18-digit stamp; see the note below. |
+| `encoding.TextMarshaler` / `TextUnmarshaler` | `MarshalText` | `UnmarshalText` | 18-digit stamp; exact round trip. |
 | `encoding/json` | via `MarshalText` | via `UnmarshalText` | A JSON string; works as a map key. |
 | `database/sql` `driver.Valuer` / `sql.Scanner` | `Value()` → `time.Time` | `Scan(time.Time \| string \| []byte)` | Stored as the native timestamp. |
 | `log/slog` `LogValuer` | `LogValue()` | — | A group `{iso: RFC 3339, emt: stamp}` (SPEC §4.3). |
 | `time.Weekday` | `i.GoWeekday()` | — | `i.Weekday()` itself is 0 = Monday. |
 
-**A stamp is a reading, not a lossless encoding.** A day is not a power-of-ten number of nanoseconds,
-fractions are truncated when written and floored when read, so `Instant` → text → `Instant` can come
-back one nanosecond early (even for whole seconds). Store the
-instant itself (`Value()`, `Time()`, `UnixNano()`) where exactness matters and carry the stamp
-alongside. That is why `Value()` returns a `time.Time` and not a string.
+**Exactness.** A stamp names an interval, and `Parse` returns the earliest nanosecond inside it. With
+14 or more fraction digits that is the original instant, so the 18-digit text and JSON forms
+round-trip exactly; shorter stamps (`i.Stamp(3)`) are readings and parse to the start of the
+millidays they name. `Value()` still returns a `time.Time`, so that databases store, sort and index a
+native timestamp.
 
 ## Range and representation
 

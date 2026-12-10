@@ -62,10 +62,9 @@ from 0.
 Floating-point time points are rejected at compile time: EMT instants are never carried as binary
 floating point.
 
-**A stamp is a reading, not a lossless encoding.** A day is not a power-of-ten number of nanoseconds,
-fractions are truncated when written and floored when read, so `parse(t.stamp(18))` is `t` or one
-nanosecond earlier (even for whole seconds). Store `unix_ns_string()` or a native timestamp where
-exactness matters and carry the stamp alongside.
+**Exactness.** A stamp names an interval, and parsing returns the earliest nanosecond inside it. With
+14 or more fraction digits that is the original instant, so `emt::parse(t.stamp(18)) == t`; shorter
+stamps (`t.stamp(3)`) are readings and parse to the start of the millidays they name.
 
 ## Range and representation
 

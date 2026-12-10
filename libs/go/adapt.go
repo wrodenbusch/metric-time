@@ -18,10 +18,8 @@ var (
 // Instant becomes a JSON string, and works as a map key) and encoding/xml. The text is
 // the stamp with all 18 fraction digits.
 //
-// A stamp is a reading, not a lossless encoding: fractions of a day are truncated when
-// written and floored when read, so UnmarshalText(MarshalText(i)) is i or i minus one
-// nanosecond. Where exact round trips matter, store the instant itself (Time, UnixNano,
-// or Value for databases) and carry the stamp alongside it.
+// With 14 or more fraction digits a stamp carries a nanosecond instant exactly, so
+// UnmarshalText(MarshalText(i)) == i. (Shorter stamps are readings, not encodings.)
 func (i Instant) MarshalText() ([]byte, error) {
 	return i.AppendFormat(make([]byte, 0, 40), FormStamp, MaxPrecision)
 }
@@ -39,8 +37,8 @@ func (i *Instant) UnmarshalText(text []byte) error {
 
 // Value implements database/sql/driver.Valuer. The instant is stored as a UTC
 // time.Time, the database's native timestamp, so that it round-trips exactly (to the
-// column's resolution) and sorts and compares correctly; a stamp string would do
-// neither (see MarshalText). Use Stamp to store a human-readable column as well.
+// column's resolution) and sorts, compares and indexes as a time; stamp strings only
+// sort correctly for week-years 0000-9999. Use Stamp to store a readable column as well.
 func (i Instant) Value() (driver.Value, error) { return i.Time(), nil }
 
 // Scan implements database/sql.Scanner. It accepts a time.Time, or a string or []byte

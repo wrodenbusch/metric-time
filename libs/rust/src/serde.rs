@@ -4,10 +4,9 @@
 //! `"2026@346.534000000000000000"`, and deserializes with the strict parser (stamp,
 //! restricted or MJD form).
 //!
-//! **A stamp is a reading, not a lossless encoding.** Fractions of a day are truncated
-//! when written and floored when read, and a day is not a power of ten nanoseconds, so
-//! a value read back is either the original or one nanosecond earlier. Where exact round
-//! trips matter, use [`unix_nanos`] for the field and carry the stamp alongside it:
+//! With 14 or more fraction digits a stamp carries a nanosecond instant exactly, so this
+//! round trip is lossless. [`unix_nanos`] is an alternative for consumers that want a
+//! plain integer:
 //!
 //! ```
 //! use earthmetrictime::Emt;
@@ -91,7 +90,7 @@ impl<'de> de::Deserialize<'de> for Duration {
     }
 }
 
-/// Exact (de)serialization of an [`Emt`] as Unix nanoseconds in a decimal string, for
+/// (De)serialization of an [`Emt`] as Unix nanoseconds in a decimal string, for
 /// `#[serde(with = "earthmetrictime::serde::unix_nanos")]`. A string rather than a
 /// number because JSON numbers are binary floating point in most readers.
 pub mod unix_nanos {

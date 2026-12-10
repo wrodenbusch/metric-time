@@ -173,23 +173,41 @@ constexpr std::uint64_t small_int(std::string_view digits) noexcept {
     return v;
 }
 
-struct frac_ns {
-    std::int64_t ns;
-    bool exact;
+struct frac_parts_t {
+    std::int64_t floor;  // whole nanoseconds below the interval start
+    std::uint64_t rem;   // the start is floor + rem / p nanoseconds
+    std::uint64_t p;     // and the interval is 864 / p nanoseconds wide
 };
 
-/// 0-18 fraction digits of a day -> nanoseconds, floored. nanos_per_day is 864 x 10^11,
-/// which keeps D x 864 x 10^11 / 10^len inside 64 bits.
-constexpr frac_ns frac_to_ns(std::string_view digits) noexcept {
+/// 0-18 fraction digits of a day. nanos_per_day is 864 x 10^11, which keeps
+/// D x 864 x 10^11 / 10^len inside 64 bits. Up to 11 digits the interval start is a whole
+/// nanosecond (rem 0, p 1).
+constexpr frac_parts_t frac_parts(std::string_view digits) noexcept {
     std::uint64_t d = small_int(digits);
     if (digits.size() <= 11) {
         for (std::size_t k = digits.size(); k < 11; ++k) d *= 10;
-        return {static_cast<std::int64_t>(d * 864), true};
+        return {static_cast<std::int64_t>(d * 864), 0, 1};
     }
     std::uint64_t p = 1;
     for (std::size_t k = 11; k < digits.size(); ++k) p *= 10;  // at most 10^7
     const std::uint64_t hi = d / p, lo = d % p, t = lo * 864;
-    return {static_cast<std::int64_t>(hi * 864 + t / p), t % p == 0};
+    return {static_cast<std::int64_t>(hi * 864 + t / p), t % p, p};
+}
+
+/// The earliest whole nanosecond inside the interval the digits name,
+/// [D, D+1) x 10^-len day; if the interval is narrower than a nanosecond and contains
+/// none, the floor of its start (SPEC section 3).
+constexpr std::int64_t frac_to_ns(std::string_view digits) noexcept {
+    const frac_parts_t f = frac_parts(digits);
+    return f.floor + ((f.rem != 0 && f.p - f.rem < 864) ? 1 : 0);  // ceil(start) < start + width
+}
+
+/// The same rule for a negative day count -(n + 0.D), whose interval starts at
+/// -(n + D x 10^-len) days and runs toward zero: how many nanoseconds to go back from
+/// -n days.
+constexpr std::int64_t frac_to_ns_negative(std::string_view digits) noexcept {
+    const frac_parts_t f = frac_parts(digits);
+    return f.floor + (f.rem < 864 ? 0 : 1);
 }
 
 /// The rest of a string that must be empty or '.' followed by 1 to max digits.
@@ -772,7 +790,7 @@ constexpr parsed parse_stamp(std::string_view s, bool url) noexcept {
                                : static_cast<std::int64_t>(small_int(year));
     const std::int64_t d = static_cast<std::int64_t>(small_int(day));
     if (d >= year_length(y)) return parse_failed(errc::range);
-    return make_day(year_start(y) + d, frac_to_ns(frac).ns);
+    return make_day(year_start(y) + d, frac_to_ns(frac));
 }
 
 constexpr parsed parse_mjd(std::string_view s) noexcept {
@@ -788,10 +806,8 @@ constexpr parsed parse_mjd(std::string_view s) noexcept {
     if (neg && all_zero(whole) && all_zero(frac)) return parse_failed(errc::syntax);  // negative zero
     if (n > 15) return parse_failed(errc::range);
     const std::int64_t m = static_cast<std::int64_t>(small_int(whole));
-    const frac_ns f = frac_to_ns(frac);
-    if (!neg) return make_day(m - mjd_unix_epoch, f.ns);
-    // -(m + f) floored to the nanosecond is -m days minus ceil(f) nanoseconds.
-    std::int64_t ns = f.ns + (f.exact ? 0 : 1);
+    if (!neg) return make_day(m - mjd_unix_epoch, frac_to_ns(frac));
+    std::int64_t ns = frac_to_ns_negative(frac);
     std::int64_t day = -m - mjd_unix_epoch;
     if (ns > 0) {
         --day;
@@ -809,8 +825,9 @@ constexpr parsed parse_any(std::string_view s, bool url) noexcept {
 
 /// Parses a stamp ("2026@346.534"), a date ("2026@346"), the restricted form
 /// ("2026emt346.534") or a labelled day count ("mjd61384.534", "MJD 61384.534") and
-/// returns the START of the interval it names, floored to the nanosecond. Returns
-/// nullopt on any error.
+/// returns the earliest nanosecond inside the interval it names (for up to 11 fraction
+/// digits that is exactly the interval's start), so parse(t.stamp(p)) == t for p >= 14
+/// and a parsed string formats back to itself. Returns nullopt on any error.
 ///
 /// Parsing is strict: the whole string must match, with no surrounding white space, no
 /// sign on non-negative years, ASCII digits only, and the day must exist in that
@@ -842,7 +859,8 @@ constexpr instant parse_url(std::string_view s) {
 }
 
 /// Parses a time alone ("534emt", "534.12emt", or the prose form "534 EMT") into
-/// nanoseconds since the start of the day, floored. A time alone is not an instant.
+/// nanoseconds since the start of the day (the earliest nanosecond inside the named
+/// interval). A time alone is not an instant.
 constexpr std::optional<std::int64_t> try_parse_time(std::string_view s) noexcept {
     if (detail::ends_with(s, " EMT"))
         s.remove_suffix(4);
@@ -857,7 +875,7 @@ constexpr std::optional<std::int64_t> try_parse_time(std::string_view s) noexcep
     std::size_t n = 0;
     for (char c : s.substr(0, 3)) digits[n++] = c;
     for (char c : decimals) digits[n++] = c;
-    return detail::frac_to_ns(std::string_view(digits, n)).ns;
+    return detail::frac_to_ns(std::string_view(digits, n));
 }
 
 /// As try_parse_time, but throws error(errc::syntax).

@@ -16,11 +16,30 @@ fn all_zero(s: &[u8]) -> bool {
     s.iter().all(|&c| c == b'0')
 }
 
-/// 0–18 fraction digits of a day -> (nanoseconds floored, whether nothing was lost).
-fn frac_to_ns(digits: &[u8]) -> (u64, bool) {
+/// 0–18 fraction digits of a day: the interval they name starts at `floor + rem / pow`
+/// nanoseconds and is `NANOS_PER_DAY / pow` nanoseconds wide.
+fn frac_parts(digits: &[u8]) -> (u64, u128, u128) {
     let scaled = u128::from(small_int(digits)) * u128::from(NANOS_PER_DAY); // < 8.64e31
     let pow = 10u128.pow(digits.len() as u32);
-    ((scaled / pow) as u64, scaled % pow == 0)
+    ((scaled / pow) as u64, scaled % pow, pow)
+}
+
+/// The earliest whole nanosecond inside the interval the digits name,
+/// `[D, D+1) × 10^-len` day; if the interval is narrower than a nanosecond and contains
+/// none, the floor of its start (SPEC section 3).
+fn frac_to_ns(digits: &[u8]) -> u64 {
+    let (floor, rem, pow) = frac_parts(digits);
+    // ceil(start) < start + width
+    floor + u64::from(rem != 0 && pow - rem < u128::from(NANOS_PER_DAY))
+}
+
+/// The same rule for a negative day count `-(n + 0.D)`, whose interval starts at
+/// `-(n + D × 10^-len)` days and runs toward zero: how many nanoseconds to go back from
+/// `-n` days.
+fn frac_to_ns_negative(digits: &[u8]) -> u64 {
+    let (floor, rem, _) = frac_parts(digits);
+    // The ceiling of the (negative) start lies inside the interval when rem < width * pow.
+    floor + u64::from(rem >= u128::from(NANOS_PER_DAY))
 }
 
 /// The rest of a string that must be empty or `.` followed by 1 to `max` digits.
@@ -75,7 +94,7 @@ fn parse_stamp(s: &[u8], url: bool) -> Result<Emt, Error> {
     Emt::from_week_year_day(
         if neg { -y } else { y },
         small_int(day) as u16,
-        frac_to_ns(frac).0,
+        frac_to_ns(frac),
     )
 }
 
@@ -104,14 +123,10 @@ fn parse_mjd(s: &[u8]) -> Result<Emt, Error> {
         return Err(Error::Range);
     }
     let m = small_int(whole) as i64;
-    let (mut ns, exact) = frac_to_ns(frac);
     if !neg {
-        return Emt::from_unix_day(m - MJD_UNIX_EPOCH, ns);
+        return Emt::from_unix_day(m - MJD_UNIX_EPOCH, frac_to_ns(frac));
     }
-    // -(m + f) floored to the nanosecond is -m days minus ceil(f) nanoseconds.
-    if !exact {
-        ns += 1;
-    }
+    let mut ns = frac_to_ns_negative(frac);
     let mut day = -m - MJD_UNIX_EPOCH;
     if ns > 0 {
         day -= 1;
@@ -123,7 +138,10 @@ fn parse_mjd(s: &[u8]) -> Result<Emt, Error> {
 impl Emt {
     /// Parses a stamp (`2026@346.534`), a date (`2026@346`), the restricted form
     /// (`2026emt346.534`) or a labelled day count (`mjd61384.534`, `MJD 61384.534`) and
-    /// returns the **start** of the interval it names, floored to the nanosecond.
+    /// returns the **earliest nanosecond inside the interval it names** (for up to 11
+    /// fraction digits that is exactly the interval's start). Consequently
+    /// `Emt::parse(&t.stamp(p)) == Ok(t)` for `p >= 14`, and a parsed string formats back
+    /// to itself.
     ///
     /// Parsing is strict: the whole string must match, with no surrounding white space,
     /// no sign on non-negative years, ASCII digits only, and the day must exist in that
@@ -166,7 +184,8 @@ impl core::str::FromStr for Emt {
 }
 
 /// Parses a time alone (`534emt`, `534.12emt`, or the prose form `534 EMT`) into
-/// nanoseconds since the start of the day, floored. A time alone is not an instant.
+/// nanoseconds since the start of the day (the earliest nanosecond inside the named
+/// interval). A time alone is not an instant.
 ///
 /// ```
 /// use earthmetrictime::parse_time_of_day;
@@ -187,7 +206,7 @@ pub fn parse_time_of_day(s: &str) -> Result<u64, Error> {
     let mut digits = [0u8; MAX_PRECISION as usize];
     digits[..3].copy_from_slice(millidays);
     digits[3..3 + decimals.len()].copy_from_slice(decimals);
-    Ok(frac_to_ns(&digits[..3 + decimals.len()]).0)
+    Ok(frac_to_ns(&digits[..3 + decimals.len()]))
 }
 
 /// Whether `s` is a valid stamp or date in the `@` form (`2026@346.534`).

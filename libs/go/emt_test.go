@@ -62,6 +62,22 @@ func refMJD(ns *big.Int, prec int) string {
 	return "mjd" + sign + whole.String() + "." + pad(frac.String(), prec)
 }
 
+// refEarliest is the reference's _earliest: the earliest whole nanosecond inside
+// [units/scale, (units+1)/scale) days, or the floor of the start if there is none.
+func refEarliest(units, scale *big.Int) *big.Int {
+	start := new(big.Int).Mul(units, bigDay)
+	c, m := new(big.Int).DivMod(start, scale, new(big.Int)) // floor
+	if m.Sign() == 0 {
+		return c
+	}
+	ceil := new(big.Int).Add(c, big.NewInt(1))
+	end := new(big.Int).Add(start, bigDay) // (units + 1) * day
+	if new(big.Int).Mul(ceil, scale).Cmp(end) < 0 {
+		return ceil
+	}
+	return c
+}
+
 func refParseMJD(s string) *big.Int { // s is known to be valid
 	s = strings.TrimPrefix(strings.TrimPrefix(s, "mjd"), "-")
 	whole, frac, _ := strings.Cut(s, ".")
@@ -120,18 +136,18 @@ func TestPropertiesAgainstBigIntOracle(t *testing.T) {
 		if got != want {
 			t.Fatalf("Stamp(%d) of %v = %q, want %q", prec, i.BigUnixNano(), got, want)
 		}
-		// parse(format(t, p)) <= t < parse(format(t, p)) + 10^-p day + 1 ns, exactly, in
-		// big integers. SPEC section 3 states the bound without the "+ 1 ns", but that is
-		// false in the reference from 12 digits up, where 10^-p day is no longer a whole
-		// number of nanoseconds and the parsed value is floored to the nanosecond.
+		// parse(format(t, p)) <= t < parse(format(t, p)) + 10^-p day, exactly, in big
+		// integers; equality from 14 digits up; and format(parse(s), p) == s.
 		p, err := Parse(got)
 		if err != nil {
 			t.Fatalf("Parse(%q): %v", got, err)
 		}
 		diff := new(big.Int).Sub(i.BigUnixNano(), p.BigUnixNano())
-		// diff - 1 < day / 10^prec  <=>  (diff - 1) * 10^prec < day
-		bound := new(big.Int).Mul(new(big.Int).Sub(diff, big.NewInt(1)), pow10big(prec))
-		if diff.Sign() < 0 || bound.Cmp(bigDay) >= 0 || (prec <= 11 && new(big.Int).Mul(diff, pow10big(prec)).Cmp(bigDay) >= 0) {
+		if p.Stamp(prec) != got || (prec >= 14 && p != i) {
+			t.Fatalf("Parse(%q) = %v, which formats as %q", got, p.BigUnixNano(), p.Stamp(prec))
+		}
+		// diff < day / 10^prec  <=>  diff * 10^prec < day
+		if diff.Sign() < 0 || new(big.Int).Mul(diff, pow10big(prec)).Cmp(bigDay) >= 0 {
 			t.Fatalf("Parse(%q) is %s ns before the instant", got, diff)
 		}
 		if f.WeekYear != i.WeekYear() || p.WeekYear() != f.WeekYear || p.Day() != f.Day {
@@ -150,14 +166,13 @@ func TestPropertiesAgainstBigIntOracle(t *testing.T) {
 		if strings.HasPrefix(mjd, "mjd-") {
 			u.Neg(u)
 		}
-		u.Mul(u, bigDay)
-		u.Div(u, pow10big(prec))
+		u = refEarliest(u, pow10big(prec))
 		u.Sub(u, new(big.Int).Mul(big.NewInt(MJDUnixEpoch), bigDay))
 		if pm.BigUnixNano().Cmp(u) != 0 {
 			t.Fatalf("Parse(%q) = %s, reference formula gives %s", mjd, pm.BigUnixNano(), u)
 		}
-		if pm.After(i) {
-			t.Fatalf("Parse(%q) is after the instant", mjd)
+		if pm.After(i) || pm.MJD(prec) != mjd || (prec >= 14 && pm != i) {
+			t.Fatalf("Parse(%q) = %v, which formats as %q", mjd, pm.BigUnixNano(), pm.MJD(prec))
 		}
 
 		if prec >= 3 {
@@ -168,7 +183,7 @@ func TestPropertiesAgainstBigIntOracle(t *testing.T) {
 				want = all[:3] + "." + all[3:] + "emt"
 			}
 			ns, err := ParseTimeOfDay(tod)
-			if tod != want || err != nil || ns > f.NsOfDay {
+			if tod != want || err != nil || ns > f.NsOfDay || (prec >= 14 && ns != f.NsOfDay) || (Instant{0, ns}).TimeOfDay(prec) != tod {
 				t.Fatalf("TimeOfDay(%d) = %q (want %q), parsed %d, %v", prec, tod, want, ns, err)
 			}
 		}
@@ -178,10 +193,10 @@ func TestPropertiesAgainstBigIntOracle(t *testing.T) {
 			}
 		}
 
-		// Text round trip loses at most one nanosecond and never gains.
+		// The text round trip is exact.
 		b, _ := i.MarshalText()
 		var back Instant
-		if err := back.UnmarshalText(b); err != nil || back.After(i) || i.Sub(back) > 1 {
+		if err := back.UnmarshalText(b); err != nil || back != i {
 			t.Fatalf("text round trip of %s: %v, %v", b, back.BigUnixNano(), err)
 		}
 		if FromTime(i.Time()) != i {
@@ -517,21 +532,17 @@ func FuzzParse(f *testing.F) {
 			}
 			return
 		}
-		// Accepted: formatting at full precision and parsing again must not move forward,
-		// and must lose less than 10^-18 day (so at most one nanosecond).
+		// Accepted: 18 digits carry the instant exactly.
 		again, err := Parse(i.Stamp(MaxPrecision))
-		if err != nil || again.After(i) || i.Sub(again) > 1 {
+		if err != nil || again != i {
 			t.Fatalf("Parse(%q) = %v; re-parse gives %v, %v", s, i.BigUnixNano(), again.BigUnixNano(), err)
 		}
 		if m := reStamp.FindStringSubmatch(s); m != nil {
-			// A stamp parses to the day it names, and its digits are a prefix of the full reading.
-			full := i.Stamp(MaxPrecision)
+			// format(parse(s), p) == s whenever the named interval holds a whole nanosecond
+			// (always up to 13 digits); the date never changes.
 			canon := strings.Replace(s, "emt", "@", 1)
-			if !strings.HasPrefix(full, canon) && i.Stamp(len(m[5])) != canon {
-				// Flooring to the nanosecond can lower the last digits; the date never changes.
-				if !strings.HasPrefix(full, canon[:strings.Index(canon, "@")+4]) {
-					t.Fatalf("Parse(%q) landed on %s", s, full)
-				}
+			if got := i.Stamp(len(m[5])); got != canon && (len(m[5]) <= 13 || !strings.HasPrefix(got, canon[:strings.Index(canon, "@")+4])) {
+				t.Fatalf("Parse(%q) formats back as %q", s, got)
 			}
 		}
 	})

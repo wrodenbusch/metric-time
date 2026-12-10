@@ -243,22 +243,18 @@ fn serde() {
     ] {
         assert!(serde_json::from_str::<Duration>(bad).is_err(), "{bad}");
     }
-    // The stamp string loses at most one nanosecond; unix_nanos loses nothing.
-    let (mut lossy, mut total) = (0, 0);
+    // An 18-digit stamp carries the instant exactly.
+    let mut total = 0;
     for (e, ..) in vector_instants() {
-        let back: Emt = serde_json::from_str(&serde_json::to_string(&e).unwrap()).unwrap();
-        let lost = (e - back).as_nanos();
-        assert!((0..=1).contains(&lost), "{e}");
-        lossy += lost;
-        total += 1;
-        let exact = Event {
+        let event = Event {
             at: e,
             exact: e,
             took: e - t,
             maybe: Some(e),
         };
-        let back: Event = serde_json::from_str(&serde_json::to_string(&exact).unwrap()).unwrap();
-        assert_eq!((back.exact, back.took), (e, e - t));
+        let back: Event = serde_json::from_str(&serde_json::to_string(&event).unwrap()).unwrap();
+        assert_eq!(back, event);
+        total += 1;
     }
-    println!("serde: {lossy} of {total} vector instants come back one nanosecond early from a stamp string; all are exact via unix_nanos");
+    println!("serde: {total} vector instants round-trip exactly as stamp strings");
 }

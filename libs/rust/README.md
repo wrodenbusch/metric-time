@@ -20,7 +20,7 @@ The `emt` command-line tool: `cargo install --path libs/rust --features cli`.
 ```rust
 use earthmetrictime::{Duration, Emt};
 
-let t: Emt = "2026@346.534".parse()?;                 // strict; the start of the interval it names
+let t: Emt = "2026@346.534".parse()?;                 // strict; the earliest instant in the interval
 assert_eq!(t.to_string(), "2026@346.53400");          // 5 fraction digits by default
 assert_eq!(format!("{t:.3} {}", t.time_of_day(3)), "2026@346.534 534emt");
 assert_eq!((t.week_year(), t.day(), t.weekday()), (2026, 346, 3));
@@ -46,16 +46,16 @@ never by copying the year number. Days, weeks, weekdays (`0` = Monday) and quart
 | `chrono::DateTime<Tz>` | `chrono` | `DateTime::<Utc>::try_from(t)?` | `Emt::from(dt)` | about ±262,000 years |
 | `time::OffsetDateTime` | `time` | `OffsetDateTime::try_from(t)?` (UTC) | `Emt::from(odt)` | years ±9999 |
 | `jiff::Timestamp` | `jiff` | `Timestamp::try_from(t)?` | `Emt::from(ts)` | years −9999…9999 |
-| `serde` | `serde` | stamp string, 18 digits | strict parse | see below |
+| `serde` | `serde` | stamp string, 18 digits | strict parse | exact round trip |
 | `Display` / `FromStr` | — | `{}`, `{:.3}`, `{:.0}` | `"…".parse()` | |
 
 Every conversion goes through the instant; time zones and offsets are irrelevant.
 
-**A stamp is a reading, not a lossless encoding.** A day is not a power-of-ten number of nanoseconds,
-fractions are truncated when written and floored when read, so an `Emt` serialized as a stamp can come
-back one nanosecond early (even for whole seconds). Where exactness matters use
-`#[serde(with = "earthmetrictime::serde::unix_nanos")]`, which writes the nanosecond count as a decimal
-string, and carry the stamp alongside.
+**Exactness.** A stamp names an interval, and parsing returns the earliest nanosecond inside it. With
+14 or more fraction digits that is the original instant, so the 18-digit `serde` form round-trips
+exactly; shorter stamps (`t.stamp(3)`) are readings and parse to the start of the millidays they name.
+`#[serde(with = "earthmetrictime::serde::unix_nanos")]` is available for consumers that want the
+nanosecond count as a plain decimal string instead.
 
 ## Representation: `i128` nanoseconds
 

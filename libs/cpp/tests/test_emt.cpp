@@ -246,6 +246,31 @@ void test_durations(const json_min::value& v) {
     CHECK(throws(emt::errc::precision, [] { (void)emt::format_duration(ns(1), emt::unit::d, 19); }));
 }
 
+/// The roundtrip section pins the parse rule of SPEC section 3: the earliest nanosecond
+/// inside the named interval. From 14 digits up that is the original instant.
+void test_roundtrip(const json_min::value& v) {
+    CHECK_EQ(v["roundtrip"].array().size(), std::size_t{407});
+    for (const auto& c : v["roundtrip"].array()) {
+        const instant i = instant::from_unix_ns_string(c["unix_ns"].str());
+        for (int p : {12, 14, 18}) {
+            const std::string n = std::to_string(p);
+            const instant want = instant::from_unix_ns_string(c["parsed" + n].str());
+            const std::string& stamp = c["stamp" + n].str();
+            const std::string& mjd = c["mjd" + n].str();
+            CHECK_EQ(i.stamp(p), stamp);
+            CHECK_EQ(i.mjd(p), mjd);
+            CHECK_NOTE(emt::try_parse(stamp) == std::optional<instant>(want), stamp);
+            CHECK_NOTE(emt::try_parse(mjd) == std::optional<instant>(want), mjd);
+            CHECK_EQ(want.stamp(p), stamp);
+            CHECK_EQ(want.mjd(p), mjd);
+            CHECK_NOTE(p < 14 || want == i, stamp);
+        }
+        CHECK_EQ(i.time(18), c["time18"].str());
+        CHECK_NOTE(emt::try_parse_time(c["time18"].str()) == std::optional<std::int64_t>(i.ns_of_day()),
+                   c["time18"].str());
+    }
+}
+
 // ---------- properties against the reference formulas in 128-bit arithmetic ----------
 
 #ifdef __SIZEOF_INT128__
@@ -317,8 +342,8 @@ void test_properties() {
         const std::string mjd = i.mjd(p);
         CHECK_EQ(mjd, mjd_want);
 
-        // parse(format(t, p)) <= t < parse(format(t, p)) + 10^-p day + 1 ns. (SPEC section 3
-        // gives the bound without "+ 1 ns"; that holds only up to 11 digits.)
+        // parse(format(t, p)) <= t < parse(format(t, p)) + 10^-p day; equality from 14
+        // digits up; and format(parse(s), p) == s.
         for (const std::string& text : {stamp, i.restricted(p), mjd}) {
             const auto back = emt::try_parse(text);
             CHECK_NOTE(back.has_value(), text);
@@ -328,8 +353,11 @@ void test_properties() {
             CHECK_NOTE(near, text);
             if (!near) continue;
             const u128 diff = static_cast<u128>((i - *back).count());
-            CHECK_NOTE(diff == 0 || (diff - 1) * pow10(p) < day, text);
-            if (p <= 11) CHECK_NOTE(diff * pow10(p) < day, text);
+            CHECK_NOTE(diff * pow10(p) < day, text);
+            CHECK_NOTE(p < 14 || diff == 0, text);
+            const emt::form shape = text[0] == 'm' ? emt::form::mjd
+                                : text.find('@') == std::string::npos ? emt::form::restricted : emt::form::stamp;
+            CHECK_EQ(back->format(shape, p), text);
         }
         CHECK(emt::try_parse_url(i.url(p)) == emt::try_parse(stamp));
         CHECK(emt::is_stamp(stamp) && !emt::is_stamp(i.restricted(p)) && !emt::is_stamp(i.short_stamp(p)));
@@ -337,7 +365,7 @@ void test_properties() {
             const std::string t = frac.substr(0, 3) + (p > 3 ? "." + frac.substr(3) : "") + "emt";
             CHECK_EQ(i.time(p), t);
             const auto back = emt::try_parse_time(t);
-            CHECK(back && *back <= tod);
+            CHECK(back && *back <= tod && (p < 14 || *back == tod));
         }
         if (p >= 1) {
             CHECK_EQ(i.clock(p), "." + frac);
@@ -564,6 +592,7 @@ int main(int argc, char** argv) {
         test_parse(v);
         test_years(v);
         test_durations(v);
+        test_roundtrip(v);
         test_properties();
         test_arithmetic();
         test_precision_and_ranges();

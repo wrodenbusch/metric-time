@@ -61,25 +61,23 @@ fn format_then_parse_names_the_containing_interval() {
         assert_eq!(stamp, want.as_str());
         assert_eq!(format!("{e:.prec$}", prec = p as usize), want);
 
-        // parse(format(t, p)) <= t < parse(format(t, p)) + 10^-p day + 1 ns. (SPEC section 3
-        // states the bound without "+ 1 ns"; that holds only up to 11 digits, while 10^-p
-        // day is still a whole number of nanoseconds.)
-        for text in [stamp, e.restricted(p), e.mjd(p)] {
+        // parse(format(t, p)) <= t < parse(format(t, p)) + 10^-p day; equality from 14
+        // digits up; and format(parse(s), p) == s.
+        for (form, text) in [
+            (Form::Stamp, stamp),
+            (Form::Restricted, e.restricted(p)),
+            (Form::Mjd, e.mjd(p)),
+        ] {
             let back = Emt::parse(&text).unwrap_or_else(|err| panic!("{}: {err}", &*text));
             let diff = (e - back).as_nanos();
             assert!(diff >= 0, "{} parses after the instant", &*text);
             assert!(
-                (diff - 1) * 10i128.pow(p.into()) < DAY,
+                diff * 10i128.pow(p.into()) < DAY,
                 "{} parses {diff} ns early",
                 &*text
             );
-            if p <= 11 {
-                assert!(
-                    diff * 10i128.pow(p.into()) < DAY,
-                    "{} parses {diff} ns early",
-                    &*text
-                );
-            }
+            assert!(p < 14 || diff == 0, "{} does not round-trip", &*text);
+            assert_eq!(back.format(form, p).unwrap(), text);
         }
         assert_eq!(Emt::parse_url(&e.url(p)), Emt::parse(&stamp));
         assert!(is_stamp(&stamp));
@@ -94,7 +92,7 @@ fn format_then_parse_names_the_containing_interval() {
             };
             assert_eq!(e.time_of_day(p), want.as_str());
             let ns = parse_time_of_day(&want).unwrap();
-            assert!(ns <= f.ns_of_day);
+            assert!(ns <= f.ns_of_day && (p < 14 || ns == f.ns_of_day));
         }
         if p >= 1 {
             assert_eq!(
@@ -263,7 +261,7 @@ fn mutated_strings_never_panic_and_agree_with_the_grammar() {
                 accepted += 1;
                 assert!(well_formed, "accepted {text:?}");
                 let again = Emt::parse(&e.stamp(18)).unwrap();
-                assert!(again <= e && (e - again).as_nanos() <= 1, "{text:?}");
+                assert_eq!(again, e, "{text:?}");
             }
             Err(Error::Syntax) => rejected += 1,
             Err(Error::Range) => {

@@ -69,6 +69,7 @@ type vectorFile struct {
 		Clamped        bool `json:"clamped"`
 	} `json:"plus_years"`
 	Durations []map[string]string `json:"durations"`
+	Roundtrip []map[string]string `json:"roundtrip"`
 }
 
 func loadVectors(t testing.TB) *vectorFile {
@@ -290,6 +291,53 @@ func TestVectorsDurations(t *testing.T) {
 			if got, err := FormatDuration(d, f.unit, f.prec); err != nil || got != c[f.key] {
 				t.Errorf("FormatDuration(%d, %s) = %q, %v; want %q", d, f.key, got, err, c[f.key])
 			}
+		}
+	}
+}
+
+// The roundtrip section pins the parse rule of SPEC section 3: the earliest nanosecond
+// inside the named interval. From 14 digits up that is the original instant.
+func TestVectorsRoundtrip(t *testing.T) {
+	v := loadVectors(t)
+	if len(v.Roundtrip) != 407 {
+		t.Fatalf("unexpected case count: %d", len(v.Roundtrip))
+	}
+	for _, c := range v.Roundtrip {
+		i := mustBig(t, c["unix_ns"])
+		for _, p := range []struct {
+			prec int
+			n    string
+		}{{12, "12"}, {14, "14"}, {18, "18"}} {
+			want := mustBig(t, c["parsed"+p.n])
+			if got := i.Stamp(p.prec); got != c["stamp"+p.n] {
+				t.Errorf("%s: Stamp(%d) = %q, want %q", c["unix_ns"], p.prec, got, c["stamp"+p.n])
+			}
+			if got := i.MJD(p.prec); got != c["mjd"+p.n] {
+				t.Errorf("%s: MJD(%d) = %q, want %q", c["unix_ns"], p.prec, got, c["mjd"+p.n])
+			}
+			for _, s := range []string{c["stamp"+p.n], c["mjd"+p.n]} {
+				got, err := Parse(s)
+				if err != nil || got != want {
+					t.Errorf("Parse(%q) = %v, %v; want %s", s, got.BigUnixNano(), err, c["parsed"+p.n])
+				}
+			}
+			if p.prec >= 14 && want != i {
+				t.Errorf("%s: vector says %d digits do not round-trip", c["unix_ns"], p.prec)
+			}
+			if want.Stamp(p.prec) != c["stamp"+p.n] || want.MJD(p.prec) != c["mjd"+p.n] {
+				t.Errorf("%s: format(parse(s)) != s at %d digits", c["unix_ns"], p.prec)
+			}
+		}
+		if got := i.TimeOfDay(18); got != c["time18"] {
+			t.Errorf("%s: TimeOfDay(18) = %q, want %q", c["unix_ns"], got, c["time18"])
+		}
+		if ns, err := ParseTimeOfDay(c["time18"]); err != nil || ns != i.NsOfDay() {
+			t.Errorf("ParseTimeOfDay(%q) = %d, %v; want %d", c["time18"], ns, err, i.NsOfDay())
+		}
+		b, _ := i.MarshalText()
+		var back Instant
+		if err := back.UnmarshalText(b); err != nil || back != i {
+			t.Errorf("%s: text round trip gives %v, %v", c["unix_ns"], back.BigUnixNano(), err)
 		}
 	}
 }

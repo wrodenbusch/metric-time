@@ -243,3 +243,26 @@ fn durations() {
         assert_eq!(d.format(Unit::Microdays, 0).unwrap(), s(c, "ud0"), "{c}");
     }
 }
+
+/// The `roundtrip` section pins the parse rule of SPEC section 3: the earliest nanosecond
+/// inside the named interval. From 14 digits up that is the original instant.
+#[test]
+fn roundtrip() {
+    let v = vectors();
+    for c in list(&v, "roundtrip", 407) {
+        let e = Emt::from_unix_nanos(big(c, "unix_ns")).unwrap();
+        for p in [12u8, 14, 18] {
+            let want = Emt::from_unix_nanos(big(c, &format!("parsed{p}"))).unwrap();
+            let (stamp, mjd) = (s(c, &format!("stamp{p}")), s(c, &format!("mjd{p}")));
+            assert_eq!(e.stamp(p), stamp, "{c}");
+            assert_eq!(e.mjd(p), mjd, "{c}");
+            assert_eq!(Emt::parse(stamp), Ok(want), "{stamp}");
+            assert_eq!(Emt::parse(mjd), Ok(want), "{mjd}");
+            assert_eq!(want.stamp(p), stamp, "format(parse(s)) != s");
+            assert_eq!(want.mjd(p), mjd, "format(parse(s)) != s");
+            assert!(p < 14 || want == e, "{c}");
+        }
+        assert_eq!(e.time_of_day(18), s(c, "time18"), "{c}");
+        assert_eq!(parse_time_of_day(s(c, "time18")), Ok(e.ns_of_day()), "{c}");
+    }
+}

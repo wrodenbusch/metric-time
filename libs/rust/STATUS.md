@@ -10,14 +10,14 @@ versions resolved in `Cargo.lock`: serde 1.0.230, chrono 0.4.45, time 0.3.55, ji
 |---|---|---|
 | Formatting | `cargo fmt --check` | clean |
 | Lints | `cargo clippy --all-targets -- -D warnings` with `--all-features`, `--no-default-features` and default features | clean |
-| Shared vectors, read from `../../vectors/vectors.json` | `cargo test` with `--all-features`, `--no-default-features` and default features | **6576 of 6576 instants pass field-for-field, 0 skipped**, in all three configurations. All 29 `parse_ok`, 41 `parse_bad`, 3 `parse_url_ok`, 9 `time_ok`, 17 `time_bad`, 863 `years`, 9 `plus_years`, 9 `durations` pass. |
+| Shared vectors, read from `../../vectors/vectors.json` | `cargo test` with `--all-features`, `--no-default-features` and default features | **6576 of 6576 instants pass field-for-field, 0 skipped**, in all three configurations. All 29 `parse_ok`, 41 `parse_bad`, 3 `parse_url_ok`, 9 `time_ok`, 17 `time_bad`, 863 `years`, 9 `plus_years`, 9 `durations` and 407 `roundtrip` rows (SPEC draft 2: parsing returns the earliest nanosecond in the named interval) pass. |
 | Properties | same runs | 200,000 random instants × random precision 0–18 against the reference's formulas in `u128`; 300,000 duration formats against the reference formula; 400,000 mutated strings checked against an independent recogniser of the grammar (no panics, same accept/reject). |
 | `no_std` | `cargo build --no-default-features --target thumbv7em-none-eabihf`, also with `--features serde,chrono,time,jiff` | builds for a target with no `std` |
 | `SystemTime` | `--all-features` and default | all 6576 vector instants round-trip (Linux). |
 | `chrono` | `--all-features` | 6576 of 6576 round-trip; week-year, ISO week and weekday agree with chrono's own `iso_week()`. |
 | `time` | `--all-features` | 6384 round-trip and agree with `to_iso_week_date()`; **192 skipped** (outside the crate's ±9999 years). |
 | `jiff` | `--all-features` | 6381 round-trip and agree with `iso_week_date()`; **195 skipped** (outside jiff's range). |
-| `serde` | `--all-features` | JSON round trip; 3760 of the 6576 instants come back one nanosecond early through a stamp string (expected, see README), all are exact through `serde::unix_nanos`. |
+| `serde` | `--all-features` | JSON round trip; all 6576 instants round-trip exactly as 18-digit stamp strings and through `serde::unix_nanos`. |
 | Doc examples | same runs | 10 doc-tests (9 without `serde`), including the README example, which is compiled and run. |
 | Docs | `RUSTDOCFLAGS="-D warnings" cargo doc --all-features --no-deps` | clean |
 | `emt` binary | `cargo build --release --features cli`, run by hand and by the cross-check | works |
