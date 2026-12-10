@@ -78,6 +78,28 @@ for ns in [1, -1, 2, 999, 86_399_999, 123_456_789_012_345, -5_400_000_000_001, 7
         if (unit, p) != ("d", 6): assert back == ns, (ns, unit, p, t, back)
         row[f"{unit}{p}"] = t; row[f"parsed_{unit}{p}"] = str(back)
     dur_rt.append(row)
+words_rows = []
+for (y_, d_) in [(2026, dd) for dd in range(371)] + [(2025, 0), (2025, 363), (-1, 0), (0, 363), (9999, 100), (2020, 370)]:
+    row = {"week_year": y_, "day": d_, **e.labels(y_, d_)}
+    for st in ("day", "quarter", "season", "year", "week", "display"):
+        row[st] = e.words(y_, d_, st)
+    words_rows.append(row)
+words_bad = ["the 11st Thursday of Q4 2026", "the 14th Thursday of Q4 2026", "leap Thursday 2025", "the 53rd Monday of 2025",
+             "thursday of week 50, 2026", "the 11th Thursday of Q5 2026", "The 11th Thursday of Q4 2026", "the 11th  Thursday of Q4 2026",
+             "2026 day 46", "2026 day 371", "the 0th Thursday of Q4 2026", "the 11th Thu of Q4 2026", "the 11th Thursday of Q4 02026",
+             "the 11th Thursday of Q4 2026 ", "the 11th Thursday of autumn 2026", "Thursday of week 0, 2026", "-0000 day 000"]
+for b in words_bad:
+    try: e.parse_words(b)
+    except ValueError: continue
+    raise SystemExit(f"words_bad accepted: {b!r}")
+recur = [{"week_year": 2026, "quarter_number": q, "n": n, "iso_weekday": w, "day": e.nth_weekday_of_quarter(2026, q, n, w)}
+         for q in (1, 2, 3, 4) for n in (1, 3, 13, -1, -2) for w in (1, 4, 7)]
+recur_year = [{"week_year": y_, "n": n_, "iso_weekday": w_, "day": e.nth_weekday_of_year(y_, n_, w_)} for y_ in (2025, 2026) for n_ in (1, 23, 52, -1) for w_ in (1, 3, 7)]
+recur_year.append({"week_year": 2026, "n": 53, "iso_weekday": 4, "day": e.nth_weekday_of_year(2026, 53, 4)})
+nextq = []
+for k in range(60):
+    t_ = e.to_unix_ns(2026, (k * 37) % 371) + (k * 7919) % D
+    nextq.append({"after_unix_ns": str(t_), "n": 3, "iso_weekday": 1, "next_unix_ns": str(e.next_quarterly(t_, 3, 1))})
 rt = []
 for ns in sorted(rng.sample(sorted(instants), 400)) + [1796906937000000000, 0, -1, 1, unix(1858, 11, 16, 6) + 1, unix(2026, 12, 10) + D - 1, unix(1858, 11, 15, 23, 59, 59, 999_999_999)]:
     row = {"unix_ns": str(ns)}
@@ -95,7 +117,7 @@ for ns in [0, 1, 86_400_000_000, 5_400_000_000_000, D, D * 7, -5_400_000_000_000
                  "md1": e.format_duration(ns, "md", 1), "md0": e.format_duration(ns, "md", 0), "ud0": e.format_duration(ns, "ud", 0)})
 
 out = {
-    "spec_version": "1.0-draft5",
+    "spec_version": "1.0-draft6",
     "notes": "All big integers are decimal strings. Fractions are truncated. See SPEC.md.",
     "instants": rows,
     "parse_ok": [{"input": s, "unix_ns": str(e.parse(s))} for s in parse_ok],
@@ -110,6 +132,11 @@ out = {
     "duration_ok": [{"input": x, "ns": str(e.parse_duration(x))} for x in dur_ok],
     "duration_bad": dur_bad,
     "duration_roundtrip": dur_rt,
+    "words": words_rows,
+    "words_bad": words_bad,
+    "recur_quarter": recur,
+    "recur_year": recur_year,
+    "next_quarterly": nextq,
     "spoken": [{"millidays": k, "text": e.spoken(k)} for k in range(1000)],
 }
 for s in parse_bad:

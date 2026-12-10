@@ -133,6 +133,18 @@ year. The names follow the northern hemisphere; in contracts, schedules and soft
 Friday of a quarter is its 13th. Recurrences name a weekday and its ordinal: "every third Monday of
 the quarter" falls on the same day numbers (014, 105, 196, 287) every year.
 
+Libraries provide (reference: `labels`, `words`, `parse_words`, `nth_weekday_of_quarter`,
+`nth_weekday_of_year`, `next_quarterly` in `reference/emt_ref.py`):
+
+- **Writing** every form above with exactly the reference's wording (styles `day`, `quarter`, `season`,
+  `year`, `week`, and the `display` line). English only in this version; other languages are a later
+  addition through each platform's translation system and must not change the English forms.
+- **Strict reading** of exactly those forms (casing, spacing and the correct ordinal suffix required;
+  "Autumn" accepted as well as "Fall"). Free-form natural language is out of scope.
+- **Recurrences:** the nth weekday of a quarter (n = 1…13, or −1…−13 counting from the end) and of a
+  week-year (n = 1…52/53, or negative), and the next nth-weekday-of-the-quarter after an instant.
+- Vector sections `words`, `words_bad`, `recur_quarter`, `recur_year`, `next_quarterly`.
+
 Pending (not yet decided): a compact written form for week and quarter (candidate `2026@W50-4`).
 
 ## 4. Interoperability hazards (normative guards)
