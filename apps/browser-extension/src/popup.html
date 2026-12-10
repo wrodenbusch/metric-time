@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Earth Metric Time</title>
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="popup">
+<div class="head">
+  <svg id="dial"></svg>
+  <div>
+    <div class="stamp" id="stamp" role="timer" translate="no"></div>
+    <div class="sub"><span id="weekday"></span> · <span class="mono" id="time"></span></div>
+    <div class="sub" id="utc"></div>
+  </div>
+</div>
+<ul class="facts">
+  <li><span class="k">Weekday</span><span class="v" id="f-weekday"></span></li>
+  <li><span class="k">Week</span><span class="v" id="f-week"></span></li>
+  <li><span class="k">Quarter</span><span class="v" id="f-quarter"></span></li>
+</ul>
+
+<h2>Convert</h2>
+<div class="field"><label for="c-emt">EMT</label><input type="text" id="c-emt" spellcheck="false" autocomplete="off" placeholder="2026@346.534"></div>
+<div class="field"><label for="c-utc">UTC</label><input type="text" id="c-utc" spellcheck="false" autocomplete="off" placeholder="2026-12-10T12:48:57Z"></div>
+<div class="field"><label for="c-local">Local</label><input type="datetime-local" id="c-local" step="1"></div>
+<p class="note" id="c-note" role="status"></p>
+<div class="row">
+  <button type="button" id="c-now">Now</button>
+  <button type="button" id="c-copy">Copy stamp</button>
+  <label class="row" style="margin-left:auto;font-size:12px;color:var(--muted)">digits
+    <select id="precision" style="width:auto"><option>3</option><option>5</option></select>
+  </label>
+</div>
+
+<h2>On web pages</h2>
+<div class="row">
+  <button type="button" id="annotate-once">Annotate this page</button>
+  <span class="note" id="annotate-note" role="status"></span>
+</div>
+<label class="switch"><input type="checkbox" id="annotate-always">
+  <span>Always add the stamp to the tooltip of <code>&lt;time datetime&gt;</code> elements. Off by default; asks for permission to read pages.</span></label>
+
+<footer>
+  <a href="newtab.html" target="_blank" id="open-clock">Open the clock</a>
+  <a href="https://earthmetrictime.com" target="_blank" rel="noopener">earthmetrictime.com</a>
+</footer>
+<script src="emt.min.js"></script>
+<script src="dial.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

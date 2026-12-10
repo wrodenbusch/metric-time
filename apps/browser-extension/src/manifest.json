@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "Earth Metric Time",
+  "short_name": "EMT",
+  "version": "0.1.0",
+  "description": "One decimal clock and calendar for the whole Earth: a live clock, a two-way converter, and optional stamps on <time> elements.",
+  "homepage_url": "https://earthmetrictime.com",
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": {
+    "default_title": "Earth Metric Time",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icons/16.png", "32": "icons/32.png" }
+  },
+  "permissions": ["activeTab", "scripting"],
+  "optional_host_permissions": ["<all_urls>"],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "extension@earthmetrictime.com",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  }
+}

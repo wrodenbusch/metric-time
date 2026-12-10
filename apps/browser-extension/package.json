@@ -1,0 +1,19 @@
+{
+  "name": "earthmetrictime-browser-extension",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Earth Metric Time in the toolbar: live clock, converter, optional <time> annotations",
+  "author": "Earth Metric Time contributors",
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "lint": "web-ext lint --source-dir dist/firefox && web-ext lint --source-dir dist/firefox-newtab"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "playwright-core": "^1.50.0",
+    "web-ext": "^8.0.0"
+  }
+}
