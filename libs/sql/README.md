@@ -8,6 +8,7 @@ to PostgreSQL (complete), MySQL 8.0 (stored functions) and SQLite (a formatting 
 |---|---|---|
 | PostgreSQL 14+ | `psql -v ON_ERROR_STOP=1 -f postgres/emt.sql` | schema `emt`: immutable functions for `timestamptz` and for exact nanoseconds; usable in indexes, generated columns and CHECK constraints |
 | MySQL 8.0, MariaDB 11.4 | `mysql --database=mydb < mysql/emt.sql` (the same file for both) | `emt_*` deterministic stored functions over `DECIMAL` nanoseconds, plus `DATETIME(6)`-as-UTC adapters |
+| SQL Server 2016+ | `sqlcmd -b -I -d mydb -i sqlserver/emt.sql` | schema `emt`: deterministic, schema-bound scalar functions for `datetimeoffset`/`datetime2` and for exact nanoseconds; usable in persisted computed columns, indexes and CHECK constraints |
 | SQLite 3.8.3+ | run `sqlite/emt.sql` | view `emt_view` over your `emt_source(id, unix_ns)`: every field and written form; no parsing |
 
 ## PostgreSQL in five lines
@@ -97,6 +98,48 @@ SELECT emt_to_utc(emt_parse('2026@346.534'));               -- 2026-12-10 12:48:
 MySQL does not allow stored functions in generated columns or functional indexes. To index a stamp,
 keep an ordinary column up to date with `BEFORE INSERT` / `BEFORE UPDATE` triggers (the test suite does
 exactly this).
+
+## SQL Server
+
+The PostgreSQL function set under the same names, in a schema `emt`: `emt.stamp(t, digits)`, `emt.date`,
+`emt.time`, `emt.clock`, `emt.short`, `emt.mjd`, `emt.restricted`, `emt.url`, `emt.spoken_time`, the nine field
+functions, `emt.parse`, `emt.parse_url`, `emt.make`, `emt.plus_years`, each with an exact-nanosecond twin
+ending in `_ns` over `decimal(38,0)`; plus `emt.parse_time`, `emt.parse_duration_ns`, `emt.duration_ns`,
+`emt.spoken`, `emt.is_valid`, `emt.is_stamp`, `emt.year_start`, `emt.year_length`, `emt.is_long_year`,
+`emt.unix_ns(t)`, `emt.to_datetimeoffset(ns)` and `emt.now(digits)`. T-SQL has no overloading or usable default
+arguments, so the number of digits is always passed.
+
+```sql
+SELECT emt.stamp(SYSUTCDATETIME(), 3), emt.[time](SYSDATETIMEOFFSET(), 3);   -- 2026@346.534   534emt
+SELECT emt.parse(N'2026@346.534');                                           -- 2026-12-10 12:48:57.6000000 +00:00
+ALTER TABLE events ADD stamp AS emt.stamp(created_at, 5) PERSISTED;          -- then CREATE INDEX ... (stamp)
+ALTER TABLE notes ADD CONSTRAINT label_is_emt CHECK (emt.is_valid(label) = 1);
+```
+
+| SQL Server type | To EMT | From EMT |
+|---|---|---|
+| `datetimeoffset(7)` — the instant type | pass it to any `emt.x(t, …)` | `emt.parse`, `emt.make`, `emt.to_datetimeoffset(ns)` return it at `+00:00` |
+| `datetime2`, `datetime`, `smalldatetime` | converts implicitly and is **read as UTC**; for local times apply `AT TIME ZONE` first | `CAST(emt.parse(s) AS datetime2(7))` is the UTC wall time |
+| Unix seconds / nanoseconds | `emt.stamp_ns(CAST(sec AS decimal(38,0)) * 1000000000, 3)` | `emt.unix_ns(t)`, `emt.parse_ns(s)` |
+
+Things that differ from PostgreSQL:
+
+- **Invalid input.** A scalar function cannot `THROW`, so the strict functions stop the statement with error
+  245 whose text carries the reason (`Conversion failed when converting the nvarchar value 'emt: not a valid
+  Earth Metric Time string: …' to data type int`). Every strict parser has a twin that returns NULL instead:
+  `emt.try_parse`, `emt.try_parse_ns`, `emt.try_parse_url`, `emt.try_parse_url_ns`, `emt.try_parse_time`,
+  `emt.try_parse_duration_ns`, `emt.try_to_datetimeoffset`.
+- **Resolution.** `datetimeoffset(7)` holds 100 ns and years 1–9999. `emt.parse` applies the specification's
+  rule at that resolution (the earliest 100 ns tick inside the interval the string names, else the floor of its
+  start), so `emt.parse(emt.stamp(t, 12)) = t` for every value of the type. `emt.parse_ns` is exact to the nanosecond.
+- **No duration type.** SQL Server has no interval type, so durations are nanoseconds in `decimal(38,0)` only.
+- **Strictness without regular expressions.** The parsers compare code points character by character, so the
+  database collation, case-insensitivity, trailing-space padding and non-ASCII digits cannot let a string through.
+  Pass `nvarchar` (`N'…'`).
+- A `decimal(38,0)` parameter silently rounds a fractional argument; pass integers. Keywords used as function
+  names may be bracketed: `emt.[time]`, `emt.[day]`, `emt.[date]`.
+- Re-running `emt.sql` drops and recreates the functions; SQL Server refuses while a computed column or
+  constraint of yours depends on them (the script says so), so drop those first.
 
 ## SQLite
 

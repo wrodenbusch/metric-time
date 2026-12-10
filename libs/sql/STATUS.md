@@ -59,6 +59,40 @@ observed on MySQL; not tried on MariaDB) — use triggers, which is what the sui
 8.4/9.x, MariaDB releases other than 11.4 (the header says 10.6+, the first with `JSON_TABLE`, which only the tests
 need; nothing older than 11.4 was run), replication with binary logging.
 
+## SQL Server (`sqlserver/emt.sql`) — tested on 2022 (16.0.4335.5, Developer Edition, Linux container)
+
+Command: `sqlserver/test/run.sh` (official `mcr.microsoft.com/mssql/server:2022-latest` image; a uniquely named
+throwaway container, no published port, removed afterwards). It installs, tests, installs again over itself
+and tests again; `sqlcmd -b` aborts on the first failed assertion. All pass:
+
+- `instants` through the exact `*_ns` functions (`decimal(38,0)`): **6576 of 6576 rows**, nine fields and fourteen
+  written forms, `make_ns` inverse, `parse_ns(format(t, 14 or 18)) = t`, `format(parse(s), p) = s` at 12 and 13
+  digits. None skipped.
+- `instants` through `datetimeoffset(7)` and `datetime2(7)` (read as UTC): **6209 rows**; the other **367 lie outside
+  years 1–9999** and are asserted to give NULL from `try_to_datetimeoffset`. The type holds 100 ns: 2675 of the rows
+  are whole ticks and are compared exactly; the other 3534 are floored to the tick first, which cannot change any
+  field or any written form of nine digits or fewer (10⁻⁹ day is 864 ticks), so all fourteen forms and all fields
+  are compared on all 6209, with `ns_of_day` compared against the value floored to the tick. Also with other
+  offsets (+05:30, −08:00, +14:00, −11:00), and cross-checked against SQL Server's own `DATEPART(ISO_WEEK)`,
+  `DATEPART(weekday)` and the calendar year of the week's Thursday (there is no built-in ISO year).
+- `roundtrip`: all **407 rows × 3 precisions (1221)** at nanosecond resolution. Through `emt.parse` (100 ns): the
+  **1164** cases inside years 1–9999 (57 are outside) against an expected value the test derives from the written
+  digits; in 87 of them the tick rule gives a different answer from truncating the nanosecond result, and on the 478
+  whose `parsedN` is a whole tick the result equals `parsedN`. `emt.parse(emt.stamp(t, 12)) = t` on all 6209.
+- `parse_ok` 29; `parse_bad` 41 (NULL from the `try_` forms, error 245 from `emt.parse_ns` and `emt.parse`);
+  `parse_url_ok` 3; `time_ok` 9; `time_bad` 17; `years` 863; `plus_years` 9 (clamp; strict raises on the 2 clamped
+  rows; 8 through `datetimeoffset`, the ninth lands in week-year 0); `durations` 9; `duration_ok` 17; `duration_bad`
+  20; `duration_roundtrip` 200 × 5 forms; `spoken` 1000. 17 spot checks and 14 error paths.
+- Determinism: all 81 functions other than `emt.now` report `IsDeterministic`, `IsPrecise` and `IsSchemaBound`;
+  persisted computed columns over both `datetimeoffset` and `datetime2`, three indexes on them and a CHECK
+  constraint work; results are identical under `SET DATEFIRST 3`, `LANGUAGE German`, `DATEFORMAT dmy`.
+
+Limits and not verified: week-years ±999 999 999 and a 20-digit whole part for parsed durations (so that everything
+stays inside `decimal(38,0)`); only SQL Server 2022 was run — 2016/2017/2019 (the script avoids newer syntax),
+Azure SQL Database, Managed Instance, Windows hosts and other database collations than the image default were not;
+performance was not measured (these are multi-statement scalar functions with loops, which SQL Server does not
+inline — for bulk work persist the result in a computed column); there is no table-valued `fields` function.
+
 ## SQLite (`sqlite/emt.sql`) — tested on 3.45.1
 
 Command: `python3 sqlite/test/test_sqlite.py` (Python's bundled SQLite, in memory): **5297 rows × 23 columns,
