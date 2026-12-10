@@ -1,10 +1,10 @@
 # STATUS: os/macos
 
 **Ran on macOS** (GitHub's hosted runners on 2026-12-10: macOS 26.7.2 on Apple silicon with
-Apple clang 21, and macOS 15.7.9 on Intel with Apple clang 17). The C library and `emt` built with no diagnostics and passed their
-suites (libemt 831 111 checks, `emt` 147 passed with 3 BSD/systemd skips), **`sudo emt --set`
+Apple clang 21, and macOS 15.7.9 on Intel with Apple clang 17). The C library and `emt` built
+with no diagnostics and passed their suites (libemt 831 111 checks, `emt` 147 passed with 3 BSD/systemd skips), **`sudo emt --set`
 really set the system clock** from a stamp, read back with `emt` and `date -u` and restored, the
-launchd agent fired its job 59 ms after the EMT instant, the xbar plugin's output agrees with
+launchd agent fired its job within 0.2 s after the EMT instant (never early), the xbar plugin's output agrees with
 `emt`, and the Homebrew formula installed, tested and uninstalled from a local tap. Never
 done: the plugin inside xbar or SwiftBar, behaviour across sleep, and macOS before 15.
 

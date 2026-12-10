@@ -6,8 +6,8 @@ Verified on Linux x86-64, gcc 13.3.0, glibc 2.39, on 2026-12-10, and on GitHub's
 **macOS 26.7 on arm64 and macOS 15.7 on Intel** (Apple clang 21 and 17, the Darwin branch of the Makefile: `make check` with
 the same counts as Linux, 0 failures, sanitizers and fuzzing included, `.dylib` built, installed
 and linked against), **Windows Server 2025 with MSVC 19.52** (Visual Studio 2026, CMake, `ctest`
-3/3) and **with MinGW-w64 gcc 15.2** (CMake, `ctest` 3/3), and under MSYS2 gcc 16.2 (`make test`
-counts as on Linux). `make test` also ran in an alpine:3.20 container with gcc 13.2 and clang
+3/3) and **with MinGW-w64 gcc 15.2** (CMake, `ctest` 3/3), under MSYS2 gcc 16.2 (`make test`
+counts as on Linux), and natively on **Linux arm64** (`ubuntu-24.04-arm`, `make check`, 0 failures). `make test` also ran in an alpine:3.20 container with gcc 13.2 and clang
 17.0.6 on musl. **32-bit and big-endian targets are UNTESTED.**
 
 Licence: none chosen by the project owner. No LICENSE file; `emt.pc` has no licence field.
