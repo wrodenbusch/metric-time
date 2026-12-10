@@ -56,7 +56,7 @@ quarters all count from 0; there are no months.
 
 Fractions are **truncated, never rounded**; precision is 0–18 digits. Parsing is strict (whole
 string, ASCII digits, the day must exist in that year) and throws `ParseException`;
-`Emt::tryParse()` returns `null` instead. A parsed value is the start of the interval it names.
+`Emt::tryParse()` returns `null` instead. A written value names an interval; parsing returns the earliest nanosecond inside it, so `format(parse($s), $p) === $s` and 14 or more digits carry a nanosecond exactly (write `format(14)`–`format(18)` when text must be lossless).
 
 ## Adapters
 

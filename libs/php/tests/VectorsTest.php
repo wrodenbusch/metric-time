@@ -30,7 +30,7 @@ final class VectorsTest extends TestCase
     public function testFileShape(): void
     {
         $v = self::vectors();
-        self::assertSame('1.0-draft', $v['spec_version']);
+        self::assertSame('1.0-draft2', $v['spec_version']);
         self::assertCount(6576, $v['instants']);
         self::assertCount(29, $v['parse_ok']);
         self::assertCount(41, $v['parse_bad']);
@@ -40,6 +40,7 @@ final class VectorsTest extends TestCase
         self::assertCount(863, $v['years']);
         self::assertCount(9, $v['plus_years']);
         self::assertCount(9, $v['durations']);
+        self::assertCount(407, $v['roundtrip']);
     }
 
     public function testInstantsFieldForField(): void
@@ -105,14 +106,27 @@ final class VectorsTest extends TestCase
                 $hi = $lo->plus(Duration::ofNanos(intdiv(Calendar::NS_PER_DAY, 10 ** min($p, 13)) + ($p > 13 ? 1 : 0)));
                 self::assertTrue($lo->compareTo($e) <= 0, "$m: $text parses after the instant");
                 self::assertTrue($e->compareTo($hi) < 0, "$m: $text parses too early");
+                if ($p >= 14) {
+                    self::assertTrue($lo->equals($e), "$m: $text must carry the nanosecond exactly");
+                }
                 if ($p <= 9) {
                     self::assertTrue($lo->equals($e->truncatedTo($p)), "$m: $text is not the start of its interval");
                 }
             }
-            // even 18 digits names an interval, and parsing floors: the result is t or t - 1 ns
-            $t18 = Emt::parseTime($e->formatTime(18));
-            self::assertTrue($t18 === $e->nsOfDay() || $t18 === $e->nsOfDay() - 1, $m);
-            self::assertSame($t18, Emt::parse($e->format(18))->nsOfDay(), $m);
+            // draft 2: parsing returns the earliest nanosecond in the interval, so 14+ digits are lossless
+            self::assertSame($e->nsOfDay(), Emt::parseTime($e->formatTime(18)), $m);
+            self::assertSame($ns, Emt::parse($e->format(14))->unixNs(), $m);
+            self::assertSame($ns, Emt::parse($e->formatMjd(14))->unixNs(), $m);
+            self::assertSame($ns, Emt::parse($e->formatRestricted(14))->unixNs(), $m);
+            self::assertSame($ns, Emt::parseUrl($e->formatUrl(14))->unixNs(), $m);
+            self::assertSame($e->nsOfDay(), $e->truncatedTo(14)->nsOfDay(), $m);
+            // format(parse(s), p) === s at every precision
+            foreach ([10, 12, 13, 16] as $p) {
+                $s1 = $e->format($p);
+                self::assertSame($s1, Emt::parse($s1)->format($p), $m);
+                $s2 = $e->formatMjd($p);
+                self::assertSame($s2, Emt::parse($s2)->formatMjd($p), $m);
+            }
 
             // the int path, for the rows a 64-bit nanosecond count can hold
             $fits = bccompLike($ns);
@@ -132,6 +146,36 @@ final class VectorsTest extends TestCase
         }
         self::assertSame(6576, $tested, 'every instants row is tested; none skipped');
         self::assertSame(5297, $int64, 'rows that also fit a 64-bit nanosecond count');
+    }
+
+    /** The draft-2 `roundtrip` section: 407 rows at 12, 14 and 18 digits. */
+    public function testRoundtrip(): void
+    {
+        $tested = 0;
+        foreach (self::vectors()['roundtrip'] as $r) {
+            $ns = (string) $r['unix_ns'];
+            $e = Emt::fromUnixNs($ns);
+            foreach ([12, 14, 18] as $p) {
+                $stamp = $r["stamp$p"];
+                $mjd = $r["mjd$p"];
+                $want = (string) $r["parsed$p"];
+                self::assertSame($stamp, $e->format($p), "$ns stamp$p");
+                self::assertSame($mjd, $e->formatMjd($p), "$ns mjd$p");
+                self::assertSame($want, Emt::parse($stamp)->unixNs(), "parse($stamp)");
+                self::assertSame($want, Emt::parse($mjd)->unixNs(), "parse($mjd)");
+                self::assertSame($want, Emt::parse(str_replace('@', 'emt', $stamp))->unixNs(), "restricted $stamp");
+                self::assertSame($want, Emt::parseUrl(str_replace('@', '%40', $stamp))->unixNs(), "url $stamp");
+                self::assertSame($stamp, Emt::parse($stamp)->format($p), "format(parse($stamp))");
+                self::assertSame($mjd, Emt::parse($mjd)->formatMjd($p), "format(parse($mjd))");
+                self::assertSame($want, $e->truncatedTo($p)->unixNs(), "$ns truncatedTo($p)");
+            }
+            self::assertSame($ns, (string) $r['parsed14'], "$ns: 14 digits are lossless");
+            self::assertSame($ns, (string) $r['parsed18'], "$ns: 18 digits are lossless");
+            self::assertSame($r['time18'], $e->formatTime(18), "$ns time18");
+            self::assertSame($e->nsOfDay(), Emt::parseTime($r['time18']), "parseTime({$r['time18']})");
+            ++$tested;
+        }
+        self::assertSame(407, $tested, 'every roundtrip row is tested; none skipped');
     }
 
     public function testParseOk(): void

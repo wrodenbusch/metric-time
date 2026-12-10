@@ -1,13 +1,13 @@
 # Status — libs/php (`earthmetrictime/emt`)
 
-Tested on Linux x86-64 in Docker, 2026-12-10. Nothing here has been published to Packagist.
+Tested on Linux x86-64 in Docker, 2026-12-10, against spec 1.0 draft 2 (`spec_version` `1.0-draft2` is asserted). Nothing here has been published to Packagist.
 
 ## What was run, and what passed
 
 | Run | PHP | PHPUnit | Carbon | Result |
 |---|---|---|---|---|
-| `composer install && vendor/bin/phpunit` in the `composer:2` image | 8.5.13 | 11.5.58 | 3.15.2 | 38 tests, 594 995 assertions, 0 failures, 0 warnings/deprecations/notices |
-| the same test files in the `php:8.1-cli` image (dependencies resolved for PHP 8.1.0 in a vendor directory outside the repository) | 8.1.34 | 10.5.67 | 3.15.2 | 38 tests, 594 995 assertions, 0 failures |
+| `composer install && vendor/bin/phpunit` in the `composer:2` image | 8.5.13 | 11.5.58 | 3.15.2 | 39 tests, 699 682 assertions, 0 failures, 0 warnings/deprecations/notices |
+| the same test files in the `php:8.1-cli` image (dependencies resolved for PHP 8.1.0 in a vendor directory outside the repository) | 8.1.34 | 10.5.67 | 3.15.2 | 39 tests, 699 682 assertions, 0 failures |
 
 `composer validate --strict`: valid. Neither image has `bcmath` or `gmp` loaded on the 8.1 run, so
 the claim "no extensions required" was exercised, not assumed.
@@ -19,7 +19,13 @@ the claim "no extensions required" was exercised, not assumed.
   (`date`, `stamp3/5/9`, `restricted3`, `url3`, `short3`, `time3/5`, `clock3/5`, `mjd0/3/5`) is
   compared, plus `unix_ns` string → instant → string, fields → instant, and the parse bound
   `parse(format(t,p)) ≤ t < parse(format(t,p)) + 10^-p day` for all parsed forms at
-  p = 0, 3, 5, 9 and 18.
+  p = 0, 3, 5, 9 and 18. Also on every row: `parse(format(t, 14)) = t` exactly for the stamp,
+  restricted, URL and MJD forms, `parseTime(formatTime(t, 18))` = `ns_of_day`, and
+  `format(parse(s), p) = s` at p = 10, 12, 13 and 16 for stamps and day counts.
+- **roundtrip (draft 2): 407 of 407 rows, none skipped.** At 12, 14 and 18 digits: `format` and
+  `formatMjd` equal `stampN`/`mjdN`; `parse` of the stamp, the day count, the restricted form and the
+  URL form all equal `parsedN` (compared as decimal strings); `format(parse(s), N) = s`;
+  `truncatedTo(N)` equals `parsedN`; `time18` formats and parses back to the row's nanosecond of day.
 - **How 64-bit integers were handled:** 1 279 rows have a `unix_ns` that overflows a PHP int. The
   core never holds a nanosecond count in one int: an instant is (Unix day, nanosecond of day) and
   `unix_ns` is exchanged as a decimal string using hand-written exact long division/multiplication.
@@ -61,12 +67,17 @@ the claim "no extensions required" was exercised, not assumed.
   February of year 0 on 8.1.34; `toDateTimeImmutable()` uses `createFromFormat('U u')`, which is
   correct on both versions for every vector row.
 
-## Notes on the spec
+## The draft-2 parse rule, and microseconds
 
-- No precision makes a stamp round-trip nanoseconds exactly: `parse(format(t, 18))` is `t` or
-  `t − 1 ns`, because 10⁻¹⁸ day is not a whole number of nanoseconds and parsing floors. This matches
-  the reference and the bound in SPEC §3; it is worth a sentence there so nobody uses an 18-digit
-  stamp as a lossless serialisation (use `unix_ns`).
+- `Emt::parse`, `parseUrl`, `tryParse` and `parseTime` return the **earliest whole nanosecond inside
+  the written interval**, or the floor of its start when the interval holds none (the reference's
+  `_earliest`), on both the positive and the negative (MJD) side, in exact 64-bit integer
+  arithmetic. So 14 or more digits carry a nanosecond exactly; use `format(14)` or more (18 at most)
+  for lossless text. `truncatedTo($p)` follows the same rule.
+- **No parse path returns a microsecond type.** Every parser returns an `Emt` (nanoseconds) or an
+  int nanosecond of day, so the rule is never applied at microsecond resolution in this package.
+  `toDateTimeImmutable()`, `toDateTime()` and the Carbon adapter convert an already-parsed instant
+  and floor it to the microsecond; that is an adapter conversion, not parsing, and is unchanged.
 
 ## Licence
 

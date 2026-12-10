@@ -144,10 +144,15 @@ final class CoreTest extends TestCase
         $x = Emt::fromMjdDay(-1, 1);
         self::assertSame('mjd-1.00000', $x->formatMjd(5));
         self::assertSame('mjd-0.999999999999988426', $x->formatMjd(18));
-        // 10^-18 day is finer than a nanosecond, and parsing floors: the reading comes back as the
-        // nanosecond at or just below it (same as the reference), never above
-        self::assertTrue(Emt::parse('mjd-0.999999999999988426')->equals(Emt::fromMjdDay(-1)));
+        // 10^-18 day is finer than a nanosecond. Parsing returns the earliest nanosecond inside the
+        // written interval, so the 18-digit reading comes back exactly ...
+        self::assertTrue(Emt::parse('mjd-0.999999999999988426')->equals($x));
+        // ... and an interval holding no whole nanosecond gives the floor of its start
         self::assertTrue(Emt::parse('mjd-0.999999999999988425')->equals($x));
+        self::assertTrue(Emt::parse('2026@346.000000000000000001')->equals(Emt::parse('2026@346')));
+        self::assertSame(87, Emt::parseTime('000.000000001emt'));         // [86.4, 172.8) ns: earliest is 87
+        self::assertSame(86400, Emt::parseTime('000.000001emt'));         // a whole nanosecond start is itself
+        self::assertSame(0, Emt::parseTime('000.000000000000001emt'));    // holds none: floor
         self::assertTrue(Emt::parse('mjd-1.00000')->equals(Emt::fromMjdDay(-1)));
         self::assertTrue(Emt::parse('mjd-0.000000000000000001')->equals(Emt::fromMjdDay(0)->plusNanos(-1)));
     }

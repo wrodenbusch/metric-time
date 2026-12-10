@@ -118,21 +118,23 @@ final class Ns
     }
 
     /**
-     * 0.<digits> of a day -> [nanoseconds floored, whether the conversion was exact]. Up to 18 digits.
+     * 0.<digits> of a day as nanoseconds: [floor, rem, pow], where the exact value is
+     * floor + rem / pow nanoseconds with 0 <= rem < pow (pow is 1 up to 11 digits, else
+     * 10^(len - 11)). Up to 18 digits; nothing overflows.
      *
-     * @return array{0: int, 1: bool}
+     * @return array{0: int, 1: int, 2: int}
      */
-    public static function fracToNs(string $digits): array
+    public static function fracParts(string $digits): array
     {
         $len = \strlen($digits);
         if ($len === 0) {
-            return [0, true];
+            return [0, 0, 1];
         }
         if ($len > 18) {
             throw new EmtException('too many fraction digits');
         }
         if ($len <= 11) {
-            return [(int) $digits * 864 * 10 ** (11 - $len), true];
+            return [(int) $digits * 864 * 10 ** (11 - $len), 0, 1];
         }
         // digits = hi * 10^m + lo;  digits * 864e11 / 10^len = hi * 864 + lo * 864 / 10^m
         $m = $len - 11;
@@ -140,7 +142,35 @@ final class Ns
         $lo = (int) substr($digits, 11);
         $pow = 10 ** $m;
         $t = $lo * 864;
-        return [$hi * 864 + intdiv($t, $pow), $t % $pow === 0];
+        return [$hi * 864 + intdiv($t, $pow), $t % $pow, $pow];
+    }
+
+    /**
+     * The written fraction 0.<digits> of a day names the interval [U, U+1) / 10^len day.
+     * Returns the EARLIEST whole nanosecond inside it; if the interval is narrower than a
+     * nanosecond and holds none, the floor of its start (SPEC section 3, `_earliest` in the
+     * reference). One interval is 864 / pow nanoseconds wide.
+     */
+    public static function fracToNs(string $digits): int
+    {
+        [$floor, $rem, $pow] = self::fracParts($digits);
+        if ($rem === 0) {
+            return $floor;                           // the start is itself a whole nanosecond
+        }
+        // the next nanosecond is (pow - rem) / pow ns after the start: inside iff that is < 864 / pow
+        return $pow - $rem < 864 ? $floor + 1 : $floor;
+    }
+
+    /**
+     * The same rule for a NEGATIVE value -0.<digits> day: the interval is
+     * [-(U), -(U) + 1) / 10^len day. Returns the non-negative count c such that the answer is
+     * -c nanoseconds.
+     */
+    public static function negFracToNs(string $digits): int
+    {
+        [$floor, $rem, $pow] = self::fracParts($digits);
+        // start = -(floor + rem/pow) ns; its ceiling is -floor, which lies inside iff rem/pow < 864/pow
+        return ($rem === 0 || $rem < 864) ? $floor : $floor + 1;
     }
 
     /** 10^len(digits) - digits, as a string of the same length. Requires digits != 0. */

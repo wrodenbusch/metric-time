@@ -306,7 +306,9 @@ final class Emt implements \Stringable
 
     /**
      * Parses a stamp ("2026@346.534"), the restricted form ("2026emt346.534") or a day count
-     * ("mjd61384.534", "MJD 61384.534"). The result is the START of the interval the string names.
+     * ("mjd61384.534", "MJD 61384.534"). A written value names an interval; the result is the
+     * EARLIEST nanosecond inside it (or, if the interval holds no whole nanosecond, the floor of
+     * its start). So format(parse(s), p) === s, and 14 or more digits carry a nanosecond exactly.
      *
      * @throws ParseException on anything else; the whole string must match exactly.
      */
@@ -321,7 +323,7 @@ final class Emt implements \Stringable
                 throw new ParseException('year outside the supported range: ' . self::quote($s));
             }
             try {
-                return self::of($m[1] === '-' ? -(int) $y : (int) $y, (int) $m[4], Ns::fracToNs($m[5] ?? '')[0]);
+                return self::of($m[1] === '-' ? -(int) $y : (int) $y, (int) $m[4], Ns::fracToNs($m[5] ?? ''));
             } catch (ParseException $e) {
                 throw $e;
             } catch (EmtException $e) {
@@ -337,14 +339,15 @@ final class Emt implements \Stringable
             if (\strlen($n) > 12) {
                 throw new ParseException('day count outside the supported range: ' . self::quote($s));
             }
-            [$ns, $exact] = Ns::fracToNs($f);
             $day = (int) $n;
-            if ($m[1] === '-') {
+            if ($m[1] !== '-') {
+                $ns = Ns::fracToNs($f);
+            } else {
                 if ($day === 0 && trim($f, '0') === '') {
                     throw new ParseException('negative zero: ' . self::quote($s));
                 }
-                // floor(-(n + f) days) in nanoseconds = -(n days) - ceil(f days)
-                $c = $ns + ($exact ? 0 : 1);
+                // -(n days) - c ns, c chosen by the earliest-instant rule on the negative side
+                $c = Ns::negFracToNs($f);
                 $day = -$day;
                 $ns = 0;
                 if ($c > 0) {
@@ -389,7 +392,7 @@ final class Emt implements \Stringable
         if (preg_match('/\A([0-9]{3})(?:\.([0-9]{1,15}))?(?:emt| EMT)\z/', $s, $m) !== 1) {
             throw new ParseException('not an Earth Metric Time time of day: ' . self::quote($s));
         }
-        return Ns::fracToNs($m[1] . ($m[2] ?? ''))[0];
+        return Ns::fracToNs($m[1] . ($m[2] ?? ''));
     }
 
     /**
@@ -476,7 +479,7 @@ final class Emt implements \Stringable
     public function truncatedTo(int $precision): self
     {
         Ns::checkPrecision($precision);
-        return new self($this->unixDay, Ns::fracToNs(Ns::fracDigits($this->nsOfDay, $precision))[0]);
+        return new self($this->unixDay, Ns::fracToNs(Ns::fracDigits($this->nsOfDay, $precision)));
     }
 
     public function compareTo(self $other): int
