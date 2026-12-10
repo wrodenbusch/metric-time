@@ -26,13 +26,13 @@ module EarthMetricTime
       (ns_of_day * 10**precision / NS_PER_DAY).to_s.rjust(precision, "0")
     end
 
-    def year(week_year)
+    def week_year_digits(week_year)
       (week_year.negative? ? "-" : "") + week_year.abs.to_s.rjust(4, "0")
     end
 
     def stamp(week_year, day, ns_of_day, precision, sep)
       precision!(precision)
-      s = "#{year(week_year)}#{sep}#{day.to_s.rjust(3, '0')}"
+      s = "#{week_year_digits(week_year)}#{sep}#{day.to_s.rjust(3, '0')}"
       precision.zero? ? s : "#{s}.#{frac_digits(ns_of_day, precision)}"
     end
 
