@@ -1,32 +1,41 @@
 # Status — libs/dotnet
 
-Verified on Linux x64 in the `mcr.microsoft.com/dotnet/sdk:8.0` container (SDK 8.0.428, runtime 8.0.34),
-2026-12-10. Nothing here has been run on Windows, macOS, .NET Framework, Mono, Unity or Xamarin.
+EarthMetricTime 0.1.0 for .NET implements SPEC 1.0 draft 6 and passes every section of the shared test vectors,
+including dates in words and recurrences: 53 of 53 tests pass against both the `net8.0` and the `netstandard2.0`
+build, on Linux x64 in the `mcr.microsoft.com/dotnet/sdk:8.0` container (SDK 8.0.428, runtime 8.0.34), 2026-12-10.
+Both packages pack and install from a local folder; neither is published to nuget.org yet. Nothing here has been
+run on Windows, macOS, .NET Framework, Mono, Unity or Xamarin.
 
 ## What was compiled
 
 - `src/EarthMetricTime` for `netstandard2.0` and `net8.0`: 0 errors, 0 warnings.
 - `src/EarthMetricTime.NodaTime` (NodaTime 3.2.0) for `netstandard2.0` and `net8.0`: 0 errors, 0 warnings.
-- `dotnet pack -c Release` produced `EarthMetricTime.0.1.0.nupkg` and `EarthMetricTime.NodaTime.0.1.0.nupkg`.
-  Their contents were listed with `unzip -l`: each contains `lib/net8.0/` and `lib/netstandard2.0/` (the assembly
-  and its XML documentation), the nuspec and `README.md`. Not published.
+- `dotnet pack -c Release -p:ContinuousIntegrationBuild=true` (the dry run; nothing was pushed) produced
+  `EarthMetricTime.0.1.0.nupkg`, `EarthMetricTime.NodaTime.0.1.0.nupkg` and a `.snupkg` symbol package for each.
+  Each package holds `lib/net8.0/` and `lib/netstandard2.0/` (assembly and XML documentation), its own `README.md`
+  (the NodaTime package has a short one of its own), `LICENSE-MIT` and `LICENSE-APACHE`. The nuspec carries
+  `<license type="expression">MIT OR Apache-2.0</license>` and
+  `<repository type="git" url="https://github.com/wrodenbusch/metric-time" commit="…">` (Source Link). Shared
+  metadata lives in `Directory.Build.props`, so the two packages cannot drift apart. Not published.
 - **Installed and used from the package** (`tests/package-smoke/run.sh`, in the SDK container): both `.nupkg` files are
   restored from a local folder source (nuget.org only for dependencies, a private package cache) into three fresh
   projects created under `/tmp`, outside the repository:
-  - a `net8.0` console app with ordinary `PackageReference`s — runs, 10 asserted result lines (stamp, fields,
+  - a `net8.0` console app with ordinary `PackageReference`s — runs, 14 asserted result lines (stamp, fields,
     Unix nanoseconds, the 1 January case, duration parse, JSON converter and its round trip, NodaTime both ways,
-    spoken form), and the loaded assemblies report `.NETCoreApp,Version=v8.0`, i.e. `lib/net8.0`;
+    spoken form, dates in words and the display line, reading words, the next quarterly date, duration JSON and its
+    round trip), and the loaded assemblies report `.NETCoreApp,Version=v8.0`, i.e. `lib/net8.0`;
   - a `netstandard2.0` class library holding that same code — NuGet resolves `lib/netstandard2.0/*.dll` for both
     packages (checked in `obj/project.assets.json`), it compiles warning-free, and the app above runs it;
-  - a `net8.0` console app forced onto the packages' `lib/netstandard2.0` assemblies — same 10 lines, and the loaded
+  - a `net8.0` console app forced onto the packages' `lib/netstandard2.0` assemblies — same 14 lines, and the loaded
     assemblies report `.NETStandard,Version=v2.0`. So the packaged netstandard2.0 build has been executed, on the
     .NET 8 runtime only (still never on .NET Framework).
+  - in NuGet's extracted copy of each package: both licence files, the README, the licence expression and the
+    repository URL are present, and the `.snupkg` files exist. Result: `PACKAGE SMOKE TEST PASSED`.
 
 ## What was run
 
-`dotnet test` (Debug and Release): two xUnit projects, the same 41 tests each, **41 passed, 0 failed, 0 skipped** in both
-(re-run after the spec draft 5 change; `spec_version` `1.0-draft5` is asserted). `dotnet pack -c Release` was re-run
-and produced both packages.
+`dotnet test` (Debug and Release): two xUnit projects, the same 53 tests each, **53 passed, 0 failed, 0 skipped** in
+both (spec draft 6; `spec_version` `1.0-draft6` is asserted). Build: 0 warnings, 0 errors.
 
 - `tests/EarthMetricTime.Tests` runs against the `net8.0` build of both libraries.
 - `tests/EarthMetricTime.NetStandard20.Tests` compiles the same test sources and runs them on the .NET 8 runtime
@@ -51,6 +60,10 @@ Both load the whole of `vectors/vectors.json` from the repository root. Counts, 
 | `duration_roundtrip` (draft 5) | 200 of 200 (× 5 forms = 1000 checks) | `d18`, `d14`, `md15`, `ud12`, `d6` each format from `ns` to the given text, parse to `parsed_*` (the first four equal `ns`), and `format(parse(s)) == s`; `ParseTimeSpan`/`TryParseTimeSpan` on all 1000 against an expected tick count the test derives from the written digits |
 | `duration_ok` (draft 3) | 17 of 17 | `Parse`, `TryParse`, `ParseNanoseconds`, `TryParseNanoseconds` equal `ns` exactly (BigInteger); 16 rows also through `ParseTimeSpan`/`TryParseTimeSpan`; the one row `TimeSpan` cannot hold, `123456789.123456789d`, is asserted to throw `OverflowException` |
 | `duration_bad` (draft 3) | 20 | all rejected by every `TryParse*` (false) and `Parse*` (`FormatException`), also under 5 cultures |
+| `words` (draft 6) | 377 of 377 (8 leap-week rows) | all six labels; all six styles written by `EmtWords.Format` and `ToWords` equal the row; the five dated styles read back by `EmtWords.Parse`/`TryParse` to the same day and by `ParseWords` to its start; the `Fall` rows also read with `Autumn`; the display line is never read; run under `ar-SA` |
+| `words_bad` (draft 6) | 17 | all rejected (`TryParse` false, `Parse` throws `FormatException`) |
+| `recur_quarter` / `recur_year` (draft 6) | 60 / 25 | `EmtCalendar.NthWeekdayOfQuarter` / `NthWeekdayOfYear` equal `day` |
+| `next_quarterly` (draft 6) | 60 | `NextQuarterly(n, isoWeekday)` equals `next_unix_ns`, is later than the input and at 00:00 |
 | `roundtrip` (draft 2) | 407 of 407, **0 skipped** | at 12, 14 and 18 digits: `ToStamp`/`ToMjd` equal `stampN`/`mjdN`; `Parse` of the stamp, MJD, restricted and URL forms equals `parsedN`; `format(parse(s), p) == s`; `time18` formats and parses to the row's nanosecond of day |
 
 Draft 2 parse rule (earliest representable instant inside the written interval, else the floor of its start),
@@ -114,7 +127,17 @@ Reflection tests assert that no public member is named `Year` and that no public
   written digits, and cannot hold one `duration_ok` row (above); the `BigInteger` API holds all of them. On the
   1000 `duration_roundtrip` strings the tick rule happens to give the same result as truncating the nanosecond
   value, so the cases where the two differ (`0.0000011ud` is 1 tick, not 0) are covered only by hand-written
-  assertions. `µd` is read but never written. There is no JSON converter for `EmtDuration`.
+  assertions. `µd` is read but never written.
+- Durations parse with at most 30 integer digits (`EmtDuration.MaxIntegerDigits`, about 10^30 days); longer input is
+  rejected before `BigInteger.Parse`, whose cost is super-linear (the pre-release review measured 2.3 s for a
+  million digits). A test asserts that a million-digit duration is rejected in under 0.5 s.
+- `EmtDuration` serialises to JSON through `EmtDurationJsonConverter` as an 18-digit decimal-day string. Before this
+  converter it serialised field by field and read back as **zero** without an error; a regression test round-trips
+  all 200 `duration_roundtrip` values (and their negatives), alone and inside a record.
+- Arithmetic that leaves the supported range (`Plus*`, `Minus`, `+`, `-`, `PlusYears`, `NextQuarterly`) throws
+  `OverflowException` and nothing else; tested at both ends of the range.
+- Dates in words are English only. `EmtWordsStyle.NthOfWeekYear` is the reference's `year` style, renamed because
+  no public member may be called plain `Year`.
 - The spoken form is English only; there is no parser for spoken text.
 - No `TypeConverter`, no Newtonsoft.Json converter, no EF Core value converter, no `ISpanParsable<T>`,
   no `IUtf8SpanFormattable`.
@@ -122,7 +145,10 @@ Reflection tests assert that no public member is named `Year` and that no public
 - `DateTime` of kind `Local` is converted with `ToUniversalTime()`; tested only in the container's time zone (UTC).
 - The supported range is week-years ±999 999 999; larger years, which the reference accepts, are rejected.
 - `EmtInstant.Now` reads the system clock; nothing in this package sets a clock.
-- Licence: none chosen by the owner, so the packages carry no licence metadata (NuGet will warn on publish).
+- Licence: MIT OR Apache-2.0 (`PackageLicenseExpression`), both texts packed into both packages.
+- Owner steps before publishing: a nuget.org account and API key, the first `dotnet nuget push` of both `.nupkg`
+  and `.snupkg` files, and optionally reserving the `EarthMetricTime` ID prefix on nuget.org. There is no package
+  icon. The packages are not author-signed (nuget.org repository-signs them).
 - `EarthMetricTime.sln` was generated by `dotnet new sln` and lists all four projects.
 
 ## Reproduce
@@ -130,6 +156,8 @@ Reflection tests assert that no public member is named `Year` and that no public
     cd libs/dotnet
     docker run --rm -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -v "$PWD/../..":/w -w /w/libs/dotnet \
       mcr.microsoft.com/dotnet/sdk:8.0 dotnet test --logger "console;verbosity=detailed"
+
+Package dry run and install test: `tests/package-smoke/run.sh`.
 
 The repository root must be mounted, because the tests read `vectors/vectors.json`. In this image the SDK
 fails at start-up (`NuGet-Migrations` mutex) when run with `-u <arbitrary uid>`, so the command above runs as

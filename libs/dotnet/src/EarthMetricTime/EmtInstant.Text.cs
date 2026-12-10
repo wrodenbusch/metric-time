@@ -18,9 +18,12 @@ namespace EarthMetricTime
 
         // [0-9] (never \d, which matches every Unicode digit) and \A…\z (never $, which allows a trailing newline).
         private const RegexOptions Opts = RegexOptions.CultureInvariant | RegexOptions.Compiled;
-        private static readonly Regex StampRegex = new Regex(@"\A(-?)([0-9]{4,})(@|emt)([0-9]{3})(?:\.([0-9]{1,18}))?\z", Opts);
-        private static readonly Regex MjdRegex = new Regex(@"\A(?:mjd|MJD ?)(-?)([0-9]+)(?:\.([0-9]{1,18}))?\z", Opts);
-        private static readonly Regex TimeRegex = new Regex(@"\A([0-9]{3})(?:\.([0-9]{1,15}))?(?:emt| EMT)\z", Opts);
+        // The patterns are linear, so no timeout is needed; passing it explicitly means a host-wide
+        // REGEX_DEFAULT_MATCH_TIMEOUT cannot make TryParse throw RegexMatchTimeoutException.
+        private static Regex Rx(string pattern) => new Regex(pattern, Opts, Regex.InfiniteMatchTimeout);
+        private static readonly Regex StampRegex = Rx(@"\A(-?)([0-9]{4,})(@|emt)([0-9]{3})(?:\.([0-9]{1,18}))?\z");
+        private static readonly Regex MjdRegex = Rx(@"\A(?:mjd|MJD ?)(-?)([0-9]+)(?:\.([0-9]{1,18}))?\z");
+        private static readonly Regex TimeRegex = Rx(@"\A([0-9]{3})(?:\.([0-9]{1,15}))?(?:emt| EMT)\z");
 
         // ------------------------------------------------------------------ formatting (always truncated)
 
@@ -120,7 +123,8 @@ namespace EarthMetricTime
             if (format!.Length > 1)
             {
                 string digits = format.Substring(1);
-                if (digits.Length > 2 || !int.TryParse(digits, NumberStyles.None, Inv, out precision))
+                if (digits.Length > 2 || (digits.Length == 2 && digits[0] == '0')
+                    || !int.TryParse(digits, NumberStyles.None, Inv, out precision))
                     throw new FormatException("Unknown EMT format string '" + format + "'.");
             }
             try
@@ -158,6 +162,36 @@ namespace EarthMetricTime
             return false;
         }
 #endif
+
+        // ------------------------------------------------------------------ dates in words (SPEC §3a)
+
+        /// <summary>
+        /// This instant's day written out in English (SPEC §3a): "the 11th Thursday of Q4 2026" by default; see
+        /// <see cref="EmtWordsStyle"/> for "2026 day 346", "the 11th Thursday of Fall 2026", "the 50th Thursday of 2026",
+        /// "Thursday of week 50, 2026" and the display line "Thursday · week 50 · Q4". Read back with <see cref="EmtWords.Parse"/>.
+        /// </summary>
+        public string ToWords(EmtWordsStyle style = EmtWordsStyle.Quarter)
+        {
+            Deconstruct(out int weekYear, out int day, out _);
+            return EmtWords.Format(weekYear, day, style);
+        }
+
+        /// <summary>00:00 UTC of a day written in words (any style <see cref="EmtWords.Parse"/> reads).</summary>
+        public static bool TryParseWords(string? s, out EmtInstant result)
+        {
+            result = default;
+            if (!EmtWords.TryParse(s, out int weekYear, out int day)) return false;
+            result = new EmtInstant(EmtCalendar.YearStartUnchecked(weekYear) + day, 0);
+            return true;
+        }
+
+        /// <summary>00:00 UTC of a day written in words, e.g. <c>ParseWords("the 11th Thursday of Q4 2026")</c> is <c>2026@346</c>.</summary>
+        /// <exception cref="FormatException">Not exactly one of the written forms, or names a day that does not exist.</exception>
+        public static EmtInstant ParseWords(string s)
+        {
+            (int weekYear, int day) = EmtWords.Parse(s);
+            return new EmtInstant(EmtCalendar.YearStartUnchecked(weekYear) + day, 0);
+        }
 
         // ------------------------------------------------------------------ spoken English (SPEC §3, optional)
 

@@ -31,6 +31,11 @@ public static class Smoke
             "noda_ms=" + noda.ToUnixTimeMilliseconds(),
             "noda_back=" + NodaTime.Instant.FromUnixTimeSeconds(1798761600).ToEmt().ToStamp(0),
             "spoken=" + EmtInstant.SpokenTime(534),
+            "words=" + t.ToWords() + " | " + t.ToWords(EmtWordsStyle.Display),
+            "parse_words=" + EmtInstant.ParseWords("the 1st Thursday of Spring 2026").ToStamp(0),
+            "next_quarterly=" + t.NextQuarterly(3, 1).ToStamp(0),
+            "duration_json=" + JsonSerializer.Serialize(EmtDuration.Parse("62.5md")) + " "
+                + (JsonSerializer.Deserialize<EmtDuration>(JsonSerializer.Serialize(EmtDuration.Parse("62.5md"))) == EmtDuration.Parse("62.5md")),
             "core_asset=" + Tfm(typeof(EmtInstant).Assembly),
             "noda_asset=" + Tfm(typeof(EmtNodaTimeExtensions).Assembly),
         });

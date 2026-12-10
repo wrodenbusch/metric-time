@@ -116,6 +116,48 @@ namespace EarthMetricTime
             return YearLengthUnchecked(weekYear);
         }
 
+        internal static void CheckNthOfQuarter(int n, int isoWeekday)
+        {
+            if (n == 0 || n < -13 || n > 13)
+                throw new ArgumentOutOfRangeException(nameof(n), n, "n must be 1 to 13, or -1 to -13 counting from the end.");
+            if (isoWeekday < 1 || isoWeekday > 7)
+                throw new ArgumentOutOfRangeException(nameof(isoWeekday), isoWeekday, "The ISO weekday is 1 (Monday) to 7 (Sunday).");
+        }
+
+        internal static int NthWeekdayOfQuarterUnchecked(int quarterNumber, int n, int isoWeekday) =>
+            (quarterNumber - 1) * 91 + (n > 0 ? n - 1 : 13 + n) * 7 + isoWeekday - 1;
+
+        /// <summary>
+        /// Day number (0-based) of the <paramref name="n"/>th <paramref name="isoWeekday"/> of a quarter (SPEC §3a):
+        /// <paramref name="n"/> is 1…13, or −1…−13 counting from the end ("the last Friday" is n = −1, the 13th);
+        /// <paramref name="quarterNumber"/> is 1–4; <paramref name="isoWeekday"/> is 1 = Monday … 7 = Sunday.
+        /// Quarters are 13 whole weeks, so the answer is the same in every week-year: the third Monday of Q1 is day 014.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Any argument out of range.</exception>
+        public static int NthWeekdayOfQuarter(int weekYear, int quarterNumber, int n, int isoWeekday)
+        {
+            CheckWeekYear(weekYear, nameof(weekYear));
+            if (quarterNumber < 1 || quarterNumber > 4)
+                throw new ArgumentOutOfRangeException(nameof(quarterNumber), quarterNumber, "The quarter number is 1 to 4.");
+            CheckNthOfQuarter(n, isoWeekday);
+            return NthWeekdayOfQuarterUnchecked(quarterNumber, n, isoWeekday);
+        }
+
+        /// <summary>
+        /// Day number (0-based) of the <paramref name="n"/>th <paramref name="isoWeekday"/> of a week-year:
+        /// <paramref name="n"/> is 1…52 (53 in a long year; it equals the ISO week), or negative counting from the end.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Any argument out of range.</exception>
+        public static int NthWeekdayOfYear(int weekYear, int n, int isoWeekday)
+        {
+            int weeks = YearLength(weekYear) / 7;
+            if (n == 0 || n < -weeks || n > weeks)
+                throw new ArgumentOutOfRangeException(nameof(n), n, "n must be 1 to the number of weeks in the year, or negative from the end.");
+            if (isoWeekday < 1 || isoWeekday > 7)
+                throw new ArgumentOutOfRangeException(nameof(isoWeekday), isoWeekday, "The ISO weekday is 1 (Monday) to 7 (Sunday).");
+            return (n > 0 ? n - 1 : weeks + n) * 7 + isoWeekday - 1;
+        }
+
         /// <summary>True when the week-year has a leap week (371 days).</summary>
         public static bool IsLongYear(int weekYear) => YearLength(weekYear) == 371;
     }

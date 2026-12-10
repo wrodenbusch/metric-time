@@ -4,14 +4,15 @@ Earth Metric Time (EMT) is one decimal clock and calendar for the whole Earth: `
 day 346, 53.4 % of the UTC day elapsed, everywhere at once. This package converts between .NET instants and
 EMT, formats every written form of the specification and parses them strictly.
 
-Targets `netstandard2.0` and `net8.0`. Specification: <https://earthmetrictime.com>.
+Targets `netstandard2.0` and `net8.0`. Version 0.1 implements SPEC 1.0 draft 6 of the specification at
+<https://earthmetrictime.com>; the specification is still a draft and may change before 1.0.
 
 ## Install
 
+Once the package is on nuget.org (it is not yet published), install it with:
+
     dotnet add package EarthMetricTime
     dotnet add package EarthMetricTime.NodaTime     # optional NodaTime adapters
-
-(Not yet published to nuget.org; build with `dotnet pack` from this directory.)
 
 ## Example
 
@@ -22,7 +23,8 @@ EmtInstant t = DateTimeOffset.UtcNow.ToEmt();
 Console.WriteLine(t);                    // 2026@346.53412   (stamp, 5 digits)
 Console.WriteLine($"{t:S3} {t:T}");      // 2026@346.534 534emt
 EmtInstant p = EmtInstant.Parse("2026@346.534");
-Console.WriteLine((p.WeekYear, p.Day, p.Weekday, p.Week, p.Quarter));   // (2026, 346, 3, 49, 3)
+Console.WriteLine($"{p.WeekdayName} · week {p.IsoWeek} · Q{p.QuarterNumber}");   // Thursday · week 50 · Q4
+Console.WriteLine(p.ToWords());          // the 11th Thursday of Q4 2026
 ```
 
 ## `WeekYear` is not the Gregorian year
@@ -30,15 +32,21 @@ Console.WriteLine((p.WeekYear, p.Day, p.Weekday, p.Week, p.Quarter));   // (2026
 The year number is the ISO 8601 week-numbering year. It differs from the Gregorian year on a few days around
 most New Years: 1 January 2027 is `2026@368`. There is therefore **no `Year` property**, only `WeekYear`, and
 you must never copy `WeekYear` into a `DateTime` year or the reverse. Convert through the instant
-(`ToDateTimeOffset()`, `ToEmt()`). Days, weeks, weekdays (0 = Monday) and quarters count from 0.
+(`ToDateTimeOffset()`, `ToEmt()`).
+
+Days count from 0: a day number is a measurement. Weeks, weekdays and quarters are labels and are **shown**
+counted from 1 (`IsoWeek` 1–53, `IsoWeekday` 1 = Monday, `QuarterNumber` 1–4, `WeekOfQuarter` 1–13), which is
+what any display should use. The 0-based `Week`, `Weekday` (0 = Monday) and `Quarter` remain for arithmetic.
 
 ## What is in the box
 
 `EmtInstant` is a readonly struct holding a Unix day and the nanoseconds of that day, so it is exact to the
 nanosecond over week-years −999 999 999 … 999 999 999, far beyond `DateTimeOffset`. `default` is the Unix epoch.
 
-| Fields | `WeekYear`, `Day`, `NanosecondOfDay`, `Weekday`, `IsoWeekday`, `Week`, `IsoWeek`, `Quarter`, `IsLeapWeek`, `IsLongYear`, `MjdDay`, `UnixDay`, `Milliday` |
+| Fields | `WeekYear`, `Day`, `NanosecondOfDay`, `IsLeapWeek`, `IsLongYear`, `MjdDay`, `UnixDay`, `Milliday` |
 |---|---|
+| Display labels, 1-based | `IsoWeek`, `IsoWeekday`, `QuarterNumber`, `WeekOfQuarter` (both `null` in the leap week), `WeekdayName`, `Labels` |
+| Arithmetic fields, 0-based | `Week`, `Weekday`, `Quarter` (4 in the leap week) |
 
 | Written form | Format | Format string | Parse |
 |---|---|---|---|
@@ -50,6 +58,7 @@ nanosecond over week-years −999 999 999 … 999 999 999, far beyond `DateTimeO
 | Day count `mjd61384.53412` | `ToMjd(5)` | `M`, `M0` | `Parse` (also `MJD 61384.534`) |
 | Restricted `2026emt346.534` | `ToRestricted(5)` | `R` | `Parse` |
 | URL `2026%40346.534` | `ToUrl(5)` | `U` | `ParseUrl` |
+| In words `the 11th Thursday of Q4 2026` | `ToWords(style)`, `EmtWords.Format` | | `EmtWords.Parse`, `ParseWords` |
 | Duration `0.062d`, `62.5md`, `62500ud` | `EmtDuration.ToString(unit, precision)` | `d6`, `md1`, `ud0` | `EmtDuration.Parse` / `TryParse`, `ParseNanoseconds`, `ParseTimeSpan` |
 
 Fractions are **truncated, never rounded**, up to 18 digits. Output and parsing ignore the current culture and
@@ -61,7 +70,31 @@ always reproduces the text, and **14 or more digits carry the instant exactly**:
 
 Arithmetic: `PlusDays`, `PlusWeeks`, `PlusNanoseconds`, `+`/`-` with `EmtDuration` or `TimeSpan`, instant
 minus instant, and `PlusYears(n, YearOverflow.Clamp | Throw)`, which keeps the day number and clamps a
-leap-week day to day 363 in a short year (or throws). There is no year-length duration.
+leap-week day to day 363 in a short year (or throws). There is no year-length duration. Arithmetic whose result
+leaves the supported range always throws `OverflowException`.
+
+## Dates in words and recurrences
+
+For 2026@346, with exactly the specification's English wording, whatever the current culture:
+
+| `EmtWordsStyle` | `t.ToWords(style)` |
+|---|---|
+| `Day` | `2026 day 346` |
+| `Quarter` (default) | `the 11th Thursday of Q4 2026` |
+| `Season` | `the 11th Thursday of Fall 2026` (Q1 Winter … Q4 Fall; casual use only) |
+| `NthOfWeekYear` | `the 50th Thursday of 2026` |
+| `Week` | `Thursday of week 50, 2026` |
+| `Display` | `Thursday · week 50 · Q4` |
+
+A leap-week day (364–370) belongs to no quarter: `leap Thursday 2026`, displayed `Thursday · leap week`.
+`EmtWords.Parse(text)` returns `(WeekYear, Day)` and `EmtInstant.ParseWords(text)` the start of that day. Reading
+is strict: exact casing and spacing, the right ordinal suffix (`11th`, never `11st`), at most 13 weeks in a
+quarter, a day that exists; `Autumn` is read as well as `Fall`. Free-form language is not read.
+
+Recurrences: `EmtCalendar.NthWeekdayOfQuarter(weekYear, quarterNumber, n, isoWeekday)` and
+`EmtCalendar.NthWeekdayOfYear(weekYear, n, isoWeekday)` give a day number, with `n` negative counting from the end
+(`-1` is the last); `t.NextQuarterly(3, 1)` is 00:00 UTC of the next "third Monday of the quarter" after `t`. Because
+quarters are 13 whole weeks, such a day has the same number every year (014, 105, 196, 287).
 
 ## Adapters
 
@@ -87,7 +120,8 @@ Also implemented: `IFormattable`, `IEquatable<T>`, `IComparable<T>`, comparison 
 ### Durations
 
 `EmtDuration.Parse("62.5md")` reads `-?DIGITS[.DIGITS](d|md|ud|µd)` strictly: no whitespace, no `+`, no leading
-zeros beyond a single `0`, at most 18 fraction digits, culture-independent. The result is exact signed
+zeros beyond a single `0`, at most 18 fraction digits and at most 30 integer digits (`EmtDuration.MaxIntegerDigits`,
+a library limit far beyond any instant; it keeps parsing fast on hostile input), culture-independent. The result is exact signed
 nanoseconds (`EmtDuration.Nanoseconds`, a `BigInteger`; also `ParseNanoseconds`) found by the same rule as for
 instants, applied to the magnitude: the smallest magnitude inside the written interval, else truncated toward
 zero. So `Parse(d.ToString(unit, p)).ToString(unit, p)` is always the same text, and 14 fraction digits of a day
@@ -113,6 +147,12 @@ that 86.4 µs interval. `EmtInstantUnixNanosecondsJsonConverter` (a decimal stri
 alternative when the consumer wants an integer. For machine logs keep an ISO 8601 timestamp and carry the stamp
 as an additional field, as the specification recommends.
 
+`EmtDuration` serialises as a lossless string of decimal days with 18 fraction digits
+(`"0.062500000000000000d"`) through `EmtDurationJsonConverter`, and reads any written duration strictly.
+
+On `netstandard2.0` the package depends on `System.Text.Json` 8.0.5 (which includes the fixes for CVE-2024-30105
+and CVE-2024-43485); on `net8.0` it has no dependencies.
+
 ## A stamp looks like an e-mail address
 
 `2026@346.534` has the shape `user@host`. Measured on .NET 8 (pinned by the test suite):
@@ -130,9 +170,7 @@ So: never run a field that may hold a stamp through an e-mail validator, or scre
 query. Where `@` is forbidden use `ToRestricted()` and nothing else. In HTML and Markdown show stamps in
 `<time>`/`<code>` so they are not auto-linked.
 
-## Build and test
+## Licence and source
 
-    docker run --rm -v "$PWD/../..":/w -w /w/libs/dotnet mcr.microsoft.com/dotnet/sdk:8.0 dotnet test
-
-The tests read the whole of `vectors/vectors.json` from the repository root. See `STATUS.md` for exactly what
-has been run.
+MIT OR Apache-2.0, at your option; both texts ship inside the package. Source, issue tracker and build
+instructions: <https://github.com/wrodenbusch/metric-time> (this package is `libs/dotnet`).

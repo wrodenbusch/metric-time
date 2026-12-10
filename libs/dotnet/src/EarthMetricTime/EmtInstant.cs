@@ -119,23 +119,35 @@ namespace EarthMetricTime
         /// <summary>Day of the week-year, counting from 0 (0–363, or 0–370 in a long year).</summary>
         public int Day => (int)(_unixDay - EmtCalendar.YearStartUnchecked(WeekYear));
 
-        /// <summary>0 = Monday … 6 = Sunday.</summary>
+        /// <summary>0 = Monday … 6 = Sunday, for arithmetic. Displays use <see cref="WeekdayName"/> or <see cref="IsoWeekday"/>.</summary>
         public int Weekday => EmtCalendar.WeekdayOfUnixDay(_unixDay);
 
         /// <summary>ISO 8601 weekday, 1 = Monday … 7 = Sunday.</summary>
         public int IsoWeekday => Weekday + 1;
 
-        /// <summary>Week of the week-year, counting from 0 (0–51, or 0–52 in a long year).</summary>
+        /// <summary>Week of the week-year counting from 0 (0–51, or 0–52 in a long year), for arithmetic. Displays use <see cref="IsoWeek"/>.</summary>
         public int Week => Day / 7;
 
         /// <summary>ISO 8601 week number, 1–53.</summary>
         public int IsoWeek => Week + 1;
 
-        /// <summary>Quarter 0–3; the value 4 means the leap week (days 364–370), which belongs to no quarter.</summary>
+        /// <summary>Quarter 0–3 for arithmetic; the value 4 means the leap week (days 364–370), which belongs to no quarter. Displays use <see cref="QuarterNumber"/>.</summary>
         public int Quarter => Day / 91;
 
         /// <summary>True on days 364–370 of a long year.</summary>
         public bool IsLeapWeek => Day >= 364;
+
+        /// <summary>Quarter label 1–4 (SPEC §3a); <c>null</c> in the leap week. For arithmetic use the 0-based <see cref="Quarter"/>.</summary>
+        public int? QuarterNumber => Labels.QuarterNumber;
+
+        /// <summary>Week of the quarter, 1–13 (SPEC §3a); <c>null</c> in the leap week.</summary>
+        public int? WeekOfQuarter => Labels.WeekOfQuarter;
+
+        /// <summary>The English weekday name, "Monday" … "Sunday".</summary>
+        public string WeekdayName => EmtWords.WeekdayNames[Weekday];
+
+        /// <summary>All 1-based display labels of this day (SPEC §3a).</summary>
+        public EmtLabels Labels => new EmtLabels(Day);
 
         /// <summary>True when the week-year has 371 days.</summary>
         public bool IsLongYear => EmtCalendar.YearLengthUnchecked(WeekYear) == 371;
@@ -169,38 +181,67 @@ namespace EarthMetricTime
 
         // ------------------------------------------------------------------ arithmetic
 
+        /// <summary>The result of arithmetic: <see cref="OverflowException"/> outside the supported range.</summary>
+        private static EmtInstant Arith(long unixDay, long nsOfDay)
+        {
+            if (!DayInRange(unixDay)) throw RangeOverflow();
+            return new EmtInstant(unixDay, nsOfDay);
+        }
+
+        private static OverflowException RangeOverflow() =>
+            new OverflowException("The result is outside the supported range (week-years -999 999 999 to 999 999 999).");
+
+        private static long AddDays(long unixDay, long days)
+        {
+            try { return checked(unixDay + days); }
+            catch (OverflowException) { throw RangeOverflow(); }
+        }
+
+        // Every arithmetic method below throws OverflowException, and only that, when the result would leave the
+        // supported range; arguments that are invalid in themselves throw ArgumentOutOfRangeException.
+
         /// <summary>Plain addition of whole days.</summary>
-        public EmtInstant PlusDays(long days) => FromUnixDay(checked(_unixDay + days), _nsOfDay);
+        /// <exception cref="OverflowException">The result is outside the supported range.</exception>
+        public EmtInstant PlusDays(long days) => Arith(AddDays(_unixDay, days), _nsOfDay);
 
         /// <summary>Plain addition of whole weeks.</summary>
-        public EmtInstant PlusWeeks(long weeks) => PlusDays(checked(weeks * 7));
+        /// <exception cref="OverflowException">The result is outside the supported range.</exception>
+        public EmtInstant PlusWeeks(long weeks) =>
+            weeks > long.MaxValue / 7 || weeks < long.MinValue / 7 ? throw RangeOverflow() : PlusDays(weeks * 7);
 
         /// <summary>Plain addition of nanoseconds.</summary>
+        /// <exception cref="OverflowException">The result is outside the supported range.</exception>
         public EmtInstant PlusNanoseconds(long nanoseconds)
         {
             long days = EmtCalendar.FloorDiv(nanoseconds, D);
             long ns = _nsOfDay + EmtCalendar.FloorMod(nanoseconds, D);
             if (ns >= D) { ns -= D; days++; }
-            return FromUnixDay(checked(_unixDay + days), ns);
+            return Arith(AddDays(_unixDay, days), ns);
         }
 
         /// <summary>Adds a duration.</summary>
-        public EmtInstant Plus(EmtDuration duration) => FromUnixNanoseconds(UnixNanoseconds + duration.Nanoseconds);
+        /// <exception cref="OverflowException">The result is outside the supported range.</exception>
+        public EmtInstant Plus(EmtDuration duration) =>
+            TryFromUnixNanoseconds(UnixNanoseconds + duration.Nanoseconds, out EmtInstant r) ? r : throw RangeOverflow();
 
         /// <summary>Subtracts a duration.</summary>
-        public EmtInstant Minus(EmtDuration duration) => FromUnixNanoseconds(UnixNanoseconds - duration.Nanoseconds);
+        /// <exception cref="OverflowException">The result is outside the supported range.</exception>
+        public EmtInstant Minus(EmtDuration duration) =>
+            TryFromUnixNanoseconds(UnixNanoseconds - duration.Nanoseconds, out EmtInstant r) ? r : throw RangeOverflow();
 
         /// <summary>Adds a <see cref="TimeSpan"/> (100 ns ticks, exact).</summary>
+        /// <exception cref="OverflowException">The result is outside the supported range.</exception>
         public EmtInstant Plus(TimeSpan timeSpan)
         {
             const long ticksPerDay = 864_000_000_000L;
             long days = EmtCalendar.FloorDiv(timeSpan.Ticks, ticksPerDay);
             long ns = _nsOfDay + EmtCalendar.FloorMod(timeSpan.Ticks, ticksPerDay) * 100L;
             if (ns >= D) { ns -= D; days++; }
-            return FromUnixDay(checked(_unixDay + days), ns);
+            return Arith(AddDays(_unixDay, days), ns);
         }
 
         /// <summary>Subtracts a <see cref="TimeSpan"/>.</summary>
+        /// <exception cref="OverflowException">The result is outside the supported range.</exception>
         public EmtInstant Minus(TimeSpan timeSpan) => Minus(EmtDuration.FromTimeSpan(timeSpan));
 
         /// <summary>The exact duration from <paramref name="other"/> to this instant.</summary>
@@ -211,12 +252,17 @@ namespace EarthMetricTime
         /// The same day number and time of day <paramref name="years"/> week-years on. A leap-week day
         /// (364–370) landing in a short year clamps to day 363, or throws with <see cref="YearOverflow.Throw"/>.
         /// </summary>
+        /// <exception cref="OverflowException">The resulting week-year is outside the supported range.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">With <see cref="YearOverflow.Throw"/>, the day does not exist in
+        /// the target week-year; or <paramref name="overflow"/> is not a defined value.</exception>
         public EmtInstant PlusYears(int years, YearOverflow overflow = YearOverflow.Clamp)
         {
+            if (overflow != YearOverflow.Clamp && overflow != YearOverflow.Throw)
+                throw new ArgumentOutOfRangeException(nameof(overflow), overflow, "Unknown YearOverflow value.");
             int wy = WeekYear;
             long target = (long)wy + years;
             if (target < EmtCalendar.MinWeekYear || target > EmtCalendar.MaxWeekYear)
-                throw new ArgumentOutOfRangeException(nameof(years), years, "Resulting week-year out of range.");
+                throw RangeOverflow();
             long day = _unixDay - EmtCalendar.YearStartUnchecked(wy);
             if (day >= EmtCalendar.YearLengthUnchecked(target))
             {
@@ -226,6 +272,30 @@ namespace EarthMetricTime
                 day = 363;
             }
             return new EmtInstant(EmtCalendar.YearStartUnchecked(target) + day, _nsOfDay);
+        }
+
+        /// <summary>
+        /// 00:00 UTC of the next day that is the <paramref name="n"/>th <paramref name="isoWeekday"/> of a quarter,
+        /// strictly after this instant: <c>NextQuarterly(3, 1)</c> is the next "third Monday of the quarter", which falls
+        /// on days 014, 105, 196 and 287 of every week-year. <paramref name="n"/> is 1…13, or −1…−13 counting from the
+        /// end of the quarter; <paramref name="isoWeekday"/> is 1 = Monday … 7 = Sunday.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">n or the weekday is out of range.</exception>
+        /// <exception cref="OverflowException">The next occurrence is beyond the supported range.</exception>
+        public EmtInstant NextQuarterly(int n, int isoWeekday)
+        {
+            EmtCalendar.CheckNthOfQuarter(n, isoWeekday);
+            int wy = WeekYear;
+            for (long yy = wy; yy <= (long)wy + 1; yy++)
+            {
+                if (yy > EmtCalendar.MaxWeekYear) break;
+                for (int q = 1; q <= 4; q++)
+                {
+                    var t = new EmtInstant(EmtCalendar.YearStartUnchecked(yy) + EmtCalendar.NthWeekdayOfQuarterUnchecked(q, n, isoWeekday), 0);
+                    if (t > this) return t;
+                }
+            }
+            throw RangeOverflow();
         }
 
         /// <summary>00:00 UTC of this day.</summary>

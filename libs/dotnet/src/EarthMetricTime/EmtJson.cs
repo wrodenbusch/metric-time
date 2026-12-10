@@ -72,4 +72,27 @@ namespace EarthMetricTime
         public override void Write(Utf8JsonWriter writer, EmtInstant value, JsonSerializerOptions options) =>
             writer.WriteStringValue(value.UnixNanoseconds.ToString(CultureInfo.InvariantCulture));
     }
+
+    /// <summary>
+    /// The default <c>System.Text.Json</c> converter for <see cref="EmtDuration"/>: a JSON string of decimal days with 18
+    /// fraction digits, <c>"0.062500000000000000d"</c>. LOSSLESS: 14 or more fraction digits of a day carry a nanosecond
+    /// duration exactly (SPEC §3). Reads any written duration (<c>d</c>, <c>md</c>, <c>ud</c>, <c>µd</c>) strictly.
+    /// </summary>
+    /// <remarks>Without this converter System.Text.Json would serialise the <see cref="System.Numerics.BigInteger"/> property
+    /// field by field and read it back as zero, silently.</remarks>
+    public sealed class EmtDurationJsonConverter : JsonConverter<EmtDuration>
+    {
+        public override EmtDuration Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType != JsonTokenType.String)
+                throw new JsonException("An Earth Metric Time duration must be a JSON string such as \"0.0625d\".");
+            string? s = reader.GetString();
+            if (!EmtDuration.TryParse(s, out EmtDuration value))
+                throw new JsonException("Not an Earth Metric Time duration: '" + s + "'.");
+            return value;
+        }
+
+        public override void Write(Utf8JsonWriter writer, EmtDuration value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(value.ToString(EmtDurationUnit.Days, EmtCalendar.MaxFractionDigits));
+    }
 }

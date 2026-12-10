@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Numerics;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace EarthMetricTime
@@ -17,15 +18,26 @@ namespace EarthMetricTime
     }
 
     /// <summary>An exact length of time in nanoseconds, written in decimal days (<c>0.062d</c>, <c>62.5md</c>, <c>10ud</c>).
-    /// There is no year-length unit.</summary>
-    public readonly struct EmtDuration : IEquatable<EmtDuration>, IComparable<EmtDuration>, IFormattable
+    /// There is no year-length unit. Serialises to JSON as a lossless string of decimal days
+    /// (<see cref="EmtDurationJsonConverter"/>).</summary>
+    [JsonConverter(typeof(EmtDurationJsonConverter))]
+    public readonly struct EmtDuration : IEquatable<EmtDuration>, IComparable<EmtDuration>, IComparable, IFormattable
 #if NET8_0_OR_GREATER
         , IParsable<EmtDuration>
 #endif
     {
         // [0-9], never \d (which matches every Unicode digit); \z, never $ (which allows a trailing newline).
         private static readonly Regex DurationRegex = new Regex(
-            @"\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|\u00B5d)\z", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+            @"\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|\u00B5d)\z", RegexOptions.CultureInvariant | RegexOptions.Compiled,
+            Regex.InfiniteMatchTimeout);
+
+        /// <summary>
+        /// The longest integer part the parsers accept: 30 digits, about 10^30 days (10^24 in microdays), far beyond any
+        /// instant this library can hold (±3.7 × 10^11 days). A library limit, like the ±999 999 999 week-year range. It
+        /// keeps parsing linear: <c>BigInteger.Parse</c> is super-linear, and an unbounded integer part let one long
+        /// string pin a CPU for seconds.
+        /// </summary>
+        public const int MaxIntegerDigits = 30;
 
         private static readonly BigInteger BigD = new BigInteger(EmtCalendar.NanosecondsPerDay);
 
@@ -59,7 +71,7 @@ namespace EarthMetricTime
         /// <summary>
         /// Strict parser for a written duration, <c>-?DIGITS[.DIGITS](d|md|ud|µd)</c>: <c>0.0625d</c>, <c>62.5md</c>,
         /// <c>10ud</c>, <c>-1.5d</c>. No whitespace, no <c>+</c>, no leading zeros beyond a single <c>0</c>, at most 18
-        /// fraction digits. The result is exact signed nanoseconds found by the same rule as for instants (SPEC §3,
+        /// fraction digits and at most <see cref="MaxIntegerDigits"/> (30) integer digits. The result is exact signed nanoseconds found by the same rule as for instants (SPEC §3,
         /// draft 5), applied to the magnitude: the smallest whole-nanosecond magnitude inside the written interval, or,
         /// if the interval holds none, the magnitude truncated toward zero. The sign is applied afterwards, so
         /// <c>-0d</c> is zero. Consequently <c>Parse(d.ToString(unit, p)).ToString(unit, p)</c> is the same text, and 14
@@ -71,12 +83,13 @@ namespace EarthMetricTime
         private static bool TryParseCore(string? s, long resolutionNs, out EmtDuration result)
         {
             result = default;
-            if (s is null) return false;
+            if (s is null || s.Length > MaxIntegerDigits + 22) return false;     // sign, '.', 18 digits, 2-letter unit
             Match m = DurationRegex.Match(s);
             if (!m.Success) return false;
             string n = m.Groups[2].Value;
             string f = m.Groups[3].Value;
             if (n.Length > 1 && n[0] == '0') return false;                      // non-canonical integer part
+            if (n.Length > MaxIntegerDigits) return false;                      // library limit, see MaxIntegerDigits
             string unit = m.Groups[4].Value;
             long perDay = unit == "d" ? 1 : unit == "md" ? 1_000 : 1_000_000;   // ud and µd
             BigInteger units = BigInteger.Parse(n + f, NumberStyles.None, CultureInfo.InvariantCulture);
@@ -182,7 +195,7 @@ namespace EarthMetricTime
             else throw new FormatException("Unknown EMT duration format string '" + format + "'.");
             int precision = 3;
             string digits = format.Substring(skip);
-            if (digits.Length > 0 && (digits.Length > 2
+            if (digits.Length > 0 && (digits.Length > 2 || (digits.Length == 2 && digits[0] == '0')
                 || !int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out precision)
                 || precision > EmtCalendar.MaxFractionDigits))
                 throw new FormatException("Unknown EMT duration format string '" + format + "'.");
@@ -193,6 +206,13 @@ namespace EarthMetricTime
         public override bool Equals(object? obj) => obj is EmtDuration other && Equals(other);
         public override int GetHashCode() => Nanoseconds.GetHashCode();
         public int CompareTo(EmtDuration other) => Nanoseconds.CompareTo(other.Nanoseconds);
+
+        int IComparable.CompareTo(object? obj)
+        {
+            if (obj is null) return 1;
+            if (obj is EmtDuration other) return CompareTo(other);
+            throw new ArgumentException("Object must be an EmtDuration.", nameof(obj));
+        }
 
         public static EmtDuration operator +(EmtDuration a, EmtDuration b) => new EmtDuration(a.Nanoseconds + b.Nanoseconds);
         public static EmtDuration operator -(EmtDuration a, EmtDuration b) => new EmtDuration(a.Nanoseconds - b.Nanoseconds);
