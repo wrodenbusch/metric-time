@@ -10,12 +10,21 @@
 /// print(t.stamp(3));             // 2026@346.534
 /// print(t.time());               // 534emt
 /// print('${t.weekYear} ${t.day} ${t.weekday}');   // 2026 346 3
+/// print(t.words());              // the 11th Thursday of Q4 2026
+/// print(t.words(EmtWordsStyle.display));   // Thursday · week 50 · Q4
 /// ```
 ///
 /// The year of an EMT date is the ISO 8601 week-numbering year, **not** the Gregorian
 /// year: 1 January 2027 is `2026@368`. The accessor is therefore [EmtInstant.weekYear]
-/// and nothing here is called plain `year`. Days, weeks, weekdays and quarters count
-/// from 0.
+/// and nothing here is called plain `year`.
+///
+/// The fields `day`, `week`, `weekday` and `quarter` count from 0, for arithmetic.
+/// Displays use the 1-based labels of SPEC section 3a instead: [EmtInstant.isoWeek]
+/// (1-53), [EmtInstant.isoWeekday] (1 = Monday), [EmtInstant.quarterNumber] (1-4) and
+/// [EmtInstant.weekOfQuarter] (1-13); the leap week has no quarter.
+///
+/// Every top-level name starts with `emt`/`Emt` so that importing this library does not
+/// crowd an application's namespace.
 ///
 /// ## Integers on the web
 ///
@@ -28,19 +37,19 @@
 library;
 
 /// The length of every EMT day in nanoseconds: exactly 86 400 SI seconds.
-const int nanosPerDay = 86400000000000;
+const int emtNanosPerDay = 86400000000000;
 
 /// The Modified Julian Date of 1970-01-01.
-const int mjdUnixEpoch = 40587;
+const int emtMjdUnixEpoch = 40587;
 
 /// The largest number of fraction digits that can be formatted or parsed.
-const int maxPrecision = 18;
+const int emtMaxPrecision = 18;
 
 /// The supported range of week-years.
-const int minWeekYear = -999999999;
-const int maxWeekYear = 999999999;
+const int emtMinWeekYear = -999999999;
+const int emtMaxWeekYear = 999999999;
 
-final BigInt _nsPerDay = BigInt.from(nanosPerDay);
+final BigInt _nsPerDay = BigInt.from(emtNanosPerDay);
 
 /// Thrown for a string that is not strictly valid, or names a day that does not exist.
 class EmtFormatException extends FormatException {
@@ -49,6 +58,16 @@ class EmtFormatException extends FormatException {
   final bool outOfRange;
   const EmtFormatException(super.message, super.source,
       {this.outOfRange = false});
+}
+
+/// Thrown by year arithmetic with `clamp: false` when the same day number does not
+/// exist in the target week-year (a leap-week day landing in a short year). This is an
+/// expected condition for callers to handle, so it is an [Exception], not an [Error].
+class EmtRangeException implements Exception {
+  final String message;
+  const EmtRangeException(this.message);
+  @override
+  String toString() => 'EmtRangeException: $message';
 }
 
 // ---------- calendar arithmetic (all divisions are FLOOR divisions) ----------
@@ -89,35 +108,37 @@ int _yearStart(int weekYear) {
 int _yearLength(int weekYear) =>
     _yearStart(weekYear + 1) - _yearStart(weekYear);
 
-final int _minUnixDay = _yearStart(minWeekYear);
-final int _maxUnixDay = _yearStart(maxWeekYear + 1) - 1;
+final int _minUnixDay = _yearStart(emtMinWeekYear);
+final int _maxUnixDay = _yearStart(emtMaxWeekYear + 1) - 1;
 
 void _checkWeekYear(int weekYear) {
-  if (weekYear < minWeekYear || weekYear > maxWeekYear) {
-    throw RangeError.range(weekYear, minWeekYear, maxWeekYear, 'weekYear');
+  if (weekYear < emtMinWeekYear || weekYear > emtMaxWeekYear) {
+    throw RangeError.range(
+        weekYear, emtMinWeekYear, emtMaxWeekYear, 'weekYear');
   }
 }
 
 /// The Unix day (days since 1970-01-01) of day 0 of a week-year: the Monday of the week
 /// containing 4 January of that Gregorian year.
-int yearStart(int weekYear) {
+int emtYearStart(int weekYear) {
   _checkWeekYear(weekYear);
   return _yearStart(weekYear);
 }
 
 /// The number of days in a week-year: 364, or 371 in a long year.
-int yearLength(int weekYear) {
+int emtYearLength(int weekYear) {
   _checkWeekYear(weekYear);
   return _yearLength(weekYear);
 }
 
 /// Whether a week-year has a leap week (371 days). 71 years in every 400 are long.
-bool isLongYear(int weekYear) => yearLength(weekYear) == 371;
+bool emtIsLongYear(int weekYear) => emtYearLength(weekYear) == 371;
 
 /// The same day number [years] week-years on. A leap-week day (364-370) that lands in a
-/// short year becomes day 363 when [clamp] is true (the default) and throws a
-/// [RangeError] when it is false.
-({int weekYear, int day, bool clamped}) plusYears(
+/// short year becomes day 363 when [clamp] is true (the default) and throws an
+/// [EmtRangeException] when it is false. Arguments outside the supported range throw a
+/// [RangeError].
+({int weekYear, int day, bool clamped}) emtPlusYears(
         int weekYear, int day, int years,
         {bool clamp = true}) =>
     _plusYears(weekYear, day, years, clamp);
@@ -126,12 +147,13 @@ bool isLongYear(int weekYear) => yearLength(weekYear) == 371;
     int weekYear, int day, int years, bool clamp) {
   _checkWeekYear(weekYear);
   RangeError.checkValueInInterval(day, 0, _yearLength(weekYear) - 1, 'day');
-  if (years.abs() > 2 * maxWeekYear) throw RangeError.value(years, 'years');
+  if (years.abs() > 2 * emtMaxWeekYear) throw RangeError.value(years, 'years');
   final y = weekYear + years;
   _checkWeekYear(y);
   if (day >= _yearLength(y)) {
     if (!clamp)
-      throw RangeError('no such day in target week-year: $y has no day $day');
+      throw EmtRangeException(
+          'no such day in target week-year: $y has no day $day');
     return (weekYear: y, day: 363, clamped: true);
   }
   return (weekYear: y, day: day, clamped: false);
@@ -152,8 +174,8 @@ String _fracDigits(int ns, int per, int precision) {
 }
 
 void _checkPrecision(int precision, int min) {
-  if (precision < min || precision > maxPrecision) {
-    throw RangeError.range(precision, min, maxPrecision, 'precision');
+  if (precision < min || precision > emtMaxPrecision) {
+    throw RangeError.range(precision, min, emtMaxPrecision, 'precision');
   }
 }
 
@@ -188,11 +210,11 @@ RegExpMatch? _fullMatch(RegExp re, String s) {
 
 /// A point on the POSIX time scale with nanosecond resolution, read as Earth Metric
 /// Time. Immutable; equal instants are `==` and have the same hash code.
-class EmtInstant implements Comparable<EmtInstant> {
+final class EmtInstant implements Comparable<EmtInstant> {
   /// The day number counted from 1970-01-01 (negative before it).
   final int unixDay;
 
-  /// Nanoseconds since the day began at 00:00 UTC, `0 <= nsOfDay < nanosPerDay`.
+  /// Nanoseconds since the day began at 00:00 UTC, `0 <= nsOfDay < emtNanosPerDay`.
   final int nsOfDay;
 
   const EmtInstant._(this.unixDay, this.nsOfDay);
@@ -202,14 +224,14 @@ class EmtInstant implements Comparable<EmtInstant> {
 
   /// The earliest and latest representable instants.
   static final EmtInstant min = EmtInstant._(_minUnixDay, 0);
-  static final EmtInstant max = EmtInstant._(_maxUnixDay, nanosPerDay - 1);
+  static final EmtInstant max = EmtInstant._(_maxUnixDay, emtNanosPerDay - 1);
 
   /// From a Unix day number and the nanoseconds elapsed in that day.
   factory EmtInstant.fromUnixDay(int unixDay, [int nsOfDay = 0]) {
     if (unixDay < _minUnixDay || unixDay > _maxUnixDay) {
       throw RangeError.range(unixDay, _minUnixDay, _maxUnixDay, 'unixDay');
     }
-    RangeError.checkValueInInterval(nsOfDay, 0, nanosPerDay - 1, 'nsOfDay');
+    RangeError.checkValueInInterval(nsOfDay, 0, emtNanosPerDay - 1, 'nsOfDay');
     return EmtInstant._(unixDay, nsOfDay);
   }
 
@@ -221,7 +243,8 @@ class EmtInstant implements Comparable<EmtInstant> {
   }
 
   /// From nanoseconds since the Unix epoch. A [BigInt] because an `int` cannot hold
-  /// them on the web (see the library documentation).
+  /// them on the web (see the library documentation). Throws a [RangeError] outside
+  /// week-years -999,999,999 to 999,999,999.
   factory EmtInstant.fromUnixNanoseconds(BigInt ns) {
     final rem = ns % _nsPerDay; // non-negative
     final day = (ns - rem) ~/ _nsPerDay;
@@ -289,7 +312,7 @@ class EmtInstant implements Comparable<EmtInstant> {
       if (n.length > 15)
         throw EmtFormatException('day count out of range', s, outOfRange: true);
       final ns = _earliest(units, BigInt.from(10).pow(f.length)) -
-          BigInt.from(mjdUnixEpoch) * _nsPerDay;
+          BigInt.from(emtMjdUnixEpoch) * _nsPerDay;
       try {
         return EmtInstant.fromUnixNanoseconds(ns);
       } on RangeError {
@@ -298,6 +321,9 @@ class EmtInstant implements Comparable<EmtInstant> {
     }
     throw EmtFormatException('not an Earth Metric Time string', s);
   }
+
+  /// For `jsonDecode` / `json_serializable`: the inverse of [toJson] (same as [parse]).
+  factory EmtInstant.fromJson(String s) => parse(s);
 
   /// [parse], returning null instead of throwing.
   static EmtInstant? tryParse(String s) {
@@ -333,7 +359,7 @@ class EmtInstant implements Comparable<EmtInstant> {
   // ----- fields -----
 
   /// The whole Modified Julian Date.
-  int get mjdDay => unixDay + mjdUnixEpoch;
+  int get mjdDay => unixDay + emtMjdUnixEpoch;
 
   /// 0 = Monday ... 6 = Sunday. (Note: `DateTime.weekday` is 1 = Monday ... 7 = Sunday.)
   int get weekday => _weekdayOfUnixDay(unixDay);
@@ -354,11 +380,48 @@ class EmtInstant implements Comparable<EmtInstant> {
   /// Whether the instant falls in the leap week (days 364-370).
   bool get leapWeek => day >= 364;
 
+  // ----- 1-based display labels (SPEC section 3a) -----
+
+  /// The ISO 8601 week number, 1-53 (`week + 1`). For display.
+  int get isoWeek => week + 1;
+
+  /// 1 = Monday ... 7 = Sunday, as in ISO 8601 and `DateTime.weekday`. For display.
+  int get isoWeekday => weekday + 1;
+
+  /// The quarter for display, 1-4, or null in the leap week.
+  int? get quarterNumber => leapWeek ? null : quarter + 1;
+
+  /// The week within the quarter for display, 1-13, or null in the leap week.
+  int? get weekOfQuarter => leapWeek ? null : (day % 91) ~/ 7 + 1;
+
+  /// The English weekday name, `Thursday`.
+  String get weekdayName => emtWeekdayNames[weekday];
+
+  /// All the display labels of this instant's day.
+  EmtLabels get labels => emtLabels(weekYear, day);
+
+  /// This instant's date written out in English (SPEC section 3a), e.g.
+  /// `the 11th Thursday of Q4 2026`; see [EmtWordsStyle] for the other forms.
+  String words([EmtWordsStyle style = EmtWordsStyle.quarter]) =>
+      emtWords(weekYear, day, style);
+
+  /// The start (00:00 UTC) of the day named by a date in words, the strict inverse of
+  /// [words]; see [emtParseWords].
+  static EmtInstant parseWords(String s) {
+    final r = emtParseWords(s);
+    return EmtInstant.fromWeekYearDay(r.weekYear, r.day);
+  }
+
+  /// The start (00:00 UTC) of the next [n]th [isoWeekday] of a quarter strictly after
+  /// this instant; see [emtNextQuarterly].
+  EmtInstant nextQuarterly(int n, int isoWeekday) =>
+      emtNextQuarterly(this, n, isoWeekday);
+
   /// Whether the instant's week-year has 371 days.
   bool get longYear => _yearLength(weekYear) == 371;
 
   /// The thousandths of the day elapsed, 0-999, truncated.
-  int get millidays => nsOfDay ~/ (nanosPerDay ~/ 1000);
+  int get millidays => nsOfDay ~/ (emtNanosPerDay ~/ 1000);
 
   // ----- formatting (fractions are TRUNCATED, never rounded) -----
 
@@ -372,7 +435,7 @@ class EmtInstant implements Comparable<EmtInstant> {
     if (precision > 0) {
       b
         ..write('.')
-        ..write(_fracDigits(nsOfDay, nanosPerDay, precision));
+        ..write(_fracDigits(nsOfDay, emtNanosPerDay, precision));
     }
     return b.toString();
   }
@@ -396,14 +459,14 @@ class EmtInstant implements Comparable<EmtInstant> {
   /// The time alone: `534emt` for precision 3, `534.12emt` for precision 5.
   String time([int precision = 3]) {
     _checkPrecision(precision, 3);
-    final d = _fracDigits(nsOfDay, nanosPerDay, precision);
+    final d = _fracDigits(nsOfDay, emtNanosPerDay, precision);
     return '${d.substring(0, 3)}${precision > 3 ? '.${d.substring(3)}' : ''}emt';
   }
 
   /// `.534`: clock faces only.
   String clock([int precision = 3]) {
     _checkPrecision(precision, 1);
-    return '.${_fracDigits(nsOfDay, nanosPerDay, precision)}';
+    return '.${_fracDigits(nsOfDay, emtNanosPerDay, precision)}';
   }
 
   /// The labelled Modified Julian Date, `mjd61384.53412`, truncated toward minus infinity.
@@ -412,7 +475,7 @@ class EmtInstant implements Comparable<EmtInstant> {
     // With M the whole MJD day and F the truncated fraction digits the value is M + 0.F.
     // For negative M that is written -(|M| - 0.F), which needs a borrow when F is not zero.
     var m = mjdDay;
-    var frac = _fracDigits(nsOfDay, nanosPerDay, precision);
+    var frac = _fracDigits(nsOfDay, emtNanosPerDay, precision);
     var sign = '';
     if (m < 0) {
       sign = '-';
@@ -441,7 +504,7 @@ class EmtInstant implements Comparable<EmtInstant> {
 
   /// For `jsonEncode`: the stamp with all 18 fraction digits, which carries the instant
   /// exactly ([parse] restores it).
-  String toJson() => stamp(maxPrecision);
+  String toJson() => stamp(emtMaxPrecision);
 
   // ----- arithmetic -----
 
@@ -451,7 +514,7 @@ class EmtInstant implements Comparable<EmtInstant> {
 
   /// The instant a Dart [Duration] later. Exact (a Duration counts microseconds).
   EmtInstant add(Duration duration) =>
-      addNanoseconds(durationToNanoseconds(duration));
+      addNanoseconds(emtDurationToNanoseconds(duration));
 
   /// The instant [days] days later (earlier if negative), at the same time of day.
   EmtInstant addDays(int days) {
@@ -461,8 +524,8 @@ class EmtInstant implements Comparable<EmtInstant> {
   }
 
   /// The same day number and time of day [years] week-years on. A leap-week day
-  /// (364-370) that lands in a short year becomes day 363, or throws a [RangeError]
-  /// when [clamp] is false.
+  /// (364-370) that lands in a short year becomes day 363, or throws an
+  /// [EmtRangeException] when [clamp] is false.
   EmtInstant plusYears(int years, {bool clamp = true}) {
     final r = _plusYears(weekYear, day, years, clamp);
     return EmtInstant.fromWeekYearDay(r.weekYear, r.day, nsOfDay);
@@ -498,7 +561,7 @@ class EmtInstant implements Comparable<EmtInstant> {
 /// Parses a time alone (`534emt`, `534.12emt`, or the prose form `534 EMT`) into
 /// nanoseconds since the start of the day (the earliest nanosecond inside the named
 /// interval). A time alone is not an instant: it has no date.
-int parseTime(String s) {
+int emtParseTime(String s) {
   final m = _fullMatch(_timeRe, s);
   if (m == null)
     throw EmtFormatException('not an Earth Metric Time time of day', s);
@@ -509,15 +572,19 @@ int parseTime(String s) {
 
 /// Whether [s] is a valid stamp or date in the `@` form (`2026@346.534`).
 ///
+/// Text that only has the shape of a stamp but names no real day (`2025@364`,
+/// `2026@999`) returns false, so a classifier that must also keep those away from
+/// e-mail handling should test the shape itself as well.
+///
 /// A stamp has the shape of an e-mail address and of `user@host`, and e-mail validators
 /// accept it. Check this first wherever text is classified as an address, a host or a
 /// mention, and never auto-link a stamp (SPEC section 4).
-bool isStamp(String s) => s.contains('@') && EmtInstant.tryParse(s) != null;
+bool emtIsStamp(String s) => s.contains('@') && EmtInstant.tryParse(s) != null;
 
 // ---------- durations ----------
 
 /// Units for writing durations. Decidays and centidays are always written as words.
-enum DurationUnit {
+enum EmtDurationUnit {
   /// Days, `d`.
   days(1, 'd'),
 
@@ -529,17 +596,17 @@ enum DurationUnit {
 
   final int _perDay;
   final String suffix;
-  const DurationUnit(this._perDay, this.suffix);
+  const EmtDurationUnit(this._perDay, this.suffix);
 }
 
 /// A Dart [Duration] (microseconds) as nanoseconds.
-BigInt durationToNanoseconds(Duration d) =>
+BigInt emtDurationToNanoseconds(Duration d) =>
     BigInt.from(d.inMicroseconds) * BigInt.from(1000);
 
 /// Writes a duration of [nanoseconds] as decimal days (`0.062d`), millidays (`62.5md`)
 /// or microdays (`62500ud`) with [precision] fraction digits (0-18), truncated toward zero.
-String formatDuration(BigInt nanoseconds,
-    {DurationUnit unit = DurationUnit.days, int precision = 3}) {
+String emtFormatDuration(BigInt nanoseconds,
+    {EmtDurationUnit unit = EmtDurationUnit.days, int precision = 3}) {
   _checkPrecision(precision, 0);
   final pow = BigInt.from(10).pow(precision);
   final units =
@@ -558,7 +625,7 @@ String formatDuration(BigInt nanoseconds,
 /// a day carry a nanosecond duration exactly.
 /// Strict: an optional `-`, digits with no leading zeros beyond a single `0`, an
 /// optional `.` with 1 to 18 digits, then the unit; no white space.
-BigInt parseDuration(String s) {
+BigInt emtParseDuration(String s) {
   final m = _fullMatch(_durationRe, s);
   if (m == null)
     throw EmtFormatException('not an Earth Metric Time duration', s);
@@ -611,4 +678,220 @@ String emtSpoken(int millidays) {
     tail = _tens[r ~/ 10] + (r % 10 != 0 ? '-${_ones[r % 10]}' : '');
   }
   return '${_ones[h]} $tail E M T';
+}
+
+// ---------- dates in words (SPEC section 3a, English) ----------
+
+/// The English weekday names, index 0 = Monday.
+const List<String> emtWeekdayNames = [
+  'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday',
+  'Sunday' //
+];
+
+/// The casual season names of the quarters, index 0 = Q1. Names for quarters, not
+/// astronomical seasons; northern hemisphere. "Autumn" is also read for Q4.
+const List<String> emtSeasonNames = ['Winter', 'Spring', 'Summer', 'Fall'];
+
+/// The 1-based display labels of a day (SPEC section 3a). [quarterNumber] and
+/// [weekOfQuarter] are null in the leap week.
+typedef EmtLabels = ({
+  int isoWeek,
+  int isoWeekday,
+  int? quarterNumber,
+  int? weekOfQuarter,
+  String weekdayName,
+  bool leapWeek,
+});
+
+/// The ways of writing a date in words. Examples are for `2026@346`.
+enum EmtWordsStyle {
+  /// `2026 day 346`.
+  day,
+
+  /// `the 11th Thursday of Q4 2026`; in the leap week `leap Thursday 2026`.
+  quarter,
+
+  /// `the 11th Thursday of Fall 2026`; in the leap week `leap Thursday 2026`.
+  season,
+
+  /// `the 50th Thursday of 2026` (N is the ISO week).
+  year,
+
+  /// `Thursday of week 50, 2026`.
+  week,
+
+  /// The display line `Thursday · week 50 · Q4`; in the leap week `Thursday · leap week`.
+  display,
+}
+
+/// An English ordinal: 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st, ...
+String emtOrdinal(int n) {
+  final String suffix;
+  if (n % 100 >= 10 && n % 100 <= 20) {
+    suffix = 'th';
+  } else {
+    suffix = switch (n % 10) { 1 => 'st', 2 => 'nd', 3 => 'rd', _ => 'th' };
+  }
+  return '$n$suffix';
+}
+
+/// The 1-based display labels for [day] (from 0) of [weekYear]. Throws a [RangeError]
+/// if the day does not exist in that week-year.
+EmtLabels emtLabels(int weekYear, int day) {
+  _checkWeekYear(weekYear);
+  RangeError.checkValueInInterval(day, 0, _yearLength(weekYear) - 1, 'day');
+  final leap = day >= 364;
+  return (
+    isoWeek: day ~/ 7 + 1,
+    isoWeekday: day % 7 + 1,
+    quarterNumber: leap ? null : day ~/ 91 + 1,
+    weekOfQuarter: leap ? null : (day % 91) ~/ 7 + 1,
+    weekdayName: emtWeekdayNames[day % 7],
+    leapWeek: leap,
+  );
+}
+
+/// [day] (from 0) of [weekYear] written out in English, with exactly the reference
+/// wording of SPEC section 3a. Throws a [RangeError] if the day does not exist.
+String emtWords(int weekYear, int day,
+    [EmtWordsStyle style = EmtWordsStyle.quarter]) {
+  final l = emtLabels(weekYear, day);
+  final wd = l.weekdayName, y = _yearText(weekYear);
+  switch (style) {
+    case EmtWordsStyle.day:
+      return '$y day ${day.toString().padLeft(3, '0')}';
+    case EmtWordsStyle.display:
+      return l.leapWeek
+          ? '$wd · leap week'
+          : '$wd · week ${l.isoWeek} · Q${l.quarterNumber}';
+    case EmtWordsStyle.quarter || EmtWordsStyle.season when l.leapWeek:
+      return 'leap $wd $y';
+    case EmtWordsStyle.quarter:
+      return 'the ${emtOrdinal(l.weekOfQuarter!)} $wd of Q${l.quarterNumber} $y';
+    case EmtWordsStyle.season:
+      return 'the ${emtOrdinal(l.weekOfQuarter!)} $wd of '
+          '${emtSeasonNames[l.quarterNumber! - 1]} $y';
+    case EmtWordsStyle.year:
+      return 'the ${emtOrdinal(l.isoWeek)} $wd of $y';
+    case EmtWordsStyle.week:
+      return '$wd of week ${l.isoWeek}, $y';
+  }
+}
+
+const String _wYear = r'(-?[0-9]{4,})';
+final String _wWeekday = '(${emtWeekdayNames.join('|')})';
+const String _wOrd = r'([1-9][0-9]?)(st|nd|rd|th)';
+final RegExp _wDayRe = RegExp('^$_wYear day ([0-9]{3})\$');
+final RegExp _wQuarterRe =
+    RegExp('^the $_wOrd $_wWeekday of Q([1-4]) $_wYear\$');
+final RegExp _wSeasonRe = RegExp(
+    '^the $_wOrd $_wWeekday of (Winter|Spring|Summer|Fall|Autumn) $_wYear\$');
+final RegExp _wYearRe = RegExp('^the $_wOrd $_wWeekday of $_wYear\$');
+final RegExp _wWeekRe = RegExp('^$_wWeekday of week ([1-9][0-9]?), $_wYear\$');
+final RegExp _wLeapRe = RegExp('^leap $_wWeekday $_wYear\$');
+
+int _wordsYear(String y, String s) {
+  final digits = y.startsWith('-') ? y.substring(1) : y;
+  if ((digits.length > 4 && digits.startsWith('0')) ||
+      (y.startsWith('-') && BigInt.parse(digits) == BigInt.zero)) {
+    throw EmtFormatException('non-canonical year', s);
+  }
+  if (digits.length > 9)
+    throw EmtFormatException('week-year out of range', s, outOfRange: true);
+  return int.parse(y);
+}
+
+/// Strictly reads a date written by [emtWords] in any style except `display`, and
+/// returns its week-year and day number (from 0). Casing, single spaces and the correct
+/// ordinal suffix are required; "Autumn" is accepted as well as "Fall". Anything else,
+/// or a day that does not exist in that week-year, throws an [EmtFormatException].
+({int weekYear, int day}) emtParseWords(String s) {
+  int weekYear, day;
+  int weekdayIndex(String name) => emtWeekdayNames.indexOf(name);
+  int ordinalValue(String digits, String suffix) {
+    final n = int.parse(digits);
+    if (emtOrdinal(n) != '$digits$suffix')
+      throw EmtFormatException('wrong ordinal suffix', s);
+    return n;
+  }
+
+  RegExpMatch? m;
+  if ((m = _fullMatch(_wDayRe, s)) != null) {
+    weekYear = _wordsYear(m![1]!, s);
+    day = int.parse(m[2]!);
+  } else if ((m = _fullMatch(_wQuarterRe, s)) != null ||
+      (m = _fullMatch(_wSeasonRe, s)) != null) {
+    final n = ordinalValue(m![1]!, m[2]!);
+    final q = int.tryParse(m[4]!) ??
+        ((m[4] == 'Autumn' ? 4 : emtSeasonNames.indexOf(m[4]!) + 1));
+    weekYear = _wordsYear(m[5]!, s);
+    if (n > 13) throw EmtFormatException('a quarter has 13 weeks', s);
+    day = (q - 1) * 91 + (n - 1) * 7 + weekdayIndex(m[3]!);
+  } else if ((m = _fullMatch(_wYearRe, s)) != null) {
+    final n = ordinalValue(m![1]!, m[2]!);
+    weekYear = _wordsYear(m[4]!, s);
+    day = (n - 1) * 7 + weekdayIndex(m[3]!);
+  } else if ((m = _fullMatch(_wWeekRe, s)) != null) {
+    weekYear = _wordsYear(m![3]!, s);
+    day = (int.parse(m[2]!) - 1) * 7 + weekdayIndex(m[1]!);
+  } else if ((m = _fullMatch(_wLeapRe, s)) != null) {
+    weekYear = _wordsYear(m![2]!, s);
+    day = 364 + weekdayIndex(m[1]!);
+  } else {
+    throw EmtFormatException('not an Earth Metric Time date in words', s);
+  }
+  if (day >= _yearLength(weekYear)) {
+    throw EmtFormatException('no day $day in week-year $weekYear', s,
+        outOfRange: true);
+  }
+  return (weekYear: weekYear, day: day);
+}
+
+// ---------- recurrences ----------
+
+void _checkIsoWeekday(int isoWeekday) =>
+    RangeError.checkValueInInterval(isoWeekday, 1, 7, 'isoWeekday');
+
+/// The day number (from 0) of the [n]th [isoWeekday] (1 = Monday) of quarter
+/// [quarterNumber] (1-4) of [weekYear]. [n] is 1-13, or -1 to -13 counting from the end
+/// (-1 is the last, which is the 13th). Every quarter has exactly 13 of each weekday, so
+/// the answer does not depend on the week-year. Throws a [RangeError] for arguments out
+/// of range.
+int emtNthWeekdayOfQuarter(
+    int weekYear, int quarterNumber, int n, int isoWeekday) {
+  _checkWeekYear(weekYear);
+  RangeError.checkValueInInterval(quarterNumber, 1, 4, 'quarterNumber');
+  _checkIsoWeekday(isoWeekday);
+  if (n == 0 || n < -13 || n > 13)
+    throw RangeError.value(n, 'n', 'must be 1 to 13 or -1 to -13');
+  final week = n > 0 ? n - 1 : 13 + n;
+  return (quarterNumber - 1) * 91 + week * 7 + isoWeekday - 1;
+}
+
+/// The day number (from 0) of the [n]th [isoWeekday] (1 = Monday) of [weekYear]. [n] is
+/// 1 to 52 (53 in a long year), or negative counting from the end. The nth weekday of
+/// the year is in ISO week n. Throws a [RangeError] for arguments out of range.
+int emtNthWeekdayOfYear(int weekYear, int n, int isoWeekday) {
+  _checkWeekYear(weekYear);
+  _checkIsoWeekday(isoWeekday);
+  final weeks = _yearLength(weekYear) ~/ 7;
+  if (n == 0 || n < -weeks || n > weeks)
+    throw RangeError.value(n, 'n', 'must be 1 to $weeks or -1 to -$weeks');
+  final week = n > 0 ? n - 1 : weeks + n;
+  return week * 7 + isoWeekday - 1;
+}
+
+/// The start (00:00 UTC) of the next [n]th [isoWeekday] of a quarter strictly after
+/// [after], e.g. "every third Monday of the quarter" is `emtNextQuarterly(t, 3, 1)`.
+/// Throws a [RangeError] for arguments out of range or past the last representable day.
+EmtInstant emtNextQuarterly(EmtInstant after, int n, int isoWeekday) {
+  final y = after.weekYear;
+  for (final yy in [y, y + 1]) {
+    for (var q = 1; q <= 4; q++) {
+      final t = EmtInstant.fromWeekYearDay(
+          yy, emtNthWeekdayOfQuarter(yy, q, n, isoWeekday));
+      if (t > after) return t;
+    }
+  }
+  throw StateError('unreachable');
 }

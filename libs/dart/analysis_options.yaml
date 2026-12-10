@@ -3,6 +3,10 @@ analyzer:
   language:
     strict-casts: true
     strict-raw-types: true
+  # Imports test/vectors_data.g.dart, which tool/gen_vectors.dart generates (untracked) for
+  # the JavaScript test run; without the exclusion a clean checkout reports two errors.
+  exclude:
+    - test/vectors_loader_js.dart
 linter:
   rules:
     curly_braces_in_flow_control_structures: false
