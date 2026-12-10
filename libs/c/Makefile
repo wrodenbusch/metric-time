@@ -1,0 +1,127 @@
+# libemt - Earth Metric Time for C.  Plain Makefile (a CMakeLists.txt is provided too).
+#
+#   make            static + shared library and emt.pc, in build/
+#   make check      everything below
+#   make test       full vectors + API tests, strict C99 flags
+#   make test-asan  the same under AddressSanitizer + UndefinedBehaviorSanitizer
+#   make fuzz       deterministic parser fuzz under the sanitizers
+#   make install    PREFIX=/usr/local DESTDIR=
+
+VERSION   = 0.1.0
+SOMAJOR   = 0
+CC       ?= cc
+AR       ?= ar
+PYTHON   ?= python3
+PREFIX   ?= /usr/local
+LIBDIR   ?= $(PREFIX)/lib
+INCLUDEDIR ?= $(PREFIX)/include
+B         = build
+
+STRICT    = -std=c99 -Wall -Wextra -Werror -pedantic
+CFLAGS   ?= -O2 -g
+SAN       = -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+
+REPO      = ../..
+VECTORS  ?= $(REPO)/vectors/vectors.json
+REFDIR   ?= $(REPO)/reference
+FUZZ_DIFF ?= 50000
+FUZZ_ITERS ?= 3000000
+
+SRC       = src/emt.c src/emt_adapters.c
+HDR       = include/emt.h include/emt_adapters.h
+
+UNAME_S := $(shell uname -s)
+ifeq ($(UNAME_S),Darwin)
+SHLIB     = libemt.$(SOMAJOR).dylib
+SHLINK    = libemt.dylib
+SHFLAGS   = -dynamiclib -install_name $(LIBDIR)/$(SHLIB) -current_version $(VERSION) -compatibility_version $(SOMAJOR)
+else
+SHLIB     = libemt.so.$(VERSION)
+SHSONAME  = libemt.so.$(SOMAJOR)
+SHLINK    = libemt.so
+SHFLAGS   = -shared -Wl,-soname,$(SHSONAME)
+endif
+
+all: $(B)/libemt.a $(B)/$(SHLIB) $(B)/emt.pc
+
+$(B):
+	mkdir -p $(B)
+
+$(B)/emt.o: src/emt.c $(HDR) | $(B)
+	$(CC) $(STRICT) $(CFLAGS) $(CPPFLAGS) -fPIC -Iinclude -c src/emt.c -o $@
+
+$(B)/emt_adapters.o: src/emt_adapters.c $(HDR) | $(B)
+	$(CC) $(STRICT) $(CFLAGS) $(CPPFLAGS) -fPIC -Iinclude -c src/emt_adapters.c -o $@
+
+$(B)/libemt.a: $(B)/emt.o $(B)/emt_adapters.o
+	rm -f $@
+	$(AR) rcs $@ $^
+
+$(B)/$(SHLIB): $(B)/emt.o $(B)/emt_adapters.o
+	$(CC) $(SHFLAGS) $(LDFLAGS) -o $@ $^
+ifneq ($(UNAME_S),Darwin)
+	ln -sf $(SHLIB) $(B)/$(SHSONAME)
+endif
+	ln -sf $(SHLIB) $(B)/$(SHLINK)
+
+$(B)/emt.pc: emt.pc.in | $(B)
+	sed -e 's|@PREFIX@|$(PREFIX)|g' -e 's|@LIBDIR@|$(LIBDIR)|g' \
+	    -e 's|@INCLUDEDIR@|$(INCLUDEDIR)|g' -e 's|@VERSION@|$(VERSION)|g' emt.pc.in > $@
+
+# The flattened vectors are a build artefact, regenerated from the JSON every time.
+$(B)/vectors.txt: $(VECTORS) tests/vectors_to_txt.py $(REFDIR)/emt_ref.py | $(B)
+	$(PYTHON) tests/vectors_to_txt.py $(VECTORS) $(REFDIR) $@ $(FUZZ_DIFF)
+
+$(B)/test_vectors: tests/test_vectors.c $(SRC) $(HDR) | $(B)
+	$(CC) $(STRICT) -O2 -g -Iinclude tests/test_vectors.c $(SRC) -o $@
+
+$(B)/test_api: tests/test_api.c $(SRC) $(HDR) | $(B)
+	$(CC) $(STRICT) -O2 -g -Iinclude tests/test_api.c $(SRC) -o $@
+
+$(B)/test_vectors_san: tests/test_vectors.c $(SRC) $(HDR) | $(B)
+	$(CC) $(STRICT) -O1 -g $(SAN) -Iinclude tests/test_vectors.c $(SRC) -o $@
+
+$(B)/test_api_san: tests/test_api.c $(SRC) $(HDR) | $(B)
+	$(CC) $(STRICT) -O1 -g $(SAN) -Iinclude tests/test_api.c $(SRC) -o $@
+
+$(B)/fuzz_parse: tests/fuzz_parse.c src/emt.c $(HDR) | $(B)
+	$(CC) $(STRICT) -O1 -g $(SAN) -Iinclude tests/fuzz_parse.c src/emt.c -o $@
+
+# links the shared library the way a user would, through pkg-config-style flags
+$(B)/test_shared: tests/test_api.c $(B)/$(SHLIB) | $(B)
+	$(CC) $(STRICT) -O2 -Iinclude tests/test_api.c -L$(B) -lemt -o $@
+
+test: $(B)/test_vectors $(B)/test_api $(B)/test_shared $(B)/vectors.txt
+	$(B)/test_vectors $(B)/vectors.txt
+	$(B)/test_api
+	LD_LIBRARY_PATH=$(B) DYLD_LIBRARY_PATH=$(B) $(B)/test_shared
+
+test-asan: $(B)/test_vectors_san $(B)/test_api_san $(B)/vectors.txt
+	$(B)/test_vectors_san $(B)/vectors.txt
+	$(B)/test_api_san
+
+fuzz: $(B)/fuzz_parse
+	$(B)/fuzz_parse $(FUZZ_ITERS)
+
+check: test test-asan fuzz
+
+install: all
+	install -d $(DESTDIR)$(LIBDIR)/pkgconfig $(DESTDIR)$(INCLUDEDIR)
+	install -m 644 $(HDR) $(DESTDIR)$(INCLUDEDIR)/
+	install -m 644 $(B)/libemt.a $(DESTDIR)$(LIBDIR)/
+	install -m 755 $(B)/$(SHLIB) $(DESTDIR)$(LIBDIR)/
+ifneq ($(UNAME_S),Darwin)
+	ln -sf $(SHLIB) $(DESTDIR)$(LIBDIR)/$(SHSONAME)
+endif
+	ln -sf $(SHLIB) $(DESTDIR)$(LIBDIR)/$(SHLINK)
+	install -m 644 $(B)/emt.pc $(DESTDIR)$(LIBDIR)/pkgconfig/
+
+uninstall:
+	rm -f $(DESTDIR)$(INCLUDEDIR)/emt.h $(DESTDIR)$(INCLUDEDIR)/emt_adapters.h
+	rm -f $(DESTDIR)$(LIBDIR)/libemt.a $(DESTDIR)$(LIBDIR)/libemt.so* $(DESTDIR)$(LIBDIR)/libemt*.dylib
+	rm -f $(DESTDIR)$(LIBDIR)/pkgconfig/emt.pc
+
+clean:
+	rm -rf $(B)
+
+.PHONY: all test test-asan fuzz check install uninstall clean

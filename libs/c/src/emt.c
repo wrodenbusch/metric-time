@@ -1,0 +1,1102 @@
+/*
+ * libemt core.  Portable C99; no allocation, no floating point, no libc beyond <string.h>.
+ * A port of reference/emt_ref.py.  All divisions on possibly-negative values go
+ * through floordiv()/floormod(): C's / and % truncate toward zero.
+ */
+#include "emt.h"
+
+#include <string.h>
+
+#define NS_PER_DAY EMT_NS_PER_DAY
+/* |unix_day| limit of emt_wide_t: generously covers week-years +-999 999 999. */
+#define UNIX_DAY_LIMIT INT64_C(366000000000)
+
+/* ---------- integer helpers ---------- */
+
+static int64_t floordiv(int64_t a, int64_t b)
+{
+    int64_t q = a / b;
+    if ((a % b != 0) && ((a < 0) != (b < 0)))
+        q--;
+    return q;
+}
+
+static int64_t floormod(int64_t a, int64_t b)
+{
+    int64_t r = a % b;
+    if (r != 0 && ((r < 0) != (b < 0)))
+        r += b;
+    return r;
+}
+
+static const uint64_t POW10[19] = {
+    UINT64_C(1), UINT64_C(10), UINT64_C(100), UINT64_C(1000), UINT64_C(10000),
+    UINT64_C(100000), UINT64_C(1000000), UINT64_C(10000000), UINT64_C(100000000),
+    UINT64_C(1000000000), UINT64_C(10000000000), UINT64_C(100000000000),
+    UINT64_C(1000000000000), UINT64_C(10000000000000), UINT64_C(100000000000000),
+    UINT64_C(1000000000000000), UINT64_C(10000000000000000),
+    UINT64_C(100000000000000000), UINT64_C(1000000000000000000)};
+
+static int is_digit(char c) { return c >= '0' && c <= '9'; }
+
+static int checked_add(int64_t a, int64_t b, int64_t *out)
+{
+    if ((b > 0 && a > INT64_MAX - b) || (b < 0 && a < INT64_MIN - b))
+        return EMT_ERANGE;
+    *out = a + b;
+    return EMT_OK;
+}
+
+static int checked_mul(int64_t a, int64_t b, int64_t *out)
+{
+    if (a == 0 || b == 0) {
+        *out = 0;
+        return EMT_OK;
+    }
+    if (a > 0) {
+        if (b > 0 ? a > INT64_MAX / b : b < INT64_MIN / a)
+            return EMT_ERANGE;
+    } else {
+        if (b > 0 ? a < INT64_MIN / b : b < INT64_MAX / a)
+            return EMT_ERANGE;
+    }
+    *out = a * b;
+    return EMT_OK;
+}
+
+const char *emt_strerror(int err)
+{
+    switch (err) {
+    case EMT_OK: return "ok";
+    case EMT_EINVAL: return "invalid argument";
+    case EMT_ERANGE: return "outside the representable range";
+    case EMT_ESYNTAX: return "not an Earth Metric Time string";
+    case EMT_ENODAY: return "no such day in that week-year";
+    case EMT_ENOSPC: return "buffer too small";
+    default: return "unknown error";
+    }
+}
+
+/* ---------- a tiny bounded string writer ---------- */
+
+typedef struct {
+    char *buf;
+    size_t size;
+    size_t len; /* characters wanted so far; may exceed size */
+} writer;
+
+static void w_init(writer *w, char *buf, size_t size)
+{
+    w->buf = buf;
+    w->size = size;
+    w->len = 0;
+}
+
+static void w_char(writer *w, char c)
+{
+    if (w->buf && w->len + 1 < w->size)
+        w->buf[w->len] = c;
+    w->len++;
+}
+
+static void w_mem(writer *w, const char *s, size_t n)
+{
+    size_t i;
+    for (i = 0; i < n; i++)
+        w_char(w, s[i]);
+}
+
+static void w_str(writer *w, const char *s) { w_mem(w, s, strlen(s)); }
+
+/* Unsigned decimal, zero-padded to at least `width` digits. */
+static void w_u64(writer *w, uint64_t v, int width)
+{
+    char tmp[20];
+    int n = 0;
+    do {
+        tmp[n++] = (char)('0' + (int)(v % 10));
+        v /= 10;
+    } while (v);
+    while (width-- > n)
+        w_char(w, '0');
+    while (n)
+        w_char(w, tmp[--n]);
+}
+
+static void w_i64(writer *w, int64_t v, int width)
+{
+    uint64_t u = v < 0 ? (uint64_t)0 - (uint64_t)v : (uint64_t)v;
+    if (v < 0)
+        w_char(w, '-');
+    w_u64(w, u, width);
+}
+
+static int w_finish(writer *w)
+{
+    if (!w->buf || w->size == 0)
+        return EMT_ENOSPC;
+    if (w->len + 1 > w->size) {
+        w->buf[0] = '\0';
+        return EMT_ENOSPC;
+    }
+    w->buf[w->len] = '\0';
+    return (int)w->len;
+}
+
+static int w_fail(char *buf, size_t size, int err)
+{
+    if (buf && size)
+        buf[0] = '\0';
+    return err;
+}
+
+/* ---------- proleptic Gregorian calendar ---------- */
+
+int64_t emt_unix_day_from_civil(int64_t greg_year, int month, int mday)
+{
+    int64_t y = greg_year - (month <= 2);
+    int64_t era = floordiv(y, 400);
+    int64_t yoe = y - era * 400;
+    int64_t doy = (153 * (int64_t)(month + (month > 2 ? -3 : 9)) + 2) / 5 + mday - 1;
+    int64_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + doe - 719468;
+}
+
+void emt_civil_from_unix_day(int64_t unix_day, int64_t *greg_year, int *month, int *mday)
+{
+    int64_t z = unix_day + 719468;
+    int64_t era = floordiv(z, 146097);
+    int64_t doe = z - era * 146097;
+    int64_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    int64_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    int64_t mp = (5 * doy + 2) / 153;
+    int m = (int)(mp < 10 ? mp + 3 : mp - 9);
+    if (greg_year)
+        *greg_year = yoe + era * 400 + (m <= 2);
+    if (month)
+        *month = m;
+    if (mday)
+        *mday = (int)(doy - (153 * mp + 2) / 5 + 1);
+}
+
+static int weekday_of_unix_day(int64_t unix_day) { return (int)floormod(unix_day + 3, 7); }
+
+static int week_year_ok(int64_t wy) { return wy >= EMT_WEEK_YEAR_MIN && wy <= EMT_WEEK_YEAR_MAX; }
+
+/* No range check: callers guarantee |week_year| is small enough not to overflow. */
+static int64_t year_start(int64_t week_year)
+{
+    int64_t jan4 = emt_unix_day_from_civil(week_year, 1, 4);
+    return jan4 - weekday_of_unix_day(jan4);
+}
+
+static int year_length(int64_t week_year)
+{
+    return (int)(year_start(week_year + 1) - year_start(week_year));
+}
+
+int emt_year_start(int64_t week_year, int64_t *unix_day)
+{
+    if (!unix_day)
+        return EMT_EINVAL;
+    if (!week_year_ok(week_year))
+        return EMT_ERANGE;
+    *unix_day = year_start(week_year);
+    return EMT_OK;
+}
+
+int emt_year_length(int64_t week_year)
+{
+    if (!week_year_ok(week_year))
+        return EMT_ERANGE;
+    return year_length(week_year);
+}
+
+int emt_is_long_year(int64_t week_year)
+{
+    int n = emt_year_length(week_year);
+    return n < 0 ? n : n == 371;
+}
+
+/* ---------- instants ---------- */
+
+/* floormod, not ns - day * N: at INT64_MIN the product day * N does not fit. */
+emt_wide_t emt_wide_from_unix_ns(int64_t unix_ns)
+{
+    emt_wide_t t;
+    t.unix_day = floordiv(unix_ns, NS_PER_DAY);
+    t.ns_of_day = floormod(unix_ns, NS_PER_DAY);
+    return t;
+}
+
+int emt_wide_valid(emt_wide_t t)
+{
+    return t.ns_of_day >= 0 && t.ns_of_day < NS_PER_DAY && t.unix_day >= -UNIX_DAY_LIMIT &&
+           t.unix_day <= UNIX_DAY_LIMIT;
+}
+
+int emt_wide_cmp(emt_wide_t a, emt_wide_t b)
+{
+    if (a.unix_day != b.unix_day)
+        return a.unix_day < b.unix_day ? -1 : 1;
+    if (a.ns_of_day != b.ns_of_day)
+        return a.ns_of_day < b.ns_of_day ? -1 : 1;
+    return 0;
+}
+
+int emt_wide_to_unix_ns(emt_wide_t t, int64_t *unix_ns)
+{
+    int64_t base;
+    if (!unix_ns)
+        return EMT_EINVAL;
+    if (t.ns_of_day < 0 || t.ns_of_day >= NS_PER_DAY)
+        return EMT_EINVAL;
+    if (t.unix_day > 106751 || t.unix_day < -106752)
+        return EMT_ERANGE;
+    if (t.unix_day >= 0) {
+        base = t.unix_day * NS_PER_DAY;
+        return checked_add(base, t.ns_of_day, unix_ns);
+    }
+    /* (day + 1) * N + (ns - N): both terms are representable. */
+    base = (t.unix_day + 1) * NS_PER_DAY;
+    return checked_add(base, t.ns_of_day - NS_PER_DAY, unix_ns);
+}
+
+/* ---------- fields ---------- */
+
+int emt_fields_from_wide(emt_wide_t t, emt_fields_t *out)
+{
+    int wd;
+    int64_t wy;
+    if (!out)
+        return EMT_EINVAL;
+    if (t.ns_of_day < 0 || t.ns_of_day >= NS_PER_DAY)
+        return EMT_EINVAL;
+    if (!emt_wide_valid(t))
+        return EMT_ERANGE;
+    wd = weekday_of_unix_day(t.unix_day);
+    emt_civil_from_unix_day(t.unix_day - wd + 3, &wy, NULL, NULL); /* this week's Thursday */
+    if (!week_year_ok(wy))
+        return EMT_ERANGE;
+    out->week_year = wy;
+    out->day = (int)(t.unix_day - year_start(wy));
+    out->ns_of_day = t.ns_of_day;
+    out->weekday = wd;
+    out->week = out->day / 7;
+    out->quarter = out->day / 91;
+    out->leap_week = out->day >= 364;
+    out->long_year = year_length(wy) == 371;
+    out->mjd_day = t.unix_day + EMT_MJD_UNIX_EPOCH;
+    return EMT_OK;
+}
+
+int emt_fields_from_unix_ns(int64_t unix_ns, emt_fields_t *out)
+{
+    return emt_fields_from_wide(emt_wide_from_unix_ns(unix_ns), out);
+}
+
+int emt_fields_to_wide(int64_t week_year, int day, int64_t ns_of_day, emt_wide_t *out)
+{
+    if (!out)
+        return EMT_EINVAL;
+    if (!week_year_ok(week_year))
+        return EMT_ERANGE;
+    if (day < 0 || day >= year_length(week_year))
+        return EMT_ENODAY;
+    if (ns_of_day < 0 || ns_of_day >= NS_PER_DAY)
+        return EMT_EINVAL;
+    out->unix_day = year_start(week_year) + day;
+    out->ns_of_day = ns_of_day;
+    return EMT_OK;
+}
+
+int emt_fields_to_unix_ns(int64_t week_year, int day, int64_t ns_of_day, int64_t *unix_ns)
+{
+    emt_wide_t t;
+    int rc;
+    if (!unix_ns)
+        return EMT_EINVAL;
+    rc = emt_fields_to_wide(week_year, day, ns_of_day, &t);
+    return rc ? rc : emt_wide_to_unix_ns(t, unix_ns);
+}
+
+/* ---------- arithmetic ---------- */
+
+int emt_plus_years(int64_t week_year, int day, int64_t n, emt_overflow mode, int64_t *out_week_year,
+                   int *out_day, int *clamped)
+{
+    int64_t y;
+    int len;
+    if (!out_week_year || !out_day)
+        return EMT_EINVAL;
+    if (!week_year_ok(week_year))
+        return EMT_ERANGE;
+    if (day < 0 || day >= year_length(week_year))
+        return EMT_ENODAY;
+    if (checked_add(week_year, n, &y) != EMT_OK || !week_year_ok(y))
+        return EMT_ERANGE;
+    len = year_length(y);
+    if (clamped)
+        *clamped = 0;
+    if (day >= len) {
+        if (mode != EMT_CLAMP)
+            return EMT_ENODAY;
+        day = 363;
+        if (clamped)
+            *clamped = 1;
+    }
+    *out_week_year = y;
+    *out_day = day;
+    return EMT_OK;
+}
+
+int emt_wide_add_years(emt_wide_t t, int64_t n, emt_overflow mode, emt_wide_t *out)
+{
+    emt_fields_t f;
+    int64_t y;
+    int d, rc;
+    if (!out)
+        return EMT_EINVAL;
+    rc = emt_fields_from_wide(t, &f);
+    if (rc)
+        return rc;
+    rc = emt_plus_years(f.week_year, f.day, n, mode, &y, &d, NULL);
+    if (rc)
+        return rc;
+    return emt_fields_to_wide(y, d, f.ns_of_day, out);
+}
+
+int emt_add_years(int64_t unix_ns, int64_t n, emt_overflow mode, int64_t *out)
+{
+    emt_wide_t r;
+    int rc;
+    if (!out)
+        return EMT_EINVAL;
+    rc = emt_wide_add_years(emt_wide_from_unix_ns(unix_ns), n, mode, &r);
+    return rc ? rc : emt_wide_to_unix_ns(r, out);
+}
+
+int emt_add_ns(int64_t unix_ns, int64_t delta_ns, int64_t *out)
+{
+    return out ? checked_add(unix_ns, delta_ns, out) : EMT_EINVAL;
+}
+
+int emt_add_days(int64_t unix_ns, int64_t days, int64_t *out)
+{
+    int64_t d;
+    if (!out)
+        return EMT_EINVAL;
+    if (checked_mul(days, NS_PER_DAY, &d))
+        return EMT_ERANGE;
+    return checked_add(unix_ns, d, out);
+}
+
+int emt_add_weeks(int64_t unix_ns, int64_t weeks, int64_t *out)
+{
+    int64_t d;
+    if (!out)
+        return EMT_EINVAL;
+    if (checked_mul(weeks, 7 * NS_PER_DAY, &d))
+        return EMT_ERANGE;
+    return checked_add(unix_ns, d, out);
+}
+
+int emt_diff_ns(int64_t a, int64_t b, int64_t *out)
+{
+    if (!out)
+        return EMT_EINVAL;
+    if ((b < 0 && a > INT64_MAX + b) || (b > 0 && a < INT64_MIN + b))
+        return EMT_ERANGE;
+    *out = a - b;
+    return EMT_OK;
+}
+
+int emt_wide_add_days(emt_wide_t t, int64_t days, emt_wide_t *out)
+{
+    emt_wide_t r;
+    if (!out)
+        return EMT_EINVAL;
+    if (!emt_wide_valid(t))
+        return EMT_ERANGE;
+    r.ns_of_day = t.ns_of_day;
+    if (checked_add(t.unix_day, days, &r.unix_day) || !emt_wide_valid(r))
+        return EMT_ERANGE;
+    *out = r;
+    return EMT_OK;
+}
+
+int emt_wide_add_ns(emt_wide_t t, int64_t delta_ns, emt_wide_t *out)
+{
+    emt_wide_t d = emt_wide_from_unix_ns(delta_ns);
+    emt_wide_t r;
+    if (!out)
+        return EMT_EINVAL;
+    if (!emt_wide_valid(t))
+        return EMT_ERANGE;
+    r.unix_day = t.unix_day + d.unix_day; /* both small: cannot overflow */
+    r.ns_of_day = t.ns_of_day + d.ns_of_day;
+    if (r.ns_of_day >= NS_PER_DAY) {
+        r.ns_of_day -= NS_PER_DAY;
+        r.unix_day++;
+    }
+    if (!emt_wide_valid(r))
+        return EMT_ERANGE;
+    *out = r;
+    return EMT_OK;
+}
+
+/* ---------- formatting ---------- */
+
+/* The first `precision` decimal digits of ns_of_day / NS_PER_DAY, truncated.
+ * Long division, so nothing ever exceeds 64 bits. */
+static void frac_digits(int64_t ns_of_day, int precision, char *out)
+{
+    uint64_t rem = (uint64_t)ns_of_day;
+    int i;
+    for (i = 0; i < precision; i++) {
+        rem *= 10; /* < 8.64e14 */
+        out[i] = (char)('0' + (int)(rem / (uint64_t)NS_PER_DAY));
+        rem %= (uint64_t)NS_PER_DAY;
+    }
+}
+
+static void w_year(writer *w, int64_t week_year) { w_i64(w, week_year, 4); }
+
+static int format_fields(char *buf, size_t size, emt_form form, const emt_fields_t *f, int precision)
+{
+    writer w;
+    char d[EMT_MAX_FRACTION_DIGITS];
+    int lo = 0;
+
+    switch (form) {
+    case EMT_FORM_TIME: lo = 3; break;
+    case EMT_FORM_CLOCK: lo = 1; break;
+    default: break;
+    }
+    if (precision < lo || precision > EMT_MAX_FRACTION_DIGITS)
+        return w_fail(buf, size, EMT_EINVAL);
+
+    w_init(&w, buf, size);
+    frac_digits(f->ns_of_day, precision, d);
+
+    switch (form) {
+    case EMT_FORM_STAMP:
+    case EMT_FORM_RESTRICTED:
+    case EMT_FORM_URL:
+        w_year(&w, f->week_year);
+        w_str(&w, form == EMT_FORM_STAMP ? "@" : form == EMT_FORM_URL ? "%40" : "emt");
+        w_u64(&w, (uint64_t)f->day, 3);
+        if (precision) {
+            w_char(&w, '.');
+            w_mem(&w, d, (size_t)precision);
+        }
+        break;
+    case EMT_FORM_SHORT:
+        w_char(&w, '@');
+        w_u64(&w, (uint64_t)f->day, 3);
+        if (precision) {
+            w_char(&w, '.');
+            w_mem(&w, d, (size_t)precision);
+        }
+        break;
+    case EMT_FORM_TIME:
+        w_mem(&w, d, 3);
+        if (precision > 3) {
+            w_char(&w, '.');
+            w_mem(&w, d + 3, (size_t)(precision - 3));
+        }
+        w_str(&w, "emt");
+        break;
+    case EMT_FORM_CLOCK:
+        w_char(&w, '.');
+        w_mem(&w, d, (size_t)precision);
+        break;
+    case EMT_FORM_MJD: {
+        /* A real number truncated toward minus infinity, printed as sign and magnitude:
+         * for a negative day count with a non-zero fraction F, |value| = (-day - 1) + (1 - F). */
+        int64_t whole = f->mjd_day;
+        int i, nonzero = 0;
+        w_str(&w, "mjd");
+        if (whole < 0) {
+            for (i = 0; i < precision; i++)
+                nonzero |= d[i] != '0';
+            whole = -whole;
+            if (nonzero) {
+                int carry = 1; /* ten's complement of the digit string */
+                whole -= 1;
+                for (i = precision - 1; i >= 0; i--) {
+                    int v = 9 - (d[i] - '0') + carry;
+                    carry = v / 10;
+                    d[i] = (char)('0' + v % 10);
+                }
+            }
+            w_char(&w, '-');
+        }
+        w_u64(&w, (uint64_t)whole, 1);
+        if (precision) {
+            w_char(&w, '.');
+            w_mem(&w, d, (size_t)precision);
+        }
+        break;
+    }
+    default:
+        return w_fail(buf, size, EMT_EINVAL);
+    }
+    return w_finish(&w);
+}
+
+int emt_format_wide(char *buf, size_t size, emt_form form, emt_wide_t t, int precision)
+{
+    emt_fields_t f;
+    int rc = emt_fields_from_wide(t, &f);
+    if (rc)
+        return w_fail(buf, size, rc);
+    return format_fields(buf, size, form, &f, precision);
+}
+
+int emt_format(char *buf, size_t size, emt_form form, int64_t unix_ns, int precision)
+{
+    return emt_format_wide(buf, size, form, emt_wide_from_unix_ns(unix_ns), precision);
+}
+
+int emt_format_stamp(char *buf, size_t size, int64_t unix_ns, int precision)
+{
+    return emt_format(buf, size, EMT_FORM_STAMP, unix_ns, precision);
+}
+
+int emt_format_date(char *buf, size_t size, int64_t unix_ns)
+{
+    return emt_format(buf, size, EMT_FORM_STAMP, unix_ns, 0);
+}
+
+int emt_format_restricted(char *buf, size_t size, int64_t unix_ns, int precision)
+{
+    return emt_format(buf, size, EMT_FORM_RESTRICTED, unix_ns, precision);
+}
+
+int emt_format_url(char *buf, size_t size, int64_t unix_ns, int precision)
+{
+    return emt_format(buf, size, EMT_FORM_URL, unix_ns, precision);
+}
+
+int emt_format_short(char *buf, size_t size, int64_t unix_ns, int precision)
+{
+    return emt_format(buf, size, EMT_FORM_SHORT, unix_ns, precision);
+}
+
+int emt_format_time(char *buf, size_t size, int64_t unix_ns, int precision)
+{
+    return emt_format(buf, size, EMT_FORM_TIME, unix_ns, precision);
+}
+
+int emt_format_clock(char *buf, size_t size, int64_t unix_ns, int precision)
+{
+    return emt_format(buf, size, EMT_FORM_CLOCK, unix_ns, precision);
+}
+
+int emt_format_mjd(char *buf, size_t size, int64_t unix_ns, int precision)
+{
+    return emt_format(buf, size, EMT_FORM_MJD, unix_ns, precision);
+}
+
+int emt_format_time_of_day(char *buf, size_t size, int64_t ns_of_day, int precision)
+{
+    emt_fields_t f;
+    if (ns_of_day < 0 || ns_of_day >= NS_PER_DAY)
+        return w_fail(buf, size, EMT_EINVAL);
+    memset(&f, 0, sizeof f);
+    f.ns_of_day = ns_of_day;
+    return format_fields(buf, size, EMT_FORM_TIME, &f, precision);
+}
+
+/* ---------- ISO 8601 (for interchange) ---------- */
+
+static int w_iso8601(writer *w, emt_wide_t t, int subsec_digits)
+{
+    int64_t gy, sec, sub;
+    int mo, md;
+    if (subsec_digits < 0 || subsec_digits > 9)
+        return EMT_EINVAL;
+    emt_civil_from_unix_day(t.unix_day, &gy, &mo, &md);
+    sec = t.ns_of_day / 1000000000;
+    sub = t.ns_of_day % 1000000000;
+    if (gy < 0 || gy > 9999) {
+        w_char(w, gy < 0 ? '-' : '+');
+        w_u64(w, (uint64_t)(gy < 0 ? -gy : gy), 4);
+    } else {
+        w_u64(w, (uint64_t)gy, 4);
+    }
+    w_char(w, '-');
+    w_u64(w, (uint64_t)mo, 2);
+    w_char(w, '-');
+    w_u64(w, (uint64_t)md, 2);
+    w_char(w, 'T');
+    w_u64(w, (uint64_t)(sec / 3600), 2);
+    w_char(w, ':');
+    w_u64(w, (uint64_t)(sec / 60 % 60), 2);
+    w_char(w, ':');
+    w_u64(w, (uint64_t)(sec % 60), 2);
+    if (subsec_digits) {
+        w_char(w, '.');
+        w_u64(w, (uint64_t)sub / POW10[9 - subsec_digits], subsec_digits);
+    }
+    w_char(w, 'Z');
+    return EMT_OK;
+}
+
+int emt_format_iso8601_wide(char *buf, size_t size, emt_wide_t t, int subsec_digits)
+{
+    writer w;
+    int rc;
+    if (t.ns_of_day < 0 || t.ns_of_day >= NS_PER_DAY)
+        return w_fail(buf, size, EMT_EINVAL);
+    if (!emt_wide_valid(t))
+        return w_fail(buf, size, EMT_ERANGE);
+    w_init(&w, buf, size);
+    rc = w_iso8601(&w, t, subsec_digits);
+    return rc ? w_fail(buf, size, rc) : w_finish(&w);
+}
+
+int emt_format_iso8601(char *buf, size_t size, int64_t unix_ns, int subsec_digits)
+{
+    return emt_format_iso8601_wide(buf, size, emt_wide_from_unix_ns(unix_ns), subsec_digits);
+}
+
+/* ---------- templates ---------- */
+
+static const char *const WEEKDAY_NAMES[7] = {"Monday", "Tuesday", "Wednesday", "Thursday",
+                                             "Friday", "Saturday", "Sunday"};
+
+int emt_format_template_wide(char *buf, size_t size, const char *tmpl, emt_wide_t t)
+{
+    writer w;
+    emt_fields_t f;
+    const char *p;
+    char tmp[EMT_BUFSIZE];
+    char d[EMT_MAX_FRACTION_DIGITS];
+    int rc;
+
+    if (!tmpl)
+        return w_fail(buf, size, EMT_EINVAL);
+    rc = emt_fields_from_wide(t, &f);
+    if (rc)
+        return w_fail(buf, size, rc);
+    w_init(&w, buf, size);
+
+    for (p = tmpl; *p; p++) {
+        int prec = -1;
+        emt_form form = EMT_FORM_STAMP;
+        int is_form = 0;
+        if (*p != '%') {
+            w_char(&w, *p);
+            continue;
+        }
+        p++;
+        if (is_digit(*p)) {
+            prec = 0;
+            while (is_digit(*p)) {
+                prec = prec * 10 + (*p - '0');
+                if (prec > 99)
+                    return w_fail(buf, size, EMT_EINVAL);
+                p++;
+            }
+        }
+        switch (*p) {
+        case 'S': form = EMT_FORM_STAMP; is_form = 1; if (prec < 0) prec = 5; break;
+        case 'R': form = EMT_FORM_RESTRICTED; is_form = 1; if (prec < 0) prec = 5; break;
+        case 'U': form = EMT_FORM_URL; is_form = 1; if (prec < 0) prec = 5; break;
+        case 'J': form = EMT_FORM_MJD; is_form = 1; if (prec < 0) prec = 5; break;
+        case 'h': form = EMT_FORM_SHORT; is_form = 1; if (prec < 0) prec = 3; break;
+        case 'T': form = EMT_FORM_TIME; is_form = 1; if (prec < 0) prec = 3; break;
+        case 'C': form = EMT_FORM_CLOCK; is_form = 1; if (prec < 0) prec = 3; break;
+        case 'E': form = EMT_FORM_STAMP; is_form = 1; prec = 0; break;
+        case 'Y': w_year(&w, f.week_year); break;
+        case 'D': w_u64(&w, (uint64_t)f.day, 3); break;
+        case 'm':
+            frac_digits(f.ns_of_day, 3, d);
+            w_mem(&w, d, 3);
+            break;
+        case 'F':
+            if (prec < 0)
+                prec = 3;
+            if (prec < 1 || prec > EMT_MAX_FRACTION_DIGITS)
+                return w_fail(buf, size, EMT_EINVAL);
+            frac_digits(f.ns_of_day, prec, d);
+            w_mem(&w, d, (size_t)prec);
+            break;
+        case 'w': w_u64(&w, (uint64_t)f.weekday, 1); break;
+        case 'W': w_u64(&w, (uint64_t)f.week, 2); break;
+        case 'Q': w_u64(&w, (uint64_t)f.quarter, 1); break;
+        case 'A': w_str(&w, WEEKDAY_NAMES[f.weekday]); break;
+        case 'a': w_mem(&w, WEEKDAY_NAMES[f.weekday], 3); break;
+        case 'L': w_char(&w, f.leap_week ? '1' : '0'); break;
+        case 'G': w_str(&w, f.long_year ? "371" : "364"); break;
+        case 'I':
+            rc = w_iso8601(&w, t, prec < 0 ? 0 : prec);
+            if (rc)
+                return w_fail(buf, size, rc);
+            break;
+        case 'u':
+            /* Unix seconds, floored: day * 86400 + seconds of day (fits easily). */
+            w_i64(&w, t.unix_day * 86400 + t.ns_of_day / 1000000000, 1);
+            break;
+        case 'n': w_char(&w, '\n'); break;
+        case 't': w_char(&w, '\t'); break;
+        case '%': w_char(&w, '%'); break;
+        default: /* includes a trailing lone '%' */
+            return w_fail(buf, size, EMT_ESYNTAX);
+        }
+        if (is_form) {
+            rc = format_fields(tmp, sizeof tmp, form, &f, prec);
+            if (rc < 0)
+                return w_fail(buf, size, rc);
+            w_mem(&w, tmp, (size_t)rc);
+        }
+    }
+    return w_finish(&w);
+}
+
+int emt_format_template(char *buf, size_t size, const char *tmpl, int64_t unix_ns)
+{
+    return emt_format_template_wide(buf, size, tmpl, emt_wide_from_unix_ns(unix_ns));
+}
+
+/* ---------- parsing ---------- */
+
+/* floor(0.DIGITS * 864 * 10^k), for 1..18 digits; *inexact is set if anything was
+ * floored away.  With k = 11 this is "fraction of a day -> nanoseconds".
+ * D * 864 * 10^k / 10^len is split so that no product exceeds 64 bits. */
+static int64_t frac_scale(const char *digits, size_t len, int k, int *inexact)
+{
+    uint64_t v = 0, p, hi, lo, t;
+    size_t i;
+    for (i = 0; i < len; i++)
+        v = v * 10 + (uint64_t)(digits[i] - '0'); /* < 1e18 */
+    if (len <= (size_t)k) {
+        *inexact = 0;
+        return (int64_t)(v * 864 * POW10[(size_t)k - len]); /* < 864e11 */
+    }
+    p = POW10[len - (size_t)k]; /* <= 1e13 */
+    hi = v / p;
+    lo = v % p;
+    t = lo * 864; /* < 8.64e15 */
+    *inexact = (t % p) != 0;
+    return (int64_t)(hi * 864 + t / p);
+}
+
+/* Optional ".digits{1,18}" at s[*i]; on success *i is past it. */
+static int scan_fraction(const char *s, size_t len, size_t *i, const char **fs, size_t *fn)
+{
+    *fs = NULL;
+    *fn = 0;
+    if (*i < len && s[*i] == '.') {
+        size_t start = ++*i;
+        while (*i < len && is_digit(s[*i]))
+            ++*i;
+        *fs = s + start;
+        *fn = *i - start;
+        if (*fn < 1 || *fn > EMT_MAX_FRACTION_DIGITS)
+            return EMT_ESYNTAX;
+    }
+    return EMT_OK;
+}
+
+static int all_zero(const char *s, size_t n)
+{
+    size_t i;
+    for (i = 0; i < n; i++)
+        if (s[i] != '0')
+            return 0;
+    return 1;
+}
+
+static int parse_stamp(const char *s, size_t len, int allow_url, emt_wide_t *out)
+{
+    size_t i = 0, ys, yn, fn, k;
+    const char *fs;
+    int neg = 0, day, inexact;
+    int64_t wy = 0;
+
+    if (i < len && s[i] == '-') {
+        neg = 1;
+        i++;
+    }
+    ys = i;
+    while (i < len && is_digit(s[i]))
+        i++;
+    yn = i - ys;
+    if (yn < 4)
+        return EMT_ESYNTAX;
+    if (i < len && s[i] == '@')
+        i += 1;
+    else if (len - i >= 3 && memcmp(s + i, "emt", 3) == 0)
+        i += 3;
+    else if (allow_url && len - i >= 3 && memcmp(s + i, "%40", 3) == 0)
+        i += 3;
+    else
+        return EMT_ESYNTAX;
+    if (len - i < 3 || !is_digit(s[i]) || !is_digit(s[i + 1]) || !is_digit(s[i + 2]))
+        return EMT_ESYNTAX;
+    day = (s[i] - '0') * 100 + (s[i + 1] - '0') * 10 + (s[i + 2] - '0');
+    i += 3;
+    if (scan_fraction(s, len, &i, &fs, &fn) || i != len)
+        return EMT_ESYNTAX;
+    if (yn > 4 && s[ys] == '0')
+        return EMT_ESYNTAX; /* non-canonical year */
+    if (neg && all_zero(s + ys, yn))
+        return EMT_ESYNTAX; /* -0000 */
+    if (yn > 9)
+        return EMT_ERANGE; /* well-formed, beyond EMT_WEEK_YEAR_MAX */
+    for (k = 0; k < yn; k++)
+        wy = wy * 10 + (s[ys + k] - '0');
+    return emt_fields_to_wide(neg ? -wy : wy, day, fn ? frac_scale(fs, fn, 11, &inexact) : 0, out);
+}
+
+static int parse_mjd(const char *s, size_t len, emt_wide_t *out)
+{
+    size_t i, ns, nn, fn, k;
+    const char *fs;
+    int neg = 0, inexact = 0;
+    int64_t n = 0, q;
+    emt_wide_t t;
+
+    if (len < 3)
+        return EMT_ESYNTAX;
+    if (memcmp(s, "mjd", 3) == 0) {
+        i = 3;
+    } else if (memcmp(s, "MJD", 3) == 0) {
+        i = 3;
+        if (i < len && s[i] == ' ')
+            i++;
+    } else {
+        return EMT_ESYNTAX;
+    }
+    if (i < len && s[i] == '-') {
+        neg = 1;
+        i++;
+    }
+    ns = i;
+    while (i < len && is_digit(s[i]))
+        i++;
+    nn = i - ns;
+    if (nn < 1)
+        return EMT_ESYNTAX;
+    if (scan_fraction(s, len, &i, &fs, &fn) || i != len)
+        return EMT_ESYNTAX;
+    if (nn > 1 && s[ns] == '0')
+        return EMT_ESYNTAX; /* non-canonical day count */
+    if (neg && all_zero(s + ns, nn) && all_zero(fs, fn))
+        return EMT_ESYNTAX; /* negative zero */
+    if (nn > 12)
+        return EMT_ERANGE;
+    for (k = 0; k < nn; k++)
+        n = n * 10 + (s[ns + k] - '0');
+    q = fn ? frac_scale(fs, fn, 11, &inexact) : 0;
+    if (!neg) {
+        t.unix_day = n;
+        t.ns_of_day = q;
+    } else {
+        /* floor(-(n + x)) where x is the exact fraction: -n - ceil(x). */
+        q += inexact;
+        if (q == 0) {
+            t.unix_day = -n;
+            t.ns_of_day = 0;
+        } else {
+            t.unix_day = -n - 1;
+            t.ns_of_day = NS_PER_DAY - q;
+        }
+    }
+    t.unix_day -= EMT_MJD_UNIX_EPOCH;
+    if (!emt_wide_valid(t))
+        return EMT_ERANGE;
+    {
+        /* Stay inside the range the formatters accept. */
+        emt_fields_t f;
+        int rc = emt_fields_from_wide(t, &f);
+        if (rc)
+            return rc;
+    }
+    *out = t;
+    return EMT_OK;
+}
+
+static int parse_any(const char *s, size_t len, int allow_url, emt_wide_t *out)
+{
+    if (!s || !out)
+        return EMT_EINVAL;
+    if (len && (s[0] == 'm' || s[0] == 'M'))
+        return parse_mjd(s, len, out);
+    return parse_stamp(s, len, allow_url, out);
+}
+
+int emt_parse_wide_n(const char *s, size_t len, emt_wide_t *out)
+{
+    return parse_any(s, len, 0, out);
+}
+
+int emt_parse_wide(const char *s, emt_wide_t *out)
+{
+    return s ? parse_any(s, strlen(s), 0, out) : EMT_EINVAL;
+}
+
+int emt_parse_url_wide_n(const char *s, size_t len, emt_wide_t *out)
+{
+    return parse_any(s, len, 1, out);
+}
+
+static int parse_ns(const char *s, size_t len, int allow_url, int64_t *unix_ns)
+{
+    emt_wide_t t;
+    int rc;
+    if (!unix_ns)
+        return EMT_EINVAL;
+    rc = parse_any(s, len, allow_url, &t);
+    return rc ? rc : emt_wide_to_unix_ns(t, unix_ns);
+}
+
+int emt_parse_n(const char *s, size_t len, int64_t *unix_ns) { return parse_ns(s, len, 0, unix_ns); }
+
+int emt_parse(const char *s, int64_t *unix_ns)
+{
+    return s ? parse_ns(s, strlen(s), 0, unix_ns) : EMT_EINVAL;
+}
+
+int emt_parse_url_n(const char *s, size_t len, int64_t *unix_ns)
+{
+    return parse_ns(s, len, 1, unix_ns);
+}
+
+int emt_parse_url(const char *s, int64_t *unix_ns)
+{
+    return s ? parse_ns(s, strlen(s), 1, unix_ns) : EMT_EINVAL;
+}
+
+int emt_parse_time_n(const char *s, size_t len, int64_t *ns_of_day)
+{
+    char digits[EMT_MAX_FRACTION_DIGITS];
+    size_t i, n = 3;
+    int inexact;
+
+    if (!s || !ns_of_day)
+        return EMT_EINVAL;
+    if (len < 3 || !is_digit(s[0]) || !is_digit(s[1]) || !is_digit(s[2]))
+        return EMT_ESYNTAX;
+    memcpy(digits, s, 3);
+    i = 3;
+    if (i < len && s[i] == '.') {
+        i++;
+        while (i < len && is_digit(s[i])) {
+            if (n == EMT_MAX_FRACTION_DIGITS)
+                return EMT_ESYNTAX; /* more than 15 decimals of a milliday */
+            digits[n++] = s[i++];
+        }
+        if (n == 3)
+            return EMT_ESYNTAX;
+    }
+    if (len - i == 3 && memcmp(s + i, "emt", 3) == 0)
+        i += 3;
+    else if (len - i == 4 && memcmp(s + i, " EMT", 4) == 0)
+        i += 4;
+    else
+        return EMT_ESYNTAX;
+    *ns_of_day = frac_scale(digits, n, 11, &inexact);
+    return EMT_OK;
+}
+
+int emt_parse_time(const char *s, int64_t *ns_of_day)
+{
+    return s ? emt_parse_time_n(s, strlen(s), ns_of_day) : EMT_EINVAL;
+}
+
+/* ---------- durations ---------- */
+
+int emt_format_duration(char *buf, size_t size, int64_t ns, emt_unit unit, int precision)
+{
+    writer w;
+    char d[6 + EMT_MAX_FRACTION_DIGITS];
+    uint64_t mag = ns < 0 ? (uint64_t)0 - (uint64_t)ns : (uint64_t)ns;
+    uint64_t whole = mag / (uint64_t)NS_PER_DAY; /* <= 106 751 */
+    uint64_t rem = mag % (uint64_t)NS_PER_DAY;
+    int shift, i, nonzero;
+    const char *suffix;
+
+    switch (unit) {
+    case EMT_UNIT_DAY: shift = 0; suffix = "d"; break;
+    case EMT_UNIT_MILLIDAY: shift = 3; suffix = "md"; break;
+    case EMT_UNIT_MICRODAY: shift = 6; suffix = "ud"; break;
+    default: return w_fail(buf, size, EMT_EINVAL);
+    }
+    if (precision < 0 || precision > EMT_MAX_FRACTION_DIGITS)
+        return w_fail(buf, size, EMT_EINVAL);
+
+    /* Decimal expansion of |ns| in days; the unit only moves the decimal point. */
+    frac_digits((int64_t)rem, shift + precision, d);
+    for (i = 0; i < shift; i++)
+        whole = whole * 10 + (uint64_t)(d[i] - '0');
+    nonzero = whole != 0;
+    for (i = shift; i < shift + precision; i++)
+        nonzero |= d[i] != '0';
+
+    w_init(&w, buf, size);
+    if (ns < 0 && nonzero)
+        w_char(&w, '-');
+    w_u64(&w, whole, 1);
+    if (precision) {
+        w_char(&w, '.');
+        w_mem(&w, d + shift, (size_t)precision);
+    }
+    w_str(&w, suffix);
+    return w_finish(&w);
+}
+
+int emt_parse_duration_n(const char *s, size_t len, int64_t *ns)
+{
+    size_t i = 0, ws, wn, fn, k, rest;
+    const char *fs;
+    int neg = 0, exp10, inexact;
+    int64_t whole = 0, per, total, frac;
+
+    if (!s || !ns)
+        return EMT_EINVAL;
+    if (i < len && s[i] == '-') {
+        neg = 1;
+        i++;
+    }
+    ws = i;
+    while (i < len && is_digit(s[i]))
+        i++;
+    wn = i - ws;
+    if (wn < 1)
+        return EMT_ESYNTAX;
+    if (scan_fraction(s, len, &i, &fs, &fn))
+        return EMT_ESYNTAX;
+    rest = len - i;
+    if (rest == 1 && s[i] == 'd')
+        exp10 = 11;
+    else if (rest == 2 && memcmp(s + i, "md", 2) == 0)
+        exp10 = 8;
+    else if ((rest == 2 && memcmp(s + i, "ud", 2) == 0) ||
+             (rest == 3 && memcmp(s + i, "\xc2\xb5" "d", 3) == 0))
+        exp10 = 5;
+    else
+        return EMT_ESYNTAX;
+    if (wn > 1 && s[ws] == '0')
+        return EMT_ESYNTAX;
+    if (wn > 18)
+        return EMT_ERANGE;
+    for (k = 0; k < wn; k++)
+        whole = whole * 10 + (s[ws + k] - '0');
+    per = 864 * (int64_t)POW10[exp10]; /* nanoseconds per unit */
+    if (checked_mul(whole, per, &total))
+        return EMT_ERANGE;
+    frac = fn ? frac_scale(fs, fn, exp10, &inexact) : 0;
+    if (checked_add(total, frac, &total))
+        return EMT_ERANGE;
+    *ns = neg ? -total : total;
+    return EMT_OK;
+}
+
+int emt_parse_duration(const char *s, int64_t *ns)
+{
+    return s ? emt_parse_duration_n(s, strlen(s), ns) : EMT_EINVAL;
+}

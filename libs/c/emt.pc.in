@@ -1,0 +1,10 @@
+prefix=@PREFIX@
+libdir=@LIBDIR@
+includedir=@INCLUDEDIR@
+
+Name: emt
+Description: Earth Metric Time - a decimal clock and calendar (libemt)
+URL: https://earthmetrictime.com
+Version: @VERSION@
+Libs: -L${libdir} -lemt
+Cflags: -I${includedir}
