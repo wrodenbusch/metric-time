@@ -59,6 +59,7 @@ jobs:
       lua: ${{ steps.filter.outputs.lua }}
       haskell: ${{ steps.filter.outputs.haskell }}
       zig: ${{ steps.filter.outputs.zig }}
+      flutter: ${{ steps.filter.outputs.flutter }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -93,6 +94,7 @@ jobs:
             lua: ['libs/lua/**']
             haskell: ['libs/haskell/**']
             zig: ['libs/zig/**']
+            flutter: ['libs/flutter/**', 'libs/dart/**']
 
   vectors:
     name: vectors are what the reference generates
@@ -275,6 +277,14 @@ jobs:
       - run: cargo test
       - run: cargo test --no-default-features
       # --all-features pulls in diesel, which links libpq: Linux only
+      - name: The core as WebAssembly, tested from Node (Linux only)
+        if: runner.os == 'Linux'
+        working-directory: libs/rust/wasm
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo build --release --target wasm32-unknown-unknown
+          cp target/wasm32-unknown-unknown/release/earthmetrictime_wasm.wasm pkg/emt.wasm
+          node --test test/vectors.test.mjs
       - name: cargo test --all-features (needs libpq)
         if: runner.os == 'Linux'
         run: |
@@ -314,6 +324,12 @@ jobs:
       - name: tests/run_all.sh (C++17 and C++20, sanitizers, three ways of consuming the package)
         if: runner.os != 'Windows'
         run: tests/run_all.sh "$RUNNER_TEMP/emt-cpp"
+      - name: Optional adapter headers (date, Abseil, Boost.DateTime, Qt 6) with the distribution's packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libhowardhinnant-date-dev libabsl-dev libboost-date-time-dev qt6-base-dev tzdata
+          tests/run_adapters.sh "$RUNNER_TEMP/emt-cpp-adapters"
       # run_all.sh assumes a single-configuration generator; with Visual Studio the same first
       # three commands need --config / -C. The consumer projects are not run on Windows.
       - name: The same test suite with MSVC
@@ -731,3 +747,22 @@ jobs:
         with:
           version: "0.17.1"
       - run: zig build test --summary all
+
+  flutter:
+    name: flutter (ubuntu-latest, Flutter 3.44)
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.flutter == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/flutter
+    steps:
+      - uses: actions/checkout@v4
+      # The golden images were made with Flutter 3.44 in the cirruslabs image; other versions
+      # may differ by a pixel, so the version is pinned and the same image is used.
+      - name: flutter analyze and flutter test in ghcr.io/cirruslabs/flutter:3.44.0
+        working-directory: .
+        run: |
+          docker run --rm -v "$PWD":/w -w /w/libs/flutter ghcr.io/cirruslabs/flutter:3.44.0 \
+            sh -c "git config --global --add safe.directory '*' && flutter pub get && flutter analyze && flutter test"

@@ -34,8 +34,8 @@ combination here. `apps/apple` is not built by this workflow at all.
 | JavaScript / TypeScript (`libs/js`) | Node 18; Node 20; Node 22 | Node 22 | Node 22 |
 | Browser extension (`apps/browser-extension`) | Chromium (tests), Firefox (lint and install only) | not run | not run |
 | Go (`libs/go`) | Go 1.22 (with PostgreSQL adapter tests); Go stable (with PostgreSQL adapter tests) | Go stable | Go stable |
-| Rust (`libs/rust`) | stable (all features, with sqlx/diesel database tests) | stable (default and no-default features) | stable (default and no-default features) |
-| C++ (`libs/cpp`) | GCC | MSVC | Apple Clang |
+| Rust (`libs/rust`) | stable (all features, sqlx/diesel database tests, WebAssembly build) | stable (default and no-default features) | stable (default and no-default features) |
+| C++ (`libs/cpp`) | GCC (with the date, Abseil, Boost and Qt adapters) | MSVC | Apple Clang |
 | .NET (`libs/dotnet`) | .NET 8 | .NET 8; .NET Framework 4.8 (vectors only, through the netstandard2.0 build) | .NET 8 |
 | Java (`libs/java`) | JDK 8; JDK 17; JDK 21 | JDK 17 | JDK 17 |
 | Ruby (`libs/ruby`) | Ruby 3.3 | Ruby 3.3 | Ruby 3.3 |
@@ -52,6 +52,7 @@ combination here. `apps/apple` is not built by this workflow at all.
 | Lua (`libs/lua`) | 5.4, 5.3, 5.1, LuaJIT | not run | Homebrew's Lua and LuaJIT |
 | Haskell (`libs/haskell`) | GHC 9.14 | GHC 9.14 | GHC 9.14 |
 | Zig (`libs/zig`) | 0.17.1 | 0.17.1 | 0.17.1 |
+| Flutter (`libs/flutter`) | Flutter 3.44 (widget and golden tests, headless) | not run | not run |
 <!-- conformance:end -->
 
 Website: https://earthmetrictime.com
