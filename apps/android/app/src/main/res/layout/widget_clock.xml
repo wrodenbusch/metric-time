@@ -12,6 +12,7 @@
         android:id="@+id/widget_face"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:contentDescription="@string/widget_clock_name"
         android:importantForAccessibility="yes"
         android:scaleType="fitCenter"
         android:src="@drawable/widget_clock_preview" />

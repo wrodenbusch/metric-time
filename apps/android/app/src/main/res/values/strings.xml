@@ -11,18 +11,13 @@
 
     <!-- Clock -->
     <string name="clock_local_heading">Your local time</string>
-    <string name="clock_seconds_on">Show five digits</string>
-    <string name="clock_seconds_off">Show three digits</string>
     <string name="clock_face_action">Switch between three and five digits</string>
     <string name="clock_stamp_copy">Copy the stamp</string>
-    <string name="clock_hint">The same reading everywhere on Earth, right now.</string>
     <string name="copied">Copied %1$s</string>
 
     <!-- Convert -->
     <string name="convert_to_emt">Local time to EMT</string>
     <string name="convert_from_emt">EMT to local time</string>
-    <string name="convert_date">Date</string>
-    <string name="convert_time">Time</string>
     <string name="convert_now">Now</string>
     <string name="convert_stamp_label">Stamp, time or day count</string>
     <string name="convert_stamp_error">Not an EMT reading. Try 2026@346.534, 534emt or mjd61384.534</string>

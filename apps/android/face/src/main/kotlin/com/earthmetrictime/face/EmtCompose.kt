@@ -15,7 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.SpanStyle
@@ -104,9 +104,7 @@ fun EmtDial(
     palette: EmtPalette = LocalEmtPalette.current,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
-    val description = LocalContext.current.getString(
-        R.string.emt_dial_description, (nsOfDay * 100 / NS_PER_DAY).toInt(),
-    )
+    val description = stringResource(R.string.emt_dial_description, (nsOfDay * 100 / NS_PER_DAY).toInt())
     Box(modifier = modifier.aspectRatio(1f), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = description }) {
             drawIntoCanvas { canvas ->
