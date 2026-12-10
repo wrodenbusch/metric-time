@@ -4,7 +4,7 @@ Column types for [GORM](https://gorm.io) that store Earth Metric Time instants n
 top of the dependency-free core package `earthmetrictime.com/go/emt`.
 
 ```sh
-go get earthmetrictime.com/go/emt/emtgorm     # not yet published; use a replace directive until then
+go get earthmetrictime.com/go/emt/emtgorm       # once published (not yet); requires Go 1.25 or later
 ```
 
 ```go
@@ -30,3 +30,12 @@ fmt.Println(events[0].At.Stamp(3), events[0].At.WeekYear())   // every emt.Insta
 never by copying a year number.
 
 See [STATUS.md](STATUS.md) for what has been tested.
+
+## Requirements
+
+Go 1.25 or later (the core package alone needs only Go 1.22). The minimum versions in `go.mod` are
+chosen to be free of known vulnerabilities (`govulncheck` clean on 2026-12-10).
+
+## Licence
+
+MIT OR Apache-2.0, at your option. Both texts ship in this module (`LICENSE-MIT`, `LICENSE-APACHE`).

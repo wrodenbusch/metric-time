@@ -5,7 +5,7 @@ instants are stored as real PostgreSQL timestamps. It sits on top of the depende
 package `earthmetrictime.com/go/emt`.
 
 ```sh
-go get earthmetrictime.com/go/emt/emtpgx      # not yet published; use a replace directive until then
+go get earthmetrictime.com/go/emt/emtpgx       # once published (not yet); requires Go 1.25 or later
 ```
 
 ```go
@@ -31,3 +31,12 @@ Keep the native column as the machine value and, if people read the table, add a
 `Instant.Stamp(…)` beside it; a stamp looks like an e-mail address and log scrubbers may redact it.
 
 See [STATUS.md](STATUS.md) for what has been tested.
+
+## Requirements
+
+Go 1.25 or later (the core package alone needs only Go 1.22). The minimum versions in `go.mod` are
+chosen to be free of known vulnerabilities (`govulncheck` clean on 2026-12-10).
+
+## Licence
+
+MIT OR Apache-2.0, at your option. Both texts ship in this module (`LICENSE-MIT`, `LICENSE-APACHE`).
