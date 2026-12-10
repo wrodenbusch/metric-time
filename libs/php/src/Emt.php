@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace EarthMetricTime;
 
 use EarthMetricTime\Internal\Ns;
+use EarthMetricTime\Internal\Text;
+use EarthMetricTime\Internal\Words;
 
 /**
  * An instant in Earth Metric Time: one clock and one calendar for the whole Earth.
@@ -17,8 +19,12 @@ use EarthMetricTime\Internal\Ns;
  *
  * The year number is the ISO 8601 week-numbering year, NOT the Gregorian year, which is why the
  * accessor is weekYear() and there is deliberately no year().
+ *
+ * Day numbers count from 0 (they measure days elapsed). For display, weeks, weekdays and quarters
+ * are labels counted from 1: isoWeek(), isoWeekday(), quarterNumber(), weekOfQuarter(),
+ * weekdayName() (SPEC section 3a). week(), weekday() and quarter() count from 0, for arithmetic.
  */
-final class Emt implements \Stringable
+final class Emt implements \Stringable, \JsonSerializable
 {
     public const NS_PER_DAY = Calendar::NS_PER_DAY;
 
@@ -125,13 +131,13 @@ final class Emt implements \Stringable
         return Calendar::weekdayOfUnixDay($this->unixDay);
     }
 
-    /** Week of the week-year, from 0. The ISO week number is week() + 1. */
+    /** Week of the week-year, from 0, for arithmetic. Display isoWeek() instead. */
     public function week(): int
     {
         return intdiv($this->day, 7);
     }
 
-    /** 0..3; 4 means the leap week (days 364-370), which belongs to no quarter. */
+    /** 0..3, for arithmetic; 4 means the leap week (days 364-370). Display quarterNumber() instead. */
     public function quarter(): int
     {
         return intdiv($this->day, 91);
@@ -154,14 +160,34 @@ final class Emt implements \Stringable
         return $this->unixDay + Calendar::MJD_UNIX_EPOCH;
     }
 
+    /** The ISO 8601 week number, 1..53 (53 is the leap week). For display. */
     public function isoWeek(): int
     {
         return $this->week() + 1;
     }
 
+    /** 1 = Monday ... 7 = Sunday (ISO 8601). For display. */
     public function isoWeekday(): int
     {
         return $this->weekday() + 1;
+    }
+
+    /** "Monday" ... "Sunday". */
+    public function weekdayName(): string
+    {
+        return Words::WEEKDAYS[$this->weekday()];
+    }
+
+    /** The quarter, 1..4, for display ("Q4"); null in the leap week, which belongs to no quarter. */
+    public function quarterNumber(): ?int
+    {
+        return $this->isLeapWeek() ? null : intdiv($this->day, 91) + 1;
+    }
+
+    /** The week of the quarter, 1..13, for display; null in the leap week. */
+    public function weekOfQuarter(): ?int
+    {
+        return $this->isLeapWeek() ? null : intdiv($this->day % 91, 7) + 1;
     }
 
     /** Millidays elapsed today, 0..999 (truncated). */
@@ -329,6 +355,95 @@ final class Emt implements \Stringable
         return $ones[$h] . ' ' . $tail . ' E M T';
     }
 
+    /**
+     * The date in English words (SPEC section 3a), with exactly the reference's wording. For 2026@346:
+     * Quarter "the 11th Thursday of Q4 2026" (the default), Season "the 11th Thursday of Fall 2026",
+     * Year "the 50th Thursday of 2026", Week "Thursday of week 50, 2026", Day "2026 day 346",
+     * Display "Thursday · week 50 · Q4". In the leap week Quarter and Season give "leap Thursday 2026"
+     * and Display gives "Thursday · leap week". The time of day is not part of any of them.
+     */
+    public function toWords(WordStyle $style = WordStyle::Quarter): string
+    {
+        return Words::format($this->weekYear, $this->day, $style);
+    }
+
+    /**
+     * Reads a date in words written by toWords() (every style but Display), strictly: exact casing
+     * and single spaces, the correct ordinal suffix ("11th", never "11st"), Q1-Q4 or a season name
+     * ("Autumn" is accepted as well as "Fall"). Returns 00:00 UTC of that day.
+     *
+     * @throws ParseException on anything else, or when the day does not exist in that week-year
+     */
+    public static function parseWords(string $s): self
+    {
+        [$y, $d] = Words::parse($s);
+        return self::of($y, $d);
+    }
+
+    /** parseWords() that returns null instead of throwing. */
+    public static function tryParseWords(string $s): ?self
+    {
+        try {
+            return self::parseWords($s);
+        } catch (ParseException) {
+            return null;
+        }
+    }
+
+    // ------------------------------------------------------------------ recurrences (SPEC section 3a)
+
+    /**
+     * 00:00 UTC of the $n-th $isoWeekday (1 = Monday ... 7 = Sunday) of quarter $quarterNumber (1..4)
+     * of a week-year. $n is 1..13, or -1..-13 counting from the end (-1 = the last, which is the 13th).
+     * Every quarter has exactly 13 weeks, so the day number does not depend on the year:
+     * "every third Monday of the quarter" is days 014, 105, 196 and 287.
+     *
+     * @throws EmtException for an argument out of range
+     */
+    public static function nthWeekdayOfQuarter(int $weekYear, int $quarterNumber, int $n, int $isoWeekday): self
+    {
+        if ($quarterNumber < 1 || $quarterNumber > 4 || $isoWeekday < 1 || $isoWeekday > 7 || $n === 0 || $n < -13 || $n > 13) {
+            throw new EmtException('quarter must be 1..4, weekday 1..7 and n 1..13 or -1..-13');
+        }
+        $week = $n > 0 ? $n - 1 : 13 + $n;
+        return self::of($weekYear, ($quarterNumber - 1) * 91 + $week * 7 + $isoWeekday - 1);
+    }
+
+    /**
+     * 00:00 UTC of the $n-th $isoWeekday of a week-year: $n is 1..52 (1..53 in a long year), or
+     * negative counting from the end. The n-th Thursday is in ISO week n.
+     *
+     * @throws EmtException for an argument out of range
+     */
+    public static function nthWeekdayOfYear(int $weekYear, int $n, int $isoWeekday): self
+    {
+        $weeks = intdiv(Calendar::yearLength($weekYear), 7);
+        if ($isoWeekday < 1 || $isoWeekday > 7 || $n === 0 || $n < -$weeks || $n > $weeks) {
+            throw new EmtException("weekday must be 1..7 and n 1..$weeks or -1..-$weeks in week-year $weekYear");
+        }
+        $week = $n > 0 ? $n - 1 : $weeks + $n;
+        return self::of($weekYear, $week * 7 + $isoWeekday - 1);
+    }
+
+    /**
+     * 00:00 UTC of the next $n-th $isoWeekday of a quarter strictly after this instant: the next
+     * occurrence of "every $n-th $isoWeekday of the quarter". Arguments as nthWeekdayOfQuarter().
+     *
+     * @throws EmtException for an argument out of range
+     */
+    public function nextQuarterly(int $n, int $isoWeekday): self
+    {
+        foreach ([$this->weekYear, $this->weekYear + 1] as $y) {
+            for ($q = 1; $q <= 4; ++$q) {
+                $t = self::nthWeekdayOfQuarter($y, $q, $n, $isoWeekday);
+                if ($t->isAfter($this)) {
+                    return $t;
+                }
+            }
+        }
+        throw new \LogicException('unreachable: every week-year has four quarters');
+    }
+
     /** "534emt" for a nanosecond-of-day value. */
     public static function formatTimeOfDay(int $nsOfDay, int $precision = 3): string
     {
@@ -352,8 +467,7 @@ final class Emt implements \Stringable
     private function stamp(int $precision, string $sep): string
     {
         Ns::checkPrecision($precision);
-        $y = $this->weekYear;
-        $s = ($y < 0 ? '-' : '') . str_pad((string) abs($y), 4, '0', STR_PAD_LEFT) . $sep . sprintf('%03d', $this->day);
+        $s = Words::year($this->weekYear) . $sep . sprintf('%03d', $this->day);
         return $precision > 0 ? $s . '.' . Ns::fracDigits($this->nsOfDay, $precision) : $s;
     }
 
@@ -461,19 +575,19 @@ final class Emt implements \Stringable
 
     private static function quote(string $s): string
     {
-        return '"' . addcslashes(substr($s, 0, 64), "\0..\37\"\\\177..\377") . '"';
+        return Text::quote($s);
     }
 
     // ------------------------------------------------------------------ arithmetic
 
     public function plusDays(int $days): self
     {
-        return new self($this->unixDay + $days, $this->nsOfDay);
+        return new self(Calendar::addExact($this->unixDay, $days), $this->nsOfDay);
     }
 
     public function plusWeeks(int $weeks): self
     {
-        return new self($this->unixDay + 7 * $weeks, $this->nsOfDay);
+        return new self(Calendar::addExact($this->unixDay, Calendar::mulExact(7, $weeks)), $this->nsOfDay);
     }
 
     public function plusNanos(int $nanos): self
@@ -555,6 +669,31 @@ final class Emt implements \Stringable
     public function isAfter(self $other): bool
     {
         return $this->compareTo($other) > 0;
+    }
+
+    // ------------------------------------------------------------------ serialisation
+
+    /** json_encode() writes the 18-digit stamp, "2026@346.534120370370370370": lossless (parse() reads it back exactly). */
+    public function jsonSerialize(): string
+    {
+        return $this->format(18);
+    }
+
+    /** @return array{unixDay: int, nsOfDay: int} */
+    public function __serialize(): array
+    {
+        return ['unixDay' => $this->unixDay, 'nsOfDay' => $this->nsOfDay];
+    }
+
+    /** Re-validates the payload, so unserialize() cannot build an instant the constructor would refuse. */
+    public function __unserialize(array $data): void
+    {
+        $d = $data['unixDay'] ?? null;
+        $ns = $data['nsOfDay'] ?? null;
+        if (!\is_int($d) || !\is_int($ns)) {
+            throw new EmtException('invalid serialised Emt');
+        }
+        $this->__construct($d, $ns);
     }
 
     // ------------------------------------------------------------------ adapters
