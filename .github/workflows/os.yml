@@ -164,7 +164,7 @@ jobs:
           E=os/cli/build/emt
           $E --version; $E
           t() { got=$("${@:2}"); if [ "$got" = "$1" ]; then echo "ok   $1"; else echo "FAIL got '$got' want '$1'"; exit 1; fi; }
-          t "emt 0.1.0 (libemt 0.1.0, specification 1.0-draft5)" $E --version
+          t "emt 0.1.0 (libemt 0.1.0, specification 1.0-draft6)" $E --version
           t "2026@346.534" $E -d 2026-12-10T12:48:57.6Z
           t "2026-12-10T12:48:57Z" $E -I -d 2026@346.534
           t "2026@368" $E -d 2027-01-01 -f date
