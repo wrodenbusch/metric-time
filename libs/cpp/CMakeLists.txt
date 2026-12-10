@@ -1,0 +1,77 @@
+cmake_minimum_required(VERSION 3.14)
+project(emt
+  VERSION 0.1.0
+  DESCRIPTION "Earth Metric Time: one decimal clock and calendar for the whole Earth"
+  HOMEPAGE_URL "https://earthmetrictime.com"
+  LANGUAGES CXX)
+
+# Header-only: consumers link emt::emt and #include <emt/emt.hpp>.
+add_library(emt INTERFACE)
+add_library(emt::emt ALIAS emt)
+target_compile_features(emt INTERFACE cxx_std_17)
+target_include_directories(emt INTERFACE
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>)
+
+# Tests and the command-line tool are built only when this is the top-level project,
+# so FetchContent / add_subdirectory consumers get just the library.
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  set(emt_top_level ON)
+else()
+  set(emt_top_level OFF)
+endif()
+option(EMT_BUILD_TESTS "Build the emt test suite" ${emt_top_level})
+option(EMT_BUILD_TOOLS "Build the emt command-line tool" ${emt_top_level})
+option(EMT_SANITIZE "Build tests with AddressSanitizer and UndefinedBehaviorSanitizer" ON)
+option(EMT_INSTALL "Generate install rules" ${emt_top_level})
+set(EMT_VECTORS "${CMAKE_CURRENT_SOURCE_DIR}/../../vectors/vectors.json"
+  CACHE FILEPATH "The shared test vectors (read at test time, never copied)")
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  set(emt_warnings -Wall -Wextra -Werror -Wpedantic -Wshadow -Wconversion -Wsign-conversion)
+elseif(MSVC)
+  set(emt_warnings /W4 /WX /permissive-)
+endif()
+
+if(EMT_BUILD_TOOLS)
+  add_executable(emt_cli tools/emt_cli.cpp)
+  set_target_properties(emt_cli PROPERTIES OUTPUT_NAME emt CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+  target_link_libraries(emt_cli PRIVATE emt::emt)
+  target_compile_options(emt_cli PRIVATE ${emt_warnings})
+endif()
+
+if(EMT_BUILD_TESTS)
+  enable_testing()
+  # The same suite under both language standards: C++17 is the baseline, C++20 adds
+  # sys_time and std::format.
+  foreach(std 17 20)
+    add_executable(emt_test_cxx${std} tests/test_emt.cpp)
+    set_target_properties(emt_test_cxx${std} PROPERTIES
+      CXX_STANDARD ${std} CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+    target_link_libraries(emt_test_cxx${std} PRIVATE emt::emt)
+    target_compile_options(emt_test_cxx${std} PRIVATE ${emt_warnings})
+    if(EMT_SANITIZE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+      target_compile_options(emt_test_cxx${std} PRIVATE
+        -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
+      target_link_options(emt_test_cxx${std} PRIVATE -fsanitize=address,undefined)
+    endif()
+    add_test(NAME emt_cxx${std} COMMAND emt_test_cxx${std} "${EMT_VECTORS}")
+  endforeach()
+endif()
+
+if(EMT_INSTALL)
+  include(GNUInstallDirs)
+  include(CMakePackageConfigHelpers)
+  install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+  install(TARGETS emt EXPORT emtTargets)
+  install(EXPORT emtTargets NAMESPACE emt:: DESTINATION ${CMAKE_INSTALL_DATADIR}/cmake/emt)
+  configure_package_config_file(cmake/emtConfig.cmake.in "${CMAKE_CURRENT_BINARY_DIR}/emtConfig.cmake"
+    INSTALL_DESTINATION ${CMAKE_INSTALL_DATADIR}/cmake/emt)
+  write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/emtConfigVersion.cmake"
+    COMPATIBILITY SameMajorVersion ARCH_INDEPENDENT)
+  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/emtConfig.cmake" "${CMAKE_CURRENT_BINARY_DIR}/emtConfigVersion.cmake"
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/cmake/emt)
+  if(EMT_BUILD_TOOLS)
+    install(TARGETS emt_cli RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+  endif()
+endif()
