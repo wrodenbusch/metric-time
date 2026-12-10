@@ -23,4 +23,4 @@ includeBuild("../../libs/kotlin") {
     }
 }
 
-include(":face", ":app")
+include(":face", ":app", ":wear", ":watchface")
