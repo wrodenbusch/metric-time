@@ -6,6 +6,12 @@ import { formatEMT, parseEMT } from "earthmetrictime/date-fns";
 import emtDayjs from "earthmetrictime/dayjs";
 import installEMT from "earthmetrictime/moment";
 import { EmtClockElement, renderClock, type ClockForm } from "earthmetrictime/clock-element";
+import { EMTFormat, type EMTFormatPart } from "earthmetrictime";
+import { useEmt as useEmtReact, EmtClock, type EmtReading } from "earthmetrictime/react";
+import { useEmt as useEmtVue } from "earthmetrictime/vue";
+import { emtClock, type ClockReading } from "earthmetrictime/svelte";
+import { createElement } from "react";
+import { ref } from "vue";
 import { DateTime } from "luxon";
 import dayjs from "dayjs";
 import moment from "moment";
@@ -32,6 +38,22 @@ el.precision = 5;
 const inst = toInstant<{ epochNanoseconds: bigint }>(t);
 const back: EMT = fromTemporal(inst);
 
+const fmt = new EMTFormat("en-GB", { form: "time", precision: 5 });
+const parts: EMTFormatPart[] = fmt.formatToParts(new Date());
+const mapped: string[] = [new Date()].map(fmt.format);
+function Component(): ReturnType<typeof createElement> {
+  const reading: EmtReading = useEmtReact({ form: "time", precision: 3 });
+  return createElement(EmtClock, { form: "clock", className: "c", at: new Date(), title: reading.text ?? "" });
+}
+const vue = useEmtVue({ form: ref<"time" | "stamp">("time"), precision: () => 3 });
+const vueText: string | null = vue.text.value;
+const store = emtClock({ form: "stamp" });
+const unsubscribe: () => void = store.subscribe((value: ClockReading | null) => void value);
+// @ts-expect-error not a form
+new EMTFormat({ form: "year" });
+// @ts-expect-error not a clock form
+createElement(EmtClock, { form: "spoken" });
+
 // @ts-expect-error there is no `year`
 t.year;
 // @ts-expect-error fields has no `year` either
@@ -45,4 +67,4 @@ d.format("hours");
 // @ts-expect-error unknown clock form
 renderClock(0, "year");
 
-export { weekYear, nsOfDay, mf, ns, cmp, lux, date, dj, mo, text, back };
+export { weekYear, nsOfDay, mf, ns, cmp, lux, date, dj, mo, text, back, parts, mapped, Component, vueText, unsubscribe };

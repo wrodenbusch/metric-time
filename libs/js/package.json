@@ -92,6 +92,36 @@
         "default": "./dist/cjs/moment.js"
       }
     },
+    "./react": {
+      "import": {
+        "types": "./dist/esm/react.d.ts",
+        "default": "./dist/esm/react.js"
+      },
+      "require": {
+        "types": "./dist/cjs/react.d.ts",
+        "default": "./dist/cjs/react.js"
+      }
+    },
+    "./vue": {
+      "import": {
+        "types": "./dist/esm/vue.d.ts",
+        "default": "./dist/esm/vue.js"
+      },
+      "require": {
+        "types": "./dist/cjs/vue.d.ts",
+        "default": "./dist/cjs/vue.js"
+      }
+    },
+    "./svelte": {
+      "import": {
+        "types": "./dist/esm/svelte.d.ts",
+        "default": "./dist/esm/svelte.js"
+      },
+      "require": {
+        "types": "./dist/cjs/svelte.d.ts",
+        "default": "./dist/cjs/svelte.js"
+      }
+    },
     "./browser": "./dist/emt.min.js",
     "./package.json": "./package.json"
   },
@@ -123,7 +153,9 @@
     "date-fns": ">=2",
     "dayjs": ">=1.8",
     "luxon": ">=2",
-    "moment": ">=2.20"
+    "moment": ">=2.20",
+    "react": ">=18",
+    "vue": ">=3.3"
   },
   "peerDependenciesMeta": {
     "date-fns": {
@@ -137,19 +169,31 @@
     },
     "moment": {
       "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
     }
   },
   "devDependencies": {
     "@js-temporal/polyfill": "^0.5.1",
     "@types/luxon": "^3.4.2",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "date-fns": "^4.1.0",
     "dayjs": "^1.11.13",
     "esbuild": "^0.25.0",
     "jsdom": "^26.0.0",
     "luxon": "^3.5.0",
     "moment": "^2.30.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "svelte": "^5.60.2",
     "typescript": "^5.7.0",
     "validator": "^13.15.35",
+    "vue": "^3.5.47",
     "zod": "^4.6.7"
   }
 }

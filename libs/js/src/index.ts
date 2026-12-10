@@ -11,6 +11,10 @@
  */
 export { EMT, Duration } from "./emt.js";
 export type { DurationParts } from "./emt.js";
+export { EMTFormat, FORMAT_FORMS } from "./format.js";
+export type {
+  EMTFormatOptions, EMTFormatPart, EMTFormatPartType, FormatForm, Formattable, ResolvedEMTFormatOptions,
+} from "./format.js";
 export * as ms from "./ms.js";
 export type { MsFields, MsInput } from "./ms.js";
 export {
