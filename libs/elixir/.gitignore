@@ -1,0 +1,4 @@
+/_build/
+/deps/
+/emt
+erl_crash.dump
