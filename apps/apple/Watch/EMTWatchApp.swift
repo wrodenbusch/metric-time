@@ -17,11 +17,14 @@ struct EMTWatchApp: App {
 
 struct WatchRootView: View {
     @Environment(\.scenePhase) private var scenePhase
+    /// The page shown first: the clock, or `-startPage 1` on the launch arguments (used to
+    /// screenshot the second page in CI).
+    @State private var page = UserDefaults.standard.integer(forKey: "startPage")
 
     var body: some View {
-        TabView {
-            WatchClockView()
-            WatchMyDayView()
+        TabView(selection: $page) {
+            WatchClockView().tag(0)
+            WatchMyDayView().tag(1)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
@@ -54,6 +57,7 @@ struct WatchClockView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: reading.spokenFace))
             .accessibilityAddTraits(.updatesFrequently)
+            .accessibilityIdentifier("emt.face")  // read by the UI tests
         }
     }
 }

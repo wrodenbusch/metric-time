@@ -47,6 +47,7 @@ struct MyDayScreen: View {
                         .foregroundStyle(Theme.secondary)
                 }
                 .padding(.vertical, 4)
+                .listRowBackground(Theme.surface)
             }
             Section {
                 ForEach(rows) { row in
@@ -57,17 +58,22 @@ struct MyDayScreen: View {
                     let ids = offsets.map { rows[$0].anchor.id }
                     save(ids.reduce(anchors) { DayAnchor.removing(id: $1, from: $0) })
                 }
+                .listRowBackground(Theme.surface)
                 if anchors.count < DayAnchor.maximumCount {
                     Button {
                         save(DayAnchor.adding(to: anchors))
                     } label: {
                         Label("Add a time", systemImage: "plus")
                     }
+                    .listRowBackground(Theme.surface)
                 }
             } footer: {
                 Text(verbatim: "The thin line under the day line runs from your earliest time to your latest. Swipe a row to remove it.")
             }
         }
+        // Paper, like the other tabs (the first CI screenshot showed the system's grey).
+        .scrollContentBackground(.hidden)
+        .background(Theme.background.ignoresSafeArea())
     }
 
     private func titleBinding(for anchor: DayAnchor) -> Binding<String> {
@@ -97,7 +103,10 @@ struct MyDayRowView: View {
     @Binding var time: Date
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
+        // Centred, not baseline-aligned: with `.firstTextBaseline` the first CI screenshot
+        // showed the time picker pushed below the name and the separator starting at the
+        // reading.
+        HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
                 TextField("Name", text: $title)
                     .foregroundStyle(Theme.primary)
@@ -116,5 +125,6 @@ struct MyDayRowView: View {
                 .frame(minWidth: 64, alignment: .trailing)
                 .accessibilityLabel(Text(verbatim: row.spoken))
         }
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
     }
 }

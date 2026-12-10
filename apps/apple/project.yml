@@ -73,7 +73,8 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-    scheme: {}
+    scheme:
+      testTargets: [EMTPhoneUITests, EMTWidgetRenderTests]
 
   EMTWidgets:
     type: app-extension
@@ -132,7 +133,8 @@ targets:
         WKApplication: true
         WKCompanionAppBundleIdentifier: com.earthmetrictime.app
         WKRunsIndependentlyOfCompanionApp: true
-    scheme: {}
+    scheme:
+      testTargets: [EMTWatchUITests]
 
   EMTWatchWidgets:
     type: app-extension
@@ -222,3 +224,58 @@ targets:
       path: Generated/EMTMacWidgets.entitlements
       properties:
         com.apple.security.app-sandbox: true
+
+  # ---------------------------------------------------------------- Tests (run on CI)
+  # UI tests compare what the apps show with the reading computed in the test process.
+  EMTPhoneUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests/PhoneUITests]
+    dependencies:
+      - target: EMTPhone
+      - package: EarthMetricTime
+        product: EarthMetricTime
+      - package: EarthMetricTime
+        product: EMTKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.earthmetrictime.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: EMTPhone
+
+  EMTWatchUITests:
+    type: bundle.ui-testing
+    platform: watchOS
+    sources: [Tests/WatchUITests]
+    dependencies:
+      - target: EMTWatch
+      - package: EarthMetricTime
+        product: EarthMetricTime
+      - package: EarthMetricTime
+        product: EMTKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.earthmetrictime.app.watchkitapp.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: EMTWatch
+
+  # Draws the widget views outside WidgetKit (see the file's header for what that shows).
+  # Hosted in the iPhone app so that the asset catalog's colours resolve.
+  EMTWidgetRenderTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/WidgetRenderTests
+      - path: Widgets/WidgetViews.swift
+      - path: Widgets/WidgetEntry.swift
+      - path: Shared/Theme.swift
+    dependencies:
+      - target: EMTPhone
+      - package: EarthMetricTime
+        product: EarthMetricTime
+      - package: EarthMetricTime
+        product: EMTKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.earthmetrictime.app.widgetrendertests
+        GENERATE_INFOPLIST_FILE: YES

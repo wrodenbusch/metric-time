@@ -148,6 +148,11 @@ public enum MyDay {
     public struct Band: Sendable, Hashable {
         public let start: Double
         public let end: Double
+
+        public init(start: Double, end: Double) {
+            self.start = start
+            self.end = end
+        }
     }
 
     /// The stretch between two anchors (say, waking and going to bed) drawn on the day line.

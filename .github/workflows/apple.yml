@@ -1,0 +1,230 @@
+# Builds and tests the Swift package and the Apple apps on a hosted Mac, and captures
+# screenshots from the simulators. Nothing is signed, nothing leaves GitHub's artifact store.
+name: apple
+
+on:
+  push:
+    branches: [main, ci-apple]
+    paths:
+      - "libs/swift/**"
+      - "apps/apple/**"
+      - "vectors/**"
+      - ".github/workflows/apple.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apple:
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain and simulators
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+          xcrun simctl list runtimes
+          xcrun simctl list devices available
+
+      - name: Swift package tests (macOS, native)
+        working-directory: libs/swift
+        run: |
+          set -o pipefail
+          swift build 2>&1 | tail -5
+          swift test 2>&1 | tee "$RUNNER_TEMP/swift-test.log" | grep -E "EMT-|Executed|error|warning:" || true
+          grep -q "with 0 failures" "$RUNNER_TEMP/swift-test.log"
+          ! grep -E "with [1-9][0-9]* failure" "$RUNNER_TEMP/swift-test.log"
+
+      - name: Generate the Xcode project
+        if: always()
+        working-directory: apps/apple
+        run: |
+          brew install xcodegen
+          xcodegen --version
+          xcodegen generate
+          xcodebuild -list -project EarthMetricTime.xcodeproj
+
+      - name: Pick simulators
+        if: always()
+        run: |
+          IOS_SIM=$(xcrun simctl list devices available | grep -m1 'iPhone' | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' || true)
+          WATCH_SIM=$(xcrun simctl list devices available | grep -m1 'Apple Watch' | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' || true)
+          SMALL_WATCH_SIM=$(xcrun simctl list devices available | grep -E 'Apple Watch.*\((40|41|42)mm\)' | head -1 | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' || true)
+          echo "iPhone: $IOS_SIM   Watch: $WATCH_SIM   Small watch: $SMALL_WATCH_SIM"
+          echo "SMALL_WATCH_SIM=$SMALL_WATCH_SIM" >> "$GITHUB_ENV"
+          echo "IOS_SIM=$IOS_SIM" >> "$GITHUB_ENV"
+          echo "WATCH_SIM=$WATCH_SIM" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/logs" "$RUNNER_TEMP/screenshots"
+
+      # Each build writes its full log to a file (uploaded below) and prints the distinct
+      # errors, so one run shows every platform's problems at once.
+      - name: Build watchOS app + complications
+        if: always()
+        working-directory: apps/apple
+        run: |
+          xcodebuild -project EarthMetricTime.xcodeproj -scheme EMTWatch \
+            -destination "platform=watchOS Simulator,id=$WATCH_SIM" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/logs/build-watch.log" 2>&1 \
+            || { grep -E "error[: ]" "$RUNNER_TEMP/logs/build-watch.log" | sort -u | head -150; tail -15 "$RUNNER_TEMP/logs/build-watch.log"; exit 1; }
+          grep -E "warning: " "$RUNNER_TEMP/logs/build-watch.log" | grep -v "appintentsmetadataprocessor" | sort -u | head -60 || true
+          tail -3 "$RUNNER_TEMP/logs/build-watch.log"
+
+      - name: Build iOS app + widgets (and the embedded watch app)
+        if: always()
+        working-directory: apps/apple
+        run: |
+          xcodebuild -project EarthMetricTime.xcodeproj -scheme EMTPhone \
+            -destination "platform=iOS Simulator,id=$IOS_SIM" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/logs/build-ios.log" 2>&1 \
+            || { grep -E "error[: ]" "$RUNNER_TEMP/logs/build-ios.log" | sort -u | head -150; tail -15 "$RUNNER_TEMP/logs/build-ios.log"; exit 1; }
+          grep -E "warning: " "$RUNNER_TEMP/logs/build-ios.log" | grep -v "appintentsmetadataprocessor" | sort -u | head -60 || true
+          tail -3 "$RUNNER_TEMP/logs/build-ios.log"
+
+      - name: Build Mac menu-bar app + widgets
+        if: always()
+        working-directory: apps/apple
+        run: |
+          xcodebuild -project EarthMetricTime.xcodeproj -scheme EMTMac \
+            -destination 'platform=macOS' \
+            -derivedDataPath build build > "$RUNNER_TEMP/logs/build-mac.log" 2>&1 \
+            || { grep -E "error[: ]" "$RUNNER_TEMP/logs/build-mac.log" | sort -u | head -150; tail -15 "$RUNNER_TEMP/logs/build-mac.log"; exit 1; }
+          grep -E "warning: " "$RUNNER_TEMP/logs/build-mac.log" | grep -v "appintentsmetadataprocessor" | sort -u | head -60 || true
+          tail -3 "$RUNNER_TEMP/logs/build-mac.log"
+
+      - name: Screenshots — iPhone
+        working-directory: apps/apple
+        run: |
+          OUT="$RUNNER_TEMP/screenshots"
+          APP=build/Build/Products/Debug-iphonesimulator/EMTPhone.app
+          xcrun simctl boot "$IOS_SIM" || true
+          xcrun simctl bootstatus "$IOS_SIM" -b
+          xcrun simctl install "$IOS_SIM" "$APP"
+          shot() {  # shot <file> <tab> : relaunch on a tab, wait, capture
+            xcrun simctl terminate "$IOS_SIM" com.earthmetrictime.app 2>/dev/null || true
+            xcrun simctl launch "$IOS_SIM" com.earthmetrictime.app -startTab "$2"
+            sleep 6
+            xcrun simctl io "$IOS_SIM" screenshot "$OUT/$1.png"
+          }
+          xcrun simctl ui "$IOS_SIM" appearance light
+          shot ios-clock-light 0
+          # Same launch, 90 s later: the face must have advanced by itself (TickSchedule).
+          sleep 90
+          xcrun simctl io "$IOS_SIM" screenshot "$OUT/ios-clock-light-90s-later.png"
+          shot ios-convert-light 1
+          shot ios-myday-light 2
+          shot ios-about-light 3
+          xcrun simctl ui "$IOS_SIM" appearance dark
+          shot ios-clock-dark 0
+          shot ios-myday-dark 2
+          xcrun simctl ui "$IOS_SIM" content_size accessibility-extra-extra-extra-large
+          shot ios-clock-dark-largest-type 0
+          xcrun simctl ui "$IOS_SIM" content_size large
+          xcrun simctl shutdown "$IOS_SIM" || true
+          ls -la "$OUT"
+
+      - name: Screenshots — Apple Watch
+        if: always()
+        working-directory: apps/apple
+        run: |
+          OUT="$RUNNER_TEMP/screenshots"
+          xcrun simctl boot "$WATCH_SIM" || true
+          xcrun simctl bootstatus "$WATCH_SIM" -b
+          xcrun simctl install "$WATCH_SIM" build/Build/Products/Debug-watchsimulator/EMTWatch.app
+          xcrun simctl launch "$WATCH_SIM" com.earthmetrictime.app.watchkitapp
+          sleep 8
+          xcrun simctl io "$WATCH_SIM" screenshot "$OUT/watch-clock.png"
+          sleep 90
+          xcrun simctl io "$WATCH_SIM" screenshot "$OUT/watch-clock-90s-later.png"
+          xcrun simctl terminate "$WATCH_SIM" com.earthmetrictime.app.watchkitapp || true
+          xcrun simctl launch "$WATCH_SIM" com.earthmetrictime.app.watchkitapp -startPage 1
+          sleep 6
+          xcrun simctl io "$WATCH_SIM" screenshot "$OUT/watch-myday.png"
+          xcrun simctl shutdown "$WATCH_SIM" || true
+          # The smallest watch available, for the height of the face (checklist item 22).
+          if [ -n "$SMALL_WATCH_SIM" ]; then
+            xcrun simctl boot "$SMALL_WATCH_SIM" || true
+            xcrun simctl bootstatus "$SMALL_WATCH_SIM" -b
+            xcrun simctl install "$SMALL_WATCH_SIM" build/Build/Products/Debug-watchsimulator/EMTWatch.app
+            xcrun simctl launch "$SMALL_WATCH_SIM" com.earthmetrictime.app.watchkitapp
+            sleep 8
+            xcrun simctl io "$SMALL_WATCH_SIM" screenshot "$OUT/watch-clock-small.png"
+            xcrun simctl shutdown "$SMALL_WATCH_SIM" || true
+          fi
+          ls -la "$OUT"
+
+      - name: Screenshots — Mac menu bar
+        if: always()
+        continue-on-error: true
+        working-directory: apps/apple
+        run: |
+          OUT="$RUNNER_TEMP/screenshots"
+          open build/Build/Products/Debug/EMTMac.app
+          sleep 6
+          pgrep -lf EMTMac
+          screencapture -x "$OUT/mac-screen.png"
+          # 90 s later the menu-bar reading must have changed by itself (checklist item 5).
+          sleep 90
+          screencapture -x "$OUT/mac-screen-90s-later.png"
+          # Open the panel by clicking the menu-bar item. Needs accessibility permission for
+          # the runner's shell; if the runner refuses, this step says so and carries on.
+          osascript -e 'tell application "System Events" to tell process "EMTMac" to click menu bar item 1 of menu bar 2' \
+            && sleep 3 && screencapture -x "$OUT/mac-panel.png" \
+            || echo "Could not click the menu-bar item (no accessibility permission?)"
+          pkill EMTMac || true
+          ls -la "$OUT"
+
+      # The UI tests read the face's accessibility label (the spoken form of the reading on
+      # screen) and compare it with the reading computed in the test process from the same
+      # clock. The widget render tests draw every widget layout to PNG outside WidgetKit.
+      - name: Tests — iPhone UI and widget renders
+        if: always()
+        working-directory: apps/apple
+        env:
+          TEST_RUNNER_EMT_SHOT_DIR: ${{ runner.temp }}/screenshots
+        run: |
+          xcodebuild -project EarthMetricTime.xcodeproj -scheme EMTPhone \
+            -destination "platform=iOS Simulator,id=$IOS_SIM" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO test > "$RUNNER_TEMP/logs/test-ios.log" 2>&1; status=$?
+          grep -E "EMT-UI|EMT-WIDGET|Test Case .*(passed|failed|skipped)|error: |XCTSkip|Executed" "$RUNNER_TEMP/logs/test-ios.log" | sort -u | head -80
+          [ $status -eq 0 ] || tail -40 "$RUNNER_TEMP/logs/test-ios.log"
+          exit $status
+
+      - name: Tests — watch UI
+        if: always()
+        working-directory: apps/apple
+        run: |
+          xcodebuild -project EarthMetricTime.xcodeproj -scheme EMTWatch \
+            -destination "platform=watchOS Simulator,id=$WATCH_SIM" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO test > "$RUNNER_TEMP/logs/test-watch.log" 2>&1; status=$?
+          grep -E "EMT-UI|Test Case .*(passed|failed|skipped)|error: |Executed" "$RUNNER_TEMP/logs/test-watch.log" | sort -u | head -40
+          [ $status -eq 0 ] || tail -40 "$RUNNER_TEMP/logs/test-watch.log"
+          exit $status
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: warn
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs
+          path: |
+            ${{ runner.temp }}/logs
+            ${{ runner.temp }}/swift-test.log
+          if-no-files-found: warn
