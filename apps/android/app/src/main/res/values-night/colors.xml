@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same values as EmtPalette.Dark. -->
+<resources>
+    <color name="emt_background">#FF0F1114</color>
+    <color name="emt_surface">#FF181B20</color>
+    <color name="emt_ink">#FFECE8DF</color>
+    <color name="emt_muted">#FF9A958A</color>
+    <color name="emt_hairline">#FF30343B</color>
+    <color name="emt_accent">#FFFF8A5C</color>
+</resources>

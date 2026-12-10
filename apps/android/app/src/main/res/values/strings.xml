@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Earth Metric Time</string>
+    <string name="app_caption">EARTH METRIC TIME</string>
+
+    <string name="tab_clock">Clock</string>
+    <string name="tab_convert">Convert</string>
+    <string name="tab_day">My day</string>
+    <string name="tab_remind">Remind</string>
+    <string name="tab_learn">Learn</string>
+
+    <!-- Clock -->
+    <string name="clock_local_heading">Your local time</string>
+    <string name="clock_face_action">Switch between three and five digits</string>
+    <string name="clock_stamp_copy">Copy the stamp</string>
+    <string name="copied">Copied %1$s</string>
+
+    <!-- Convert -->
+    <string name="convert_to_emt">Local time to EMT</string>
+    <string name="convert_from_emt">EMT to local time</string>
+    <string name="convert_now">Now</string>
+    <string name="convert_stamp_label">Stamp, time or day count</string>
+    <string name="convert_stamp_error">Not an EMT reading. Try 2026@346.534, 534emt or mjd61384.534</string>
+    <string name="convert_time_alone_note">A time alone is taken to be today, %1$s.</string>
+    <string name="convert_zone">Your zone: %1$s (%2$s)</string>
+    <string name="share">Share</string>
+    <string name="copy">Copy</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="share_title">Share this time</string>
+
+    <!-- My day -->
+    <string name="day_title">Your day on the worldwide clock</string>
+    <string name="day_intro">The clock reads the same for everyone. What differs is where your own day sits on it.</string>
+    <string name="day_wake">Wake</string>
+    <string name="day_work_start">Work starts</string>
+    <string name="day_lunch">Lunch</string>
+    <string name="day_work_end">Work ends</string>
+    <string name="day_sleep">Sleep</string>
+    <string name="day_row_description">%1$s: %2$s local, %3$s. Double tap to change.</string>
+    <string name="day_offset_note">These hold while your clocks are at %1$s.</string>
+    <string name="day_change_note">Your clocks change on %1$s. From then, each reading is %2$d millidays %3$s.</string>
+    <string name="day_earlier">earlier</string>
+    <string name="day_later">later</string>
+    <string name="day_legend_rest">asleep</string>
+    <string name="day_legend_work">at work</string>
+
+    <!-- Reminders -->
+    <string name="remind_title">Reminders in EMT</string>
+    <string name="remind_intro">A reminder rings at the same reading of the worldwide clock every day. It does not move when you travel or when your clocks change.</string>
+    <string name="remind_empty">No reminders yet.</string>
+    <string name="remind_add">Add a reminder</string>
+    <string name="remind_time_label">Time (three digits)</string>
+    <string name="remind_label_label">Label (optional)</string>
+    <string name="remind_local_today">%1$s your time, next %2$s</string>
+    <string name="remind_delete">Delete reminder %1$s</string>
+    <string name="remind_switch">Reminder %1$s</string>
+    <string name="remind_inexact">Exact alarms are switched off for this app in system settings, so reminders may arrive late.</string>
+    <string name="remind_no_notifications">Notifications are off for this app, so reminders cannot be shown.</string>
+    <string name="remind_allow">Allow</string>
+    <string name="reminder_channel">EMT reminders</string>
+    <string name="reminder_channel_description">Reminders you set at a reading of Earth Metric Time</string>
+    <string name="reminder_text">%1$s · %2$s your time</string>
+    <string name="reminder_text_plain">%1$s your time</string>
+
+    <!-- Widgets -->
+    <string name="widget_clock_name">EMT clock</string>
+    <string name="widget_clock_description">The time of day everywhere on Earth, as three digits</string>
+    <string name="widget_date_name">EMT date</string>
+    <string name="widget_date_description">The year and day number, with the weekday, week and quarter</string>
+    <string name="widget_date_placeholder" translatable="false">2026@346</string>
+    <string name="widget_line_placeholder">Thursday · week 49 · quarter 3</string>
+
+    <string name="widget_add_heading">On your home screen</string>
+    <string name="widget_add_body">Two widgets keep the reading in view: a small clock and a date line.</string>
+    <string name="widget_add_clock">Add the clock widget</string>
+    <string name="widget_add_date">Add the date widget</string>
+
+    <!-- Learn -->
+    <string name="learn_title">How it works</string>
+    <string name="learn_1_h">One clock for the whole Earth</string>
+    <string name="learn_1_b">The time is the fraction of the day that has passed since midnight UTC. Half way through the day is .500 for everybody, wherever they are. There are no time zones and no daylight saving.</string>
+    <string name="learn_2_h">Reading the time</string>
+    <string name="learn_2_b">The three digits are thousandths of a day, called millidays. One milliday is 86.4 seconds, a little under a minute and a half. A tenth of a day (a deciday) is 2 hours 24 minutes; a hundredth (a centiday) is 14 minutes 24 seconds. Readings are cut off, never rounded up: .534 means the day is at least 53.4 percent gone.</string>
+    <string name="learn_3_h">Writing it down</string>
+    <string name="learn_3_b">On a clock face: %1$s. In a sentence: %2$s, always with “emt”. With the date: %3$s, said “%4$s at day %5$s”. More digits give more precision: %6$s.</string>
+    <string name="learn_4_h">The date has no months</string>
+    <string name="learn_4_b">The date is a year and a day number. Day 0 is always a Monday, so the day number alone tells you the weekday, the week (day ÷ 7) and the quarter (day ÷ 91). Days, weeks and quarters all count from 0. Most years have 364 days; some end with a leap week and have 371.</string>
+    <string name="learn_5_h">The year is not quite the calendar year</string>
+    <string name="learn_5_b">Because every year starts on a Monday, the year number can differ from the ordinary calendar for a few days around New Year. 1 January 2027 is 2026@368. This is the same week-numbering year that ISO 8601 uses.</string>
+    <string name="learn_6_h">Durations</string>
+    <string name="learn_6_b">Lengths of time are written in days: a 90-minute film is 62.5md (millidays), or 0.0625d.</string>
+    <string name="learn_7_h">Private by design</string>
+    <string name="learn_7_b">This app cannot use the network. It has no accounts, no analytics and no ads. Your schedule and reminders stay on this device.</string>
+</resources>

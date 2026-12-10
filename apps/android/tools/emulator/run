@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Boot a headless Android emulator in Docker and run a device script against it.
+#
+#   tools/emulator/run wear  tools/emulator/wear-checks.sh
+#   tools/emulator/run phone tools/emulator/phone-checks.sh
+#
+# Needs /dev/kvm. The container is unprivileged: no --privileged, no added capabilities; it is only
+# given the kvm device and that device's group. The emulator's clock is the guest's own; nothing
+# here touches the host clock.
+set -euo pipefail
+here="$(cd "$(dirname "$0")/../.." && pwd)"
+root="$(cd "$here/../.." && pwd)"
+cache="$here/.cache"
+kind="$1"; script="$2"
+case "$kind" in
+  wear)  avd=emt-wear;  image="system-images;android-36;android-wear-signed;x86_64"; profile="wearos_large_round" ;;
+  phone) avd=emt-phone; image="system-images;android-36;google_apis;x86_64";         profile="pixel_7" ;;
+  *) echo "usage: run wear|phone <script>" >&2; exit 2 ;;
+esac
+docker image inspect emt-android-emulator:local >/dev/null 2>&1 ||
+  docker build -q -t emt-android-emulator:local "$here/tools/emulator" >/dev/null
+exec docker run --rm -u "$(id -u):$(id -g)" --group-add "$(stat -c %g /dev/kvm)" --device /dev/kvm \
+  -e HOME=/cache/home -e ANDROID_HOME=/cache/android-sdk -e ANDROID_SDK_ROOT=/cache/android-sdk \
+  -e ANDROID_USER_HOME=/cache/home/.android -e ANDROID_AVD_HOME=/cache/home/.android/avd \
+  -v "$root":/w -v "$cache":/cache -w /w/apps/android emt-android-emulator:local \
+  bash tools/emulator/in-container.sh "$avd" "$image" "$profile" "$script"

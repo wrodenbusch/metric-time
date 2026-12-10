@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Earth Metric Time</string>
+    <string name="complication_name">Earth Metric Time</string>
+    <string name="tile_name">Earth Metric Time</string>
+    <string name="tile_description">The time of day everywhere on Earth</string>
+    <string name="local_time">%1$s local</string>
+    <string name="face_action">Switch between three and five digits</string>
+    <string name="stale">open to refresh</string>
+</resources>
