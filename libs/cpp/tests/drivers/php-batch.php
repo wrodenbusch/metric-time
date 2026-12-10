@@ -45,6 +45,7 @@ function answer(array $f): string
         case 'yearinfo':
             return Calendar::yearStart((int) $f[1]) . ' ' . Calendar::yearLength((int) $f[1]);
         case 'fromfields': return Emt::of((int) $f[1], (int) $f[2], (int) $f[3])->unixNs();
+        case 'native': return Emt::fromDateTime(Emt::fromUnixNs($f[1])->toDateTimeImmutable())->format(18);
     }
     return 'ERR';
 }
