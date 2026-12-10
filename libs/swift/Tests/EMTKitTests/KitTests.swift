@@ -250,6 +250,43 @@ final class MyDayTests: XCTestCase {
         XCTAssertEqual(MyDay.bands(from: rows[5], to: rows[0]), [])
     }
 
+    func testAddingRemovingAndRenamingAnchors() {
+        var anchors = DayAnchor.defaults
+        anchors = DayAnchor.adding(to: anchors)
+        anchors = DayAnchor.adding(to: anchors, title: "  School run \n", hour: 8, minute: 15)
+        XCTAssertEqual(anchors.count, 8)
+        XCTAssertEqual(anchors.suffix(2).map(\.id), ["custom-1", "custom-2"])
+        XCTAssertEqual(anchors.suffix(2).map(\.title), ["New time", "School run"])
+        XCTAssertEqual(anchors[7].minuteOfDay, 495)
+        // Removing one and adding again never reuses a live id.
+        anchors = DayAnchor.removing(id: "custom-1", from: anchors)
+        anchors = DayAnchor.adding(to: anchors)
+        XCTAssertEqual(Set(anchors.map(\.id)).count, anchors.count)
+        XCTAssertEqual(anchors.last?.id, "custom-1")
+        anchors = DayAnchor.updating(id: "custom-2", in: anchors, title: String(repeating: "x", count: 99), minuteOfDay: 5000)
+        let changed = anchors.first { $0.id == "custom-2" }!
+        XCTAssertEqual(changed.title.count, DayAnchor.maximumTitleLength)
+        XCTAssertEqual(changed.minuteOfDay, 1439)
+        XCTAssertEqual(DayAnchor.updating(id: "nobody", in: anchors, title: "x"), anchors)
+        XCTAssertEqual(DayAnchor.removing(id: "nobody", from: anchors), anchors)
+        // The list is capped.
+        for _ in 0..<20 { anchors = DayAnchor.adding(to: anchors) }
+        XCTAssertEqual(anchors.count, DayAnchor.maximumCount)
+        XCTAssertEqual(DayAnchor.decode(DayAnchor.encode(anchors)), anchors)
+        // Everything can be removed; the screens then show no rows and no band.
+        XCTAssertEqual(MyDay.rows(for: [], on: date("2026-12-10T18:00:00Z"), timeZone: chicago), [])
+        XCTAssertEqual(MyDay.span(of: []), [])
+    }
+
+    func testSpanIgnoresListOrder() {
+        let rows = MyDay.rows(for: DayAnchor.defaults, on: date("2026-12-10T18:00:00Z"), timeZone: chicago)
+        let expected = MyDay.bands(from: rows[0], to: rows[5])
+        XCTAssertEqual(MyDay.span(of: rows), expected)
+        XCTAssertEqual(MyDay.span(of: rows.reversed()), expected)
+        XCTAssertEqual(MyDay.span(of: [rows[3], rows[5], rows[0], rows[2]]), expected)
+        XCTAssertEqual(MyDay.span(of: [rows[0]]), [])
+    }
+
     func testAnchorsSurviveStorage() {
         let json = DayAnchor.encode(DayAnchor.defaults)
         XCTAssertEqual(DayAnchor.decode(json), DayAnchor.defaults)

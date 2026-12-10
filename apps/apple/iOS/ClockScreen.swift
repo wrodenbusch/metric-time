@@ -44,11 +44,9 @@ struct ClockScreen: View {
         .accessibilityHint(fine ? "Shows three digits" : "Shows five digits")
     }
 
-    /// The stretch of today between the first and last "my day" anchors, on the day line.
+    /// The stretch of today between the earliest and latest "my day" times, on the day line.
     private func awakeBands(on date: Date) -> [MyDay.Band] {
-        let rows = MyDay.rows(for: MyDaySettings.anchors(from: anchorsJSON), on: date, timeZone: .current)
-        guard let first = rows.first, let last = rows.last else { return [] }
-        return MyDay.bands(from: first, to: last)
+        MyDay.span(of: MyDay.rows(for: MyDaySettings.anchors(from: anchorsJSON), on: date, timeZone: .current))
     }
 }
 

@@ -4,12 +4,19 @@ import EarthMetricTime
 import SwiftUI
 
 /// "My day in EMT": the fixed points of your own day, placed on the one world clock.
-/// Change a time and its reading follows; everything is computed for today, so it tracks
-/// daylight saving on its own.
+/// Change a time and its reading follows; add, rename or remove times as you like.
+/// Everything is computed for today, so it tracks daylight saving on its own.
+///
+/// The list logic (adding with a fresh id, removing, renaming, the cap of twelve) is in
+/// `DayAnchor` in EMTKit, where it is tested; this view only draws and forwards.
 struct MyDayScreen: View {
     @AppStorage(MyDaySettings.key) private var anchorsJSON = ""
 
     private var anchors: [DayAnchor] { MyDaySettings.anchors(from: anchorsJSON) }
+
+    private func save(_ updated: [DayAnchor]) {
+        anchorsJSON = DayAnchor.encode(updated)
+    }
 
     var body: some View {
         NavigationStack {
@@ -18,8 +25,11 @@ struct MyDayScreen: View {
             }
             .navigationTitle("My Day")
             .toolbar {
-                ToolbarItem(placement: .automatic) {
+                ToolbarItem(placement: .topBarLeading) {
                     Button("Reset") { anchorsJSON = "" }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    EditButton()
                 }
             }
         }
@@ -27,12 +37,11 @@ struct MyDayScreen: View {
 
     private func content(now: Date) -> some View {
         let rows = MyDay.rows(for: anchors, on: now, timeZone: .current)
-        let bands = rows.count >= 2 ? MyDay.bands(from: rows[0], to: rows[rows.count - 1]) : []
         let change = MyDay.dateChange(on: now, timeZone: .current)
         return List {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
-                    DayLine(fraction: EMTReading(EMTInstant(now)).dayFractionForDrawing, bands: bands)
+                    DayLine(fraction: EMTReading(EMTInstant(now)).dayFractionForDrawing, bands: MyDay.span(of: rows))
                     Text(verbatim: MyDay.dateChangeSentence(localTime: change?.formatted(date: .omitted, time: .shortened)))
                         .font(.footnote)
                         .foregroundStyle(Theme.secondary)
@@ -41,16 +50,34 @@ struct MyDayScreen: View {
             }
             Section {
                 ForEach(rows) { row in
-                    MyDayRowView(row: row, time: binding(for: row.anchor, on: now))
+                    MyDayRowView(
+                        row: row, title: titleBinding(for: row.anchor), time: timeBinding(for: row.anchor, on: now))
+                }
+                .onDelete { offsets in
+                    let ids = offsets.map { rows[$0].anchor.id }
+                    save(ids.reduce(anchors) { DayAnchor.removing(id: $1, from: $0) })
+                }
+                if anchors.count < DayAnchor.maximumCount {
+                    Button {
+                        save(DayAnchor.adding(to: anchors))
+                    } label: {
+                        Label("Add a time", systemImage: "plus")
+                    }
                 }
             } footer: {
-                Text(verbatim: "The thin line under the day line is the stretch from your first time to your last.")
+                Text(verbatim: "The thin line under the day line runs from your earliest time to your latest. Swipe a row to remove it.")
             }
         }
     }
 
+    private func titleBinding(for anchor: DayAnchor) -> Binding<String> {
+        Binding(
+            get: { anchor.title },
+            set: { save(DayAnchor.updating(id: anchor.id, in: anchors, title: $0)) })
+    }
+
     /// A `Date` binding for the time picker of one anchor: only its hour and minute matter.
-    private func binding(for anchor: DayAnchor, on day: Date) -> Binding<Date> {
+    private func timeBinding(for anchor: DayAnchor, on day: Date) -> Binding<Date> {
         let calendar = Calendar.current
         return Binding(
             get: {
@@ -58,22 +85,21 @@ struct MyDayScreen: View {
             },
             set: { newValue in
                 let parts = calendar.dateComponents([.hour, .minute], from: newValue)
-                var updated = anchors
-                guard let index = updated.firstIndex(where: { $0.id == anchor.id }) else { return }
-                updated[index].minuteOfDay = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
-                anchorsJSON = DayAnchor.encode(updated)
+                let minuteOfDay = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+                save(DayAnchor.updating(id: anchor.id, in: anchors, minuteOfDay: minuteOfDay))
             })
     }
 }
 
 struct MyDayRowView: View {
     let row: MyDay.Row
+    @Binding var title: String
     @Binding var time: Date
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: row.anchor.title)
+                TextField("Name", text: $title)
                     .foregroundStyle(Theme.primary)
                 if row.dayOffset != 0 {
                     Text(verbatim: (row.dayOffset > 0 ? "next EMT day, " : "previous EMT day, ") + row.dateStamp)

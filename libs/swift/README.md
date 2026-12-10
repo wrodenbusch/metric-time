@@ -68,7 +68,7 @@ newer than `Int64`. Nanoseconds rather than attoseconds because that is the spec
 canonical unit and every vector is stated in it. The full value is available as a decimal
 string (`unixNanosecondsString`, the form `vectors.json` uses), as `Int64?`
 (`unixNanoseconds`, nil outside 1677–2262) and, on new enough systems, as `Int128`
-(`unixNanoseconds128`). `Codable` uses the decimal string. Supported range: week-years
+(`unixNanoseconds128`). `Codable` writes a lossless 14-digit stamp (`losslessStamp`). Supported range: week-years
 −1 000 000 000 … 1 000 000 000.
 
 ## Adapters
@@ -82,7 +82,7 @@ Every conversion goes through the instant.
 | `ParseableFormatStyle` / `ParseStrategy` | `try Date("2026@346.534", strategy: .emt)` | — | `EMTParseStrategy`; stamp, restricted, URL and day-count forms. |
 | `Swift.Duration` | `EMTDuration(duration)`, `EMTDuration(exactly:)` | `Duration(emtDuration)` | Sub-nanosecond parts truncate toward zero. |
 | `Clock` / `InstantProtocol` | `EMTClock().now`, `.emt` | `try await clock.sleep(until: instant)` | `EMTInstant` is an `InstantProtocol`; sleeping is delegated to `ContinuousClock`. |
-| `Codable` | decimal string of Unix nanoseconds | same | A plain integer is accepted when decoding. |
+| `Codable` | a 14-digit stamp, `"2026@346.53400000000000"` (lossless) | same | Decoding also accepts shorter stamps, day counts, and a decimal string or integer of Unix nanoseconds. `EMTDuration` is a decimal string of nanoseconds. |
 | Unix time | `EMTInstant(unixNanoseconds:)`, `EMTInstant(unixNanosecondsString:)`, `EMTInstant(unixDay:nanosecondOfDay:)` | `unixNanoseconds`, `unixNanosecondsString`, `unixDay` | |
 
 There is deliberately no adapter to `Calendar`/`DateComponents`: EMT has no months and takes

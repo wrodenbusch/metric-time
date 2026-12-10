@@ -27,6 +27,41 @@ public struct DayAnchor: Sendable, Hashable, Codable, Identifiable {
         DayAnchor(id: "sleep", title: "Go to bed", hour: 23),
     ]
 
+    /// The most anchors a day may have, and the longest a title may be.
+    public static let maximumCount = 12
+    public static let maximumTitleLength = 40
+
+    /// The list with one more anchor, at noon, with an id no other anchor has.
+    /// Unchanged if the list is already full.
+    public static func adding(to anchors: [DayAnchor], title: String = "New time", hour: Int = 12, minute: Int = 0) -> [DayAnchor] {
+        guard anchors.count < maximumCount else { return anchors }
+        var number = 1
+        while anchors.contains(where: { $0.id == "custom-\(number)" }) { number += 1 }
+        return anchors + [DayAnchor(id: "custom-\(number)", title: cleaned(title), hour: hour, minute: minute)]
+    }
+
+    /// The list without the anchor with this id.
+    public static func removing(id: String, from anchors: [DayAnchor]) -> [DayAnchor] {
+        anchors.filter { $0.id != id }
+    }
+
+    /// The list with one anchor changed. A title is trimmed and cut to `maximumTitleLength`;
+    /// a time is clamped to the day. Unknown ids change nothing.
+    public static func updating(id: String, in anchors: [DayAnchor], title: String? = nil, minuteOfDay: Int? = nil) -> [DayAnchor] {
+        anchors.map { anchor in
+            guard anchor.id == id else { return anchor }
+            var changed = anchor
+            if let title { changed.title = String(title.prefix(maximumTitleLength)) }
+            if let minuteOfDay { changed.minuteOfDay = min(max(minuteOfDay, 0), 1439) }
+            return changed
+        }
+    }
+
+    static func cleaned(_ title: String) -> String {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return String((trimmed.isEmpty ? "New time" : trimmed).prefix(maximumTitleLength))
+    }
+
     /// JSON for `UserDefaults` / `@AppStorage`.
     public static func encode(_ anchors: [DayAnchor]) -> String {
         (try? JSONEncoder().encode(anchors)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
@@ -126,6 +161,15 @@ public enum MyDay {
         if from.instant >= to.instant { return [] }
         if (to.instant - from.instant) >= .days(1) { return [Band(start: 0, end: 1)] }
         return a <= b ? [Band(start: a, end: b)] : [Band(start: a, end: 1), Band(start: 0, end: b)]
+    }
+
+    /// The stretch from the earliest anchor of the day to the latest, whatever order the list
+    /// is in: for most people, their waking hours. Empty with fewer than two anchors.
+    public static func span(of rows: [Row]) -> [Band] {
+        guard rows.count >= 2, let first = rows.min(by: { $0.instant < $1.instant }),
+            let last = rows.max(by: { $0.instant < $1.instant })
+        else { return [] }
+        return bands(from: first, to: last)
     }
 
     /// One sentence that says how this time zone sits against the world day, e.g.

@@ -243,16 +243,30 @@ extension EMTInstant: Comparable {
     }
 }
 
-/// Encoded as a single decimal string of nanoseconds since the Unix epoch
-/// (`"1796906937600000000"`), the same convention as `vectors.json`. A string, not a number,
-/// because JSON numbers lose precision beyond 2^53. A plain integer is accepted on decode.
+/// Encoded as a single string: the canonical stamp with 14 fraction digits,
+/// `"2026@346.53400000000000"`. Fourteen digits are the fewest that carry a nanosecond
+/// instant exactly (SPEC §3), so the encoding is lossless and still readable as a date.
+///
+/// Decoding accepts any stamp, restricted form or day count the parser accepts (a shorter
+/// stamp decodes to the first instant of the interval it names), and also a decimal string or
+/// plain integer of nanoseconds since the Unix epoch, the convention of `vectors.json`.
 extension EMTInstant: Codable {
+    /// The number of fraction digits `Codable` writes: the fewest that are lossless.
+    public static let losslessFractionDigits = 14
+
+    /// The stamp with 14 fraction digits, which `EMTInstant(parsing:)` reads back exactly.
+    public var losslessStamp: String { stamp(precision: EMTInstant.losslessFractionDigits) }
+
     public init(from decoder: any Decoder) throws {
         let container = try decoder.singleValueContainer()
         if let string = try? container.decode(String.self) {
-            do { try self.init(unixNanosecondsString: string) } catch {
+            if let instant = try? EMTInstant(parsing: string) {
+                self = instant
+            } else if let instant = try? EMTInstant(unixNanosecondsString: string) {
+                self = instant
+            } else {
                 throw DecodingError.dataCorruptedError(
-                    in: container, debugDescription: "not a decimal count of Unix nanoseconds in range")
+                    in: container, debugDescription: "neither an Earth Metric Time stamp nor a count of Unix nanoseconds, or out of range")
             }
         } else {
             self.init(unixNanoseconds: try container.decode(Int64.self))
@@ -261,7 +275,7 @@ extension EMTInstant: Codable {
 
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.singleValueContainer()
-        try container.encode(unixNanosecondsString)
+        try container.encode(losslessStamp)
     }
 }
 

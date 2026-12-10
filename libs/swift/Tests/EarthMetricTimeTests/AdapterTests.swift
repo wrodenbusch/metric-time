@@ -136,15 +136,30 @@ final class AdapterTests: XCTestCase {
         let far = try EMTInstant(parsing: "20000@100.123456789")
         let box = Box(at: far, span: far - .unixEpoch)
         let json = String(decoding: try JSONEncoder().encode(box), as: UTF8.self)
-        XCTAssertTrue(json.contains("\"at\":\"\(far.unixNanosecondsString)\""), json)
+        // The instant is written as a lossless 14-digit stamp.
+        XCTAssertTrue(json.contains("\"at\":\"20000@100.12345678900000\""), json)
         XCTAssertEqual(try JSONDecoder().decode(Box.self, from: Data(json.utf8)), box)
-        // A plain JSON integer is accepted too.
-        let plain = try JSONDecoder().decode(Box.self, from: Data(#"{"at":1796906937600000000,"span":-5400000000000}"#.utf8))
-        XCTAssertEqual(plain.at.stamp(precision: 3), "2026@346.534")
-        XCTAssertEqual(plain.span.formatted(.millidays, precision: 1), "-62.5md")
-        for bad in [#"{"at":"2026@346","span":"0"}"#, #"{"at":"01","span":"0"}"#, #"{"at":"-0","span":"0"}"#, #"{"at":1.5,"span":"0"}"#] {
+        // Shorter stamps, day counts, and the nanosecond conventions are accepted on decode.
+        for text in [
+            #"{"at":"2026@346.534","span":"-5400000000000"}"#, #"{"at":"mjd61384.534","span":-5400000000000}"#,
+            #"{"at":"1796906937600000000","span":"-5400000000000"}"#, #"{"at":1796906937600000000,"span":-5400000000000}"#,
+        ] {
+            let decoded = try JSONDecoder().decode(Box.self, from: Data(text.utf8))
+            XCTAssertEqual(decoded.at.stamp(precision: 3), "2026@346.534", text)
+            XCTAssertEqual(decoded.span.formatted(.millidays, precision: 1), "-62.5md", text)
+        }
+        for bad in [#"{"at":"@346.534","span":"0"}"#, #"{"at":"01","span":"0"}"#, #"{"at":"-0","span":"0"}"#, #"{"at":1.5,"span":"0"}"#, #"{"at":"2025@364","span":"0"}"#] {
             XCTAssertThrowsError(try JSONDecoder().decode(Box.self, from: Data(bad.utf8)), bad)
         }
+    }
+
+    /// Lossless on every vector instant, to the nanosecond, including the ones beyond Int64.
+    func testCodableIsLosslessOnEveryVectorInstant() throws {
+        let all = try Vectors.shared.instants.map { try EMTInstant(unixNanosecondsString: $0.unix_ns) }
+        let data = try JSONEncoder().encode(all)
+        XCTAssertEqual(try JSONDecoder().decode([EMTInstant].self, from: data), all)
+        for t in all { XCTAssertEqual(try EMTInstant(parsing: t.losslessStamp), t) }
+        XCTAssertEqual(all.count, 6576)
     }
 
     // MARK: Duration and Clock

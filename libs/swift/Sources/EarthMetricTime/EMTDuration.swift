@@ -173,7 +173,8 @@ extension EMTDuration: AdditiveArithmetic {
     }
 }
 
-/// Encoded as a decimal string of nanoseconds, like `EMTInstant`.
+/// Encoded as a decimal string of nanoseconds (written durations truncate, so unlike a
+/// 14-digit stamp they are not a lossless form). A plain integer is accepted on decode.
 extension EMTDuration: Codable {
     public init(from decoder: any Decoder) throws {
         let container = try decoder.singleValueContainer()

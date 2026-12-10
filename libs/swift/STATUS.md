@@ -12,7 +12,7 @@ docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/w -w /w/libs/swif
 ```
 
 Result on the last run before this file was written (2026-12-10): `swift build` completed
-with no warnings; **73 tests, 0 failures**, against specification draft 4. The package is in Swift 6 language mode, so
+with no warnings; **76 tests, 0 failures**, against specification draft 4. The package is in Swift 6 language mode, so
 complete strict-concurrency checking is on and its violations are errors.
 
 ### The shared vectors (`vectors/vectors.json`, read from the repository root, in full)
@@ -40,7 +40,8 @@ complete strict-concurrency checking is on and its violations are errors.
 - The hand-written wide arithmetic is cross-checked against native `Int128` on every vector instant.
 - `Date` → `EMTInstant` is checked against 73 values computed with exact rational arithmetic in Python (including subnormals, negative zero-crossings and dates 30 million years out).
 - Week-year, week and weekday agree with Foundation's ISO 8601 calendar on the 5 893 vector instants in years 1600–2500.
-- `FormatStyle`, `ParseStrategy`, `Codable`, `Duration`, `InstantProtocol` and `EMTClock` (a real 50 ms sleep) are exercised.
+- `Codable` writes a 14-digit stamp and is checked to be lossless on all 6 576 vector instants.
+- `FormatStyle`, `ParseStrategy`, `Duration`, `InstantProtocol` and `EMTClock` (a real 50 ms sleep) are exercised.
 - A source scan asserts that no public declaration is named plain `year` and none exposes a floating-point value.
 - EMTKit: the widget timeline planner is checked for its central property — every entry is true for the whole time it would be on screen — from 8 awkward starting points and a 140-step sweep of one day; plus spoken forms for all 1 000 readings, the converter (which stays strict: 36 of the 41 `parse_bad` strings, the rest being the white-space and URL/time forms the converter deliberately accepts), "my day" mapping in three time zones across a daylight-saving change, and civil-date conversion on all 6 576 instants.
 

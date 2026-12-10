@@ -6,7 +6,9 @@ Linux). Expect to fix compile errors; the checklist at the end says where they a
 likely. When you have built it, update `STATUS.md` with what actually happened.
 
 Requirements: macOS 14 or later, Xcode 16 or later (the package uses Swift tools 6.0),
-Homebrew. All commands are run from the repository root unless a `cd` says otherwise.
+Homebrew. Step 1 starts at the repository root and returns to it; step 2 changes into
+`apps/apple`, and steps 2–4 are all run from there, in one shell session (steps 3 and 4 share
+the `IOS_SIM` and `WATCH_SIM` variables).
 
 ## 0. Tools
 
@@ -28,7 +30,7 @@ swift test 2>&1 | grep -E "EMT-|Executed|error"
 cd ../..
 ```
 
-Expected: the last `Executed` line reads `Executed 73 tests, with 0 failures`, and there are
+Expected: the last `Executed` line reads `Executed 76 tests, with 0 failures`, and there are
 thirteen `EMT-VECTORS` lines (instants, parse_ok, parse_bad, parse_url_ok, time_ok, time_bad,
 years, plus_years, durations, roundtrip, duration_ok, duration_bad, spoken), the first of
 which reads `instants: 6576 rows passed field-for-field, 0 skipped`. If the count differs,
@@ -58,20 +60,21 @@ watch app), and the commands below pick a simulator that exists on this machine:
 xcodebuild -downloadPlatform iOS        # no-ops if already installed
 xcodebuild -downloadPlatform watchOS
 
-IOS_SIM=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [^(]+' | sed 's/ *$//')
-WATCH_SIM=$(xcrun simctl list devices available | grep -m1 -oE 'Apple Watch [^(]+\([0-9]+mm\)')
+# the identifier (UDID) of the first available iPhone and Apple Watch simulators
+IOS_SIM=$(xcrun simctl list devices available | grep -m1 'iPhone' | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}')
+WATCH_SIM=$(xcrun simctl list devices available | grep -m1 'Apple Watch' | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}')
 echo "iPhone: $IOS_SIM   Watch: $WATCH_SIM"   # both must be non-empty
 ```
 
 ```sh
 # iPhone app + its widget extension + the embedded watch app
 xcodebuild -project EarthMetricTime.xcodeproj -scheme EMTPhone \
-  -destination "platform=iOS Simulator,name=$IOS_SIM" \
+  -destination "platform=iOS Simulator,id=$IOS_SIM" \
   -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -30
 
 # Watch app + complications on their own
 xcodebuild -project EarthMetricTime.xcodeproj -scheme EMTWatch \
-  -destination "platform=watchOS Simulator,name=$WATCH_SIM" \
+  -destination "platform=watchOS Simulator,id=$WATCH_SIM" \
   -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -30
 
 # Mac menu-bar app + its widget extension (project.yml signs both ad hoc so the widget's sandbox entitlement applies)
@@ -86,10 +89,13 @@ If the iPhone build fails only because of the embedded watch app, remove the lin
 `- target: EMTWatch` from the `EMTPhone` target in `project.yml`, regenerate, and build the two
 separately; then come back to the embedding (checklist item 1).
 
-To see every error at once rather than the last thirty lines:
+To see every distinct error rather than the last thirty lines, run the same command with a
+different filter in place of `| tail -30`:
 
 ```sh
-xcodebuild ... build 2>&1 | grep -E "error:|warning: unre" | sort -u
+xcodebuild -project EarthMetricTime.xcodeproj -scheme EMTPhone \
+  -destination "platform=iOS Simulator,id=$IOS_SIM" \
+  -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | grep "error:" | sort -u
 ```
 
 ## 4. Run and capture screenshots
@@ -125,10 +131,10 @@ Screen → Edit → Add Widget → EMT, and add each size; lock the device (`Dev
 customise the Lock Screen to add the circular, rectangular and inline widgets; on the watch,
 edit a face to add each complication and scroll up for the Smart Stack. Then take the same
 `simctl io ... screenshot` captures. Screenshots wanted: small and medium on the Home Screen
-in light and dark, the three Lock Screen widgets, StandBy (rotate to landscape while locked
-and charging: `Features → Toggle StandBy` if present), each watch complication, the Smart
+in light and dark, the three Lock Screen widgets, each watch complication, the Smart
 Stack card, the Mac panel, and the Mac "Set this Mac's clock" section **without pressing
-Set Clock**.
+Set Clock**. StandBy needs a real iPhone (locked, charging, on its side); the simulator has
+no StandBy.
 
 ## 5. Things to check by eye, against DESIGN.md
 
@@ -179,8 +185,8 @@ if the first attempt does not compile.
    entries should be "at least about 5 minutes apart", and the `Timeline` documentation
    that "WidgetKit may not update the widget's view exactly at a timeline entry's date".
    Against that, Apple's own Smart Stack sample builds one-minute entries, and per-minute
-   clock widgets are common. Watch a real device for an hour: if the system skips or coalesces entries so
-   that the digits lag, switch `WidgetFamilies.clockPlanner` to `.calm` (two digits, one
+   clock widgets are common. Watch a real device for an hour: if the system skips or
+   coalesces entries so that the digits lag, switch `WidgetFamilies.clockPlanner` to `.calm` (two digits, one
    entry per 14.4 min, inside the guidance) and report it in `STATUS.md`.
 4. **`ProgressView(timerInterval:countsDown:label:currentValueLabel:)` in widgets
    (`Widgets/WidgetViews.swift`, `WidgetDayLine` and `CircularWidget`).** The initializer
@@ -199,8 +205,9 @@ if the first attempt does not compile.
    panel's behaviour when the administrator prompt appears: the panel is expected to close,
    which is why the outcome is stored on `MenuClock` and shown the next time it opens.
 6. **`MenuClock` and Swift concurrency.** It is `@MainActor`; the timer and notification
-   closures hop back with `Task { @MainActor in … }`. In Swift 5 mode this should produce
-   at most warnings. `Task.detached { try? ClockSetRunner.run(…) }` returns an optional
+   closures are delivered on the main run loop and enter the actor with
+   `MainActor.assumeIsolated { … }` (macOS 14). In Swift 5 mode this should produce at most
+   warnings. `Task.detached { try? ClockSetRunner.run(…) }` returns an optional
    `Outcome`, which is `Sendable`.
 7. **`#if os(...)` inside `switch` and modifier chains** (`Widgets/WidgetViews.swift`,
    `Shared/ConverterView.swift`). The widget view avoids `#if` inside a `switch` by having
@@ -220,7 +227,7 @@ if the first attempt does not compile.
     variant.
 11. **macOS widget extension sandbox.** macOS loads only sandboxed extensions, so
     `EMTMacWidgets` gets an entitlements file from `project.yml`. It needs at least ad-hoc
-    signing (`CODE_SIGN_IDENTITY=-`); with `CODE_SIGNING_ALLOWED=NO` the widget will build
+    signing, which `project.yml` sets (`CODE_SIGN_IDENTITY: "-"`); with `CODE_SIGNING_ALLOWED=NO` the widget will build
     but not appear in the gallery.
 12. **`Info.plist` keys.** Generated by XcodeGen from `project.yml`: `UILaunchScreen: {}`
     for iOS, `WKApplication` for the watch app, `NSExtension` →
@@ -242,7 +249,15 @@ if the first attempt does not compile.
     `TimelineView` so it wraps only the day line and the sentence under it.
 17. **Toggling three/five digits** (`iOS/ClockScreen.swift`): the `TimelineView` has
     `.id(digits)` so the new schedule starts at once; confirm the tick rate changes immediately.
-18. **Small API details I believe but could not compile:** `.onChange(of:) { _, new in }`
+18. **`#Preview` macros (`*Previews.swift`, six files).** Never checked by any compiler
+    that expands macros. The widget form is `#Preview("Name", as: .systemSmall) { Widget() }
+    timeline: { entry; entry }`. **If a previews file is what stops the build, delete that
+    file and carry on** — nothing refers to them — and note it in `STATUS.md`.
+19. **Editing "My Day" (`iOS/MyDayScreen.swift`).** A `TextField` and a `DatePicker` in each
+    row, `.onDelete`, `EditButton`, `ToolbarItem(placement: .topBarLeading / .topBarTrailing)`
+    (iOS 17). Check that typing a name does not lose focus on each keystroke (every edit
+    rewrites the stored list); if it does, keep the name in local `@State` and save on submit.
+20. **Small API details I believe but could not compile:** `.onChange(of:) { _, new in }`
     (iOS 17 two-parameter form); `TextField(_:text:prompt:)`; `Text(date, format:)`;
     `.contentTransition(.numericText())`; `.containerBackground(for: .widget) { … }`;
     `AccessoryWidgetBackground()`; `.widgetAccentable()`; `Timer(fire:interval:repeats:block:)`;
@@ -254,6 +269,7 @@ if the first attempt does not compile.
 
 - Raise the apps to Swift 6 mode (`SWIFT_VERSION: "6.0"` in `project.yml`) and fix what
   strict concurrency reports; the package already passes it.
-- Add `#Preview` blocks for the widget families (left out because macros could not be checked).
+- Open each `*Previews.swift` in Xcode and check the canvas; the widget previews step through
+  every state of the ladder (three digits, two, one, date only, expired).
 - Tune the sizes in DESIGN.md against real screens and write the tuned values back.
 - Replace `UNTESTED` in `STATUS.md` with what was built, on which Xcode, and attach the screenshots.

@@ -17,20 +17,22 @@ screenshot it on a Mac, and a ranked list of the places most likely to need fixi
 | Mac menu-bar app with converter panel and "Set this Mac's clock" | `Mac/` | written, never compiled; the clock-setting action has never been run |
 | XcodeGen project | `project.yml` | never run through XcodeGen |
 | Colour assets and app icons | `Shared/Assets.xcassets`, `tools/make_assets.py` | generated and the icon looked at; never run through Xcode's asset compiler |
+| `#Preview` blocks for every view and every widget family (the widget ones step through three digits, two, one, date only, expired) | `*Previews.swift` in each directory | written, never compiled; macros are the least checkable code here, so each directory's previews are in one file that nothing else refers to and that can simply be deleted |
 | Design description | `DESIGN.md` | describes intent; no value in it has been checked on a device |
 
 ## What was actually checked, and how far that goes
 
-1. **Syntax.** All 15 Swift files parse with `swiftc -frontend -parse` (Swift 6.1.3, Linux).
+1. **Syntax.** All 21 Swift files parse with `swiftc -frontend -parse` (Swift 6.1.3, Linux).
    That catches unbalanced braces and malformed declarations. It does not resolve a single
    import, type or method, so it says nothing about whether the SwiftUI/WidgetKit calls exist.
 2. **The logic underneath the views.** Everything that is not layout was moved into the
-   `EMTKit` library in `libs/swift` and is tested there on Linux (73 tests passing; see
+   `EMTKit` library in `libs/swift` and is tested there on Linux (76 tests passing; see
    `libs/swift/STATUS.md`): the strings on the face, accessibility wording, when the app
    redraws, which widget timeline entries are created and what each may show, the converter,
    the "My Day" mapping, the explainer text, and the clock-setting command. The views are
    thin on purpose.
-3. **One independent read-through** by a separate reviewer of every file against the package's
+3. **One independent read-through** by a separate reviewer of every file that existed at the
+   time (not the `#Preview` files or the reworked "My Day" screen, which came after) against the package's
    real API and from knowledge of the Apple SDK: no certain compile error found; eight
    likely-or-possible problems found and fixed (explicit `CGFloat`, the Mac panel's height,
    widget text in vibrant rendering, App Nap, a stale converter date, version keys, ad-hoc
@@ -72,10 +74,9 @@ A three-digit reading changes every 86.4 s. A widget is not running between refr
   through a push or the app updating it — so it cannot be a standing clock, and the only
   system-animated text it offers is in hours and minutes. The one honest use would be a
   countdown to a chosen EMT time, which is a timer feature this release does not have.
-- **`#Preview` blocks** for views and widgets: left out, because macros could not be checked.
 - **Localisation:** English only. Spoken forms are English.
-- **Editing "My Day" on the watch, and adding or removing anchors on the phone:** the six
-  default anchors can have their times changed on the phone; that is all.
+- **Editing "My Day" on the watch:** the watch shows the six default times, read-only. On the
+  phone, times can be added (up to twelve), renamed, retimed and removed.
 - **macOS widgets** are included because they cost nothing (same sources, system small and
   medium), but macOS only loads a sandboxed, signed extension; `project.yml` signs it ad hoc.
 - **App Store readiness:** no team, no provisioning, no privacy manifest, no screenshots.
