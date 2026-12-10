@@ -67,6 +67,10 @@ exact with no special cases. The supported range is week-years −999,999,999 to
 panic on overflow like `std::time::Instant`; `checked_add` and friends return `Option`. There is no
 floating point and no `unsafe`.
 
+## Spoken form
+
+`spoken(534)` / `t.spoken()` gives the English reading, "five thirty-four E M T" (SPEC §3).
+
 ## A stamp is not an e-mail address
 
 `2026@346.534` has the shape of `user@host` and e-mail validators accept it. Check

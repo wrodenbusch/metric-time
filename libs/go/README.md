@@ -62,6 +62,10 @@ is not limited to the 1677–2262 range of `int64` nanoseconds: it covers week-y
 999,999,999. `Add`, `AddDays` and `Sub` saturate rather than wrap (like `time.Time.Sub`). Formatting
 methods take 0–18 fraction digits and truncate, never round.
 
+## Spoken form
+
+`Spoken(534)` / `i.Spoken()` gives the English reading, "five thirty-four E M T" (SPEC §3).
+
 ## A stamp is not an e-mail address
 
 `2026@346.534` has the shape of `user@host`, and `net/mail.ParseAddress` accepts it. Check

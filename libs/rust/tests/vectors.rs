@@ -2,8 +2,8 @@
 //! every case in it.
 
 use earthmetrictime::{
-    is_long_year, parse_time_of_day, plus_years, year_length, year_start, Duration, Emt, Error,
-    Fields, Overflow, Unit, NANOS_PER_DAY,
+    is_long_year, parse_time_of_day, plus_years, spoken, year_length, year_start, Duration, Emt,
+    Error, Fields, Overflow, Unit, NANOS_PER_DAY,
 };
 use serde_json::Value;
 
@@ -290,4 +290,22 @@ fn duration_parsing() {
             "accepted {input:?}"
         );
     }
+}
+
+#[test]
+fn spoken_english() {
+    let v = vectors();
+    for c in list(&v, "spoken", 1000) {
+        let md = int(c, "millidays") as u16;
+        assert_eq!(spoken(md).unwrap(), s(c, "text"), "{c}");
+        let e = Emt::from_unix_day(
+            20_000,
+            u64::from(md) * (NANOS_PER_DAY / 1_000) + 86_399_999_999,
+        )
+        .unwrap();
+        assert_eq!(e.millidays(), md);
+        assert_eq!(e.spoken(), s(c, "text"), "{c}");
+    }
+    assert_eq!(spoken(1000), Err(Error::Range));
+    assert_eq!(spoken(u16::MAX), Err(Error::Range));
 }

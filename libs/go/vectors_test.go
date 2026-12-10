@@ -3,8 +3,10 @@ package emt
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/big"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -75,6 +77,10 @@ type vectorFile struct {
 		Ns    string `json:"ns"`
 	} `json:"duration_ok"`
 	DurationBad []string `json:"duration_bad"`
+	Spoken      []struct {
+		Millidays int    `json:"millidays"`
+		Text      string `json:"text"`
+	} `json:"spoken"`
 }
 
 func loadVectors(t testing.TB) *vectorFile {
@@ -378,4 +384,25 @@ func TestVectorsDurationParsing(t *testing.T) {
 		}
 	}
 	t.Logf("duration_ok: 17 of 17 pass through ParseBigDuration; %d fit time.Duration and pass through ParseDuration, the other %d return ErrRange there", fit, 17-fit)
+}
+
+func TestVectorsSpoken(t *testing.T) {
+	v := loadVectors(t)
+	if len(v.Spoken) != 1000 {
+		t.Fatalf("unexpected case count: %d", len(v.Spoken))
+	}
+	for _, c := range v.Spoken {
+		if got, err := Spoken(c.Millidays); err != nil || got != c.Text {
+			t.Errorf("Spoken(%d) = %q, %v; want %q", c.Millidays, got, err, c.Text)
+		}
+		i := Instant{20_000, int64(c.Millidays)*(NanosPerDay/1000) + 86_399_999_999}
+		if i.Millidays() != c.Millidays || i.Spoken() != c.Text || !strings.HasPrefix(i.TimeOfDay(3), fmt.Sprintf("%03d", c.Millidays)) {
+			t.Errorf("Instant.Spoken at %d millidays = %q", c.Millidays, i.Spoken())
+		}
+	}
+	for _, bad := range []int{-1, 1000, 1 << 40} {
+		if _, err := Spoken(bad); !errors.Is(err, ErrRange) {
+			t.Errorf("Spoken(%d): %v", bad, err)
+		}
+	}
 }

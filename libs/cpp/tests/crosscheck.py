@@ -18,6 +18,7 @@ an error ("ERR") from the tools.
 import argparse
 import os
 import random
+import shlex
 import subprocess
 import sys
 
@@ -120,6 +121,8 @@ def build(rng, n):
             cases.append((f"format\tdate\t{rng.randrange(0, 30)}\t{ns}", ref.format_stamp(ns, 0)))
         elif kind == 4:
             cases.append((f"fields\t{ns}", fields_line(ns)))
+            md = rng.randrange(-3, 1003)
+            cases.append((f"spoken\t{md}", expect(ref.spoken, md)))
         elif kind <= 6:
             seed = rng.choice([ref.format_stamp, ref.format_restricted, ref.format_mjd, ref.format_url])(ns, rng.randrange(0, 19))
             s = mutate(rng, seed)
@@ -150,7 +153,7 @@ def build(rng, n):
 
 
 def run(path, lines):
-    out = subprocess.run([path, "batch"], input="\n".join(lines) + "\n", capture_output=True, text=True, check=True)
+    out = subprocess.run(shlex.split(path) + ["batch"], input="\n".join(lines) + "\n", capture_output=True, text=True, check=True)
     answers = out.stdout.split("\n")[:-1]
     if len(answers) != len(lines):
         raise SystemExit(f"{path}: {len(answers)} answers for {len(lines)} requests")
@@ -163,7 +166,7 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("tools", nargs="+", metavar="NAME=PATH")
     args = ap.parse_args()
-    tools = dict(t.split("=", 1) for t in args.tools)
+    tools = dict(t.split("=", 1) for t in args.tools)  # PATH may be a whole command line
     rng = random.Random(args.seed)
     cases = build(rng, args.n)
     requests = [q for q, _ in cases]
