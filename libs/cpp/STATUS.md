@@ -15,6 +15,7 @@ compiler, standard library or platform has been tried.
 | Compile-time evaluation | `static_assert`s in the test file | parsing, fields, arithmetic and `plus_years` are usable in constant expressions. |
 | Adapters | same run | `system_clock::time_point` (ns, ms, s, 16-bit days), `time_t`, `timespec`, `std::ostream`, `std::hash`; under C++20 `sys_time`, `sys_days` and the `std::formatter` (11 format strings, 6 rejected specifications). |
 | CMake package | `tests/run_all.sh` | install to a scratch prefix, then a downstream project builds and runs through `find_package(emt CONFIG)`, through `FetchContent` (local source directory) and through `add_subdirectory`. |
+| Optional adapter headers | `tests/run_adapters.sh` in a container built from `debian:stable-slim` with g++ 14.2 and Debian's `libhowardhinnant-date-dev` 3.0.3, `libabsl-dev` 20240722, `libboost-date-time-dev` 1.83 and `qt6-base-dev` 6.8.2; `-Wall -Wextra -Werror`, UBSan | All five test programs pass. **C++20 `<chrono>` calendar**: 6576 of 6576 vector instants convert both ways and agree with `std::format("{:%G %V %u}")`. **Howard Hinnant's `date`**: 6576 of 6576, agreeing with its own `iso_week` calendar on every row. **Abseil**: 6576 of 6576 exact to the nanosecond; 6214 rows (years 1–9999) also agree with `absl::FormatTime("%G %V %u")`. **Boost.DateTime**: 6079 of 6576, agreeing with `week_number()` and the Thursday rule; **497 skipped** (outside Boost's years 1400–9999, checked to throw). **Qt**: 6576 of 6576 to the millisecond; `QDate::weekNumber` agrees on the ISO week for all rows and on the ISO year for the 6401 rows with week-year ≥ 1 (Qt has no year 0). |
 | Command-line tool | built by CMake; run by hand and by the cross-check, also built with ASan+UBSan and cross-checked (231,688 answers, seed 5) | works |
 | Cross-language | `python3 tests/crosscheck.py` (seeds 1 and 2, 300,000 cases each) | 493,199 + 493,487 answers identical to `reference/emt_ref.py`, including about 107,000 strings per run that must be rejected; stamps formatted by the Rust tool parse identically in C++, and C++'s in Go. |
 
@@ -22,6 +23,8 @@ Timing (`tools/bench.cpp`, `-O2`, shared machine, indicative only): `fields` 12 
 `try_parse` 35 ns.
 
 ## Not verified
+
+- Adapter headers: only the Debian package versions listed above; Qt 5, Boost built with nanosecond `ptime`, Abseil LTS releases other than 20240722 and MSVC/Clang are untried. Two library quirks met while testing, neither in this code: `absl::FormatTime("%G")` does not zero-pad years below 1000, and `QDateTime::toSecsSinceEpoch()` truncates toward zero before 1970 (the tests compare milliseconds instead).
 
 - **Clang, MSVC, libc++ and the Microsoft STL have never compiled this header.** It avoids `__int128`
   and compiler builtins on purpose, and the CMake file has an MSVC warning set, but that is untested.

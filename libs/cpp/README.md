@@ -59,6 +59,20 @@ from 0.
 | `std::format` (C++20) | `{}`, `{:.3}`, `{:t}`, `{:m}`, … | — | `[.precision][s d r u h t c m]`, see the header. |
 | `std::hash` | yes | — | Usable in unordered containers. |
 
+### Optional adapter headers
+
+Each is a separate header that you include only if you use that library; `emt.hpp` needs none of them.
+
+| Library | Header | Functions | Notes |
+|---|---|---|---|
+| C++20 `<chrono>` calendar | `emt/chrono_calendar.hpp` | `to_ymd`, `from_ymd`, `to_sys_days`, `to_weekday` | `std::chrono::year` holds −32767…32767; `constexpr`. |
+| Howard Hinnant's `date` | `emt/date.hpp` | `to_date_ymd`, `from_date_ymd`, `to_iso_week`, `from_iso_week` | `iso_week::year_weeknum_weekday` is the EMT calendar (`weeknum = week + 1`). |
+| Abseil | `emt/absl.hpp` | `to_absl`, `from_absl` for `absl::Time` and `absl::Duration` | Exact to the nanosecond over the whole range; quarter-nanosecond ticks are floored. Link `absl::time`. |
+| Boost.DateTime | `emt/boost.hpp` | `to_ptime`, `from_ptime`, `to_boost_date`, `from_boost_date` | Years 1400–9999; microseconds by default (floored). |
+| Qt 6 Core | `emt/qt.hpp` | `to_qdatetime`, `from_qdatetime`, `to_qdate`, `from_qdate`, `to_qstring`, `from_qstring` | Milliseconds (floored); the result is in UTC. |
+
+All of them go through the instant, so `week_year()` and the other library's Gregorian year can differ.
+
 Floating-point time points are rejected at compile time: EMT instants are never carried as binary
 floating point.
 

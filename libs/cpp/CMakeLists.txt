@@ -63,6 +63,66 @@ if(EMT_BUILD_TESTS)
   endforeach()
 endif()
 
+# Tests of the optional adapter headers (emt/date.hpp, emt/chrono_calendar.hpp,
+# emt/absl.hpp, emt/boost.hpp, emt/qt.hpp). Each is built only if its library is found;
+# with EMT_REQUIRE_ALL_ADAPTERS a missing library is an error instead.
+option(EMT_BUILD_ADAPTER_TESTS "Build the tests of the optional adapter headers" OFF)
+option(EMT_REQUIRE_ALL_ADAPTERS "Fail if any adapter's library is missing" OFF)
+if(EMT_BUILD_ADAPTER_TESTS)
+  enable_testing()
+  function(emt_adapter_test name std)
+    add_executable(emt_adapter_${name} tests/adapters/test_${name}.cpp)
+    set_target_properties(emt_adapter_${name} PROPERTIES
+      CXX_STANDARD ${std} CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+    target_link_libraries(emt_adapter_${name} PRIVATE emt::emt ${ARGN})
+    # The adapters' own headers are not held to -Wconversion; emt's are, through the main tests.
+    target_compile_options(emt_adapter_${name} PRIVATE -Wall -Wextra -Werror)
+    if(EMT_SANITIZE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+      target_compile_options(emt_adapter_${name} PRIVATE -fsanitize=undefined -fno-sanitize-recover=undefined)
+      target_link_options(emt_adapter_${name} PRIVATE -fsanitize=undefined)
+    endif()
+    add_test(NAME emt_adapter_${name} COMMAND emt_adapter_${name} "${EMT_VECTORS}")
+  endfunction()
+  set(emt_missing "")
+
+  emt_adapter_test(chrono_calendar 20)
+
+  find_package(date CONFIG QUIET)
+  if(date_FOUND)
+    emt_adapter_test(date 17 date::date)
+  else()
+    list(APPEND emt_missing "date (Howard Hinnant)")
+  endif()
+
+  find_package(absl CONFIG QUIET)
+  if(absl_FOUND)
+    emt_adapter_test(absl 17 absl::time)
+  else()
+    list(APPEND emt_missing "Abseil")
+  endif()
+
+  find_package(Boost CONFIG QUIET COMPONENTS date_time)
+  if(Boost_FOUND)
+    emt_adapter_test(boost 17 Boost::date_time)
+  else()
+    list(APPEND emt_missing "Boost.DateTime")
+  endif()
+
+  find_package(Qt6 CONFIG QUIET COMPONENTS Core)
+  if(Qt6_FOUND)
+    emt_adapter_test(qt 17 Qt6::Core)
+  else()
+    list(APPEND emt_missing "Qt 6")
+  endif()
+
+  if(emt_missing)
+    if(EMT_REQUIRE_ALL_ADAPTERS)
+      message(FATAL_ERROR "Adapter libraries not found: ${emt_missing}")
+    endif()
+    message(STATUS "emt: adapter tests NOT built for: ${emt_missing}")
+  endif()
+endif()
+
 if(EMT_INSTALL)
   include(GNUInstallDirs)
   include(CMakePackageConfigHelpers)
