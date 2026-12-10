@@ -9,7 +9,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
 /**
- * Carbon <-> Emt. Requires nesbot/carbon (2.72+ or 3.x), which this package only suggests.
+ * Carbon <-> Emt. Requires nesbot/carbon 3.x, which this package only suggests.
  *
  * Carbon objects are DateTimeInterface, so Emt::fromDateTime($carbon) already works without this
  * class. Nothing is added to Carbon unless you call registerMacros().

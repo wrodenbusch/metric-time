@@ -1,0 +1,83 @@
+# Status — libs/php (`earthmetrictime/emt`)
+
+Tested on Linux x86-64 in Docker, 2026-12-10. Nothing here has been published to Packagist.
+
+## What was run, and what passed
+
+| Run | PHP | PHPUnit | Carbon | Result |
+|---|---|---|---|---|
+| `composer install && vendor/bin/phpunit` in the `composer:2` image | 8.5.13 | 11.5.58 | 3.15.2 | 38 tests, 594 995 assertions, 0 failures, 0 warnings/deprecations/notices |
+| the same test files in the `php:8.1-cli` image (dependencies resolved for PHP 8.1.0 in a vendor directory outside the repository) | 8.1.34 | 10.5.67 | 3.15.2 | 38 tests, 594 995 assertions, 0 failures |
+
+`composer validate --strict`: valid. Neither image has `bcmath` or `gmp` loaded on the 8.1 run, so
+the claim "no extensions required" was exercised, not assumed.
+
+### Against `vectors/vectors.json` (read whole from the repository root; nothing copied)
+
+- **instants: 6 576 of 6 576 rows, none skipped.** Every field (`week_year`, `day`, `ns_of_day`,
+  `weekday`, `week`, `quarter`, `leap_week`, `long_year`, `mjd_day`) and every formatted column
+  (`date`, `stamp3/5/9`, `restricted3`, `url3`, `short3`, `time3/5`, `clock3/5`, `mjd0/3/5`) is
+  compared, plus `unix_ns` string → instant → string, fields → instant, and the parse bound
+  `parse(format(t,p)) ≤ t < parse(format(t,p)) + 10^-p day` for all parsed forms at
+  p = 0, 3, 5, 9 and 18.
+- **How 64-bit integers were handled:** 1 279 rows have a `unix_ns` that overflows a PHP int. The
+  core never holds a nanosecond count in one int: an instant is (Unix day, nanosecond of day) and
+  `unix_ns` is exchanged as a decimal string using hand-written exact long division/multiplication.
+  So those 1 279 rows are tested like the rest. The int convenience path (`fromUnixNs(int)`,
+  `unixNsInt()`) is tested on the 5 297 rows that fit, and asserted to throw on the 1 279 that do not.
+- parse_ok 29/29, parse_bad 41/41 rejected, parse_url_ok 3/3, time_ok 9/9, time_bad 17/17 rejected,
+  years 863/863, plus_years 9/9 (clamp mode, and the reject mode throws exactly on the 3 clamped
+  rows), durations 9/9 (each from both string and int input).
+
+### Adapters
+
+- **DateTimeImmutable / DateTime:** all 6 576 rows converted out and back. `DateTime` holds
+  microseconds, so the comparison is against the instant floored to the microsecond; the 2 769 rows
+  that are whole microseconds round-trip to the identical `unix_ns`. For the 6 214 rows with
+  week-year 1–9999, PHP's own ISO week fields (`o`, `W`, `N`) agree with `weekYear()`, `week()+1`,
+  `weekday()+1` — an independent implementation of the calendar. Every 50th row is also checked
+  through `Asia/Tokyo` and `America/New_York` objects.
+- **Carbon 3.15.2:** all 6 576 rows through `Carbon` and `CarbonImmutable`; `setTestNow()`; the
+  opt-in macros, and that they are absent until `registerMacros()` is called.
+- **SPEC §4 guards (asserted, both PHP versions):** `filter_var()` with `FILTER_VALIDATE_EMAIL`
+  (with and without `FILTER_FLAG_EMAIL_UNICODE`), `FILTER_VALIDATE_URL`,
+  `FILTER_VALIDATE_DOMAIN|FILTER_FLAG_HOSTNAME` and `FILTER_VALIDATE_IP` all reject `2026@346.534`,
+  `2026@046.534`, `2026@100.5` and three more stamps. The hazard in §4.2 is confirmed and pinned by
+  a test: `http://2026@046.534/` passes `FILTER_VALIDATE_URL` and `parse_url()` reads user `2026`,
+  host `046.534`.
+
+## Not tested / known limits
+
+- **Carbon 2 is not supported and not tested.** Composer refuses to install any 2.72–2.73 release
+  because of open security advisories, so the constraint is `^3.0`.
+- **PHP 8.2, 8.3, 8.4** were not run (only 8.1.34 and 8.5.13). 32-bit PHP is unsupported and untested.
+- Symfony Validator, Laravel's `email` rule and `egulias/email-validator` were **not** installed or
+  tested; only PHP's built-in filters were. Treat those validators as unknown.
+- `Emt::now()` is tested only for "within the current second and microsecond-resolution".
+- No static analysis (PHPStan/Psalm) or coding-standard tool was run.
+- Range is limited to week-years ±999 999 999 (guards throw `EmtException` beyond); the reference
+  implementation is unbounded. Fraction digits are limited to 18, as in the reference.
+- A PHP 8.1 bug was worked around: `new DateTimeImmutable('@<seconds>')` is one day off for dates in
+  February of year 0 on 8.1.34; `toDateTimeImmutable()` uses `createFromFormat('U u')`, which is
+  correct on both versions for every vector row.
+
+## Notes on the spec
+
+- No precision makes a stamp round-trip nanoseconds exactly: `parse(format(t, 18))` is `t` or
+  `t − 1 ns`, because 10⁻¹⁸ day is not a whole number of nanoseconds and parsing floors. This matches
+  the reference and the bound in SPEC §3; it is worth a sentence there so nobody uses an 18-digit
+  stamp as a lossless serialisation (use `unix_ns`).
+
+## Licence
+
+The owner has not chosen a licence. `composer.json` says `"license": "proprietary"` (Composer's
+value for "no licence granted") and there is no LICENSE file.
+
+## Reproduce
+
+From the repository root (the vectors file must be visible, so mount the root):
+
+    mkdir -p /tmp/emt-php-home
+    docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp/home -e COMPOSER_HOME=/tmp/home/composer \
+      -v /tmp/emt-php-home:/tmp/home -v "$PWD":/w -w /w/libs/php composer:2 \
+      sh -c "composer install && vendor/bin/phpunit"

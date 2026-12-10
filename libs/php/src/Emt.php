@@ -507,11 +507,14 @@ final class Emt implements \Stringable
      */
     public function toDateTimeImmutable(): \DateTimeImmutable
     {
-        $secOfDay = intdiv($this->nsOfDay, 1_000_000_000);
+        // 'U u' rather than new DateTimeImmutable('@...')->setTime(): on PHP 8.1 the '@' constructor
+        // is a day off in February of year 0, and createFromFormat is correct on every version tested.
         $micros = intdiv($this->nsOfDay % 1_000_000_000, 1_000);
-        return (new \DateTimeImmutable('@' . ($this->unixDay * 86_400)))
-            ->setTimezone(new \DateTimeZone('UTC'))
-            ->setTime(intdiv($secOfDay, 3600), intdiv($secOfDay, 60) % 60, $secOfDay % 60, $micros);
+        $dt = \DateTimeImmutable::createFromFormat('U u', sprintf('%d %06d', $this->unixSeconds(), $micros));
+        if ($dt === false) {
+            throw new EmtException('this instant is outside the range of DateTimeImmutable');
+        }
+        return $dt->setTimezone(new \DateTimeZone('UTC'));
     }
 
     /** As a mutable DateTime in UTC, floored to the microsecond. */
