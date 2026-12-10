@@ -1,0 +1,119 @@
+use strict;
+use warnings;
+use Test::More;
+use File::Basename qw(dirname);
+use lib dirname(__FILE__) . '/../lib';
+
+use Time::EarthMetric qw(parse_time format_time_of_day format_duration looks_like_stamp);
+
+my $t = Time::EarthMetric->parse('2026@346.534');
+
+ok(!Time::EarthMetric->can('year'), 'there is no bare year accessor');
+is($t->week_year, 2026, 'week_year');
+is("$t", '2026@346.53400', 'stringifies as a five-digit stamp');
+is($t->unix_ns, '1796906937600000000', 'unix_ns is a decimal string');
+is($t->epoch, 1796906937, 'epoch floors to the second');
+is($t->nanosecond, 600_000_000, 'nanosecond');
+is($t->epoch_ms, 1796906937600, 'epoch_ms');
+is($t->iso_week, 50, 'iso_week');
+is($t->iso_weekday, 4, 'iso_weekday');
+is_deeply($t->fields, { week_year => 2026, day => 346, ns_of_day => 46_137_600_000_000, weekday => 3, week => 49,
+    quarter => 3, leap_week => 0, long_year => 1, mjd_day => 61384 }, 'fields');
+
+# 1 January 2027 is still week-year 2026
+is(Time::EarthMetric->from_epoch(1798761600)->date, '2026@368', '2027-01-01 is 2026@368');
+
+# constructors agree
+ok(Time::EarthMetric->from_epoch(1796906937, 600_000_000) == $t, 'from_epoch');
+ok(Time::EarthMetric->from_epoch_ms(1796906937600) == $t, 'from_epoch_ms');
+ok(Time::EarthMetric->from_unix_day(20797, 46_137_600_000_000) == $t, 'from_unix_day');
+ok(Time::EarthMetric->from_mjd_day(61384, 46_137_600_000_000) == $t, 'from_mjd_day');
+ok(Time::EarthMetric->from_unix_ns(Math::BigInt->new('1796906937600000000')) == $t, 'from_unix_ns(Math::BigInt)')
+    if eval { require Math::BigInt; 1 };
+is(Time::EarthMetric->from_epoch(-1, 999_999_999)->unix_ns, '-1', 'negative instants floor');
+is(Time::EarthMetric->from_epoch_ms(-1)->unix_ns, '-1000000', 'negative milliseconds floor');
+
+# no floats, no nonsense
+for my $bad (1.5, '1e3', 'abc', '', undef, ' 1', "1\n", '0x10', '1.0') {
+    my $shown = defined $bad ? $bad : 'undef';
+    $shown =~ s/\n/\\n/;
+    ok(!defined eval { Time::EarthMetric->from_unix_ns($bad) }, "from_unix_ns refuses '$shown'");
+}
+ok(!defined eval { Time::EarthMetric->from_epoch(1.5) }, 'from_epoch refuses a fractional epoch');
+ok(!defined eval { Time::EarthMetric->from_fields(2025, 364) }, 'from_fields refuses day 364 of a short year');
+ok(!defined eval { Time::EarthMetric->from_fields(2026, 0, 86_400_000_000_000) }, 'from_fields refuses a full day of ns');
+ok(!defined eval { Time::EarthMetric->from_fields(2026, -1) }, 'from_fields refuses a negative day');
+ok(!defined eval { Time::EarthMetric->parse(undef) }, 'parse refuses undef');
+ok(!defined eval { Time::EarthMetric->parse('1234567890@000') }, 'parse refuses a ten-digit year (documented limit)');
+ok(defined eval { Time::EarthMetric->parse('999999999@000') }, 'parse accepts a nine-digit year');
+ok(defined eval { Time::EarthMetric->parse('-999999999@000') }, 'parse accepts a negative nine-digit year');
+
+# precision limits
+ok(!defined eval { $t->stamp(19) }, 'stamp precision above 18 dies');
+ok(!defined eval { $t->stamp(-1) }, 'negative precision dies');
+ok(!defined eval { $t->time(2) }, 'a time alone needs three digits');
+ok(!defined eval { $t->clock(0) }, 'a clock face needs one digit');
+is($t->stamp(0), '2026@346', 'stamp(0) is the date');
+is($t->short(0), '@346', 'short(0)');
+is($t->stamp(18), '2026@346.534000000000000000', '18 digits');
+is(Time::EarthMetric->from_unix_ns('1796947199999999999')->stamp(18), '2026@346.999999999999988425', 'truncated at 18 digits');
+is(Time::EarthMetric->from_unix_ns('1796947199999999999')->time(18), '999.999999999988425emt', 'time at 18 digits');
+is(format_time_of_day(46_147_968_000_000, 5), '534.12emt', 'format_time_of_day');
+is(parse_time('534.12emt'), 46_147_968_000_000, 'parse_time');
+
+# MJD on the negative side, including carries in the complement
+is(Time::EarthMetric->parse('mjd-0.75')->mjd(3), 'mjd-0.750', 'mjd-0.750 (the specification example)');
+is(Time::EarthMetric->parse('mjd-0.75')->unix_ns, '-3506781600000000000', '... is 06:00 on 1858-11-16');
+is(Time::EarthMetric->parse('mjd-1')->mjd(3), 'mjd-1.000', 'mjd-1.000');
+is(Time::EarthMetric->parse('mjd-1')->plus_ns(-1)->mjd(3), 'mjd-1.001', 'one nanosecond earlier floors away from zero');
+is(Time::EarthMetric->parse('mjd-1')->plus_ns(1)->mjd(3), 'mjd-1.000', 'one nanosecond later still floors to -1.000');
+is(Time::EarthMetric->parse('mjd-1')->plus_ns(1)->mjd(0), 'mjd-1', '... and to -1');
+is(Time::EarthMetric->parse('mjd0')->plus_ns(-1)->mjd(0), 'mjd-1', 'just before MJD 0');
+is(Time::EarthMetric->parse('mjd-0.000000000000000001')->unix_ns, '-3506716800000000001', 'a tiny negative MJD floors to -1 ns');
+is(Time::EarthMetric->parse('mjd-0.74999999999999')->unix_ns, '-3506781599999999999', 'earliest nanosecond inside a negative MJD interval');
+is(Time::EarthMetric->parse('2026@346.193999999999')->unix_ns, '1796877561599999914', '12 digits: the earliest nanosecond inside the interval, not the floor of its start');
+is(Time::EarthMetric->parse('2026@346.000000000000000001')->unix_ns, '1796860800000000000', 'an interval holding no nanosecond gives the floor of its start');
+is(parse_time('999.999999999988425emt'), 86_399_999_999_999, 'parse_time follows the same rule');
+is(Time::EarthMetric->parse('mjd-12.000000000000000000')->mjd(1), 'mjd-12.0', 'negative with a zero fraction');
+
+# arithmetic
+is($t->plus_days(1)->date, '2026@347', 'plus_days');
+is($t->plus_weeks(-1)->date, '2026@339', 'plus_weeks');
+is($t->plus_days(30)->date, '2027@005', 'plus_days across the year end');
+is($t->plus_ns(86_400_000_000_000 - 46_137_600_000_000)->stamp(3), '2026@347.000', 'plus_ns carries into the day');
+is($t->plus_ns(-46_137_600_000_001)->stamp(3), '2026@345.999', 'plus_ns borrows from the day');
+is($t->plus_ns('1000000000000000000000')->unix_ns, '1001796906937600000000', 'plus_ns with a value beyond 64 bits');
+is($t->plus_days(1)->diff_ns($t), 86_400_000_000_000, 'diff_ns');
+is($t->diff_ns($t->plus_days(1)), -86_400_000_000_000, 'diff_ns negative');
+is(Time::EarthMetric->parse('9999@000')->diff_ns(Time::EarthMetric->parse('0000@000')) . '',
+   '315538070400000000000', 'diff_ns beyond 64 bits is a Math::BigInt');
+ok($t->plus_days(1) > $t && $t < $t->plus_ns(1) && $t == $t->plus_ns(0) && $t != $t->plus_ns(1), 'comparison operators');
+is_deeply([map { $_->date } sort { $a <=> $b } $t->plus_days(2), $t, $t->plus_days(1)],
+          ['2026@346', '2026@347', '2026@348'], 'sorts with <=>');
+ok(!defined eval { $t == 5 }, 'comparing with a plain number dies');
+ok(!defined eval { $t->plus_years(1, overflow => 'wrap') }, 'unknown overflow mode dies');
+ok(!defined eval { $t->plus_days(1.5) }, 'plus_days refuses a fraction');
+
+# immutability: arithmetic returns new objects
+my $before = $t->unix_ns;
+$t->plus_days(5); $t->plus_years(3); $t->plus_ns(7);
+is($t->unix_ns, $before, 'the original is unchanged');
+
+# durations
+is(format_duration(5_400_000_000_000, "\x{b5}d", 0), '62500ud', 'the micro sign is accepted and written as ud');
+is(format_duration('-1', 'd', 3), '0.000d', 'no negative zero');
+is(format_duration('1000000000000000000000', 'd', 3), '11574074.074d', 'a duration beyond 64 bits');
+is(format_duration('9223372036854775807', 'ud', 2), format_duration(Math::BigInt->new('9223372036854775807'), 'ud', 2),
+   'the largest 64-bit value takes the Math::BigInt path');
+is(Time::EarthMetric->format_duration(5_400_000_000_000, 'md', 1), '62.5md', 'format_duration as a class method');
+ok(!defined eval { format_duration(1, 'cd') }, 'unknown unit dies');
+ok(!defined eval { format_duration(1.5) }, 'a fractional duration dies');
+
+# now() only reads the clock
+my $now = Time::EarthMetric->now;
+ok(abs($now->epoch - CORE::time()) <= 2, 'now() agrees with the system clock');
+
+ok(looks_like_stamp('2026@346.534') && !looks_like_stamp('someone@example.com') && !looks_like_stamp("2026\@346\n"),
+   'looks_like_stamp');
+
+done_testing;

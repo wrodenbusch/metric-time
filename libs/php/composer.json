@@ -1,0 +1,33 @@
+{
+    "name": "earthmetrictime/emt",
+    "description": "Earth Metric Time: a decimal clock and calendar (2026@346.534). Exact integer conversion to and from Unix time, DateTimeImmutable and Carbon.",
+    "type": "library",
+    "keywords": ["time", "date", "calendar", "decimal time", "emt", "iso week", "mjd"],
+    "homepage": "https://earthmetrictime.com",
+    "license": "proprietary",
+    "authors": [
+        { "name": "Earth Metric Time contributors", "homepage": "https://earthmetrictime.com" }
+    ],
+    "require": {
+        "php": ">=8.1"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^10.5 || ^11.0",
+        "nesbot/carbon": "^3.0"
+    },
+    "suggest": {
+        "nesbot/carbon": "For EarthMetricTime\\CarbonAdapter (Carbon <-> Emt and the opt-in toEmt() macro)."
+    },
+    "autoload": {
+        "psr-4": { "EarthMetricTime\\": "src/" }
+    },
+    "autoload-dev": {
+        "psr-4": { "EarthMetricTime\\Tests\\": "tests/" }
+    },
+    "scripts": {
+        "test": "phpunit"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
