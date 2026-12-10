@@ -26,22 +26,6 @@ static void fail(const char *what, const char *ctx)
         fprintf(stderr, "FAIL %s [%s]\n", what, ctx);
 }
 
-/* The C library's own UTC conversion, the oracle for emt_to_tm_utc. Windows has no gmtime_r;
- * its gmtime_s refuses instants before 1970 (and after 3000), and there the comparison is skipped. */
-static int reference_gmtime(const time_t *t, struct tm *out)
-{
-#ifdef _WIN32
-    return gmtime_s(out, t) == 0;
-#else
-    return gmtime_r(t, out) != NULL;
-#endif
-}
-#ifdef _WIN32
-#define REFERENCE_GMTIME_LIMITED 1
-#else
-#define REFERENCE_GMTIME_LIMITED 0
-#endif
-
 #define CHECK(cond, what, ctx) \
     do { \
         checks++; \
@@ -214,9 +198,7 @@ static void test_instant(char **f)
         emt_fields_t y;
         emt_wide_t w3 = emt_wide_from_unix_ns(ns);
         struct timespec ts;
-#ifndef _WIN32 /* emt_adapters.h declares the struct timeval adapters only off Windows */
         struct timeval tv;
-#endif
         struct tm tm, ref;
         time_t tt;
         int64_t r;
@@ -272,22 +254,15 @@ static void test_instant(char **f)
         /* adapters, against the C library's own UTC conversion */
         CHECK(emt_to_timespec(ns, &ts) == EMT_OK && emt_from_timespec(&ts, &r) == EMT_OK && r == ns,
               "timespec round trip", ctx);
-#ifndef _WIN32
         CHECK(emt_to_timeval(ns, &tv) == EMT_OK && emt_from_timeval(&tv, &r) == EMT_OK && r <= ns && ns - r < 1000,
               "timeval floors to the microsecond", ctx);
-#endif
         CHECK(emt_to_time_t(ns, &tt) == EMT_OK && tt == ts.tv_sec, "to_time_t", ctx);
         CHECK(emt_from_time_t(tt, &r) == EMT_OK && r <= ns && ns - r < 1000000000, "from_time_t", ctx);
-        CHECK(emt_to_tm_utc(ns, &tm) == EMT_OK, "to_tm_utc", ctx);
-        {
-            int have_ref = reference_gmtime(&tt, &ref);
-            if (have_ref || !REFERENCE_GMTIME_LIMITED)
-                CHECK(have_ref && tm.tm_year == ref.tm_year &&
-                          tm.tm_mon == ref.tm_mon && tm.tm_mday == ref.tm_mday && tm.tm_hour == ref.tm_hour &&
-                          tm.tm_min == ref.tm_min && tm.tm_sec == ref.tm_sec && tm.tm_wday == ref.tm_wday &&
-                          tm.tm_yday == ref.tm_yday && tm.tm_isdst == 0,
-                      "to_tm_utc == gmtime_r", ctx);
-        }
+        CHECK(emt_to_tm_utc(ns, &tm) == EMT_OK && gmtime_r(&tt, &ref) != NULL && tm.tm_year == ref.tm_year &&
+                  tm.tm_mon == ref.tm_mon && tm.tm_mday == ref.tm_mday && tm.tm_hour == ref.tm_hour &&
+                  tm.tm_min == ref.tm_min && tm.tm_sec == ref.tm_sec && tm.tm_wday == ref.tm_wday &&
+                  tm.tm_yday == ref.tm_yday && tm.tm_isdst == 0,
+              "to_tm_utc == gmtime_r", ctx);
         CHECK(emt_from_tm_utc(&tm, &r) == EMT_OK && r == (int64_t)tt * 1000000000, "from_tm_utc", ctx);
     }
 }
