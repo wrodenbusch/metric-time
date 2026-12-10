@@ -177,6 +177,18 @@ final class EmtFormat {
         return earliest(Long.parseLong(digits), digits.length());
     }
 
+    /** No valid string is longer; longer input is refused before matching (and is not quoted back). */
+    static final int MAX_PARSE_LENGTH = 64;
+
+    private static void checkLength(CharSequence text, String message) {
+        if (text == null) {
+            throw new NullPointerException("text");
+        }
+        if (text.length() > MAX_PARSE_LENGTH) {
+            throw new DateTimeParseException(message + " (" + text.length() + " characters)", text, 0);
+        }
+    }
+
     private static DateTimeParseException bad(String message, CharSequence text) {
         return new DateTimeParseException(message + ": " + quote(text), text, 0);
     }
@@ -190,9 +202,7 @@ final class EmtFormat {
      * inside the named interval (SPEC 3; the floor of its start if it contains none).
      */
     static long[] parse(CharSequence text) {
-        if (text == null) {
-            throw new NullPointerException("text");
-        }
+        checkLength(text, "not an Earth Metric Time string");
         Matcher m = STAMP.matcher(text);
         if (m.matches()) {
             String y = m.group(2);
@@ -260,9 +270,7 @@ final class EmtFormat {
 
     /** "534emt", "534.12emt", "534 EMT" to nanoseconds of the day. */
     static long parseTime(CharSequence text) {
-        if (text == null) {
-            throw new NullPointerException("text");
-        }
+        checkLength(text, "not an Earth Metric Time time of day");
         Matcher m = TIME.matcher(text);
         if (!m.matches()) {
             throw bad("not an Earth Metric Time time of day", text);

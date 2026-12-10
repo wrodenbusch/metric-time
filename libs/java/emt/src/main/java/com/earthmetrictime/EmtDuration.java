@@ -23,6 +23,9 @@ public final class EmtDuration {
     public static final long NS_PER_MICRODAY = 86_400_000L;
 
     private static final BigInteger BIG_DAY = BigInteger.valueOf(NS_PER_DAY);
+
+    /** The most integer digits {@link #parseNanos(CharSequence)} reads. */
+    public static final int MAX_INTEGER_DIGITS = 30;
     private static final BigInteger BIG_NANOS_PER_SECOND = BigInteger.valueOf(1_000_000_000L);
 
     /** {@code -?DIGITS[.DIGITS](d|md|ud|µd)}; ASCII digits only, matched against the whole string. */
@@ -127,14 +130,19 @@ public final class EmtDuration {
      * toward zero if it holds none. So {@code format(parse(s))} gives {@code s} back, and
      * 14 or more decimals of a day (15 of a milliday, 12 of a microday) carry a nanosecond
      * duration exactly.
-     * The result is exact for any number of integer digits, which is why it is a
-     * {@code BigInteger}: {@code 123456789.123456789d} does not fit a {@code long}.
+     * The result is exact, which is why it is a {@code BigInteger}: {@code 123456789.123456789d}
+     * does not fit a {@code long}. The integer part may have at most {@value #MAX_INTEGER_DIGITS}
+     * digits (about 10<sup>30</sup> days, far beyond any {@code Duration}); longer text is refused
+     * before any conversion, because converting a long digit string takes time quadratic in its length.
      *
-     * @throws DateTimeParseException if the text is not a duration
+     * @throws DateTimeParseException if the text is not a duration, or its integer part is too long
      */
     public static BigInteger parseNanos(CharSequence text) {
         if (text == null) {
             throw new NullPointerException("text");
+        }
+        if (text.length() > MAX_INTEGER_DIGITS + 22) { // sign, point, 18 decimals, two-letter unit
+            throw new DateTimeParseException("duration text too long (" + text.length() + " characters)", text, 0);
         }
         Matcher m = DURATION.matcher(text);
         if (!m.matches()) {
@@ -144,6 +152,9 @@ public final class EmtDuration {
         String frac = m.group(3) == null ? "" : m.group(3);
         if (whole.length() > 1 && whole.charAt(0) == '0') {
             throw new DateTimeParseException("non-canonical duration (leading zero)", text, 0);
+        }
+        if (whole.length() > MAX_INTEGER_DIGITS) {
+            throw new DateTimeParseException("duration out of range (too many integer digits)", text, 0);
         }
         String unit = m.group(4);
         long perDay = unit.equals("d") ? 1L : unit.equals("md") ? 1_000L : 1_000_000L;

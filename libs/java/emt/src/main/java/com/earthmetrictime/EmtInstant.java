@@ -7,6 +7,7 @@ import java.io.Serializable;
 import java.math.BigInteger;
 import java.time.Clock;
 import java.time.DateTimeException;
+import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -22,6 +23,7 @@ import java.time.temporal.TemporalQueries;
 import java.time.temporal.TemporalQuery;
 import java.time.temporal.UnsupportedTemporalTypeException;
 import java.util.Date;
+import java.util.OptionalInt;
 
 /**
  * An instant written in Earth Metric Time: a week-year, a day number counted from 0, and the
@@ -36,7 +38,11 @@ import java.util.Date;
  * there is {@link #getWeekYear()} and deliberately no {@code getYear()}. Convert to other
  * calendars through the instant ({@link #toInstant()}), never by copying the year number.
  *
- * <p>Days, weeks, weekdays and quarters all count from 0. Weekday 0 is Monday.
+ * <p>The day number counts from 0 (it measures days elapsed). The arithmetic fields
+ * {@link #getWeek()}, {@link #getWeekday()} and {@link #getQuarter()} count from 0 too (weekday 0 is
+ * Monday); for display use the 1-based labels {@link #getIsoWeek()}, {@link #getIsoWeekday()},
+ * {@link #getQuarterNumber()} and {@link #getWeekOfQuarter()}, or {@link #toWords(EmtWords.Style)}:
+ * "Thursday · week 50 · Q4".
  *
  * <p>As a {@link TemporalAccessor} it answers for the instant and for UTC
  * ({@code INSTANT_SECONDS}, {@code NANO_OF_SECOND}, {@code EPOCH_DAY}, {@code NANO_OF_DAY},
@@ -72,7 +78,7 @@ public final class EmtInstant implements Comparable<EmtInstant>, TemporalAccesso
         this.day = (int) (unixDay - EmtCalendar.yearStart(wy));
     }
 
-    private static EmtInstant ofUnixDay(long unixDay, long nsOfDay) {
+    static EmtInstant ofUnixDay(long unixDay, long nsOfDay) {
         try {
             return new EmtInstant(Instant.ofEpochSecond(
                     Math.multiplyExact(unixDay, SECONDS_PER_DAY), nsOfDay));
@@ -284,19 +290,19 @@ public final class EmtInstant implements Comparable<EmtInstant>, TemporalAccesso
         return (int) EmtFormat.fracUnits(nsOfDay, 3);
     }
 
-    /** Weekday counted from 0: 0 = Monday ... 6 = Sunday. ISO weekday is this plus 1. */
+    /** Weekday counted from 0: 0 = Monday ... 6 = Sunday. For display use {@link #getIsoWeekday()}. */
     public int getWeekday() {
         return day % 7;
     }
 
-    /** Week of the week-year counted from 0: 0-51, or 0-52 in a long year. ISO week is this plus 1. */
+    /** Week of the week-year counted from 0: 0-51, or 0-52 in a long year. For display use {@link #getIsoWeek()}. */
     public int getWeek() {
         return day / 7;
     }
 
     /**
      * Quarter counted from 0: 0-3. The value 4 means the leap week (days 364-370), which belongs
-     * to no quarter.
+     * to no quarter. For display use {@link #getQuarterNumber()} (Q1-Q4).
      */
     public int getQuarter() {
         return day / 91;
@@ -305,6 +311,87 @@ public final class EmtInstant implements Comparable<EmtInstant>, TemporalAccesso
     /** Whether this day is in the leap week (days 364-370 of a long year). */
     public boolean isLeapWeek() {
         return day >= 364;
+    }
+
+    // ---------- display labels (SPEC 3a: weeks, weekdays and quarters are labelled from 1) ----------
+
+    /** ISO 8601 week number, 1-52, or 53 in a long year: {@link #getWeek()} plus 1. */
+    public int getIsoWeek() {
+        return day / 7 + 1;
+    }
+
+    /** ISO weekday: 1 = Monday ... 7 = Sunday ({@link #getWeekday()} plus 1). */
+    public int getIsoWeekday() {
+        return day % 7 + 1;
+    }
+
+    /** The weekday as a {@link DayOfWeek}. */
+    public DayOfWeek getDayOfWeek() {
+        return DayOfWeek.of(day % 7 + 1);
+    }
+
+    /** English weekday name, "Monday" ... "Sunday". */
+    public String getWeekdayName() {
+        return EmtWords.weekdayName(day % 7 + 1);
+    }
+
+    /** Quarter label, 1-4; empty in the leap week, which belongs to no quarter. */
+    public OptionalInt getQuarterNumber() {
+        return day >= 364 ? OptionalInt.empty() : OptionalInt.of(day / 91 + 1);
+    }
+
+    /** Week of the quarter, 1-13; empty in the leap week. */
+    public OptionalInt getWeekOfQuarter() {
+        return day >= 364 ? OptionalInt.empty() : OptionalInt.of(day % 91 / 7 + 1);
+    }
+
+    /**
+     * This day in words, in the given style (SPEC 3a): {@code toWords(EmtWords.Style.QUARTER)} is
+     * "the 11th Thursday of Q4 2026" and {@code toWords(EmtWords.Style.DISPLAY)} is
+     * "Thursday · week 50 · Q4". The time of day is not written.
+     */
+    public String toWords(EmtWords.Style style) {
+        return EmtWords.format(weekYear, day, style);
+    }
+
+    /** This day as the nth weekday of its quarter: "the 11th Thursday of Q4 2026" (or "leap Thursday 2026"). */
+    public String toWords() {
+        return toWords(EmtWords.Style.QUARTER);
+    }
+
+    /**
+     * Strictly reads a date in words ("2026 day 346", "the 11th Thursday of Q4 2026", "the 11th
+     * Thursday of Fall 2026", "the 50th Thursday of 2026", "Thursday of week 50, 2026", "leap
+     * Thursday 2026") and returns the start of that day. See {@link EmtWords#parse}.
+     *
+     * @throws DateTimeParseException if the text is not exactly one of those forms
+     */
+    public static EmtInstant parseWords(CharSequence text) {
+        return EmtWords.parse(text);
+    }
+
+    /**
+     * The start (00:00 UTC) of the next nth given weekday of a quarter strictly after this instant:
+     * {@code t.nextQuarterly(3, DayOfWeek.MONDAY)} is the next "third Monday of the quarter".
+     *
+     * @param n 1-13, or -1 to -13 counting from the end of the quarter
+     * @throws DateTimeException if an argument is out of range
+     */
+    public EmtInstant nextQuarterly(int n, DayOfWeek weekday) {
+        return nextQuarterly(n, weekday.getValue());
+    }
+
+    /** As {@link #nextQuarterly(int, DayOfWeek)}, with an ISO weekday (1 = Monday ... 7 = Sunday). */
+    public EmtInstant nextQuarterly(int n, int isoWeekday) {
+        for (int y = weekYear; y <= weekYear + 1; y++) {
+            for (int q = 1; q <= 4; q++) {
+                EmtInstant t = of(y, EmtCalendar.nthWeekdayOfQuarter(y, q, n, isoWeekday));
+                if (t.isAfter(this)) {
+                    return t;
+                }
+            }
+        }
+        throw new AssertionError("unreachable");
     }
 
     /** Whether this week-year has 371 days. */

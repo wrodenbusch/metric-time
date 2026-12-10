@@ -5,19 +5,40 @@
 
   <groupId>com.earthmetrictime</groupId>
   <artifactId>emt-parent</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
   <packaging>pom</packaging>
 
   <name>Earth Metric Time (parent)</name>
   <description>Earth Metric Time: a decimal clock and calendar. Parent build for the Java libraries.</description>
   <url>https://earthmetrictime.com</url>
+  <licenses>
+    <license>
+      <name>MIT</name>
+      <url>https://opensource.org/licenses/MIT</url>
+      <distribution>repo</distribution>
+      <comments>Dual-licensed: MIT OR Apache-2.0, use under either licence at your option</comments>
+    </license>
+    <license>
+      <name>Apache-2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+      <distribution>repo</distribution>
+      <comments>Dual-licensed: MIT OR Apache-2.0, use under either licence at your option</comments>
+    </license>
+  </licenses>
   <developers>
+    <!-- TODO(owner): Maven Central accepts a name alone; add <email> and <organization> if wanted. -->
     <developer><name>Earth Metric Time contributors</name></developer>
   </developers>
-  <licenses>
-    <license><name>MIT</name><url>https://opensource.org/license/mit</url></license>
-    <license><name>Apache-2.0</name><url>https://www.apache.org/licenses/LICENSE-2.0</url></license>
-  </licenses>
+  <scm child.scm.url.inherit.append.path="false" child.scm.connection.inherit.append.path="false" child.scm.developerConnection.inherit.append.path="false">
+    <url>https://github.com/wrodenbusch/metric-time</url>
+    <connection>scm:git:https://github.com/wrodenbusch/metric-time.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/wrodenbusch/metric-time.git</developerConnection>
+    <tag>HEAD</tag>
+  </scm>
+  <issueManagement>
+    <system>GitHub</system>
+    <url>https://github.com/wrodenbusch/metric-time/issues</url>
+  </issueManagement>
 
   <modules>
     <module>emt</module>
@@ -32,6 +53,8 @@
     <junit.version>5.10.2</junit.version>
     <jackson.version>2.17.2</jackson.version>
     <joda.version>2.12.7</joda.version>
+    <!-- Reproducible jars: a fixed timestamp for every archive entry (update at each release). -->
+    <project.build.outputTimestamp>2026-12-10T00:00:00Z</project.build.outputTimestamp>
   </properties>
 
   <dependencyManagement>
@@ -56,8 +79,67 @@
   </dependencyManagement>
 
   <build>
+    <!-- Ship both licence texts inside every jar (META-INF/LICENSE-MIT, META-INF/LICENSE-APACHE). -->
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <resource>
+        <directory>${project.basedir}/..</directory>
+        <targetPath>META-INF</targetPath>
+        <includes>
+          <include>LICENSE-MIT</include>
+          <include>LICENSE-APACHE</include>
+        </includes>
+      </resource>
+    </resources>
     <pluginManagement>
       <plugins>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-clean-plugin</artifactId>
+          <version>3.4.0</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-resources-plugin</artifactId>
+          <version>3.3.1</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-install-plugin</artifactId>
+          <version>3.1.4</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-deploy-plugin</artifactId>
+          <version>3.1.4</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-site-plugin</artifactId>
+          <version>3.21.0</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-source-plugin</artifactId>
+          <version>3.3.1</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-gpg-plugin</artifactId>
+          <version>3.2.7</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-enforcer-plugin</artifactId>
+          <version>3.5.0</version>
+        </plugin>
+        <plugin>
+          <groupId>org.sonatype.central</groupId>
+          <artifactId>central-publishing-maven-plugin</artifactId>
+          <version>0.7.0</version>
+        </plugin>
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-compiler-plugin</artifactId>
@@ -110,6 +192,80 @@
       <modules>
         <module>emt-jackson3</module>
       </modules>
+    </profile>
+    <profile>
+      <!-- `mvn -Prelease verify` builds what Maven Central requires: sources and javadoc jars and
+           GPG signatures, and refuses to run on a JDK older than 17 (which would silently leave
+           emt-jackson3 out). `mvn -Prelease deploy` uploads through the Central Portal.
+           TODO(owner): a GPG key, a Central Portal token in ~/.m2/settings.xml under server id
+           "central", and verification of the com.earthmetrictime namespace (DNS TXT record on
+           earthmetrictime.com). Without them, -Dgpg.skip verifies everything but the signing. -->
+      <id>release</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-enforcer-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>release-on-jdk17</id>
+                <goals><goal>enforce</goal></goals>
+                <configuration>
+                  <rules>
+                    <requireJavaVersion>
+                      <version>[17,)</version>
+                      <message>Release with JDK 17 or later, or emt-jackson3 is silently left out.</message>
+                    </requireJavaVersion>
+                    <requireReleaseDeps>
+                      <message>A release must not depend on SNAPSHOT versions.</message>
+                    </requireReleaseDeps>
+                  </rules>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-source-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>attach-sources</id>
+                <goals><goal>jar-no-fork</goal></goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-javadoc-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>attach-javadocs</id>
+                <goals><goal>jar</goal></goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-gpg-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>sign-artifacts</id>
+                <phase>verify</phase>
+                <goals><goal>sign</goal></goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.sonatype.central</groupId>
+            <artifactId>central-publishing-maven-plugin</artifactId>
+            <extensions>true</extensions>
+            <configuration>
+              <publishingServerId>central</publishingServerId>
+              <autoPublish>false</autoPublish>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
     </profile>
     <profile>
       <!-- On JDK 9+ compile strictly against the Java 8 API, so nothing newer can slip in. -->

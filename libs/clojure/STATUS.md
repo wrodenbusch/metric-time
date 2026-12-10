@@ -1,44 +1,78 @@
-# Status — libs/clojure (com.earthmetrictime/emt-clj 0.1.0-SNAPSHOT)
+# Status — libs/clojure (com.earthmetrictime/emt-clj 0.1.0)
 
-Tested against specification 1.0 draft 5; not published anywhere.
+Version 0.1.0, spec 1.0-draft6. 24 tests (15 053 assertions) pass on JDK 8, 11 and 21 with Clojure 1.11.4.
+They also pass with Clojure 1.12.0 on JDK 21. The tests read every section of the shared `vectors/vectors.json`.
+The built jar was used from a separate project. Not published anywhere.
 
 ## What was run
 
-`clojure.test` in the official `clojure:temurin-21-tools-deps` Docker image, with the Java library installed
-from `libs/java` into a private local Maven repository (mounted at `/m2`):
+`clojure.test` in the official `clojure:temurin-{8,11,21}-tools-deps` Docker images. The Java library was
+first installed from `libs/java` (version 0.1.0) into a private local Maven repository, mounted at `/m2`:
 
-    docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp/home -v /tmp/emt-clj-home:/tmp/home -v /tmp/emt-m2/repository:/m2 \
+    docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp/home -v /tmp/d6-clj-home:/tmp/home -v /tmp/d6-java-m2/repository:/m2 \
       -v "$PWD":/w -w /w/libs/clojure clojure:temurin-21-tools-deps clojure -Sdeps '{:mvn/local-repo "/m2"}' -M:test
 
-Result with Clojure **1.12.0** and again with **1.11.4** (overridden through `-Sdeps`), both on JDK 21:
-**17 tests, 14 763 assertions, 0 failures, 0 errors**, and no reflection warnings. The suite reads the whole
-of `vectors/vectors.json` (repository root, or `$EMT_VECTORS`) with section sizes pinned:
+Results on 2026-12-10: **24 tests, 15 053 assertions, 0 failures, 0 errors**, with no reflection warnings, in four runs:
+- Clojure 1.11.4 (the version `deps.edn` declares) on JDK 8;
+- Clojure 1.11.4 on JDK 11;
+- Clojure 1.11.4 on JDK 21;
+- Clojure 1.12.0 on JDK 21 (set through `-Sdeps`).
 
-- `instants`: all **6576 rows, none skipped** — the nine fields (scalar functions and the `fields` map, which is
+The suite reads the whole of `vectors/vectors.json` (from the repository root, or `$EMT_VECTORS`) and checks each section's row count:
+
+- `instants`: all **6576 rows, none skipped**. Covered: the nine fields (scalar functions and the `fields` map, which is
   asserted to have no `:year`), all fourteen written forms, `to-emt` on `Instant`, `OffsetDateTime` and
   `ZonedDateTime`, `emt` from fields, lossless `parse` of 14- and 18-digit forms, and printing with `pr-str` then
-  reading back through the `#emt` reader. Per row these are folded into two assertions, which is why the assertion
-  count is lower than in other libraries.
-- `java.util.Date` on the rows that are whole milliseconds; `compare`, `sort` and `sorted-set` over all rows.
-- `parse_ok` 29, `parse_bad` 41 (`try-parse` gives nil, `parse` throws), `parse_url_ok` 3, `time_ok` 9, `time_bad` 17,
-  `years` 863, `plus_years` 9 (`:clamp` and `:error`), `durations` 9, `duration_ok` 17, `duration_bad` 20,
-  `duration_roundtrip` 200 × 5 forms, `roundtrip` 407 at 12/14/18 digits, `spoken` 1000.
-- The `#emt` and `#emt/instant` tags through `data_readers.clj`, including a literal in source code and `*print-dup*`.
+  reading back through `#emt/instant` and through `clojure.edn` with `emt/data-readers`. Each row's checks are folded into two
+  assertions, so the assertion count is lower than in other libraries.
+- `java.util.Date` on the rows that are whole milliseconds. `compare`, `sort` and `sorted-set` over all rows.
+- `parse_ok` 29; `parse_bad` 41 (`try-parse` gives nil, `parse` throws); `parse_url_ok` 3; `time_ok` 9; `time_bad` 17;
+  `years` 863; `plus_years` 9 (`:clamp` and `:error`); `durations` 9; `duration_ok` 17; `duration_bad` 20;
+  `duration_roundtrip` 200 × 5 forms; `roundtrip` 407 at 12/14/18 digits; `spoken` 1000.
+- Draft 6, all of each section:
+  - `words` 377: `labels` and the five label functions, all six `words` styles, `parse-words` and `try-parse-words` on every style except `:display`, and "Autumn" read as "Fall".
+  - `words_bad` 17: `try-parse-words` gives nil and `parse-words` throws.
+  - `recur_quarter` 60, with the weekday as an integer and as a `DayOfWeek`.
+  - `recur_year` 25.
+  - `next_quarterly` 60.
+- Fixes from the 2026-12-10 review, each with a test:
+  - Only `#emt/instant` is printed and registered; reading an unqualified `#emt` fails.
+  - A non-string literal gives an `ex-info` that names the tag.
+  - A double, ratio or decimal is refused at all 19 integer entry points.
+  - `try-parse` accepts a `StringBuilder`.
+  - `plus-years` with an unknown mode names the valid choices.
+  - `spoken` gives a clear error for a value it cannot use.
+  - `of-mjd-day` was added.
+  - `pom.xml` and `deps.edn` declare the same versions.
 
-`mvn clean package` with the `pom.xml` here was run once in `maven:3.9-eclipse-temurin-17`; the resulting jar
-contains `earthmetrictime/core.clj` and `data_readers.clj`. Using that jar from another project was not tried.
+**Jar used from another project:** `mvn clean package` with this `pom.xml` (in `maven:3.9-eclipse-temurin-17`). The jar holds
+`earthmetrictime/core.clj`, `data_readers.clj`, `META-INF/LICENSE-MIT` and `META-INF/LICENSE-APACHE`. A scratch
+`deps.edn` project used that jar through `:local/root` together with `emt` 0.1.0, under Clojure 1.11.4 on JDK 21. In it:
+- `(require 'earthmetrictime.core)` worked;
+- `#emt/instant` read through the jar's `data_readers.clj`;
+- `pr-str` followed by `read-string` gave the same instant back;
+- `words` worked;
+- the licence was found as a resource.
 
 ## Not verified
 
-- Clojure older than 1.11, ClojureScript and Babashka (the Java library is JVM-only), JDKs other than 21.
-- AOT compilation, and Leiningen or Boot projects.
-- Reading `#emt` before `earthmetrictime.core` has been loaded fails by design (the reader var is unbound); only
-  the documented order was tested.
+- ClojureScript and Babashka (the Java library runs only on the JVM), AOT compilation, Leiningen and Boot projects.
+- Reading `#emt/instant` before `earthmetrictime.core` has been loaded fails by design (the reader var is unbound).
+  Only the documented order was tested.
+- A Clojars deploy: not run.
+
+## Release prerequisites (owner)
+
+1. Publish `com.earthmetrictime/emt` 0.1.0 to Maven Central first (`libs/java`, see its STATUS.md). Until then
+   this library cannot be resolved by anyone.
+2. Clojars accepts the reverse-domain group `com.earthmetrictime` only after a DNS TXT record on earthmetrictime.com
+   verifies it. None exists today.
+3. A Clojars deploy token. Then `mvn deploy` with a Clojars `<distributionManagement>`, or `deps-deploy`.
 
 ## Notes
 
-- Depends on `com.earthmetrictime/emt`, itself unpublished: install it locally first.
-- The unqualified `#emt` tag was asked for explicitly; `#emt/instant` is registered as well for code bases that
-  reserve unqualified tags for Clojure.
-- Licence: none chosen by the owner. The POM has no `<licenses>` element and there is no LICENSE file.
-- Nothing here sets a clock; `now` only reads it.
+- The unqualified `#emt` tag was originally asked for. The release review found it breaks the Clojure and edn rule
+  that unqualified tags are reserved, and it would have been written into every persisted value. It is now
+  `#emt/instant` only, and the README shows how to opt in to `#emt` at a REPL.
+- Licence: MIT OR Apache-2.0, at your option. See `LICENSE-MIT` and `LICENSE-APACHE`. Both texts are packaged in the jar.
+- Nothing here sets a clock. `now` only reads it.

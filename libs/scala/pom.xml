@@ -5,25 +5,47 @@
 
   <groupId>com.earthmetrictime</groupId>
   <artifactId>emt-scala_3</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
   <packaging>jar</packaging>
 
   <name>Earth Metric Time for Scala</name>
   <description>Idiomatic Scala 3 syntax over the Earth Metric Time Java library.</description>
   <url>https://earthmetrictime.com</url>
   <licenses>
-    <license><name>MIT</name><url>https://opensource.org/license/mit</url></license>
-    <license><name>Apache-2.0</name><url>https://www.apache.org/licenses/LICENSE-2.0</url></license>
+    <license>
+      <name>MIT</name>
+      <url>https://opensource.org/licenses/MIT</url>
+      <distribution>repo</distribution>
+      <comments>Dual-licensed: MIT OR Apache-2.0, use under either licence at your option</comments>
+    </license>
+    <license>
+      <name>Apache-2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+      <distribution>repo</distribution>
+      <comments>Dual-licensed: MIT OR Apache-2.0, use under either licence at your option</comments>
+    </license>
   </licenses>
   <developers>
+    <!-- TODO(owner): Maven Central accepts a name alone; add <email> and <organization> if wanted. -->
     <developer><name>Earth Metric Time contributors</name></developer>
   </developers>
+  <scm>
+    <url>https://github.com/wrodenbusch/metric-time</url>
+    <connection>scm:git:https://github.com/wrodenbusch/metric-time.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/wrodenbusch/metric-time.git</developerConnection>
+    <tag>HEAD</tag>
+  </scm>
+  <issueManagement>
+    <system>GitHub</system>
+    <url>https://github.com/wrodenbusch/metric-time/issues</url>
+  </issueManagement>
 
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <scala.version>3.3.6</scala.version>
-    <emt.version>0.1.0-SNAPSHOT</emt.version>
+    <emt.version>0.1.0</emt.version>
     <maven.compiler.release>11</maven.compiler.release>
+    <project.build.outputTimestamp>2026-12-10T00:00:00Z</project.build.outputTimestamp>
   </properties>
 
   <dependencies>
@@ -60,6 +82,17 @@
   <build>
     <sourceDirectory>src/main/scala</sourceDirectory>
     <testSourceDirectory>src/test/scala</testSourceDirectory>
+    <!-- Ship both licence texts inside the jar, under META-INF/. -->
+    <resources>
+      <resource>
+        <directory>${project.basedir}</directory>
+        <targetPath>META-INF</targetPath>
+        <includes>
+          <include>LICENSE-MIT</include>
+          <include>LICENSE-APACHE</include>
+        </includes>
+      </resource>
+    </resources>
     <plugins>
       <plugin>
         <groupId>net.alchim31.maven</groupId>
@@ -95,4 +128,90 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <profile>
+      <!-- `mvn -Prelease verify`: sources jar, Scaladoc as the -javadoc jar, GPG signatures, and a
+           check that nothing depends on a SNAPSHOT. `mvn -Prelease deploy` uploads through the
+           Central Portal. Publish com.earthmetrictime:emt 0.1.0 (libs/java) first.
+           TODO(owner): GPG key, Central Portal token (server id "central"), namespace verification. -->
+      <id>release</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-enforcer-plugin</artifactId>
+            <version>3.5.0</version>
+            <executions>
+              <execution>
+                <id>no-snapshots</id>
+                <goals><goal>enforce</goal></goals>
+                <configuration>
+                  <rules><requireReleaseDeps/></rules>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-source-plugin</artifactId>
+            <version>3.3.1</version>
+            <executions>
+              <execution>
+                <id>attach-sources</id>
+                <goals><goal>jar-no-fork</goal></goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <!-- Maven Central requires a -javadoc jar. Scaladoc 3 does not run under
+                 scala-maven-plugin 4.9.2 (it passes Scala 2 options, and scaladoc_3 fails to load
+                 its own resources there), so the jar carries the README and licences instead; the
+                 Scaladoc comments are in the -sources jar. -->
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-jar-plugin</artifactId>
+            <version>3.4.1</version>
+            <executions>
+              <execution>
+                <id>attach-javadoc-placeholder</id>
+                <phase>package</phase>
+                <goals><goal>jar</goal></goals>
+                <configuration>
+                  <classifier>javadoc</classifier>
+                  <classesDirectory>${project.basedir}</classesDirectory>
+                  <includes>
+                    <include>README.md</include>
+                    <include>LICENSE-MIT</include>
+                    <include>LICENSE-APACHE</include>
+                  </includes>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-gpg-plugin</artifactId>
+            <version>3.2.7</version>
+            <executions>
+              <execution>
+                <id>sign-artifacts</id>
+                <phase>verify</phase>
+                <goals><goal>sign</goal></goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.sonatype.central</groupId>
+            <artifactId>central-publishing-maven-plugin</artifactId>
+            <version>0.7.0</version>
+            <extensions>true</extensions>
+            <configuration>
+              <publishingServerId>central</publishingServerId>
+              <autoPublish>false</autoPublish>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

@@ -4,34 +4,69 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>com.earthmetrictime</groupId>
   <artifactId>emt-clj</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
   <packaging>jar</packaging>
   <name>Earth Metric Time for Clojure</name>
   <description>Idiomatic Clojure functions over the Earth Metric Time Java library.</description>
   <url>https://earthmetrictime.com</url>
   <licenses>
-    <license><name>MIT</name><url>https://opensource.org/license/mit</url></license>
-    <license><name>Apache-2.0</name><url>https://www.apache.org/licenses/LICENSE-2.0</url></license>
+    <license>
+      <name>MIT</name>
+      <url>https://opensource.org/licenses/MIT</url>
+      <distribution>repo</distribution>
+      <comments>Dual-licensed: MIT OR Apache-2.0, use under either licence at your option</comments>
+    </license>
+    <license>
+      <name>Apache-2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+      <distribution>repo</distribution>
+      <comments>Dual-licensed: MIT OR Apache-2.0, use under either licence at your option</comments>
+    </license>
   </licenses>
   <developers>
+    <!-- TODO(owner): add <email> if wanted; Clojars does not require it. -->
     <developer><name>Earth Metric Time contributors</name></developer>
   </developers>
+  <scm>
+    <url>https://github.com/wrodenbusch/metric-time</url>
+    <connection>scm:git:https://github.com/wrodenbusch/metric-time.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/wrodenbusch/metric-time.git</developerConnection>
+    <tag>v0.1.0</tag>
+  </scm>
+  <issueManagement>
+    <system>GitHub</system>
+    <url>https://github.com/wrodenbusch/metric-time/issues</url>
+  </issueManagement>
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <project.build.outputTimestamp>2026-12-10T00:00:00Z</project.build.outputTimestamp>
+  </properties>
+  <!-- Keep these two versions equal to deps.edn (core_test checks it). Clojure is the minimum
+       supported version, so Maven/Leiningen users' own Clojure wins under nearest-wins resolution. -->
   <dependencies>
     <dependency>
       <groupId>org.clojure</groupId>
       <artifactId>clojure</artifactId>
-      <version>1.12.0</version>
+      <version>1.11.4</version>
     </dependency>
     <dependency>
       <groupId>com.earthmetrictime</groupId>
       <artifactId>emt</artifactId>
-      <version>0.1.0-SNAPSHOT</version>
+      <version>0.1.0</version>
     </dependency>
   </dependencies>
   <build>
-    <!-- a source-only jar: the .clj files and data_readers.clj -->
+    <!-- a source-only jar: the .clj files and data_readers.clj, plus both licence texts in META-INF -->
     <resources>
       <resource><directory>src</directory></resource>
+      <resource>
+        <directory>${project.basedir}</directory>
+        <targetPath>META-INF</targetPath>
+        <includes>
+          <include>LICENSE-MIT</include>
+          <include>LICENSE-APACHE</include>
+        </includes>
+      </resource>
     </resources>
   </build>
 </project>

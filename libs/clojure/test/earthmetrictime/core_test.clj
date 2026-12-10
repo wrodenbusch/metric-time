@@ -6,7 +6,7 @@
             [clojure.test :refer [deftest is testing]]
             [earthmetrictime.core :as emt])
   (:import (com.earthmetrictime EmtInstant)
-           (java.time Instant ZoneId ZoneOffset)))
+           (java.time DayOfWeek Instant ZoneId ZoneOffset)))
 
 (def vectors
   (delay
@@ -25,7 +25,7 @@
   (into {} (filter (fn [[k v]] (not= v (get want k)))) got))
 
 (deftest spec-version
-  (is (= "1.0-draft5" (get @vectors "spec_version"))))
+  (is (= "1.0-draft6" (get @vectors "spec_version"))))
 
 (deftest instants
   (let [rows (section "instants" 6576)
@@ -78,7 +78,7 @@
                   (not= e (emt/parse (emt/mjd e 18)))
                   (not= e (emt/parse-url (emt/url-form e 18)))
                   (not= e (emt/try-parse (emt/restricted e 18)))
-                  (not= e (edn/read-string {:readers {'emt emt/read-emt}} (pr-str e)))
+                  (not= e (edn/read-string {:readers emt/data-readers} (pr-str e)))
                   (not= (r "ns_of_day") (str (emt/parse-time (emt/time-alone e 18)))))
           (swap! bad conj [(r "unix_ns") diff]))))
     (is (= 6576 @n) "every row visited, none skipped")
@@ -193,14 +193,149 @@
 
 (deftest printing-and-reading
   (let [t (emt/parse "2026@346.534")]
-    (is (= "#emt \"2026@346.534000000000000000\"" (pr-str t)))
-    (is (= t (read-string (pr-str t))) "the #emt tag from data_readers.clj")
+    (is (= "#emt/instant \"2026@346.534000000000000000\"" (pr-str t)))
+    (is (= t (read-string (pr-str t))) "the #emt/instant tag from data_readers.clj")
     (is (= t (read-string "#emt/instant \"2026@346.534\"")))
-    (is (= t #emt "2026@346.534") "a literal in source")
+    (is (= t #emt/instant "2026@346.534") "a literal in source")
+    (is (= t (edn/read-string {:readers emt/data-readers} (pr-str t))) "clojure.edn with emt/data-readers")
+    (is (not (contains? *data-readers* 'emt)) "the unqualified tag is not registered")
+    (is (thrown? Exception (read-string "#emt \"2026@346.534\"")) "no unqualified #emt")
+    (let [e (try (read-string "#emt/instant 2026") nil (catch Exception e e))]
+      (is (= {:tag 'emt/instant :value 2026} (some ex-data (take-while some? (iterate ex-cause e))))
+          "a non-string literal names the tag"))
     (is (= {:at t} (read-string (pr-str {:at t}))))
     (is (= t (binding [*print-dup* true] (read-string (pr-str t)))))
     (is (emt/emt-instant? t))
     (is (not (emt/emt-instant? (Instant/now))))))
+
+;; ---------------------------------------------------------------------------
+;; draft 6: labels, dates in words, recurrences
+;; ---------------------------------------------------------------------------
+
+(def ^:private word-keys ["day" "quarter" "season" "year" "week" "display"])
+
+(deftest words
+  (let [bad (atom [])
+        n   (atom 0)]
+    (doseq [r (section "words" 377)]
+      (let [y    (r "week_year")
+            d    (+ (* 7 (dec (r "iso_week"))) (dec (r "iso_weekday")))
+            e    (emt/emt y d)
+            got  (merge {"iso_week"        (emt/iso-week e)
+                         "iso_weekday"     (emt/iso-weekday e)
+                         "quarter_number"  (emt/quarter-number e)
+                         "week_of_quarter" (emt/week-of-quarter e)
+                         "weekday_name"    (emt/weekday-name e)
+                         "leap_week"       (emt/leap-week? e)
+                         "week_year"       (emt/week-year e)}
+                        (into {} (map (fn [k] [k (emt/words e (keyword k))])) word-keys))
+            lbl  (emt/labels e)
+            back (into {} (for [k word-keys :when (not= k "display")]
+                            [k (= e (emt/parse-words (r k)) (emt/try-parse-words (r k)))]))
+            autumn (let [s (r "season")]
+                     (or (not (.contains ^String s " Fall "))
+                         (= e (emt/parse-words (.replace ^String s " Fall " " Autumn ")))))]
+        (swap! n inc)
+        (when-not (and (empty? (mismatches got r))
+                       (= lbl {:iso-week (r "iso_week") :iso-weekday (r "iso_weekday")
+                               :quarter-number (r "quarter_number") :week-of-quarter (r "week_of_quarter")
+                               :weekday-name (r "weekday_name") :leap-week? (r "leap_week")})
+                       (= (r "quarter") (emt/words e))
+                       (every? true? (vals back))
+                       autumn
+                       (= (DayOfWeek/of (r "iso_weekday")) (DayOfWeek/of (int (emt/iso-weekday e)))))
+          (swap! bad conj [y d (mismatches got r) back]))))
+    (is (= 377 @n))
+    (is (empty? @bad) (str "first mismatches: " (take 3 @bad)))))
+
+(deftest words-bad
+  (doseq [s (section "words_bad" 17)]
+    (is (nil? (emt/try-parse-words s)) s)
+    (is (thrown? java.time.format.DateTimeParseException (emt/parse-words s)) s))
+  (is (nil? (emt/try-parse-words nil)))
+  (is (nil? (emt/try-parse-words 2026)))
+  (is (thrown? IllegalArgumentException (emt/words (emt/emt 2026 0) :fortnight))))
+
+(deftest recurrences
+  (doseq [r (section "recur_quarter" 60)]
+    (is (= (r "day") (emt/nth-weekday-of-quarter (r "week_year") (r "quarter_number") (r "n") (r "iso_weekday"))) (pr-str r))
+    (is (= (r "day") (emt/nth-weekday-of-quarter (r "week_year") (r "quarter_number") (r "n")
+                                                 (DayOfWeek/of (int (r "iso_weekday")))))))
+  (doseq [r (section "recur_year" 25)]
+    (is (= (r "day") (emt/nth-weekday-of-year (r "week_year") (r "n") (r "iso_weekday"))) (pr-str r)))
+  (doseq [r (section "next_quarterly" 60)]
+    (is (= (bigint (r "next_unix_ns"))
+           (emt/unix-nanos (emt/next-quarterly (emt/of-unix-nanos (bigint (r "after_unix_ns"))) (r "n") (r "iso_weekday"))))
+        (pr-str r)))
+  (is (= [14 105 196 287] (mapv #(emt/nth-weekday-of-quarter 2031 % 3 DayOfWeek/MONDAY) [1 2 3 4])))
+  (is (thrown? java.time.DateTimeException (emt/nth-weekday-of-quarter 2026 1 14 1)))
+  (is (thrown? IllegalArgumentException (emt/nth-weekday-of-quarter 2026 1 1.0 1))))
+
+(deftest labels-and-display
+  (let [t (emt/parse "2026@346.534")]
+    (is (= {:iso-week 50 :iso-weekday 4 :quarter-number 4 :week-of-quarter 11 :weekday-name "Thursday" :leap-week? false}
+           (emt/labels t)))
+    (is (= "Thursday · week 50 · Q4" (emt/words t :display)))
+    (is (= "the 11th Thursday of Q4 2026" (emt/words t)))
+    (is (= {:quarter-number nil :week-of-quarter nil :leap-week? true}
+           (select-keys (emt/labels (emt/emt 2026 370)) [:quarter-number :week-of-quarter :leap-week?])))))
+
+;; ---------------------------------------------------------------------------
+;; review fixes (2026-12-10)
+;; ---------------------------------------------------------------------------
+
+(deftest floats-are-refused
+  ;; B2: a double used to be truncated silently; every integer argument now refuses it.
+  (let [t (emt/parse "2026@346.534")
+        calls {"emt year"        #(emt/emt 2026.7 1)
+               "emt day"         #(emt/emt 2026 1.9)
+               "emt ns"          #(emt/emt 2026 346 4.6e13)
+               "of-epoch-millis" #(emt/of-epoch-millis 1.5)
+               "of-mjd-day"      #(emt/of-mjd-day 61384.5)
+               "plus-days"       #(emt/plus-days t 1.9)
+               "plus-weeks"      #(emt/plus-weeks t 0.5)
+               "plus-nanos"      #(emt/plus-nanos t 1.5)
+               "plus-years"      #(emt/plus-years t 1.5)
+               "stamp"           #(emt/stamp t 5.5)
+               "time-alone"      #(emt/time-alone t 3.0)
+               "mjd"             #(emt/mjd t 1/2)
+               "restricted"      #(emt/restricted t 3M)
+               "url-form"        #(emt/url-form t 3.0)
+               "short-form"      #(emt/short-form t 3.0)
+               "clock"           #(emt/clock t 3.0)
+               "format-duration" #(emt/format-duration 1000 :d 3.9)
+               "spoken"          #(emt/spoken 534.0)
+               "next-quarterly"  #(emt/next-quarterly t 3.0 1)}]
+    (doseq [[label f] calls]
+      (is (thrown? IllegalArgumentException (f)) label)))
+  ;; integers of every kind still work, and big integers within range too
+  (is (= (emt/emt 2026 346) (emt/emt (int 2026) (short 346) 0N)))
+  (is (= "2026@346.534" (emt/stamp (emt/parse "2026@346.534") 3N)))
+  (is (thrown? IllegalArgumentException (emt/plus-days (emt/now) 100000000000000000000N))))
+
+(deftest review-should-fix
+  (let [t (emt/parse "2026@346.534")]
+    ;; 5: try-parse takes any CharSequence, like parse
+    (is (= t (emt/try-parse (StringBuilder. "2026@346.534"))))
+    (is (nil? (emt/try-parse :not-a-string)))
+    ;; 7: a bad overflow mode names the choices
+    (is (thrown-with-msg? IllegalArgumentException #":clamp or :error" (emt/plus-years t 1 :raise)))
+    ;; nits: spoken's error, of-mjd-day
+    (is (thrown-with-msg? IllegalArgumentException #"instant or millidays" (emt/spoken "534")))
+    (is (= "2026@346" (emt/date (emt/of-mjd-day 61384))))))
+
+(deftest pom-and-deps-agree
+  ;; the dependency versions are written twice, in deps.edn and pom.xml; keep them equal
+  (let [deps (:deps (edn/read-string (slurp "deps.edn")))
+        pom  (slurp "pom.xml")
+        in-pom (fn [group artifact]
+                 (second (re-find (re-pattern (str "<groupId>" group "</groupId>\\s*<artifactId>" artifact
+                                                   "</artifactId>\\s*<version>([^<]+)</version>"))
+                                  pom)))]
+    (is (= (get-in deps ['org.clojure/clojure :mvn/version]) (in-pom "org.clojure" "clojure")))
+    (is (= (get-in deps ['com.earthmetrictime/emt :mvn/version]) (in-pom "com.earthmetrictime" "emt")))
+    (is (= (get-in deps ['com.earthmetrictime/emt :mvn/version])
+           (second (re-find #"<artifactId>emt-clj</artifactId>\s*<version>([^<]+)</version>" pom))))))
 
 (deftest odds-and-ends
   (let [t (emt/parse "2026@346.534")]

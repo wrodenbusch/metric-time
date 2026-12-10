@@ -5,7 +5,7 @@
   <parent>
     <groupId>com.earthmetrictime</groupId>
     <artifactId>emt-parent</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version>
   </parent>
 
   <artifactId>emt-joda</artifactId>

@@ -1,26 +1,30 @@
 # Status: libs/java
 
-Everything in this directory was compiled and its tests run on this machine (Linux x86-64) in the
-official Maven Docker images. Nothing has been published.
+Version 0.1.0, spec 1.0-draft6. Everything here was compiled and tested on Linux x86-64 in the official
+Maven Docker images: 46 tests pass on JDK 17 and JDK 21, and 42 on JDK 8 (the Jackson 3 module needs
+Java 17). The tests read every section of the shared `vectors/vectors.json`. Release packaging (sources
+and javadoc jars, licence texts in every jar) was dry-run with GPG signing skipped. Nothing has been
+published.
 
 ## What was run
 
 Command, from the repository root (the root is mounted so the tests can read `vectors/vectors.json`):
 
     docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e MAVEN_CONFIG=/tmp/.m2 \
-      -v /tmp/emt-java-m2:/tmp/.m2 -v "$PWD":/w -w /w/libs/java \
+      -v /tmp/d6-java-m2:/tmp/.m2 -v "$PWD":/w -w /w/libs/java \
       maven:3.9-eclipse-temurin-17 mvn -B -Dmaven.repo.local=/tmp/.m2/repository clean verify
 
-Last run on 2026-12-10 against spec **1.0-draft5** (the "earliest instant in the interval" parse rule for instants
-and, since draft 5, for durations; the `roundtrip`, `duration_ok` / `duration_bad`, `duration_roundtrip` and
-`spoken` vectors), BUILD SUCCESS,
-0 failures, 0 errors, 0 skipped on each JDK:
+Last run on 2026-12-10 against spec **1.0-draft6**. BUILD SUCCESS, 0 failures, 0 errors, 0 skipped:
 
-- **JDK 17 and JDK 21: 34 tests** (core 26, Jackson 2: 3, Jackson 3: 3, Joda 2). JDK 21 was re-run for this draft.
-- After the 2026-12-10 `yearLength` range fix (new `CalendarRangeTest`), **JDK 17 was re-run: 35 tests** (core 27),
-  BUILD SUCCESS; JDK 8 and 21 were not re-run for that change.
-- **JDK 8: 31 tests** (core 26, Jackson 2: 3, Joda 2). The Jackson 3 module needs Java 17 and is left out of
-  the build on older JDKs by a Maven profile; it was therefore not built or run on JDK 8.
+- **JDK 17 and JDK 21: 46 tests**: core 36 (`VectorsTest` 16, `Draft6VectorsTest` 6, `AdapterTest` 7,
+  `InteropGuardTest` 3, `ReviewFixesTest` 3, `CalendarRangeTest` 1), Jackson 2: 4, Jackson 3: 4, Joda 2.
+- **JDK 8: 42 tests** (core 36, Jackson 2: 4, Joda 2). The Jackson 3 module needs Java 17, so a Maven
+  profile leaves it out of the build on older JDKs; it was not built or run on JDK 8.
+- **Release dry run, JDK 17:** `mvn -Prelease -Dgpg.skip clean install`: BUILD SUCCESS. It builds the jar,
+  `-sources.jar` and `-javadoc.jar` for all four modules. Javadoc runs with doclint and fails on any
+  warning; there were none. Every jar and sources jar contains `META-INF/LICENSE-MIT` and
+  `META-INF/LICENSE-APACHE`. The enforcer rule makes the release profile fail on JDK 8 (checked). Signing
+  and uploading were **not** run: there is no key or token on this machine.
 
 | Image | JVM |
 |---|---|
@@ -50,6 +54,11 @@ The tests assert the row counts, so a short or missing file fails rather than pa
 | `duration_bad` | 20 | all rejected by both |
 | `duration_roundtrip` | 200 | for d18, d14, md15, ud12 and d6: `formatNanos(ns)` gives the string, `parseNanos`/`parse` give `parsed_*`, `format(parse(s))` gives `s`; the first four carry `ns` exactly |
 | `spoken` | 1000 | `EmtTime.spoken(millidays)`, `EmtTime#toSpoken()` and `EmtInstant#toSpoken()` all match |
+| `words` | 377 | `getIsoWeek`, `getIsoWeekday`, `getDayOfWeek`, `getQuarterNumber`, `getWeekOfQuarter`, `getWeekdayName`, `isLeapWeek`; all six styles through `toWords` and `EmtWords.format`; every style except `DISPLAY` read back by `parseWords`/`EmtWords.parse`; "Autumn" read as "Fall" |
+| `words_bad` | 17 | all rejected |
+| `recur_quarter` | 60 | `EmtCalendar.nthWeekdayOfQuarter` (int and `DayOfWeek` forms) |
+| `recur_year` | 25 | `EmtCalendar.nthWeekdayOfYear` (both forms) |
+| `next_quarterly` | 60 | `EmtInstant.nextQuarterly` (both forms) |
 | `roundtrip` | 407 | at 12, 14 and 18 digits: `formatStamp`/`formatMjd` equal `stampN`/`mjdN`; parsing the stamp, restricted, URL and day-count forms gives `parsedN`; `format(parse(s), p) == s`; `time18` formats and parses to the row's nanoseconds of day |
 
 All 6576 instants (years -5000 to 20000) fit in `java.time.Instant`, so nothing is skipped for range.
@@ -94,8 +103,12 @@ Beyond the vectors, over all 6576 instants:
 - `EmtInstant` implements `TemporalAccessor` (read-only fields) but **not `Temporal`**, and there is no
   custom `Chronology` or `TemporalField` for week-year/day. It deliberately does not support
   `ChronoField.YEAR` or any month field.
-- `java.sql.Date` / `java.sql.Time` passed to `EmtInstant.of(Date)` are read by their millisecond value;
-  this path is implemented but **not covered by a test**.
+- `java.sql.Date` / `java.sql.Time` passed to `EmtInstant.of(Date)` are read by their millisecond value
+  (tested in `ReviewFixesTest`).
+- Input-length limits, so untrusted text cannot use up CPU: the instant and time parsers refuse more than
+  64 characters, `parseWords` refuses more than 64, `EmtDuration.parseNanos` more than 30 integer digits,
+  and the Jackson deserializers refuse Unix-nanosecond strings longer than 26 digits (the most an
+  `Instant` needs) before converting them. Tested with inputs of 1 to 5 million digits.
 - Duration parsing returns `BigInteger` nanoseconds (`parseNanos`, any size) or a `java.time.Duration` (`parse`,
   which throws `DateTimeParseException` beyond `Duration`'s range of about ±292 billion years).
 - Precision arguments above 18 throw `IllegalArgumentException` (the reference does not bound them when
@@ -110,10 +123,24 @@ Beyond the vectors, over all 6576 instants:
   in the parent POM as `doclint=all,-missing` and `failOnWarnings=true`: **0 errors, 0 warnings**. The `missing`
   group is switched off on purpose — with it on, javadoc reports more than 114 absent `@param`/`@return` tags
   (its output stops at 100 per module) on methods that have a summary sentence but no tag blocks; those tags have not been
-  written. No other class of doc defect was reported. No sources/javadoc jars, signing or Central publishing
-  configuration yet.
+  written. No other class of doc defect was reported.
+
+## Release (not done; prepared up to the owner's steps)
+
+`mvn -Prelease deploy` on JDK 17+ builds the sources and javadoc jars, signs them with GPG and uploads
+them through the Central Portal (`central-publishing-maven-plugin`; `autoPublish` is off, so the upload
+waits for a manual "Publish" in the portal). The POMs carry `<scm>`, `<issueManagement>`, licences,
+developers and version `0.1.0`. Steps only the owner can take (`TODO(owner)` in `pom.xml`):
+
+1. Verify the `com.earthmetrictime` namespace on central.sonatype.com. This needs a DNS TXT record on
+   earthmetrictime.com. If that domain cannot be verified, switch the groupId to `io.github.<account>`.
+2. A GPG signing key, with its public key on a keyserver.
+3. A Central Portal user token in `~/.m2/settings.xml` under server id `central`.
+4. Optionally a developer e-mail and organization (Central accepts a name alone).
+5. Make sure https://earthmetrictime.com describes the library before advertising it as the project URL.
 
 ## Licence
 
-The owner has not chosen a licence. The POMs have no `<licenses>` element (Maven does not require one;
-Maven Central will). No LICENSE file was added.
+Licensed under MIT OR Apache-2.0, at your option. See `LICENSE-MIT` and `LICENSE-APACHE`. Both texts are
+packaged in `META-INF/` of every jar and sources jar. The POMs list both licences, each with a comment
+saying it is a choice between them.
