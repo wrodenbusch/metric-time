@@ -122,7 +122,7 @@ class VectorsTest {
     /** The draft-2 `roundtrip` section: 12, 14 and 18 digits, stamps, day counts and time alone. */
     @Test
     void roundtrip() {
-        assertEquals("1.0-draft5", Vectors.root().get("spec_version").asText());
+        assertEquals("1.0-draft6", Vectors.root().get("spec_version").asText());
         int rows = 0;
         for (JsonNode r : Vectors.root().get("roundtrip")) {
             BigInteger ns = big(r.get("unix_ns"));

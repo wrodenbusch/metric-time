@@ -1,6 +1,7 @@
 package com.earthmetrictime;
 
 import java.time.DateTimeException;
+import java.time.DayOfWeek;
 
 /**
  * The calendar arithmetic of Earth Metric Time (SPEC section 2). Pure integer arithmetic; every
@@ -87,6 +88,57 @@ public final class EmtCalendar {
     /** Whether a week-year has a leap week (371 days). 71 years in every 400 do. */
     public static boolean isLongYear(long weekYear) {
         return yearLength(weekYear) == 371;
+    }
+
+    // ---------- recurrences (SPEC 3a) ----------
+
+    /**
+     * Day number (counted from 0) of the nth given weekday of a quarter: "the 3rd Monday of Q2" is
+     * day 105 in every week-year. Negative n counts from the end: -1 is the last (the 13th).
+     *
+     * @param weekYear the week-year (every week-year has the same answer; checked for range only)
+     * @param quarterNumber 1-4
+     * @param n 1-13, or -1 to -13
+     * @param isoWeekday 1 = Monday ... 7 = Sunday
+     * @throws DateTimeException if an argument is out of range
+     */
+    public static int nthWeekdayOfQuarter(long weekYear, int quarterNumber, int n, int isoWeekday) {
+        checkWeekYear(weekYear);
+        if (quarterNumber < 1 || quarterNumber > 4 || isoWeekday < 1 || isoWeekday > 7
+                || n == 0 || n < -13 || n > 13) {
+            throw new DateTimeException("out of range: quarter " + quarterNumber + ", n " + n
+                    + ", ISO weekday " + isoWeekday);
+        }
+        int week = n > 0 ? n - 1 : 13 + n;
+        return (quarterNumber - 1) * 91 + week * 7 + isoWeekday - 1;
+    }
+
+    /** As {@link #nthWeekdayOfQuarter(long, int, int, int)}, with a {@link DayOfWeek}. */
+    public static int nthWeekdayOfQuarter(long weekYear, int quarterNumber, int n, DayOfWeek weekday) {
+        return nthWeekdayOfQuarter(weekYear, quarterNumber, n, weekday.getValue());
+    }
+
+    /**
+     * Day number (counted from 0) of the nth given weekday of a week-year: n is the ISO week.
+     * Negative n counts from the end: -1 is the last (the 52nd, or the 53rd in a long year).
+     *
+     * @param n 1-52 (1-53 in a long year), or negative
+     * @param isoWeekday 1 = Monday ... 7 = Sunday
+     * @throws DateTimeException if an argument is out of range
+     */
+    public static int nthWeekdayOfYear(long weekYear, int n, int isoWeekday) {
+        int weeks = yearLength(weekYear) / 7;
+        if (isoWeekday < 1 || isoWeekday > 7 || n == 0 || n < -weeks || n > weeks) {
+            throw new DateTimeException("out of range: n " + n + " (week-year " + weekYear + " has " + weeks
+                    + " weeks), ISO weekday " + isoWeekday);
+        }
+        int week = n > 0 ? n - 1 : weeks + n;
+        return week * 7 + isoWeekday - 1;
+    }
+
+    /** As {@link #nthWeekdayOfYear(long, int, int)}, with a {@link DayOfWeek}. */
+    public static int nthWeekdayOfYear(long weekYear, int n, DayOfWeek weekday) {
+        return nthWeekdayOfYear(weekYear, n, weekday.getValue());
     }
 
     private static void checkWeekYear(long weekYear) {
