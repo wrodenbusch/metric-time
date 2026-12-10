@@ -24,25 +24,58 @@ internal object Decimal {
         return sb.toString()
     }
 
-    /**
-     * For 1–18 ASCII digits `d`, the day fraction `0.d` in nanoseconds:
-     * `floor(int(d) * NS_PER_DAY / 10^len(d))`.
-     */
-    fun fracToNs(digits: String): Long = fracToNsWithRemainder(digits) { _ -> }
+    private const val E18 = 1_000_000_000_000_000_000L
+    const val MAX_SCALED_DIGITS = 27
 
-    /** As [fracToNs]; [exact] receives whether the division had no remainder. */
-    inline fun fracToNsWithRemainder(digits: String, exact: (Boolean) -> Unit): Long {
-        if (digits.isEmpty()) {
-            exact(true)
-            return 0
-        }
-        // Pad to 18 digits: F18 = a * 10^9 + b. Then F18 * (86400 * 10^9) / 10^18
-        //   = a * 86400 + b * 86400 / 10^9, and both products fit comfortably in a Long.
-        val padded = digits.padEnd(18, '0')
+    /** How [fracToNs] resolves an interval that does not start on a whole nanosecond. */
+    enum class Pick {
+        /** The earliest whole nanosecond inside the interval, else the floor of its start (SPEC §3). */
+        EARLIEST,
+
+        /** The ceiling of the interval's start, whether or not it is inside the interval. */
+        CEILING,
+
+        /**
+         * For a magnitude that will be negated: the largest whole nanosecond `c` with `-c` inside
+         * the negated interval — the floor of the start when the interval reaches it, else one more.
+         */
+        NEGATED,
+    }
+
+    /**
+     * The decimal fraction `0.d` of a day (up to 27 ASCII digits `d`) as whole nanoseconds, for the
+     * interval `[0.d, 0.d + 10^-len(d))` it names. With [Pick.EARLIEST] this is `_earliest` of the
+     * reference; the result is always below [NS_PER_DAY]. With the other modes it may equal it.
+     */
+    fun fracToNs(digits: String, pick: Pick = Pick.EARLIEST): Long {
+        if (digits.isEmpty()) return 0
+        require(digits.length <= MAX_SCALED_DIGITS)
+        // Pad to 27 digits in three limbs: G = a*10^18 + b*10^9 + c. Then
+        //   G * (86400 * 10^9) / 10^27 = a*86400 + (b*86400)/10^9 + (c*86400)/10^18,
+        // and every intermediate fits comfortably in a Long.
+        val padded = digits.padEnd(MAX_SCALED_DIGITS, '0')
         val a = padded.substring(0, 9).toLong()
         val b = padded.substring(9, 18).toLong() * 86_400L
-        exact(b % E9 == 0L)
-        return a * 86_400L + b / E9
+        val c = padded.substring(18, 27).toLong() * 86_400L
+        val tail = (b % E9) * E9 + c               // < 1.0001 * 10^18
+        val floor = a * 86_400L + b / E9 + tail / E18
+        val rem = tail % E18                       // the fraction of a nanosecond, in 10^-18 ns
+        if (rem == 0L) return floor
+        // The interval's width in the same 10^-18 ns units is 86400 * 10^(27 - len). Up to 13
+        // digits it exceeds a whole nanosecond, so the interval always contains one.
+        val wide = digits.length <= 13
+        val width = if (wide) 0L else 86_400L * pow10(MAX_SCALED_DIGITS - digits.length)
+        return when (pick) {
+            Pick.CEILING -> floor + 1
+            Pick.EARLIEST -> if (wide || E18 - rem < width) floor + 1 else floor
+            Pick.NEGATED -> if (wide || rem < width) floor else floor + 1
+        }
+    }
+
+    private fun pow10(n: Int): Long {
+        var r = 1L
+        repeat(n) { r *= 10 }
+        return r
     }
 
     /** Decimal string of `sec * 10^9 + nano` where `0 <= nano < 10^9` (may exceed 64 bits). */

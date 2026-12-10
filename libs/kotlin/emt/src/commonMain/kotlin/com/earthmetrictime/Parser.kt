@@ -69,12 +69,10 @@ internal object Parser {
         if (n.length > 1 && n[0] == '0') throw EmtFormatException("non-canonical day count: \"$s\"")
         if (n.length > 12) throw EmtRangeException("day count out of range: \"$s\"")
         val whole = n.toLong()
-        var exact = true
-        val fracNs = Decimal.fracToNsWithRemainder(frac) { exact = it }
-        if (!negative) return EmtInstant.ofUnixDay(whole - MJD_UNIX_EPOCH, fracNs)
+        if (!negative) return EmtInstant.ofUnixDay(whole - MJD_UNIX_EPOCH, Decimal.fracToNs(frac))
         if (whole == 0L && frac.all { it == '0' }) throw EmtFormatException("negative zero: \"$s\"")
-        // -(whole + 0.frac) days, floored to the nanosecond: the fraction rounds away from zero.
-        val c = if (exact) fracNs else fracNs + 1 // 0..NS_PER_DAY
+        // -(whole + 0.frac) days: the earliest nanosecond inside the named (negative) interval.
+        val c = Decimal.fracToNs(frac, Decimal.Pick.NEGATED) // 0..NS_PER_DAY
         val mjdDay = -whole
         return when (c) {
             0L -> EmtInstant.ofUnixDay(mjdDay - MJD_UNIX_EPOCH, 0L)
@@ -99,5 +97,37 @@ internal object Parser {
         val suffix = s.substring(i)
         if (suffix != "emt" && suffix != " EMT") bad()
         return Decimal.fracToNs(s.substring(0, 3) + frac)
+    }
+
+    // \A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|µd)\Z
+    fun parseDuration(s: String): EmtSpan {
+        fun bad(): Nothing = throw EmtFormatException("not an Earth Metric Time duration: \"$s\"")
+        var i = 0
+        val negative = s.startsWith("-")
+        if (negative) i = 1
+        val nEnd = digitsEnd(s, i)
+        val n = s.substring(i, nEnd)
+        if (n.isEmpty()) bad()
+        i = nEnd
+        var frac = ""
+        if (s.startsWith(".", i)) {
+            val fEnd = digitsEnd(s, i + 1)
+            frac = s.substring(i + 1, fEnd)
+            if (frac.isEmpty() || frac.length > MAX_FRACTION_DIGITS) bad()
+            i = fEnd
+        }
+        val zeros = when (s.substring(i)) {
+            "d" -> 0
+            "md" -> 3
+            "ud", "µd" -> 6
+            else -> bad()
+        }
+        if (n.length > 1 && n[0] == '0') throw EmtFormatException("non-canonical duration: \"$s\"")
+        // Move the decimal point left by the unit's zeros to get days: whole days, then a fraction.
+        val padded = n.padStart(zeros + 1, '0')
+        val wholeDigits = padded.substring(0, padded.length - zeros)
+        if (wholeDigits.length > 15) throw EmtRangeException("duration out of range: \"$s\"")
+        val dayFraction = padded.substring(padded.length - zeros) + frac
+        return EmtSpan.of(negative, wholeDigits.toLong(), Decimal.fracToNs(dayFraction))
     }
 }

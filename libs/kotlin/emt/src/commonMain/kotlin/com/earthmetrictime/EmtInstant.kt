@@ -53,6 +53,9 @@ public class EmtInstant private constructor(
     /** ISO 8601 weekday, 1 = Monday … 7 = Sunday. */
     public val isoWeekday: Int get() = weekday + 1
 
+    /** Spoken English for this instant's three-digit time: "five thirty-four E M T". */
+    public fun spokenTime(): String = Spoken.time(millidays)
+
     /** The three digits of an everyday reading: thousandths of the day elapsed, 0–999, truncated. */
     public val millidays: Int get() = (nsOfDay / NS_PER_MILLIDAY).toInt()
 
@@ -204,8 +207,8 @@ public class EmtInstant private constructor(
     public fun withNsOfDay(nsOfDay: Long): EmtInstant = ofUnixDay(unixDay, nsOfDay)
 
     /**
-     * The start of the interval that a reading with [precision] fraction digits names:
-     * `parse(formatStamp(precision))`.
+     * `parse(formatStamp(precision))`: the earliest nanosecond of the interval that a reading with
+     * [precision] fraction digits names. With 14 or more digits that is this instant itself.
      */
     public fun truncatedTo(precision: Int): EmtInstant {
         checkPrecision(precision, 0)
@@ -223,10 +226,9 @@ public class EmtInstant private constructor(
         if (precision == 0) return EmtInstant(checkDay(unixDay + 1), 0L)
         val digits = Decimal.fracDigits(nsOfDay, precision)
         if (digits.all { it == '9' }) return EmtInstant(checkDay(unixDay + 1), 0L)
-        var exact = true
-        val start = Decimal.fracToNsWithRemainder(increment(digits)) { exact = it }
-        // The reading changes at the first whole nanosecond whose truncated digits are the new ones.
-        return EmtInstant(unixDay, if (exact) start else start + 1)
+        // The reading changes at the first whole nanosecond at or after the start of the next interval.
+        val next = Decimal.fracToNs(increment(digits), Decimal.Pick.CEILING)
+        return if (next >= NS_PER_DAY) EmtInstant(checkDay(unixDay + 1), 0L) else EmtInstant(unixDay, next)
     }
 
     // ---------- comparison ----------
@@ -342,8 +344,9 @@ public class EmtInstant private constructor(
 
         /**
          * Parses a stamp (`2026@346.534`), the restricted form (`2026emt346.534`) or a day count
-         * (`mjd61384.534`, `MJD 61384.534`) to the **start** of the interval it names.
-         * The whole string must match. Throws [EmtFormatException] or [EmtRangeException]
+         * (`mjd61384.534`, `MJD 61384.534`) to the **earliest nanosecond inside the interval it
+         * names** (SPEC §3), so `parse(s).format(p) == s`, and 14 or more digits carry a nanosecond
+         * exactly. The whole string must match. Throws [EmtFormatException] or [EmtRangeException]
          * (both are [IllegalArgumentException]).
          */
         public fun parse(text: String): EmtInstant = Parser.parse(text)
@@ -361,6 +364,12 @@ public class EmtInstant private constructor(
         /** As [parseTimeOfDay], returning null instead of throwing. */
         public fun parseTimeOfDayOrNull(text: String): Long? =
             try { Parser.parseTime(text) } catch (_: IllegalArgumentException) { null }
+
+        /**
+         * Spoken English for a three-digit time (SPEC §3): 534 → "five thirty-four E M T".
+         * [millidays] is 0–999.
+         */
+        public fun spokenTime(millidays: Int): String = Spoken.time(millidays)
 
         // ----- shared private helpers -----
 

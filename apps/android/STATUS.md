@@ -14,7 +14,7 @@ touched; the only device settings changed were the emulators' own time zone and 
 | Debug APKs: `app`, `wear`, `watchface` | `tools/dgradle assembleDebug` | built |
 | Unsigned release APKs (R8 on) | `tools/dgradle :app:assembleRelease :wear:assembleRelease :watchface:assembleRelease` | built; never installed |
 | Lint, all four modules | `tools/dgradle lintDebug` | 0 errors; 14 warnings (see below) |
-| `face` unit tests | `tools/dgradle :face:testDebugUnitTest` | 5 pass |
+| `face` unit tests (spoken forms against all 1 000 `spoken` vectors) | `tools/dgradle :face:testDebugUnitTest` | 5 pass |
 | `app` unit tests (JVM + Robolectric, SDK 36) | `tools/dgradle :app:testDebugUnitTest` | 30 pass |
 | `wear` unit tests (Robolectric, SDK 36) | `tools/dgradle :wear:testDebugUnitTest` | 10 pass |
 | Watch face arithmetic | `python3 watchface/tools/gen_watchface.py --check` | 14 784 evaluations agree with `reference/emt_ref.py` |
@@ -103,8 +103,7 @@ What the unit tests cover:
   those cases are covered only by the arithmetic checker; how often the system re-evaluates expressions
   in ambient mode is an assumption (about once a minute).
 - **TalkBack itself.** The spoken strings are asserted as accessibility semantics; no screen reader was
-  run. Only "five thirty-four E M T" comes from the specification; how other readings are spoken
-  ("five oh seven", "five hundred") is this app's choice.
+  run. The wording is the specification's (SPEC §3) and is tested against the `spoken` vectors.
 - **The official Watch Face Format validator** (`google/watchface`) was not run: building it was declined
   by this session's permission system, and its XSD 1.1 schema cannot be checked with libxml2. The face
   was instead loaded by the real runtime, as above. Google Play's own watch-face checks (memory

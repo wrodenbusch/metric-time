@@ -3,32 +3,14 @@ package com.earthmetrictime.face
 import com.earthmetrictime.EmtInstant
 
 /**
- * Spoken English for screen readers. SPEC §3 fixes one example — `534emt` is
- * "five thirty-four E-M-T", and the suffix is always said. The rest of this table (how to say
- * `507`, `500`, `034`) is this app's choice, modelled on how English reads three-digit times
- * and room numbers; it is not part of the specification.
+ * Spoken English for screen readers, as SPEC §3 defines it: the first digit as a word, then the
+ * last two digits as a number, then the letters — `534emt` is "five thirty-four E M T", `500`
+ * "five hundred", `505` "five oh five", `041` "zero forty-one". The wording comes from the
+ * library, which is tested against all 1 000 `spoken` vectors.
  */
 object EmtSpeech {
-    private val ones = arrayOf("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
-    private val teens = arrayOf(
-        "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
-    )
-    private val tens = arrayOf("", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
-
     /** 534 → "five thirty-four E M T". [millidays] is 0–999. */
-    fun time(millidays: Int): String {
-        require(millidays in 0..999)
-        val h = millidays / 100
-        val rest = millidays % 100
-        val tail = when {
-            rest == 0 -> "hundred"
-            rest < 10 -> "oh " + ones[rest]
-            rest < 20 -> teens[rest - 10]
-            rest % 10 == 0 -> tens[rest / 10]
-            else -> tens[rest / 10] + "-" + ones[rest % 10]
-        }
-        return ones[h] + " " + tail + " E M T"
-    }
+    fun time(millidays: Int): String = EmtInstant.spokenTime(millidays)
 
     fun time(instant: EmtInstant): String = time(instant.millidays)
 

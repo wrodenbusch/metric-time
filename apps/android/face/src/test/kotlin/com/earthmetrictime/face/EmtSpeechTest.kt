@@ -23,11 +23,14 @@ class EmtSpeechTest {
         assertEquals("nine ninety-nine E M T", EmtSpeech.time(999))
     }
 
+    /** What the apps speak must match the `spoken` section of the shared vectors, all 1 000 rows. */
     @Test
-    fun everyReadingIsDistinctAndSaysTheSuffix() {
-        val all = (0..999).map { EmtSpeech.time(it) }
-        assertEquals(1000, all.toSet().size)
-        assert(all.all { it.endsWith(" E M T") })
+    fun matchesTheSpokenVectors() {
+        val json = java.io.File("../../../vectors/vectors.json").readText()
+        val section = json.substring(json.indexOf("\"spoken\""))
+        val rows = Regex("\\{\\s*\"millidays\":\\s*(\\d+),\\s*\"text\":\\s*\"([^\"]+)\"\\s*}").findAll(section).toList()
+        assertEquals(1000, rows.size)
+        for (m in rows) assertEquals(m.groupValues[2], EmtSpeech.time(m.groupValues[1].toInt()))
     }
 
     @Test

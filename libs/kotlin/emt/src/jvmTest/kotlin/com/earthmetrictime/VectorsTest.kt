@@ -80,16 +80,20 @@ class VectorsTest {
                 assertNull(t.toUnixNanosOrNull(), ns)
             }
 
-            // SPEC §3: parse(format(t, p)) <= t < parse(format(t, p)) + 10^-p day, for every written form.
-            // That holds exactly up to 11 digits, where 10^-p day is a whole number of nanoseconds.
-            // Beyond that the interval is narrower than the nanosecond a parsed value is floored
-            // to, so the bound that can hold is one nanosecond looser.
-            for (p in intArrayOf(0, 1, 3, 5, 9, 11, 12, 18)) {
-                val width = nsPerDay.toBigDecimal().movePointLeft(p) + (if (p > 11) BigDecimal.ONE else BigDecimal.ZERO)
-                for (text in listOf(t.formatStamp(p), t.formatRestricted(p), t.formatMjd(p))) {
+            // SPEC §3: parse returns the earliest nanosecond inside the named interval, so
+            // parse(format(t, p)) <= t, format(parse(s), p) == s, and 14+ digits are lossless.
+            for (p in intArrayOf(0, 1, 3, 5, 9, 11, 12, 13, 14, 18)) {
+                val width = nsPerDay.toBigDecimal().movePointLeft(p)
+                for ((text, format) in listOf<Pair<String, (EmtInstant) -> String>>(
+                    t.formatStamp(p) to { it.formatStamp(p) },
+                    t.formatRestricted(p) to { it.formatRestricted(p) },
+                    t.formatMjd(p) to { it.formatMjd(p) },
+                )) {
                     val back = EmtInstant.parse(text)
                     assertTrue(back <= t, "$text > $ns")
                     assertTrue(bigNs(t).subtract(bigNs(back)).toBigDecimal() < width, "$text too early for $ns")
+                    assertEquals(text, format(back), ns)
+                    if (p >= 14) assertEquals(t, back, text)
                 }
                 assertEquals(EmtInstant.parse(t.formatStamp(p)), t.truncatedTo(p), ns)
                 assertEquals(t.truncatedTo(p), EmtInstant.parseUrl(t.formatUrl(p)), ns)
@@ -99,6 +103,7 @@ class VectorsTest {
                 assertTrue(next.formatStamp(p) != t.formatStamp(p), "$ns p=$p")
                 assertEquals(t.formatStamp(p), next.plusNanos(-1).formatStamp(p), "$ns p=$p")
             }
+            assertEquals(t.nsOfDay, EmtInstant.parseTimeOfDay(t.formatTime(18)), ns)
         }
         println("vectors: instants ${rows.size} rows passed ($in64 of them also checked through 64-bit unix nanoseconds)")
     }
@@ -196,5 +201,81 @@ class VectorsTest {
             assertEquals(r.s("ud0"), EmtDuration.format(ns, EmtUnit.MICRODAY, 0), r.s("ns"))
         }
         println("vectors: durations ${rows.size} passed")
+    }
+
+    @Test
+    fun roundtrip() {
+        val rows = rows("roundtrip")
+        assertEquals(407, rows.size)
+        for (r in rows) {
+            val ns = r.s("unix_ns")
+            val t = EmtInstant.ofUnixNanosString(ns)
+            for (p in intArrayOf(12, 14, 18)) {
+                assertEquals(r.s("stamp$p"), t.formatStamp(p), ns)
+                assertEquals(r.s("mjd$p"), t.formatMjd(p), ns)
+                assertEquals(r.s("parsed$p"), EmtInstant.parse(r.s("stamp$p")).toUnixNanosString(), r.s("stamp$p"))
+                assertEquals(r.s("parsed$p"), EmtInstant.parse(r.s("mjd$p")).toUnixNanosString(), r.s("mjd$p"))
+                assertEquals(r.s("stamp$p"), EmtInstant.parse(r.s("stamp$p")).formatStamp(p))
+                assertEquals(r.s("mjd$p"), EmtInstant.parse(r.s("mjd$p")).formatMjd(p))
+            }
+            assertEquals(r.s("time18"), t.formatTime(18), ns)
+            assertEquals(t.nsOfDay, EmtInstant.parseTimeOfDay(r.s("time18")), r.s("time18"))
+        }
+        println("vectors: roundtrip ${rows.size} passed")
+    }
+
+    @Test
+    fun durationOk() {
+        val rows = rows("duration_ok")
+        for (r in rows) {
+            val span = EmtDuration.parse(r.s("input"))
+            assertEquals(r.s("ns"), span.toNanosString(), r.s("input"))
+            val big = BigInteger(r.s("ns"))
+            if (big.bitLength() < 64) assertEquals(big.longValueExact(), span.toNanos()) else assertNull(span.toNanosOrNull())
+        }
+        println("vectors: duration_ok ${rows.size} passed")
+    }
+
+    @Test
+    fun durationBad() {
+        val bad = strings("duration_bad")
+        for (s in bad) {
+            assertFailsWith<IllegalArgumentException>("should reject \"$s\"") { EmtDuration.parse(s) }
+            assertNull(EmtDuration.parseOrNull(s))
+        }
+        println("vectors: duration_bad ${bad.size} rejected")
+    }
+
+    @Test
+    fun durationRoundtrip() {
+        val rows = rows("duration_roundtrip")
+        assertEquals(200, rows.size)
+        val forms = listOf("d18" to (EmtUnit.DAY to 18), "d14" to (EmtUnit.DAY to 14), "md15" to (EmtUnit.MILLIDAY to 15),
+            "ud12" to (EmtUnit.MICRODAY to 12), "d6" to (EmtUnit.DAY to 6))
+        for (r in rows) {
+            val ns = r.s("ns").toLong()
+            for ((key, form) in forms) {
+                val (unit, precision) = form
+                assertEquals(r.s(key), EmtDuration.format(ns, unit, precision), "${r.s("ns")} $key")
+                val span = EmtDuration.parse(r.s(key))
+                assertEquals(r.s("parsed_$key"), span.toNanosString(), r.s(key))
+                assertEquals(r.s(key), span.format(unit, precision), r.s(key))
+                assertEquals(span, EmtSpan.ofNanos(span.toNanos()))
+                if (key != "d6") assertEquals(ns, span.toNanos(), r.s(key))
+            }
+        }
+        println("vectors: duration_roundtrip ${rows.size} passed")
+    }
+
+    @Test
+    fun spoken() {
+        val rows = rows("spoken")
+        assertEquals(1000, rows.size)
+        for (r in rows) {
+            assertEquals(r.s("text"), EmtInstant.spokenTime(r.i("millidays")))
+            assertEquals(r.s("text"), EmtInstant.ofUnixDay(0, r.i("millidays") * EmtInstant.NS_PER_MILLIDAY).spokenTime())
+        }
+        assertFailsWith<EmtRangeException> { EmtInstant.spokenTime(1000) }
+        println("vectors: spoken ${rows.size} passed")
     }
 }

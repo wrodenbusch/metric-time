@@ -48,9 +48,12 @@ println(parsed.plusDays(7).plusMillidays(250).formatStamp(3))   // 2026@353.784
 | Day count `mjd61384.534` | `formatMjd(precision = 5)` | `EmtInstant.parse` |
 | Restricted `2026emt346.534` | `formatRestricted(precision = 5)` | `EmtInstant.parse` |
 | URL `2026%40346.534` | `formatUrl(precision = 5)` | `EmtInstant.parseUrl` |
-| Duration `62.5md` | `EmtDuration.format(ns, EmtUnit.MILLIDAY, 1)`, `Duration.toEmtString()` | — |
+| Duration `62.5md` | `EmtDuration.format(ns, EmtUnit.MILLIDAY, 1)`, `Duration.toEmtString()` | `EmtDuration.parse` → `EmtSpan` (`toNanos()`, `toDuration()`) |
+| Spoken "five thirty-four E M T" | `spokenTime()`, `EmtInstant.spokenTime(millidays)` | — |
 
-Fractions are truncated, never rounded. Parsing is strict and throws `EmtFormatException` or
+Fractions are truncated, never rounded. A written value names an interval, and parsing returns the
+earliest nanosecond inside it, so `parse(s)` formats back to `s`, and 14 or more fraction digits carry
+a nanosecond exactly; a stamp with fewer digits is a reading, not a lossless encoding. Parsing is strict and throws `EmtFormatException` or
 `EmtRangeException` (both `IllegalArgumentException`); `parseOrNull` variants return null.
 
 Arithmetic: `plusDays`, `plusWeeks`, `plusMillidays`, `plusNanos`, `plus(Duration)`,
