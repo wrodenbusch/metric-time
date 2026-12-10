@@ -123,7 +123,7 @@ Docker note: run as an arbitrary uid, the SDK dies on a named mutex (`NuGet-Migr
 ## Never executed
 
 - The tray app driven by a person: icon legibility and DPI scaling, the right-click menu, the
-  clipboard items, the "Set clock..." dialog, the UAC prompt and its "No" path, the balloons,
+  clipboard items, the "Set clock..." dialog, the UAC prompt and its "No" path (exit 4 itself was seen from a Basic User token), the balloons,
   the "Start with Windows" registry toggle.
 - `Enable-EmtPrompt` together with oh-my-posh or posh-git.
 - Windows 10/11 desktop editions, ARM64, and a machine that syncs time from the internet rather
