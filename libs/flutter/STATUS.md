@@ -27,8 +27,8 @@ Everything below was run with Flutter 3.44.0 (Dart 3.12.0) in the community
 - Any real device, emulator, browser, or desktop window; real fonts; text scaling; right-to-left
   locales; screen readers themselves (TalkBack, VoiceOver).
 - Golden images on any other Flutter version or host: they may differ by a pixel elsewhere.
-- Flutter versions other than 3.44.0. `pubspec.yaml` says `flutter: ">=3.19.0"` as an estimate; the
-  code uses `Color.withValues`, which older versions lack.
+- Flutter versions other than 3.44.0. `pubspec.yaml` says `flutter: ">=3.27.0"` because the
+  code uses `Color.withValues`; 3.27 itself was not tried.
 - Widgets for the home screen (Android app widgets, iOS WidgetKit) are not part of this package;
   they belong to the native apps.
 - There is no runnable example project, only `example/lib/main.dart`, which the tests build.

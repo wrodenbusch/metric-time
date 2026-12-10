@@ -1,0 +1,12 @@
+{
+  "name": "earthmetrictime-wasm",
+  "version": "0.1.0",
+  "description": "Earth Metric Time: the Rust core compiled to WebAssembly, with a thin JavaScript wrapper",
+  "type": "module",
+  "main": "./emt.mjs",
+  "exports": "./emt.mjs",
+  "files": ["emt.mjs", "emt.wasm"],
+  "homepage": "https://earthmetrictime.com",
+  "license": "UNLICENSED",
+  "private": true
+}

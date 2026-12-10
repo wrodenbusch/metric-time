@@ -1,0 +1,20 @@
+# WebAssembly build of the earthmetrictime core, with a thin JavaScript wrapper in pkg/.
+# Built without wasm-bindgen: the module exports a small C-style interface over one
+# scratch buffer, and pkg/emt.mjs wraps it. Not published.
+[package]
+name = "earthmetrictime-wasm"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+earthmetrictime = { path = "..", default-features = false }
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+strip = true
