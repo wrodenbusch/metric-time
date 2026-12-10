@@ -30,7 +30,8 @@ if [ "$OS" = Linux ]; then
         st=$(systemctl is-active "$s" 2>/dev/null || true); [ "$st" = active ] && echo "   active time service: $s"
     done
 else
-    sudo systemsetup -getusingnetworktime 2>&1 | sed 's/^/   /'
+    nt_before=$(sudo systemsetup -getusingnetworktime 2>&1)
+    echo "$nt_before" | sed 's/^/   /'
 fi
 
 echo "== unprivileged: must fail and change nothing"
@@ -100,10 +101,14 @@ if [ "$OS" = Linux ]; then
         systemctl list-unit-files "$s.service" >/dev/null 2>&1 && sudo systemctl start "$s" 2>/dev/null && echo "   started $s"
     done
 else
-    sudo systemsetup -setusingnetworktime on 2>&1 | sed 's/^/   /'
-    sudo sntp -sS time.apple.com 2>&1 | sed 's/^/   sntp: /'
+    # put the machine back on the true time, then leave network time as it was found
+    sudo sntp -sS time.apple.com >/tmp/sntp.log 2>&1 && echo "   sntp -sS time.apple.com: ok" || echo "   sntp -sS time.apple.com: failed ($(grep -c Timeout /tmp/sntp.log) timeouts; the restore above stands)"
+    case $nt_before in
+        *On*) sudo systemsetup -setusingnetworktime on 2>&1 | sed 's/^/   /' ;;
+        *) echo "   network time was off before the test; left off" ;;
+    esac
     t=$("$EMT" -f unix-ns); m=$(mono)
-    echo "   after sntp the clock is $(( (t - (t0 + m - m0)) / 1000000 )) ms from the pre-test timeline"
+    echo "   afterwards the clock is $(( (t - (t0 + m - m0)) / 1000000 )) ms from the pre-test timeline"
 fi
 "$EMT" -p 5; date -u
 

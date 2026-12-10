@@ -15,7 +15,15 @@ if ($LASTEXITCODE -eq 0 -and (Test-Path $exe)) { Ok "dotnet publish produced $ex
 if ($log -match 'warning ') { Write-Host '   note: the build printed warnings (see above)' }
 "TRAY_EXE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-function ExitOf([string[]]$a) { (Start-Process $exe -ArgumentList $a -Wait -PassThru).ExitCode }
+function SxsEvents {
+    # the loader's own explanation when Windows refuses to start the program
+    Get-WinEvent -LogName Application -MaxEvents 30 -ErrorAction SilentlyContinue |
+        Where-Object { $_.ProviderName -match 'SideBySide|Application Error|\.NET Runtime' } |
+        Select-Object -First 3 | ForEach-Object { Write-Host "   event $($_.ProviderName) $($_.Id): $($_.Message)" }
+}
+function ExitOf([string[]]$a) {
+    try { (Start-Process $exe -ArgumentList $a -Wait -PassThru).ExitCode } catch { Write-Host "   cannot start: $_"; SxsEvents; -1 }
+}
 $c = ExitOf @('--set', '2026@346.534', '--dry-run', '--quiet'); if ($c -eq 0) { Ok 'dry run: exit 0' } else { Bad "dry run: exit $c" }
 $c = ExitOf @('--set', '2025@364', '--quiet');               if ($c -eq 3) { Ok 'a day that does not exist: exit 3' } else { Bad "bad stamp: exit $c" }
 $c = ExitOf @('--bogus', '--quiet');                         if ($c -eq 2) { Ok 'unknown option: exit 2' } else { Bad "usage: exit $c" }

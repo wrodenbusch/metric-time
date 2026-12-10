@@ -1,5 +1,5 @@
 # os/windows/STATUS.md step 9, automated: Task Scheduler triggers from Earth Metric Time,
-# including the open question (is a weekly trigger's day of week evaluated in UTC?) and a
+# including a weekly trigger from a zone where the UTC and local dates differ, and a
 # task that really fires.  Registers and removes tasks named 'EMT test ...' and, on a CI
 # machine only, changes the time ZONE (not the clock) for the weekly question and restores it.
 $ErrorActionPreference = 'Stop'
@@ -22,25 +22,30 @@ Write-Host "   NextRunTime $next = $s; registered StartBoundary $((Get-Scheduled
 if ($s -match '\.250$') { Ok 'Task Scheduler will run it at 250emt' } else { Bad "next run is $s" }
 Unregister-ScheduledTask -TaskName 'EMT test daily' -Confirm:$false
 
-Write-Host '== the open question: weekly trigger, EMT weekday 0 (Monday in UTC), from a zone west of Greenwich'
+# Task Scheduler takes DaysOfWeek on the LOCAL date, so the helper must name the local weekday.
+# Two zones where the UTC date and the local date differ at the chosen EMT time:
+#   Pacific, 100emt = 02:24 UTC Monday = Sunday evening locally;
+#   Tokyo,   900emt = 21:36 UTC Monday = Tuesday morning locally.
 $tz = (Get-TimeZone).Id
-$changed = $false
-if ($env:GITHUB_ACTIONS -eq 'true') { Set-TimeZone -Id 'Pacific Standard Time'; $changed = $true }
-Write-Host "   time zone for this test: $((Get-TimeZone).Id) (was $tz)"
-try {
-    $t = New-EmtScheduledTaskTrigger 100emt -Weekday 0          # 02:24 UTC Monday = Sunday evening in the Pacific zone
-    $t | Format-List * | Out-String | Write-Host
-    Register-ScheduledTask -TaskName 'EMT test weekly' -Trigger $t -Action $a | Out-Null
-    $next = (Get-ScheduledTaskInfo -TaskName 'EMT test weekly').NextRunTime
-    $wd = (Get-EmtDate $next).Weekday
-    $tm = ConvertTo-EmtStamp $next -Form Time
-    Write-Host "   NextRunTime local $next, UTC $($next.ToUniversalTime().ToString('o')); EMT weekday $wd, time $tm"
-    if ($tm -eq '100emt') { Ok 'the weekly task runs at 100emt' } else { Bad "weekly task time is $tm" }
-    if ($wd -eq 0) { Ok 'ANSWER: the weekly task runs on EMT weekday 0: the helper is right as written' }
-    else { Bad "ANSWER: the weekly task would run on EMT weekday $wd, not 0: Task Scheduler applies DaysOfWeek to the LOCAL date" }
-    Unregister-ScheduledTask -TaskName 'EMT test weekly' -Confirm:$false
-} finally {
-    if ($changed) { Set-TimeZone -Id $tz; Write-Host "   time zone restored to $((Get-TimeZone).Id)" }
+foreach ($case in @(@{ Zone = 'Pacific Standard Time'; Time = '100emt' }, @{ Zone = 'Tokyo Standard Time'; Time = '900emt' })) {
+    Write-Host "== weekly trigger, EMT weekday 0 (Monday in UTC) at $($case.Time), from $($case.Zone)"
+    if ($env:GITHUB_ACTIONS -ne 'true') { Write-Host '   skipped: changes the time zone, CI machines only'; continue }
+    Set-TimeZone -Id $case.Zone; [TimeZoneInfo]::ClearCachedData()
+    try {
+        $t = New-EmtScheduledTaskTrigger $case.Time -Weekday 0
+        Write-Host "   DaysOfWeek $($t.DaysOfWeek); StartBoundary $($t.StartBoundary)"
+        Register-ScheduledTask -TaskName 'EMT test weekly' -Trigger $t -Action $a | Out-Null
+        $next = (Get-ScheduledTaskInfo -TaskName 'EMT test weekly').NextRunTime
+        $wd = (Get-EmtDate $next).Weekday
+        $tm = ConvertTo-EmtStamp $next -Form Time
+        Write-Host "   NextRunTime local $next ($($next.DayOfWeek)), UTC $($next.ToUniversalTime().ToString('o')); EMT weekday $wd, time $tm"
+        if ($tm -eq $case.Time) { Ok "the weekly task runs at $($case.Time)" } else { Bad "weekly task time is $tm" }
+        if ($wd -eq 0) { Ok 'the weekly task runs on EMT weekday 0' } else { Bad "the weekly task would run on EMT weekday $wd, not 0" }
+        Unregister-ScheduledTask -TaskName 'EMT test weekly' -Confirm:$false
+    } finally {
+        Set-TimeZone -Id $tz; [TimeZoneInfo]::ClearCachedData()
+        Write-Host "   time zone restored to $((Get-TimeZone).Id)"
+    }
 }
 
 Write-Host '== a task that really fires, 1.5 millidays (130 s) from now'

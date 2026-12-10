@@ -139,7 +139,7 @@ jobs:
           /bin/sh --version | head -1 || true; zsh --version
       - name: "Step 2: the C library - make check (Darwin branch of the Makefile)"
         run: |
-          make -C libs/c check; echo "exit $?"
+          make -C libs/c && make -C libs/c check; echo "exit $?"
           ls -l libs/c/build/libemt.a libs/c/build/libemt.0.dylib libs/c/build/emt.pc
           otool -L libs/c/build/test_shared | sed 's/^/   /'
       - name: "Step 3: the tool - build with Apple clang, exact outputs"
@@ -174,9 +174,11 @@ jobs:
           plutil -lint os/macos/launchd/com.earthmetrictime.example-daily.plist
           sh os/macos/xbar/emt.30s.sh
           [ "$(sh os/macos/xbar/emt.30s.sh --stamp 1796906937)" = 2026@346.533 ] && echo plugin-ok
-          # the plugin's title agrees with the tool (to the second; allow one tick)
-          a=$(sh os/macos/xbar/emt.30s.sh | head -1 | cut -d' ' -f1); b=$(os/cli/build/emt -p 3); echo "plugin $a, emt $b"
-          [ "$a" = "$b" ] || [ "$(sh os/macos/xbar/emt.30s.sh | head -1 | cut -d' ' -f1)" = "$(os/cli/build/emt -p 3)" ]
+          # the plugin's title agrees with the tool (allow one tick). Capture the whole output
+          # first: piping the plugin into head makes its later echo lines die of SIGPIPE.
+          title() { out=$(sh os/macos/xbar/emt.30s.sh); printf '%s\n' "$out" | sed -n '1s/ .*//p'; }
+          a=$(title); b=$(os/cli/build/emt -p 3); echo "plugin $a, emt $b"
+          [ "$a" = "$b" ] || [ "$(title)" = "$(os/cli/build/emt -p 3)" ]
       - name: "Step 6: install and uninstall into a scratch prefix"
         if: ${{ !cancelled() }}
         run: |
@@ -187,7 +189,9 @@ jobs:
           otool -L /tmp/emt-prefix/lib/libemt.0.dylib | sed -n 2p
           # a program linked against the installed dylib, through pkg-config-style flags
           printf '#include <emt.h>\n#include <stdio.h>\nint main(void){char b[EMT_BUFSIZE];emt_format_stamp(b,sizeof b,1796906937600000000LL,3);puts(b);return 0;}\n' > /tmp/t.c
-          cc /tmp/t.c -I/tmp/emt-prefix/include -L/tmp/emt-prefix/lib -lemt -o /tmp/t && [ "$(/tmp/t)" = "2026@346.534" ] && echo "linked against the installed libemt: ok"
+          cc /tmp/t.c -I/tmp/emt-prefix/include -L/tmp/emt-prefix/lib -lemt -o /tmp/t
+          otool -L /tmp/t | sed 's/^/   /'
+          got=$(/tmp/t); echo "program linked against the installed libemt prints: $got"; [ "$got" = "2026@346.534" ]
           make -C os/cli uninstall PREFIX=/tmp/emt-prefix && make -C libs/c uninstall PREFIX=/tmp/emt-prefix
           left=$(find /tmp/emt-prefix \( -type f -o -type l \)); echo "left after uninstall: '${left}'"; [ -z "$left" ]
       - name: "Step 10: zsh prompt helper"

@@ -34,8 +34,15 @@ if ! launchctl bootstrap "$dom" "$DST" 2>/tmp/bootstrap.err; then
     launchctl bootstrap "$dom" "$DST" || bad "launchctl bootstrap failed in both domains"
 fi
 ok "agent loaded into $dom; it will run its job at $target"
+# Right after bootstrap launchd may still report "state = xpcproxy" (the process is being
+# spawned; seen on macos-26): give it up to 10 s to reach "running".
+for i in 1 2 3 4 5 6 7 8 9 10; do
+    st=$(launchctl print "$dom/$LABEL" | grep -E '^\s*state ' | head -1)
+    case $st in *running*) break ;; esac
+    python3 -c 'import time; time.sleep(1)'
+done
 launchctl print "$dom/$LABEL" | grep -E '^\s*(state|pid|runs|last exit code) ' | sed 's/^/   /'
-case $(launchctl print "$dom/$LABEL" | grep -E '^\s*state ') in *running*) ok "state = running (waiting inside emt at --wait)" ;; *) bad "agent is not running" ;; esac
+case $st in *running*) ok "state = running after ${i} check(s) (waiting inside emt at --wait)" ;; *) bad "agent is not running: $st" ;; esac
 
 "$EMT" at --wait "$target+0.25md" -- true          # one blocking wait: until ~21 s after the instant
 

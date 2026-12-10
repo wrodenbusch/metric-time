@@ -732,7 +732,7 @@ function ConvertTo-EmtTriggerTime {
 function New-EmtScheduledTaskTrigger {
     <#
     .SYNOPSIS
-    WINDOWS ONLY, UNTESTED. Creates a Task Scheduler trigger for "every day at 250emt" or
+    WINDOWS ONLY. Creates a Task Scheduler trigger for "every day at 250emt" or
     "every EMT weekday N at 250emt", pinned to UTC so that daylight saving does not move it.
     .EXAMPLE
     $t = New-EmtScheduledTaskTrigger 250emt
@@ -751,8 +751,12 @@ function New-EmtScheduledTaskTrigger {
     if ($PSBoundParameters.ContainsKey('Weekday')) { $args2.Weekday = $Weekday }
     $tt = ConvertTo-EmtTriggerTime @args2
     if ($PSBoundParameters.ContainsKey('Weekday')) {
-        # the day of week is taken in UTC, where the EMT day lives
-        $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $tt.NextUtc.UtcDateTime.DayOfWeek -At $tt.NextLocal
+        # Task Scheduler applies DaysOfWeek to the LOCAL date of the trigger instant, even when
+        # StartBoundary is written in UTC (observed on Windows Server 2025: EMT weekday 0 at
+        # 100emt from the Pacific zone ran on EMT weekday 1 when the UTC weekday was passed).
+        # So pass the local weekday of the next run. If daylight saving later moves that
+        # instant across local midnight the weekday shifts with it; re-create the trigger then.
+        $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $tt.NextLocal.DayOfWeek -At $tt.NextLocal
     } else {
         $trigger = New-ScheduledTaskTrigger -Daily -At $tt.NextLocal
     }
