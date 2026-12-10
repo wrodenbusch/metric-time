@@ -101,6 +101,8 @@ public final class KotlinBatch {
                 int y = intArg(f[1]);
                 return EmtCalendar.INSTANCE.yearStart(y) + " " + EmtCalendar.INSTANCE.yearLength(y);
             }
+            case "native": // EMT -> java.time.Instant -> EMT, through the JVM adapter (JavaTime.kt)
+                return com.earthmetrictime.EmtJavaTime.toEmtInstant(com.earthmetrictime.EmtJavaTime.toJavaInstant(I.ofUnixNanosString(f[1]))).formatStamp(18);
             case "fromfields":
                 return I.of(intArg(f[1]), intArg(f[2]), longArg(f[3])).toUnixNanosString();
             default: return "ERR";
