@@ -70,6 +70,31 @@ class ActiveSupportTest < Minitest::Test
     assert_raises(ArgumentError) { E::Duration.from_active_support(1.year) }
   end
 
+  def test_to_active_support_duration_is_exact_and_inverts
+    assert_equal 90.minutes, E.parse_duration("62.5md").to_active_support
+    assert_equal 1.day, E::Duration.days(1).to_active_support
+    assert_equal(-36.hours, E.parse_duration("-1.5d").to_active_support)
+    asd = E::Duration.new(1_500_000_001).to_active_support
+    assert_instance_of ActiveSupport::Duration, asd
+    assert_equal Rational(1_500_000_001, 1_000_000_000), asd.value
+    refute_kind_of Float, asd.value
+    assert_kind_of Integer, E::Duration.seconds(5).to_active_support.value
+    assert_equal [:seconds], asd.parts.keys
+    # every duration in the vectors survives the round trip to the nanosecond
+    rows = Vectors["duration_roundtrip"]
+    assert_equal 200, rows.size
+    rows.each do |r|
+      d = E::Duration.new(Integer(r["ns"], 10))
+      assert_equal d, E::Duration.from_active_support(d.to_active_support), r["ns"]
+    end
+    Vectors["duration_ok"].each do |c|
+      d = E.parse_duration(c["input"])
+      assert_equal d, E::Duration.from_active_support(d.to_active_support), c["input"]
+    end
+    t = Time.utc(2026, 12, 10)
+    assert_equal Time.utc(2026, 12, 10, 12), t + E.parse_duration("500md").to_active_support
+  end
+
   if EMT_RAILS_AVAILABLE
     class Unguarded
       include ActiveModel::Model

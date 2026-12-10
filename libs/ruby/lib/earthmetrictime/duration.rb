@@ -17,7 +17,10 @@ module EarthMetricTime
 
     # "0.0625d", "62.5md", "10ud" ("10µd"), "-1.5d" -> Duration. Strict (SPEC section 3, draft 3):
     # no whitespace, no "+", no leading zeros beyond a single 0, at most 18 fraction digits.
-    # The result is whole nanoseconds truncated toward zero. Raises ParseError otherwise.
+    # The result is whole nanoseconds found by the same rule as for instants, applied to the
+    # magnitude (draft 5): the smallest magnitude inside the written interval, else truncated
+    # toward zero. So Duration.parse(s).format(unit, p) == s, and 14 fraction digits of a day
+    # carry a nanosecond duration exactly. Raises ParseError otherwise.
     def self.parse(string)
       new(parse_ns(string))
     end
@@ -41,9 +44,8 @@ module EarthMetricTime
       f ||= ""
       raise ParseError, "non-canonical duration #{string.inspect}" if n.length > 1 && n.start_with?("0")
 
-      # Divide the non-negative magnitude, then apply the sign: Integer#/ floors, and the
-      # result must be truncated toward zero.
-      magnitude = Integer(n + f, 10) * NS_PER_DAY / (UNITS.fetch(unit) * 10**f.length)
+      # The earliest rule on the non-negative magnitude, then the sign.
+      magnitude = Format.earliest(Integer(n + f, 10), UNITS.fetch(unit) * 10**f.length)
       sign.empty? ? magnitude : -magnitude
     end
 

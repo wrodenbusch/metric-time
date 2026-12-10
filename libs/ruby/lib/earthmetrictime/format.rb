@@ -70,6 +70,27 @@ module EarthMetricTime
       c * scale < (units + 1) * NS_PER_DAY ? c : units * NS_PER_DAY / scale
     end
 
+    ONES = %w[zero one two three four five six seven eight nine ten eleven twelve thirteen
+              fourteen fifteen sixteen seventeen eighteen nineteen].freeze
+    TENS = %w[_ _ twenty thirty forty fifty sixty seventy eighty ninety].freeze
+
+    # English spoken form of a three-digit time (SPEC section 3, draft 4): 534 -> "five thirty-four
+    # E M T". The first digit as a word, then the last two digits as a number: "00" is "hundred",
+    # "0n" is "oh n".
+    def spoken(millidays)
+      Calendar.int!(millidays, "millidays")
+      raise RangeError, "millidays out of range (0..999): #{millidays}" unless millidays >= 0 && millidays <= 999
+
+      h, r = millidays.divmod(100)
+      tail =
+        if r.zero? then "hundred"
+        elsif r < 10 then "oh #{ONES[r]}"
+        elsif r < 20 then ONES[r]
+        else TENS[r / 10] + ((r % 10).zero? ? "" : "-#{ONES[r % 10]}")
+        end
+      "#{ONES[h]} #{tail} E M T"
+    end
+
     def frac_to_ns(digits)
       return 0 if digits.nil? || digits.empty?
 

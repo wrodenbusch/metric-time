@@ -1,15 +1,16 @@
 # Status — libs/ruby (`earthmetrictime` gem 0.1.0)
 
-Verified on 2026-12-10 in official Docker images on Linux x86_64, against vectors `1.0-draft3`
-(earliest-instant parsing from draft 2; duration parsing from draft 3). Nothing was published.
+Verified on 2026-12-10 in official Docker images on Linux x86_64, against vectors `1.0-draft5`
+(earliest-instant parsing from draft 2; duration parsing from draft 3; spoken form from draft 4;
+earliest rule for durations from draft 5). Nothing was published.
 
 ## What was run
 
 | Command (from `libs/ruby`, repo root mounted) | Ruby | Result |
 |---|---|---|
-| `bundle install && bundle exec rake test` | 3.3, minitest 5.27.0, activesupport + activemodel + activerecord + railties 8.1.4.1, sqlite3 2.10.2 | 57 runs, 475 462 assertions, 0 failures, 0 errors, 0 skips |
-| `ruby -w -Ilib -Itest -e 'Dir["test/*_test.rb"].sort.each { \|f\| require "./" + f }'` (no Bundler, no gems) | 2.7 | 57 runs, 442 483 assertions, 0 failures, 0 errors, **14 skips** (the 5 ActiveSupport/ActiveModel tests and the 9 attribute-type/Railtie tests: gems absent) |
-| `gem build earthmetrictime.gemspec`, `gem install --local`, a script using the installed gem outside the source tree (stamp, time, `parse_duration`) | 3.3 | built, installed, printed the expected output; `EarthMetricTime::Railtie` is not defined outside Rails |
+| `bundle install && bundle exec rake test` | 3.3, minitest 5.27.0, activesupport + activemodel + activerecord + railties 8.1.4.1, sqlite3 2.10.2 | 61 runs, 481 534 assertions, 0 failures, 0 errors, 0 skips |
+| `ruby -w -Ilib -Itest -e 'Dir["test/*_test.rb"].sort.each { \|f\| require "./" + f }'` (no Bundler, no gems) | 2.7 | 61 runs, 448 328 assertions, 0 failures, 0 errors, **15 skips** (the 6 ActiveSupport/ActiveModel tests and the 9 attribute-type/Railtie tests: gems absent) |
+| `gem build earthmetrictime.gemspec`, `gem install --local`, a script using the installed gem outside the source tree (stamp, time, `spoken`, `parse_duration`) | 3.3 | built, installed, printed the expected output; `EarthMetricTime::Railtie` is not defined outside Rails |
 
 ## Vector coverage (`../../vectors/vectors.json`, read from the file, nothing copied)
 
@@ -27,7 +28,14 @@ Verified on 2026-12-10 in official Docker images on Linux x86_64, against vector
   `durations` 9/9. The test asserts each of these counts, so a truncated file fails.
 - `duration_ok` (spec draft 3): **17/17** parse to the row's nanoseconds (also when the same text
   arrives in ISO-8859-1 or UTF-16); `duration_bad`: **20/20** rejected with `ParseError`. Every
-  string in `durations` parses back to the same reading.
+  string in `durations` parses back to the same reading, and each of its 9 values parses back
+  exactly from 14 or more fraction digits of a day.
+- `duration_roundtrip` (spec draft 5): **200/200 rows**, five forms each (`d18`, `d14`, `md15`,
+  `ud12`, `d6`): format equals the row, parse equals `parsed_*`, `format(parse(s)) == s`.
+- `spoken` (spec draft 4): **1000/1000**, through `EarthMetricTime.spoken(millidays)` and through
+  `Instant#spoken` on an instant inside each milliday.
+- `ActiveSupport::Duration` (Ruby 3.3 run only): `to_active_support` then `from_active_support`
+  gives back the same nanoseconds on all 200 `duration_roundtrip` rows and all 17 `duration_ok` rows.
 - Adapters, on all 6 576 rows each: `Time` round trip; `Date` round trip (to the UTC day);
   `DateTime` round trip (also via a +05:45 offset); `ActiveSupport::TimeWithZone` round trip
   (Ruby 3.3 only).
@@ -72,9 +80,10 @@ Verified on 2026-12-10 in official Docker images on Linux x86_64, against vector
   `:time` storage should behave the same, microseconds floored, but that is an expectation).
 - No JSON serializer is provided. A lossless text encoding is `stamp(14)` or more digits (18
   maximum); the default `to_s` is 5 digits and is a reading, not a lossless encoding.
-- A written duration is never a guaranteed-lossless encoding: format and parse both truncate toward
-  zero, so `parse_duration(d.format(:d, 18))` is `d` or 1 ns short of it (asserted). This follows
-  the reference; durations have no "earliest instant" rule.
+- `to_active_support` builds a seconds-only `ActiveSupport::Duration` holding an Integer or a
+  Rational. Arithmetic with it was checked only as `Time + duration` on one case; how every
+  ActiveSupport API treats a Rational-valued duration was not explored.
+- `spoken` is English only.
 - Not published to rubygems.org; the install line in the README is therefore untested against the
   registry.
 

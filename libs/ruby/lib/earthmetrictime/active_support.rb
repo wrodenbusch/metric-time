@@ -56,6 +56,15 @@ module EarthMetricTime
       end
       new((total * 1_000_000_000).truncate)
     end
+
+    # This duration as an ActiveSupport::Duration made of seconds only, exact to the nanosecond:
+    # whole seconds are an Integer, anything else a Rational (never a Float), so
+    # Duration.from_active_support(d.to_active_support) == d for every duration.
+    def to_active_support
+      whole, rem = @ns.abs.divmod(1_000_000_000)
+      value = rem.zero? ? whole : Rational(@ns.abs, 1_000_000_000)
+      ::ActiveSupport::Duration.seconds(@ns.negative? ? -value : value)
+    end
   end
 end
 

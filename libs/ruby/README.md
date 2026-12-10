@@ -48,7 +48,7 @@ never affect the result: EMT has one clock for the whole Earth.
 | `DateTime` | `EarthMetricTime.at(dt)`, `Instant.from_datetime(dt)` | `instant.to_datetime` | Offset is normalised to UTC; returns offset 0. |
 | `ActiveSupport::TimeWithZone` | `EarthMetricTime.at(twz)`, `twz.to_emt`¹ | `instant.in_time_zone`¹ | ¹ after `require "earthmetrictime/active_support"`. |
 | ActiveModel / ActiveRecord attribute | `attribute :at, :emt_instant`² | reads back an `Instant` | ² registered automatically in a Rails app; see "Rails" below. |
-| `ActiveSupport::Duration` | `Duration.from_active_support(90.minutes)`¹ | – | Months and years are refused: they have no fixed length. |
+| `ActiveSupport::Duration` | `Duration.from_active_support(90.minutes)`¹ | `duration.to_active_support`¹ | Exact to the nanosecond both ways (seconds as an Integer or Rational, never a Float). Months and years are refused: they have no fixed length. |
 | Unix time | `Instant.from_unix_ns`, `from_unix_us`, `from_unix_ms`, `from_unix_seconds(s, ns = 0)` | `unix_ns`, `unix_ms`, `unix_seconds` | Integers only. A `Float` raises `TypeError`. |
 | MJD | `Instant.from_mjd_day(day, ns_of_day = 0)`, `parse("mjd61384.534")` | `mjd_day`, `mjd(precision)` | |
 | The clock | `EarthMetricTime.now`, `EarthMetricTime.current` | – | `current` uses `Time.current` under ActiveSupport, so `travel_to` applies. Never sets the clock. |
@@ -114,10 +114,21 @@ EarthMetricTime::Duration.parse("-1.5d").ns    # => -129_600_000_000_000
 ```
 
 There is no year-length duration. `parse_duration` reads `-?DIGITS[.DIGITS](d|md|ud|µd)` strictly
-(no whitespace, no `+`, no leading zeros, at most 18 fraction digits) and truncates toward zero to
-the nanosecond; formatting writes `ud`, never `µd`. Unlike a stamp, a written duration is always a
-reading: both directions truncate, so `parse_duration(d.format(:d, 18))` can be 1 ns short of `d`.
-Store `duration.ns` when a duration must be exact.
+(no whitespace, no `+`, no leading zeros, at most 18 fraction digits); formatting writes `ud`,
+never `µd`. Parsing follows the same rule as for instants, applied to the magnitude: the smallest
+magnitude inside the written interval, else truncated toward zero. So
+`parse_duration(s).format(unit, p) == s`, and **14 or more fraction digits of a day carry a
+nanosecond duration exactly** (`d.format(:d, 14)`, `d.format(:md, 11)`, `d.format(:ud, 8)`).
+
+## Spoken form
+
+```ruby
+EarthMetricTime.spoken(534)     # => "five thirty-four E M T"
+t.spoken                        # the instant's whole millidays, truncated
+```
+
+English only: the first digit as a word, then the last two as a number (`500` "five hundred",
+`505` "five oh five", `041` "zero forty-one"). `spoken` raises `RangeError` outside 0..999.
 
 ## Rails
 

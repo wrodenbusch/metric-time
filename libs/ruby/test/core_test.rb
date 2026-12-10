@@ -110,14 +110,17 @@ class CoreTest < Minitest::Test
     assert_equal 371, T.year_length
   end
 
-  def test_parse_duration_is_strict_and_truncates_toward_zero
+  def test_parse_duration_is_strict_and_uses_the_earliest_rule_on_the_magnitude
     assert_equal 5_400_000_000_000, E.parse_duration("0.0625d").ns
     assert_equal(-5_400_000_000_000, E.parse_duration("-62.5md").ns)
-    # 0.000000000000001d is 0.0864 ns: toward zero on both sides, never -1
+    # 0.000000000000001d names [0.0864, 0.1728) ns, which holds no nanosecond: toward zero, never -1
     assert_equal 0, E.parse_duration("0.000000000000001d").ns
     assert_equal 0, E.parse_duration("-0.000000000000001d").ns
-    assert_equal 1, E.parse_duration("0.00000000000002d").ns
-    assert_equal(-1, E.parse_duration("-0.00000000000002d").ns)
+    # 0.00000000000002d names [1.728, 2.592) ns: the smallest magnitude inside is 2, on both sides
+    assert_equal 2, E.parse_duration("0.00000000000002d").ns
+    assert_equal(-2, E.parse_duration("-0.00000000000002d").ns)
+    assert_equal 1, E.parse_duration("0.00000000000001d").ns
+    assert_equal(-1, E.parse_duration("-0.00000000000001d").ns)
     assert_equal 864_000_000, E.parse_duration("10\u00B5d").ns
     ["10\u03BCd", "1d\n", "\uFF11d", "1d".b + "\xFF".b, nil, 1, :"1d", 1.5].each do |bad|
       assert_raises(E::ParseError, bad.inspect) { E.parse_duration(bad) }
@@ -135,5 +138,15 @@ class CoreTest < Minitest::Test
 
   def test_pattern_matching_keys
     assert_equal({ week_year: 2026, day: 346 }, T.deconstruct_keys(nil).slice(:week_year, :day))
+  end
+  def test_spoken
+    assert_equal "five thirty-four E M T", E.spoken(534)
+    assert_equal "five thirty-four E M T", E.parse("2026@346.534").spoken
+    assert_equal "zero hundred E M T", E.parse("2026@346").spoken
+    assert_equal "nine ninety-nine E M T", E.parse("2026@346.9999").spoken # truncated, not rounded
+    assert_equal "five oh five E M T", E.spoken(505)
+    assert_equal "zero forty-one E M T", E.spoken(41)
+    [-1, 1000].each { |n| assert_raises(RangeError) { E.spoken(n) } }
+    [534.0, "534", nil].each { |n| assert_raises(TypeError) { E.spoken(n) } }
   end
 end

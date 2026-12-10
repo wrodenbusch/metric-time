@@ -194,6 +194,11 @@ module EarthMetricTime
       Format.time(@ns_of_day, precision)
     end
 
+    # The time alone as spoken in English: "five thirty-four E M T" (whole millidays, truncated).
+    def spoken
+      Format.spoken(millidays)
+    end
+
     # ".534": clock faces only.
     def clock(precision = 3)
       Format.clock(@ns_of_day, precision)

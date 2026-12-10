@@ -167,11 +167,42 @@ class VectorsTest < Minitest::Test
         assert_operator back.abs, :<=, ns.abs, c[k]
         assert_equal c[k], E::Duration.new(back).format(k[/[a-z]+/].to_sym, Integer(k[/[0-9]+/])), c[k] unless ns.negative? && back.zero?
       end
-      # Both directions truncate toward zero, so (unlike an instant's stamp) no precision is
-      # guaranteed lossless: at 18 digits the reading comes back at most 1 ns short.
-      back18 = E.parse_duration(d.format(:d, 18)).ns
-      assert_includes [0, 1], ns.abs - back18.abs, c["ns"]
-      assert_equal ns <=> 0, back18 <=> 0 unless back18.zero?
+      # Draft 5: 14 or more fraction digits of a day carry a nanosecond duration exactly.
+      [[:d, 14], [:d, 18], [:md, 11], [:md, 15], [:ud, 8], [:ud, 12]].each do |unit, p|
+        assert_equal ns, E.parse_duration(d.format(unit, p)).ns, "#{c['ns']} #{unit} #{p}"
+      end
+    end
+  end
+
+  # SPEC draft 5: duration parsing uses the earliest rule on the magnitude.
+  def test_duration_roundtrip_section
+    rows = Vectors["duration_roundtrip"]
+    assert_equal 200, rows.size
+    forms = { "d18" => [:d, 18], "d14" => [:d, 14], "md15" => [:md, 15], "ud12" => [:ud, 12], "d6" => [:d, 6] }
+    rows.each do |r|
+      ns = Integer(r["ns"], 10)
+      d = E::Duration.new(ns)
+      forms.each do |k, (unit, p)|
+        s = r.fetch(k)
+        want = Integer(r.fetch("parsed_#{k}"), 10)
+        assert_equal s, d.format(unit, p), "#{r['ns']} #{k}"
+        back = E.parse_duration(s)
+        assert_equal want, back.ns, s
+        assert_equal s, back.format(unit, p), s # format(parse(s)) == s
+        assert_equal ns, want, s unless k == "d6" # the long forms are lossless
+      end
+    end
+  end
+
+  # SPEC draft 4: the spoken English form of every three-digit time.
+  def test_spoken_section
+    rows = Vectors["spoken"]
+    assert_equal 1000, rows.size
+    assert_equal (0..999).to_a, rows.map { |r| r["millidays"] }
+    rows.each do |r|
+      md = r["millidays"]
+      assert_equal r["text"], E.spoken(md), md.to_s
+      assert_equal r["text"], E::Instant.from_unix_ns(md * 86_400_000_000 + 86_399_999).spoken, md.to_s
     end
   end
 
@@ -229,6 +260,6 @@ class VectorsTest < Minitest::Test
   end
 
   def test_spec_version
-    assert_equal "1.0-draft3", Vectors.fetch("spec_version")
+    assert_equal "1.0-draft5", Vectors.fetch("spec_version")
   end
 end

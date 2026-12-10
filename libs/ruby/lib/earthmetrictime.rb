@@ -57,10 +57,16 @@ module EarthMetricTime
     Format.parse_time(string)
   end
 
-  # "0.0625d", "62.5md", "10ud", "-1.5d" -> EarthMetricTime::Duration (strict; truncated toward
-  # zero to the nanosecond).
+  # "0.0625d", "62.5md", "10ud", "-1.5d" -> EarthMetricTime::Duration (strict; the smallest
+  # magnitude inside the written interval, so parse_duration(s).format(unit, p) == s).
   def parse_duration(string)
     Duration.parse(string)
+  end
+
+  # English spoken form of whole millidays 0..999: spoken(534) -> "five thirty-four E M T".
+  # Raises RangeError outside 0..999 and TypeError for a non-Integer.
+  def spoken(millidays)
+    Format.spoken(millidays)
   end
 
   # Integer nanoseconds of the day -> "534emt".
