@@ -25,7 +25,11 @@ import java.time.DateTimeException;
  * (or longer) stamps; below 14 digits that is a reading, not a lossless encoding.
  * {@link #lossless()} writes the exact instant as a decimal string of Unix nanoseconds instead.
  * The deserializer accepts stamps of any precision, the restricted and day-count forms and
- * Unix-nanosecond strings, whichever way the module was configured.
+ * Unix-nanosecond strings, whichever way the module was configured. Unix-nanosecond strings
+ * longer than 26 digits, or with leading zeros, are refused.
+ *
+ * <p>For JSON structured logs, prefer {@link #lossless()}: a stamp such as {@code 2026@346.534}
+ * looks like an e-mail address, and e-mail-redacting log scrubbers may delete it (SPEC 4.3).
  *
  * <p>Registered for {@code ObjectMapper.findAndRegisterModules()} with the default settings.
  */
