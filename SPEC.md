@@ -1,4 +1,4 @@
-# Earth Metric Time — Specification 1.0 (draft 3)
+# Earth Metric Time — Specification 1.0 (draft 4)
 
 Earth Metric Time (EMT) writes any instant as plain decimal numbers that every person on
 Earth reads the same way: a year, a day number, and the fraction of the day elapsed.
@@ -95,7 +95,11 @@ Rules:
 - Durations parse as `-?DIGITS[.DIGITS](d|md|ud|µd)`: no whitespace, no leading zeros beyond a
   single `0`, at most 18 fraction digits, result in signed nanoseconds truncated toward zero.
   Formatting writes `ud`, never `µd`.
-- Spoken English: `534emt` is "five thirty-four E-M-T"; the suffix is always said.
+- Spoken English (optional for libraries; applications that speak a time must match the `spoken`
+  vectors): the first digit as a word, then the last two digits as a number, then the letters
+  E, M, T — `534emt` is "five thirty-four E M T". A final `00` is "hundred" (`500` "five hundred",
+  `000` "zero hundred"); `0n` is "oh n" (`505` "five oh five"); a leading `0` is "zero"
+  (`041` "zero forty-one"). The suffix is always said.
 
 ## 4. Interoperability hazards (normative guards)
 

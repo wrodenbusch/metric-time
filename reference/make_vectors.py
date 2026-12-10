@@ -86,7 +86,7 @@ for ns in [0, 1, 86_400_000_000, 5_400_000_000_000, D, D * 7, -5_400_000_000_000
                  "md1": e.format_duration(ns, "md", 1), "md0": e.format_duration(ns, "md", 0), "ud0": e.format_duration(ns, "ud", 0)})
 
 out = {
-    "spec_version": "1.0-draft3",
+    "spec_version": "1.0-draft4",
     "notes": "All big integers are decimal strings. Fractions are truncated. See SPEC.md.",
     "instants": rows,
     "parse_ok": [{"input": s, "unix_ns": str(e.parse(s))} for s in parse_ok],
@@ -100,6 +100,7 @@ out = {
     "roundtrip": rt,
     "duration_ok": [{"input": x, "ns": str(e.parse_duration(x))} for x in dur_ok],
     "duration_bad": dur_bad,
+    "spoken": [{"millidays": k, "text": e.spoken(k)} for k in range(1000)],
 }
 for s in parse_bad:
     try: e.parse(s)
