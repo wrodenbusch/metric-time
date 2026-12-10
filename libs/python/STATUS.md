@@ -1,26 +1,48 @@
 # Status: libs/python (`earthmetrictime` 0.1.0)
 
+The Python library implements specification draft 6 in full, including the 1-based week and
+quarter labels, dates in words, strict reading of them, and recurrences, and passes every section
+of `vectors/vectors.json`: 151 tests passed, none skipped, on Python 3.9 with the oldest supported
+versions of every integration, on 3.12, and on 3.14 with the newest. The sdist and wheel build
+cleanly and pass `twine check --strict`; nothing has been uploaded to PyPI.
+
 Everything below was run on the build machine (Linux x86-64) on 2026-12-10 against specification
-draft 5. Nothing here is published; nothing was uploaded to PyPI.
+draft 6 (`SPEC_VERSION = "1.0-draft6"`).
 
 ## What was run, and what passed
 
 | Environment | Result |
 |---|---|
-| Python 3.12.3 (local venv): numpy 2.5.5, pandas 3.1.2, arrow 1.4.0, pendulum 3.3.0, dateutil, Django 6.1.4, DRF 3.18.3, pydantic 2.14.4, SQLAlchemy 2.1.10, Jinja2 3.1.6, email-validator, validators | **118 passed, 0 skipped** |
-| Python 3.9.25 (`python:3.9-slim`), oldest claimed versions of everything: numpy 1.21.6, pandas 1.5.3, arrow 1.0.3, dateutil 2.8.2, pendulum 3.2.0, Django 4.2.30, DRF 3.14.0, pydantic 2.4.2, SQLAlchemy 2.0.59, Jinja2 3.0.3 | **118 passed, 0 skipped** |
-| Python 3.12.16 (`python:3.12-slim`), frameworks only, Django 5.1.15 (the last line that accepts stamps as e-mail) | **87 passed**, 10 skipped (numpy, pandas, arrow, pendulum, dateutil not installed) |
-| Python 3.14.11 (`python:3.14-slim`), current versions of everything (Django 6.1.4) | **118 passed, 0 skipped** |
-| Python 3.9, 3.12 and 3.14, core only, no optional dependency installed | **59 passed**, 29 skipped on each |
+| Python 3.12.3, fresh venv, the built wheel installed as `earthmetrictime[all,test]` (current releases of every integration) | **151 passed, 0 skipped** |
+| Python 3.9.25 (`python:3.9-slim`), the built wheel, oldest claimed versions of everything: numpy 1.21.6, pandas 1.5.3, arrow 1.0.3, dateutil 2.8.2, pendulum 3.2.0, Django 4.2.30, DRF 3.14.0, pydantic 2.4.2, SQLAlchemy 2.0.59, Jinja2 3.0.3 | **151 passed, 0 skipped** |
+| Python 3.12.16 (`python:3.12-slim`), the built wheel, frameworks only, Django 5.1.15 (the last line that accepts stamps as e-mail) | **119 passed**, 10 skipped (numpy, pandas, arrow, pendulum, dateutil not installed) |
+| Python 3.14.11 (`python:3.14-slim`), the built wheel as `earthmetrictime[all,test]` | **151 passed, 0 skipped** |
+| Python 3.9 and 3.14, the built wheel, core only, no optional dependency installed | **91 passed**, 29 skipped on each (the integration tests) |
 | `mypy --strict` over `src/earthmetrictime` (22 files), Python 3.12 | no issues. pandas, arrow, pendulum, dateutil, Django and DRF are treated as untyped; for `earthmetrictime.django.*` the rules against subclassing and decorating with untyped objects are switched off |
 
-The Docker runs install the package with `pip install .` (so the wheel build, the `py.typed`
-marker and the `emt-py` entry point are exercised) and run the suite against the installed copy.
+Every run installs the wheel built from a clean copy of this directory (so the `py.typed` marker
+and the `emt-py` entry point are exercised) and runs the repository's test suite against the
+installed copy. `pip install ".[all,test]"` installs everything the suite needs: nothing skips.
+
+## Packaging (dry run only; nothing uploaded)
+
+- `python -m build` from a clean copy (no `build/`, `dist/` or `*.egg-info` present): sdist and
+  wheel built with no warnings; `twine check --strict` PASSED on both.
+- Metadata: `License-Expression: MIT OR Apache-2.0` (PEP 639); `LICENSE-MIT` and
+  `LICENSE-APACHE` are inside the wheel (`.dist-info/licenses/`) and the sdist. Project URLs:
+  homepage https://earthmetrictime.com, source, issues and documentation on
+  https://github.com/wrodenbusch/metric-time. All classifiers checked against `trove-classifiers`.
+- The sdist contains the library only; the tests are pruned (`MANIFEST.in`) because they read the
+  repository's `vectors/vectors.json` and `reference/emt_ref.py`.
+- The name `earthmetrictime` was free on PyPI when the release review checked it (2026-12-10).
 
 ## Vectors (`vectors/vectors.json`, read in full from the repository, never copied)
 
 - `instants`: all 6 576 rows, all 9 fields and all 14 written forms, through the functions and
   through the `EMT` class; plus the round-trip law on the 9 parseable forms of each row.
+- Draft 6 (SPEC section 3a): `words` 377 rows (all six labels and all six written styles, through
+  the functions and the `EMT` class, and every style but `display` read back), `words_bad` 17
+  (all rejected), `recur_quarter` 60, `recur_year` 25, `next_quarterly` 60.
 - `parse_ok` 29, `parse_bad` 41 (all rejected), `parse_url_ok` 3, `time_ok` 9, `time_bad` 17
   (all rejected), `years` 863, `plus_years` 9 (clamp and raise), `durations` 9,
   `roundtrip` 407 (12, 14 and 18 digits, stamp and MJD, `time18`), `duration_ok` 17,
@@ -48,7 +70,10 @@ marker and the `emt-py` entry point are exercised) and run the suite against the
 - **SQLAlchemy 2** (`EMTDateTime`, `EMTNanoseconds`) on in-memory SQLite: 5 297 vector rows
   through both types, comparisons and ordering in queries, literal rendering.
   **PostgreSQL and other dialects were not run.** SQLAlchemy 1.4 is not supported.
-- **Jinja2** filters, with autoescape on. Flask itself was not run.
+- **Jinja2** filters (including `emt_words`), with autoescape on. Flask itself was not run.
+- **pandas** `.emt` accessor: `iso_week`, `iso_weekday`, `quarter_number`, `week_of_quarter`
+  (nullable `Int64`, `<NA>` in the leap week), `weekday_name` and `words(style)` compared with the
+  scalar core on all 5 297 representable vector instants.
 - **`logging`**: `EMTFormatter` and `EMTJsonFormatter` keep ISO 8601 UTC as the primary timestamp
   and add the stamp as its own field; a test shows a typical e-mail scrubber deleting the stamp
   and leaving the ISO timestamp.
@@ -75,11 +100,33 @@ stamp on every version; `is_stamp()` is the framework-free guard.
   this parser and the reference must accept or reject together.
 - The vectorised numpy formatter is compared with the scalar core at all 19 precisions; the bulk
   parser is compared with the scalar parser on valid columns and on 1 500 corrupted ones.
+- Draft 6 against the reference: labels and all six styles on 3 000 random days in years
+  −3000…12000; the three recurrence functions on 3 000 random cases; `parse_words` on 20 000
+  randomly mutated valid forms, accepting and rejecting together with the reference.
 - Every doctest in the package and every `pycon` block in `README.md` is executed.
 - SPEC §4 ("not an e-mail"): `email-validator`, `validators`, Django's `EmailValidator` /
   `URLValidator` and pydantic's `EmailStr` / `AnyUrl` **reject** `2026@346.534`, `2026@046.534`
   and `2026@100.5` (asserted). `email.utils.parseaddr` and the usual sign-up regex **accept**
   them (also asserted, as the documented hazard); `is_stamp()` is the guard.
+
+## Before uploading (owner steps)
+
+Everything up to the upload is done. What remains needs the owner:
+
+1. **TODO(owner): PyPI account and credentials.** Create the `earthmetrictime` project on PyPI,
+   preferably with Trusted Publishing from the GitHub repository (no stored token); otherwise an
+   API token scoped to this project.
+2. **TODO(owner): maintainer contact (optional).** `pyproject.toml` lists only
+   "Earth Metric Time contributors". If PyPI should show a contact, add
+   `maintainers = [{ name = "...", email = "..." }]` (marked in `pyproject.toml`).
+3. Build from a fresh clone, never from a working tree (setuptools reuses a stale `build/lib`):
+   ```
+   git clone https://github.com/wrodenbusch/metric-time && cd metric-time/libs/python
+   python -m pip install build twine && python -m build
+   unzip -l dist/*.whl            # expect earthmetrictime/*, the two licence files, nothing else
+   twine check --strict dist/*
+   twine upload dist/*            # the only step that publishes
+   ```
 
 ## Performance (one run on this machine, a shared box; indicative only)
 
@@ -94,13 +141,15 @@ scalar formatter takes about 4.2 s, and `Series.dt.strftime` about 5.6 s.
 - Python 3.10, 3.11, 3.13: not run (3.9, 3.12 and 3.14 were).
 - pandas 2.x was not run (1.5.3 and 3.1.2 were); pendulum 2.x is not supported (extra pins `>=3.0`).
 - pyright was not run (mypy was).
-- The package has not been built into an sdist or uploaded anywhere.
+- Nothing has been uploaded to PyPI (or TestPyPI).
 - The CLI never sets the clock; there is no clock-setting code in this package.
 
 ## Notes
 
-- Licence: the owner has not chosen one. `pyproject.toml` says `LicenseRef-Proprietary` with the
-  "Other/Proprietary License" classifier; there is no LICENSE file.
+- Licence: MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`), shipped inside the sdist and wheel.
+- `EMT.date()` and `EMT.time()` return text (`'2026@346'`, `'534emt'`), named after the SPEC's
+  forms; this was decided before 0.1 and is stated in the README. `to_date()` / `to_datetime()`
+  give `datetime` objects.
 - `earthmetrictime.logging` reads `LogRecord.created`, a float of seconds (the standard library
   offers nothing else before 3.13). It is converted to the nearest microsecond and never enters
   EMT arithmetic.

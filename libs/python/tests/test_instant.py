@@ -215,3 +215,27 @@ def test_logging_filter_carries_stamp_as_extra_field():
     assert stream.getvalue() == "2026-12-10T12:48:57.600Z emt=2026@346.534 hello\n"
     record.created = -0.25
     assert emt_logging.record_instant(record) == EMT(-250_000_000)
+
+
+def test_review_nits_public_module_type_errors_and_subclasses():
+    """Release review, 2026-12-10: tracebacks show the public path; every parser raises TypeError
+    for non-str; arithmetic on a subclass keeps the subclass."""
+    import pickle
+
+    import earthmetrictime as emt
+    from earthmetrictime import EMT, Duration, ParseError
+
+    assert ParseError.__module__ == EMT.__module__ == Duration.__module__ == "earthmetrictime"
+    for parser in (emt.parse, emt.parse_url, emt.parse_time, emt.parse_duration, emt.parse_words):
+        with pytest.raises(TypeError):
+            parser(b"2026@346.534")
+
+    class Mine(EMT):
+        __slots__ = ()
+
+    m = Mine.parse("2026@346.534")
+    for result in (m.plus_days(1), m.plus_weeks(1), m.plus_years(1), m.start_of_day(),
+                   m.start_of_week(), m.start_of_week_year(), m.truncate(1),
+                   m + Duration(1), m - Duration(1), m.next_quarterly(1, 1)):
+        assert type(result) is Mine
+    assert pickle.loads(pickle.dumps(EMT(5))) == EMT(5)

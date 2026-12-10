@@ -316,7 +316,9 @@ def parse_duration(s: str) -> int:
     magnitude inside the written interval (the same rule as for instants), so
     ``format(parse(s)) == s`` and 14 digits of a day carry a nanosecond exactly.
     Strict: no whitespace, no leading zeros beyond a single 0."""
-    m = _DUR.match(s) if isinstance(s, str) else None
+    if not isinstance(s, str):
+        raise TypeError("parse_duration() needs a str")
+    m = _DUR.match(s)
     if not m:
         raise ParseError(f"not an Earth Metric Time duration: {s!r}")
     sign, n, f, unit = m.groups()
@@ -351,6 +353,184 @@ def spoken(millidays: int) -> str:
     else:
         tail = _TENS[r // 10] + ("-" + _ONES[r % 10] if r % 10 else "")
     return f"{_ONES[h]} {tail} E M T"
+
+
+# ---------- weeks, quarters and dates in words (SPEC section 3a, English) ----------
+
+SEASON_NAMES = ("Winter", "Spring", "Summer", "Fall")
+WORD_STYLES = ("day", "quarter", "season", "year", "week", "display")
+
+
+class Labels(NamedTuple):
+    """1-based display labels of a day (SPEC section 3a). Weeks, weekdays and quarters are
+    labels and count from 1; the 0-based fields of :class:`Fields` are for arithmetic."""
+
+    iso_week: int  #: 1-53, the ISO 8601 week number
+    iso_weekday: int  #: 1 = Monday ... 7 = Sunday
+    quarter_number: Optional[int]  #: 1-4; None in the leap week
+    week_of_quarter: Optional[int]  #: 1-13; None in the leap week
+    weekday_name: str  #: "Monday" ... "Sunday"
+    leap_week: bool  #: day >= 364
+
+
+def _int_arg(value: object, what: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{what} must be an int")
+    return value
+
+
+def ordinal(n: int) -> str:
+    """``1`` -> ``'1st'``, ``2`` -> ``'2nd'``, ``11`` -> ``'11th'``, ``23`` -> ``'23rd'``."""
+    _int_arg(n, "n")
+    if 10 <= n % 100 <= 20:
+        suf = "th"
+    else:
+        suf = {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suf}"
+
+
+def labels(week_year: int, day: int) -> Labels:
+    """The 1-based display labels of a day of a week-year."""
+    _int_arg(week_year, "week_year")
+    _int_arg(day, "day")
+    if not 0 <= day < year_length(week_year):
+        raise ValueError(f"day {day} out of range for week-year {week_year}")
+    leap = day >= 364
+    return Labels(
+        day // 7 + 1, day % 7 + 1,
+        None if leap else day // 91 + 1,
+        None if leap else (day % 91) // 7 + 1,
+        WEEKDAY_NAMES[day % 7], leap,
+    )
+
+
+def words(week_year: int, day: int, style: str = "quarter") -> str:
+    """A day written out in English (SPEC section 3a), for 2026 day 346:
+
+    ``day`` "2026 day 346" · ``quarter`` "the 11th Thursday of Q4 2026" ·
+    ``season`` "the 11th Thursday of Fall 2026" · ``year`` "the 50th Thursday of 2026" ·
+    ``week`` "Thursday of week 50, 2026" · ``display`` "Thursday · week 50 · Q4".
+    A leap-week day in the ``quarter`` and ``season`` styles is "leap Thursday 2026"."""
+    if style not in WORD_STYLES:
+        raise ValueError(f"style must be one of {', '.join(WORD_STYLES)}")
+    lab = labels(week_year, day)
+    wd, y = lab.weekday_name, fmt_year(week_year)
+    if style == "day":
+        return f"{y} day {day:03d}"
+    if style == "display":
+        return f"{wd} · leap week" if lab.leap_week else f"{wd} · week {lab.iso_week} · Q{lab.quarter_number}"
+    if lab.leap_week and style in ("quarter", "season"):
+        return f"leap {wd} {y}"
+    if style == "quarter":
+        return f"the {ordinal(lab.week_of_quarter or 0)} {wd} of Q{lab.quarter_number} {y}"
+    if style == "season":
+        return f"the {ordinal(lab.week_of_quarter or 0)} {wd} of {SEASON_NAMES[(lab.quarter_number or 1) - 1]} {y}"
+    if style == "year":
+        return f"the {ordinal(lab.iso_week)} {wd} of {y}"
+    return f"{wd} of week {lab.iso_week}, {y}"
+
+
+_W_YEAR = r"(-?[0-9]{4,})"
+_W_WD = "(" + "|".join(WEEKDAY_NAMES) + ")"
+_W_ORD = r"([1-9][0-9]?)(st|nd|rd|th)"
+_W_PATTERNS = (
+    ("day", re.compile(rf"\A{_W_YEAR} day ([0-9]{{3}})\Z")),
+    ("quarter", re.compile(rf"\Athe {_W_ORD} {_W_WD} of Q([1-4]) {_W_YEAR}\Z")),
+    ("season", re.compile(rf"\Athe {_W_ORD} {_W_WD} of (Winter|Spring|Summer|Fall|Autumn) {_W_YEAR}\Z")),
+    ("year", re.compile(rf"\Athe {_W_ORD} {_W_WD} of {_W_YEAR}\Z")),
+    ("week", re.compile(rf"\A{_W_WD} of week ([1-9][0-9]?), {_W_YEAR}\Z")),
+    ("leap", re.compile(rf"\Aleap {_W_WD} {_W_YEAR}\Z")),
+)
+_SEASON_INDEX = {"Winter": 0, "Spring": 1, "Summer": 2, "Fall": 3, "Autumn": 3}
+
+
+def _word_year(s: str, text: str) -> int:
+    digits = s.lstrip("-")
+    if (s.startswith("-") and int(digits) == 0) or (len(digits) > 4 and digits[0] == "0"):
+        raise ParseError(f"non-canonical year: {text!r}")
+    return int(s)
+
+
+def parse_words(s: str) -> Tuple[int, int]:
+    """Strict inverse of :func:`words` (except ``display``, which has no year): returns
+    ``(week_year, day)``. Exact casing and spacing; the ordinal suffix must be the right one
+    for the number; "Autumn" is accepted as well as "Fall". Raises :class:`ParseError`."""
+    if not isinstance(s, str):
+        raise TypeError("parse_words() needs a str")
+    for kind, rx in _W_PATTERNS:
+        m = rx.match(s)
+        if not m:
+            continue
+        g = m.groups()
+        if kind == "day":
+            y, d = _word_year(g[0], s), int(g[1])
+        elif kind == "leap":
+            y, d = _word_year(g[1], s), 364 + WEEKDAY_NAMES.index(g[0])
+        elif kind == "week":
+            y, d = _word_year(g[2], s), (int(g[1]) - 1) * 7 + WEEKDAY_NAMES.index(g[0])
+        else:
+            n, suf, wd, rest = int(g[0]), g[1], g[2], g[3:]
+            if ordinal(n) != f"{n}{suf}":
+                raise ParseError(f"wrong ordinal suffix: {s!r}")
+            w = WEEKDAY_NAMES.index(wd)
+            if kind == "year":
+                y, d = _word_year(rest[0], s), (n - 1) * 7 + w
+            else:
+                q = int(rest[0]) - 1 if kind == "quarter" else _SEASON_INDEX[rest[0]]
+                y = _word_year(rest[1], s)
+                if n > 13:
+                    raise ParseError(f"a quarter has 13 weeks: {s!r}")
+                d = q * 91 + (n - 1) * 7 + w
+        if not 0 <= d < year_length(y):
+            raise ParseError(f"no such day in week-year {y}: {s!r}")
+        return y, d
+    raise ParseError(f"not an Earth Metric Time date in words: {s!r}")
+
+
+# ---------- recurrences ----------
+
+def nth_weekday_of_quarter(week_year: int, quarter_number: int, n: int, iso_weekday: int) -> int:
+    """Day number of the ``n``-th (1-13, or -1..-13 counting from the end) given weekday
+    (``iso_weekday`` 1 = Monday) of a quarter (1-4). The answer is the same every year:
+    the third Monday of Q2 is always day 105."""
+    for value, what in ((week_year, "week_year"), (quarter_number, "quarter_number"),
+                        (n, "n"), (iso_weekday, "iso_weekday")):
+        _int_arg(value, what)
+    if not 1 <= quarter_number <= 4:
+        raise ValueError("quarter_number must be 1-4")
+    if not 1 <= iso_weekday <= 7:
+        raise ValueError("iso_weekday must be 1 (Monday) to 7 (Sunday)")
+    if n == 0 or not -13 <= n <= 13:
+        raise ValueError("n must be 1-13 or -1..-13")
+    week = n - 1 if n > 0 else 13 + n
+    return (quarter_number - 1) * 91 + week * 7 + iso_weekday - 1
+
+
+def nth_weekday_of_year(week_year: int, n: int, iso_weekday: int) -> int:
+    """Day number of the ``n``-th (1-52, or 53 in a long year; negative counts from the end)
+    given weekday of a week-year. ``n`` equals the ISO week number."""
+    for value, what in ((week_year, "week_year"), (n, "n"), (iso_weekday, "iso_weekday")):
+        _int_arg(value, what)
+    weeks = year_length(week_year) // 7
+    if not 1 <= iso_weekday <= 7:
+        raise ValueError("iso_weekday must be 1 (Monday) to 7 (Sunday)")
+    if n == 0 or not -weeks <= n <= weeks:
+        raise ValueError(f"n must be 1-{weeks} or -1..-{weeks} in week-year {week_year}")
+    week = n - 1 if n > 0 else weeks + n
+    return week * 7 + iso_weekday - 1
+
+
+def next_quarterly(after_ns: int, n: int, iso_weekday: int) -> int:
+    """Start (00:00 UTC, Unix ns) of the next ``n``-th-weekday-of-the-quarter strictly after
+    the instant ``after_ns``."""
+    _int_arg(after_ns, "after_ns")
+    y = from_unix_ns(after_ns).week_year
+    for yy in (y, y + 1):
+        for q in (1, 2, 3, 4):
+            t = to_unix_ns(yy, nth_weekday_of_quarter(yy, q, n, iso_weekday))
+            if t > after_ns:
+                return t
+    raise AssertionError("unreachable")  # pragma: no cover
 
 
 # ---------- ISO 8601 UTC text (exact to the nanosecond, any year) ----------

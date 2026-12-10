@@ -172,3 +172,25 @@ def test_vectorised_path_is_fast():
     for i in (0, 1, 999_999):
         assert out.iloc[i] == emt.format_stamp(int(ns[i])) and wy.iloc[i] == emt.from_unix_ns(int(ns[i])).week_year
     assert elapsed < 10.0
+
+
+def test_display_labels_and_words(fit, vectors):
+    """SPEC 3a through the accessor: the 1-based labels and every words style, checked against
+    the scalar core on every representable vector instant, and on the words vectors' days."""
+    s = _series(fit)
+    labels = [EMT(int(r["unix_ns"])).labels for r in fit]
+    for name in ("iso_week", "iso_weekday", "quarter_number", "week_of_quarter", "weekday_name"):
+        got = getattr(s.emt, name).tolist()
+        assert [None if g is pd.NA else g for g in got] == [getattr(lab, name) for lab in labels], name
+    assert s.emt.quarter_number.dtype == "Int64" and s.emt.week_of_quarter.dtype == "Int64"
+    for style in emt.WORD_STYLES:
+        assert s.emt.words(style).tolist() == [EMT(int(r["unix_ns"])).words(style) for r in fit], style
+    days = pd.Series([pd.Timestamp(EMT.of(r["week_year"], int(r["day"][-3:])).unix_ns, tz="UTC")
+                      for r in vectors["words"] if 1677 < r["week_year"] < 2262])
+    rows = [r for r in vectors["words"] if 1677 < r["week_year"] < 2262]
+    assert days.emt.words("season").tolist() == [r["season"] for r in rows]
+    with_nat = pd.Series(pd.to_datetime(["2026-12-10T00:00:00.0Z", None], utc=True))
+    assert with_nat.emt.quarter_number.tolist()[0] == 4 and with_nat.emt.quarter_number.isna().tolist()[1]
+    assert with_nat.emt.words().isna().tolist() == [False, True]
+    with pytest.raises(ValueError):
+        s.emt.words("month")

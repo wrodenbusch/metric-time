@@ -24,8 +24,29 @@ def test_docstring_examples(name):
     module = importlib.import_module(name)
     result = doctest.testmod(module, optionflags=FLAGS)
     assert result.failed == 0
-    if name != "earthmetrictime._core":
+    # EMT, Duration, Fields, Labels and ParseError report the public module "earthmetrictime",
+    # so their examples are collected (and counted) under the package, not the private modules.
+    if name not in ("earthmetrictime._core", "earthmetrictime._instant"):
         assert result.attempted > 0
+
+
+def test_public_class_examples():
+    """doctest.testmod skips methods whose class reports another module, so the public classes
+    defined in private modules are searched directly; this also counts what ran."""
+    import earthmetrictime
+    from earthmetrictime import _core, _instant
+    finder, runner = doctest.DocTestFinder(), doctest.DocTestRunner(optionflags=FLAGS)
+    names = set()
+    for cls, mod in ((earthmetrictime.EMT, _instant), (earthmetrictime.Duration, _instant),
+                     (earthmetrictime.Fields, _core), (earthmetrictime.Labels, _core)):
+        for test in finder.find(cls, cls.__name__, module=False, globs=dict(vars(mod))):
+            if test.examples:
+                names.add(test.name)
+                runner.run(test)
+    assert runner.failures == 0
+    for want in ("EMT", "EMT.words", "EMT.parse_words", "EMT.next_quarterly", "EMT.labels", "EMT.parse"):
+        assert want in names, want
+
 
 
 def _readme_sections():

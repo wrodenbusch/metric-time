@@ -8,6 +8,8 @@
     '534emt'
     >>> emt.EMT.parse("2026@346.534").to_iso(1)
     '2026-12-10T12:48:57.6Z'
+    >>> t.words(), t.words("display")
+    ('the 11th Thursday of Q4 2026', 'Thursday · week 50 · Q4')
 
 The core (this module) is standard-library only. Adapters live in optional submodules:
 ``earthmetrictime.numpy``, ``.pandas``, ``.arrow``, ``.pendulum``, ``.dateutil``, ``.logging``.
@@ -21,8 +23,11 @@ from ._core import (
     NS_PER_DAY,
     NS_PER_MICRODAY,
     NS_PER_MILLIDAY,
+    SEASON_NAMES,
     WEEKDAY_NAMES,
+    WORD_STYLES,
     Fields,
+    Labels,
     ParseError,
     format_clock,
     format_date,
@@ -37,29 +42,43 @@ from ._core import (
     from_unix_ns,
     is_long_year,
     is_stamp,
+    labels,
+    next_quarterly,
+    nth_weekday_of_quarter,
+    nth_weekday_of_year,
+    ordinal,
     parse,
     parse_duration,
     parse_iso,
     parse_time,
     parse_url,
+    parse_words,
     plus_years,
     spoken,
     to_unix_ns,
+    words,
     year_length,
     year_start,
 )
 from ._instant import DAY, EMT, MICRODAY, MILLIDAY, WEEK, Duration, now, parse_datetime
 
 __version__ = "0.1.0"
-SPEC_VERSION = "1.0-draft5"
+SPEC_VERSION = "1.0-draft6"
+
+# Show the public path in tracebacks and reprs, not the private module.
+for _cls in (EMT, Duration, Fields, Labels, ParseError):
+    _cls.__module__ = __name__
+del _cls
 
 __all__ = [
-    "EMT", "Duration", "Fields", "ParseError", "now",
+    "EMT", "Duration", "Fields", "Labels", "ParseError", "now",
     "DAY", "WEEK", "MILLIDAY", "MICRODAY",
     "NS_PER_DAY", "NS_PER_MILLIDAY", "NS_PER_MICRODAY", "MJD_UNIX_EPOCH", "MAX_FRACTION_DIGITS",
-    "WEEKDAY_NAMES", "SPEC_VERSION",
+    "WEEKDAY_NAMES", "SEASON_NAMES", "WORD_STYLES", "SPEC_VERSION",
     "from_unix_ns", "to_unix_ns", "year_start", "year_length", "is_long_year", "plus_years",
     "format_stamp", "format_date", "format_restricted", "format_url", "format_short",
     "format_time", "format_clock", "format_mjd", "format_duration", "format_iso",
     "parse", "parse_url", "parse_time", "parse_iso", "parse_duration", "parse_datetime", "is_stamp", "spoken",
+    "labels", "ordinal", "words", "parse_words",
+    "nth_weekday_of_quarter", "nth_weekday_of_year", "next_quarterly",
 ]

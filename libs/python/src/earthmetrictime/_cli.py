@@ -5,6 +5,7 @@
     emt-py convert 2026@346.534     EMT -> ISO 8601 UTC
     emt-py convert 2026-12-10T12:48:57.6Z     ISO 8601 -> EMT
     emt-py explain 2026@346.534
+    emt-py explain "the 11th Thursday of Q4 2026"
 
 This tool only reads the clock. It never sets it.
 """
@@ -51,6 +52,10 @@ def _read(text: str) -> Tuple[str, EMT, Optional[int]]:
         return "emt", EMT(ns), len(m.group(1)) if m else 0
     except ValueError:
         pass
+    try:
+        return "emt", EMT.parse_words(text), 0  # "the 11th Thursday of Q4 2026": the whole day
+    except ValueError:
+        pass
     m = _UNIX.match(text)
     if m:
         sign, whole, frac = m.groups()
@@ -61,7 +66,8 @@ def _read(text: str) -> Tuple[str, EMT, Optional[int]]:
     except ValueError:
         raise ValueError(
             f"cannot read {text!r}: expected an EMT stamp (2026@346.534), a day count "
-            "(mjd61384.534), ISO 8601 (2026-12-10T12:48:57Z) or unix:SECONDS") from None
+            "(mjd61384.534), a date in words (the 11th Thursday of Q4 2026), ISO 8601 "
+            "(2026-12-10T12:48:57Z) or unix:SECONDS") from None
 
 
 def _iso(t: EMT, precision: Optional[int] = None) -> str:
@@ -82,7 +88,9 @@ def _hms(ns_of_day: int) -> str:
 def _cmd_now(args: argparse.Namespace) -> int:
     t = EMT.now()
     if args.json:
-        print(json.dumps({"unix_ns": str(t.unix_ns), **t.as_dict(), **_all_forms(t, args.precision)}))
+        print(json.dumps({"unix_ns": str(t.unix_ns), **t.as_dict(), **t.labels._asdict(),
+                          "words": t.words(), "display": t.words("display"),
+                          **_all_forms(t, args.precision)}, ensure_ascii=False))
     elif args.form == "all":
         for name, text in _all_forms(t, args.precision).items():
             print(f"{name:<11}{text}")
@@ -138,9 +146,13 @@ def explain(text: str) -> str:
     y, m, d = c.civil_from_days(t.unix_day)
     lines.append(f"  week-year   {f.week_year}  ({t.year_length} days: {'long, has a leap week' if f.long_year else 'short'})")
     lines.append(f"  day         {f.day}  (days count from 0; last day is {t.year_length - 1})")
-    lines.append(f"  weekday     {f.weekday} = {t.weekday_name}  (0 = Monday)")
-    lines.append(f"  week        {f.week}  (ISO week {t.iso_week})")
-    lines.append("  quarter     " + ("none: this is the leap week (value 4)" if f.leap_week else str(f.quarter)))
+    lines.append(f"  weekday     {t.weekday_name}  (ISO weekday {t.iso_weekday}; field weekday = {f.weekday}, from 0)")
+    if f.leap_week:
+        lines.append(f"  week        {t.iso_week} · the leap week, in no quarter  (fields week = {f.week}, quarter = 4)")
+    else:
+        lines.append(f"  week        {t.iso_week} · Q{t.quarter_number}, week {t.week_of_quarter} of the quarter  "
+                     f"(fields week = {f.week}, quarter = {f.quarter}, from 0)")
+    lines.append(f"  in words    {t.words()}  /  {t.words('year')}")
     lines.append(f"  said        {t.spoken()}")
     lines.append(f"  time        {t.time(max(digits or 3, 3))}  ({c.format_duration(f.ns_of_day, 'd', max(digits or 5, 3))} of the UTC day elapsed)")
     if kind == "emt":

@@ -7,6 +7,8 @@
     >>> when = dt.datetime(2026, 12, 10, 12, 48, 57, 600000, tzinfo=dt.timezone.utc)
     >>> env.from_string("{{ when|emt(3) }} / {{ when|emt_time }} / {{ when|emt_date }}").render(when=when)
     '2026@346.534 / 534emt / 2026@346'
+    >>> env.from_string("{{ when|emt_words }} / {{ when|emt_words('display') }}").render(when=when)
+    'the 11th Thursday of Q4 2026 / Thursday · week 50 · Q4'
     >>> env.from_string("{{ when|emt_html(3) }}").render(when=when)
     '<time datetime="2026-12-10T12:48:57.600Z">2026@346.534</time>'
 
@@ -22,7 +24,8 @@ from markupsafe import Markup
 
 from ._instant import EMT
 
-__all__ = ["install", "FILTERS", "emt", "emt_time", "emt_date", "emt_short", "emt_spoken", "emt_html"]
+__all__ = ["install", "FILTERS", "emt", "emt_time", "emt_date", "emt_short", "emt_spoken", "emt_words",
+           "emt_html"]
 
 
 def emt(value: Any, precision: int = 5) -> str:
@@ -50,6 +53,12 @@ def emt_spoken(value: Any) -> str:
     return EMT.from_any(value).spoken()
 
 
+def emt_words(value: Any, style: str = "quarter") -> str:
+    """``{{ when|emt_words }}`` -> ``the 11th Thursday of Q4 2026``; ``{{ when|emt_words('display') }}``
+    -> ``Thursday · week 50 · Q4``. Styles: quarter, season, year, week, day, display."""
+    return EMT.from_any(value).words(style)
+
+
 def emt_html(value: Any, precision: int = 5) -> Markup:
     """``<time datetime="2026-12-10T12:48:57.600Z">2026@346.534</time>``, already safe."""
     t = EMT.from_any(value)
@@ -58,7 +67,7 @@ def emt_html(value: Any, precision: int = 5) -> Markup:
 
 FILTERS: Dict[str, Callable[..., Any]] = {
     "emt": emt, "emt_time": emt_time, "emt_date": emt_date, "emt_short": emt_short,
-    "emt_spoken": emt_spoken, "emt_html": emt_html,
+    "emt_spoken": emt_spoken, "emt_words": emt_words, "emt_html": emt_html,
 }
 
 
