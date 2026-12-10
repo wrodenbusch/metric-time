@@ -21,7 +21,7 @@ Run on 2026-12-10 with three JDKs, same result each time: **24 tests, 0 failures
 | `maven:3.9-eclipse-temurin-21` | 21.0.12 (compiled with `--release 8`) |
 
 **Java 8 compatibility is kept and verified**: the sources compile against the Java 8 API and the whole
-suite passes on a Java 8 JVM. (JDK 21 prints a warning that `--release 8` is deprecated; it still works.)
+suite passes on a Java 8 JVM.
 
 ## Vector coverage (`vectors/vectors.json`, read from the repository, not copied)
 
