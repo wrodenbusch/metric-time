@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Test suite: `zig build test`, or `zig test src/tests.zig -lc` from libs/zig.
 //! The shared vectors are read from the repository at run time (never copied): the path
 //! is the EMT_VECTORS environment variable, or ../../vectors/vectors.json.
@@ -323,7 +324,7 @@ test "properties: format, parse, round trip at every precision" {
         const f = t.fields();
 
         for ([_]emt.Form{ .stamp, .restricted, .mjd }) |form| {
-            const text = try t.format(&b, form, p);
+            const text = try t.render(&b, form, p);
             const back = emt.parse(text) catch {
                 check(false, "parse failed for", text);
                 continue;
@@ -331,7 +332,7 @@ test "properties: format, parse, round trip at every precision" {
             const diff = t.diffNs(back);
             // parse(format(t, p)) <= t < parse(format(t, p)) + 10^-p day, with equality from 14 digits
             check(diff >= 0 and diff * pow < day128 and (p < 14 or diff == 0), "interval of", text);
-            check(eql(u8, try back.format(&b2, form, p), text), "format(parse(s)) == s for", text);
+            check(eql(u8, try back.render(&b2, form, p), text), "format(parse(s)) == s for", text);
         }
         // The stamp's fraction digits are the reference formula floor(ns_of_day * 10^p / day).
         const stamp = try t.stamp(&b, p);
@@ -413,11 +414,11 @@ test "arithmetic, ranges and precision limits" {
     for (forms) |f| {
         var p: u8 = 0;
         while (p <= 20) : (p += 1) {
-            const ok = if (t.format(&b, f.form, p)) |_| true else |_| false;
+            const ok = if (t.render(&b, f.form, p)) |_| true else |_| false;
             try expect(ok == (p >= f.lo and p <= 18));
         }
     }
-    try expect(eql(u8, try t.format(&b, .date, 200), "2026@346"));
+    try expect(eql(u8, try t.render(&b, .date, 200), "2026@346"));
     try expect(emt.formatDuration(&b, 1, .d, 19) == error.Precision);
     try expect(eql(u8, try emt.formatDuration(&b, std.math.minInt(i128), .ud, 18), "-1969226660422097589487121570785.695668148148148148ud"));
     try expect(emt.parseDuration("99999999999999999999999999999999999999999d") == error.Range);
@@ -454,4 +455,146 @@ test "interoperability guards" {
     // std.Uri reads a stamp placed after "//" as a user and a host.
     const uri = try std.Uri.parse("http://2026@046.534/");
     try expect(uri.user != null and uri.host != null);
+}
+
+fn optInt(v: std.json.Value, key: []const u8) ?i64 {
+    const x = v.object.get(key).?;
+    return if (x == .null) null else x.integer;
+}
+
+test "words: labels and every written style (SPEC 3a)" {
+    const v = try vectors();
+    var b: emt.Buffer = undefined;
+    const styles = [_]struct { key: []const u8, style: emt.WordsStyle }{
+        .{ .key = "day", .style = .day },   .{ .key = "quarter", .style = .quarter }, .{ .key = "season", .style = .season },
+        .{ .key = "year", .style = .year }, .{ .key = "week", .style = .week },       .{ .key = "display", .style = .display },
+    };
+    for (try rows(v, "words", 377)) |r| {
+        const y = int(r, "week_year");
+        const what = str(r, "day");
+        const yd = try emt.parseWords(what);
+        const d = yd.day;
+        check(yd.week_year == y, "week_year of", what);
+        const l = try emt.labels(y, d);
+        const qn: ?i64 = if (l.quarter_number) |q| q else null;
+        const wq: ?i64 = if (l.week_of_quarter) |w| w else null;
+        check(l.iso_week == int(r, "iso_week") and l.iso_weekday == int(r, "iso_weekday") and
+            qn == optInt(r, "quarter_number") and wq == optInt(r, "week_of_quarter") and
+            eql(u8, l.weekday_name, str(r, "weekday_name")) and l.leap_week == r.object.get("leap_week").?.bool, "labels of", what);
+        const t = try Instant.fromWeekYearDay(y, d, 12_345);
+        const il = t.labels();
+        check(il.iso_week == l.iso_week and il.quarter_number == l.quarter_number, "Instant.labels", what);
+        // The 0-based fields and the 1-based labels agree.
+        const f = t.fields();
+        check(il.iso_week == f.week + 1 and il.iso_weekday == f.weekday + 1 and
+            (f.leap_week or il.quarter_number.? == f.quarter + 1), "labels vs fields", what);
+        for (styles) |st| {
+            const want = str(r, st.key);
+            same(try emt.words(&b, y, d, st.style), want, st.key);
+            same(t.words(&b, st.style), want, st.key);
+            if (st.style == .display) continue;
+            const back = emt.parseWords(want) catch {
+                check(false, "parseWords rejected", want);
+                continue;
+            };
+            check(back.week_year == y and back.day == d, "parseWords", want);
+        }
+        // "Autumn" is read as well as "Fall".
+        const season = str(r, "season");
+        if (std.mem.indexOf(u8, season, " Fall ")) |at| {
+            var tmp: [80]u8 = undefined;
+            const autumn = try std.fmt.bufPrint(&tmp, "{s} Autumn {s}", .{ season[0..at], season[at + 6 ..] });
+            const back = try emt.parseWords(autumn);
+            check(back.week_year == y and back.day == d, "Autumn", autumn);
+        }
+    }
+    try done();
+}
+
+test "words_bad: strict reading rejects every case" {
+    const v = try vectors();
+    for (try rows(v, "words_bad", 17)) |c| {
+        if (emt.parseWords(c.string)) |_| check(false, "words_bad accepted", c.string) else |_| {}
+    }
+    for ([_][]const u8{ "", "the", "the 11th Thursday of Q4", "the 11th Thursday of Q4 2026x", "leap Thursday", "Thursday of week 50 2026", "Thursday of week 050, 2026", "2026 day 0461", " 2026 day 046", "2026  day 046", "the 1th Monday of Q1 2026", "the 14th Monday of Q1 2026", "the 012th Monday of Q1 2026", "the 100th Monday of 2026", "the 11th Thursday of Fall  2026", "leap Thursday 1000000000", "the 1st Monday of Q1 -1000000000" }) |bad| {
+        check(if (emt.parseWords(bad)) |_| false else |_| true, "accepted", bad);
+    }
+    try expect((try emt.parseWords("the 12th Monday of Q1 2026")).day == 77);
+    try expect(emt.parseWords("leap Thursday 2025") == error.Range);
+    try expect(emt.parseWords("the 11st Thursday of Q4 2026") == error.Syntax);
+    try expect((try emt.parseWords("-0001 day 000")).week_year == -1);
+    try done();
+}
+
+test "recur_quarter, recur_year, next_quarterly" {
+    const v = try vectors();
+    for (try rows(v, "recur_quarter", 60)) |c| {
+        const got = try emt.nthWeekdayOfQuarter(int(c, "week_year"), @intCast(int(c, "quarter_number")), @intCast(int(c, "n")), @intCast(int(c, "iso_weekday")));
+        check(got == int(c, "day"), "recur_quarter", "");
+    }
+    for (try rows(v, "recur_year", 25)) |c| {
+        const got = try emt.nthWeekdayOfYear(int(c, "week_year"), @intCast(int(c, "n")), @intCast(int(c, "iso_weekday")));
+        check(got == int(c, "day"), "recur_year", "");
+    }
+    for (try rows(v, "next_quarterly", 60)) |c| {
+        const after = try Instant.fromUnixNs(try big(c, "after_unix_ns"));
+        const got = try emt.nextQuarterly(after, @intCast(int(c, "n")), @intCast(int(c, "iso_weekday")));
+        check(got.unix_ns == try big(c, "next_unix_ns"), "next_quarterly", str(c, "after_unix_ns"));
+    }
+    // Argument checks.
+    try expect(emt.nthWeekdayOfQuarter(2026, 0, 1, 1) == error.Range and emt.nthWeekdayOfQuarter(2026, 5, 1, 1) == error.Range);
+    try expect(emt.nthWeekdayOfQuarter(2026, 1, 0, 1) == error.Range and emt.nthWeekdayOfQuarter(2026, 1, 14, 1) == error.Range and emt.nthWeekdayOfQuarter(2026, 1, -14, 1) == error.Range);
+    try expect(emt.nthWeekdayOfQuarter(2026, 1, 1, 0) == error.Range and emt.nthWeekdayOfQuarter(2026, 1, 1, 8) == error.Range);
+    try expect((try emt.nthWeekdayOfQuarter(2026, 4, -1, 5)) == 361); // the last Friday of Q4 is its 13th
+    try expect((try emt.nthWeekdayOfYear(2026, 53, 4)) == 367 and emt.nthWeekdayOfYear(2025, 53, 4) == error.Range);
+    try expect((try emt.nthWeekdayOfYear(2026, -53, 1)) == 0 and emt.nthWeekdayOfYear(2025, -53, 1) == error.Range);
+    // Every third Monday of the quarter falls on days 014, 105, 196, 287 (SPEC 3a).
+    var y: i64 = 1990;
+    while (y < 2030) : (y += 1) {
+        for ([_]u16{ 14, 105, 196, 287 }, 1..) |want, q| try expect((try emt.nthWeekdayOfQuarter(y, @intCast(q), 3, 1)) == want);
+    }
+    // The answer is strictly after, even exactly at a match, and stays in range at the top.
+    const at = try Instant.fromWeekYearDay(2026, 14, 0);
+    var b: emt.Buffer = undefined;
+    try expect(eql(u8, (try emt.nextQuarterly(at, 3, 1)).date(&b), "2026@105"));
+    try expect(eql(u8, (try emt.nextQuarterly(try at.addNs(-1), 3, 1)).date(&b), "2026@014"));
+    try expect(eql(u8, (try emt.nextQuarterly(try Instant.fromWeekYearDay(2026, 300, 0), 3, 1)).date(&b), "2027@014"));
+    try expect(emt.nextQuarterly(Instant.max, 3, 1) == error.Range);
+    try expect(emt.nextQuarterly(at, 0, 1) == error.Range);
+}
+
+// Regression tests for the pre-release review (research/reviews/zig.md).
+
+test "review S1: {f} prints the stamp with the default precision" {
+    const t = try emt.parse("2026@346.534");
+    var out: [64]u8 = undefined;
+    var w = std.Io.Writer.fixed(&out);
+    try w.print("{f}", .{t});
+    try expect(eql(u8, w.buffered(), "2026@346.53400"));
+    var b: emt.Buffer = undefined;
+    try expect(eql(u8, try t.render(&b, .stamp, emt.default_precision), "2026@346.53400"));
+    try expect(eql(u8, try t.render(&b, .time, emt.default_time_precision), "534emt"));
+}
+
+test "review S2: an Instant built directly out of range is clamped, never traps" {
+    var b: emt.Buffer = undefined;
+    const huge = Instant{ .unix_ns = std.math.maxInt(i128) };
+    const tiny = Instant{ .unix_ns = std.math.minInt(i128) };
+    try expect(huge.fields().week_year == emt.max_week_year and huge.unixDay() == Instant.max.unixDay());
+    try expect(tiny.fields().week_year == emt.min_week_year and tiny.nsOfDay() == 0);
+    try expect(eql(u8, try huge.stamp(&b, 18), "999999999@363.999999999999988425"));
+    try expect(huge.diffNs(tiny) == Instant.max.diffNs(Instant.min));
+    try expect(huge.toUnixSeconds().seconds == Instant.max.toUnixSeconds().seconds);
+    _ = huge.labels();
+    _ = tiny.words(&b, .quarter);
+    try expect(huge.addNs(1) == error.Range and tiny.addNs(-1) == error.Range);
+}
+
+test "review S3: order and toUnixSeconds return named types" {
+    const t = try emt.parse("2026@346.534");
+    const o: emt.Order = t.order(t);
+    const s: emt.UnixSeconds = t.toUnixSeconds();
+    try expect(o == .eq and s.seconds == 1_796_906_937 and s.nanoseconds == 600_000_000);
+    // The tags match std.math.Order, so converting is a tag lookup.
+    try expect(std.meta.stringToEnum(std.math.Order, @tagName(t.order(try t.addNs(1)))).? == .lt);
 }
