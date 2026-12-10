@@ -31,7 +31,7 @@ public fun Clock.emtInstant(): EmtInstant = instant().toEmtInstant()
 /** Adds a [java.time.Duration]. */
 public operator fun EmtInstant.plus(duration: java.time.Duration): EmtInstant =
     EmtInstant.ofEpochSeconds(
-        Math.addExact(epochSeconds, duration.seconds),
+        Exact.addExact(epochSeconds, duration.seconds),
         nanoOfSecond.toLong() + duration.nano,
     )
 
@@ -44,4 +44,17 @@ public fun EmtInstant.durationUntil(other: EmtInstant): java.time.Duration =
 
 /** `0.062d`, `62.500md`, … for a [java.time.Duration]. */
 public fun java.time.Duration.toEmtString(unit: EmtUnit = EmtUnit.DAY, precision: Int = 3): String =
-    EmtDuration.format(toNanos(), unit, precision)
+    toEmtSpan().format(unit, precision)
+
+/** The exact [EmtSpan] of a [java.time.Duration] — every java.time duration fits, with no 64-bit limit. */
+public fun java.time.Duration.toEmtSpan(): EmtSpan {
+    // seconds may be Long.MIN_VALUE; split before negating so nothing overflows.
+    val negative = isNegative
+    var sec = seconds
+    var nano = nano.toLong()
+    if (negative && nano > 0) { sec += 1; nano = 1_000_000_000L - nano }
+    // now |value| = |sec| seconds + nano nanoseconds, with sec <= 0 when negative
+    val days = if (negative) -(sec / 86_400L) else sec / 86_400L
+    val secOfDay = if (negative) -(sec % 86_400L) else sec % 86_400L
+    return EmtSpan.of(negative, days, secOfDay * 1_000_000_000L + nano)
+}

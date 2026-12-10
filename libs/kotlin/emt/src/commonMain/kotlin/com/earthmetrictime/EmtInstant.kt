@@ -1,6 +1,9 @@
 package com.earthmetrictime
 
+import kotlin.jvm.JvmStatic
 import kotlin.time.Duration
+import kotlin.time.DurationUnit
+import kotlin.time.toDuration
 
 /**
  * An instant on the Earth Metric Time scale: one clock and one date for the whole Earth.
@@ -47,11 +50,48 @@ public class EmtInstant private constructor(
     /** Whole-day part of the Modified Julian Date. */
     public val mjdDay: Long get() = unixDay + MJD_UNIX_EPOCH
 
-    /** ISO 8601 week number, 1–53. */
-    public val isoWeekNumber: Int get() = week + 1
+    // ---------- 1-based display labels (SPEC §3a); the 0-based fields above are for arithmetic ----------
+
+    /** ISO 8601 week number, 1–53 — the week as people count it. */
+    public val isoWeek: Int get() = week + 1
 
     /** ISO 8601 weekday, 1 = Monday … 7 = Sunday. */
     public val isoWeekday: Int get() = weekday + 1
+
+    /** Quarter 1–4, or null in the leap week (which belongs to no quarter). */
+    public val quarterNumber: Int? get() = day.let { if (it >= 364) null else it / 91 + 1 }
+
+    /** Week of the quarter 1–13, or null in the leap week. */
+    public val weekOfQuarter: Int? get() = day.let { if (it >= 364) null else (it % 91) / 7 + 1 }
+
+    /** "Monday" … "Sunday". */
+    public val weekdayName: String get() = EmtWords.WEEKDAYS[weekday]
+
+    /** All the display labels of this instant's day at once. */
+    public fun labels(): EmtLabels = EmtWords.labels(weekYear, day)
+
+    /**
+     * This instant's day written out (SPEC §3a): `the 11th Thursday of Q4 2026` by default, or
+     * `2026 day 346`, `the 11th Thursday of Fall 2026`, `the 50th Thursday of 2026`,
+     * `Thursday of week 50, 2026`, or the display line `Thursday · week 50 · Q4`.
+     */
+    public fun words(style: WordsStyle = WordsStyle.QUARTER): String = EmtWords.format(weekYear, day, style)
+
+    /**
+     * Start (`.000`, 00:00 UTC) of the next [n]th weekday [isoWeekday] of a quarter strictly after
+     * this instant: the next occurrence of "every third Monday of the quarter" is
+     * `nextQuarterly(3, 1)`. [n] is 1–13 or −1…−13.
+     */
+    public fun nextQuarterly(n: Int, isoWeekday: Int): EmtInstant {
+        val y = weekYear
+        for (yy in intArrayOf(y, Exact.addExactInt(y, 1))) {
+            for (q in 1..4) {
+                val t = of(yy, EmtCalendar.nthWeekdayOfQuarter(yy, q, n, isoWeekday))
+                if (t > this) return t
+            }
+        }
+        throw IllegalStateException("unreachable")
+    }
 
     /** Spoken English for this instant's three-digit time: "five thirty-four E M T". */
     public fun spokenTime(): String = Spoken.time(millidays)
@@ -94,7 +134,7 @@ public class EmtInstant private constructor(
             days += 1
             ms -= 86_400_000L
         }
-        return Math.addExact(Math.mulExact(days, 86_400_000L), ms)
+        return Exact.addExact(Exact.mulExact(days, 86_400_000L), ms)
     }
 
     /** `unix_ns` as a decimal string, exact for every representable instant. */
@@ -138,25 +178,28 @@ public class EmtInstant private constructor(
         return "mjd-$whole.$frac"
     }
 
-    /** The canonical stamp with nanosecond-resolving precision (9 digits), e.g. `2026@346.534120000`. */
-    override fun toString(): String = formatStamp(9)
+    /**
+     * The canonical stamp with 14 fraction digits, e.g. `2026@346.53412000000000` — the fewest that
+     * resolve every nanosecond, so `parse(toString()) == this` always holds.
+     */
+    override fun toString(): String = formatStamp(14)
 
     // ---------- arithmetic ----------
 
     /** Plain addition on the instant. */
-    public fun plusDays(days: Long): EmtInstant = ofUnixDay(Math.addExact(unixDay, days), nsOfDay)
+    public fun plusDays(days: Long): EmtInstant = ofUnixDay(Exact.addExact(unixDay, days), nsOfDay)
 
     /** Plain addition on the instant: seven days per week. */
-    public fun plusWeeks(weeks: Long): EmtInstant = plusDays(Math.mulExact(weeks, 7L))
+    public fun plusWeeks(weeks: Long): EmtInstant = plusDays(Exact.mulExact(weeks, 7L))
 
     /** Adds (or, when negative, subtracts) nanoseconds. */
     public fun plusNanos(nanos: Long): EmtInstant {
         val days = nanos.floorDiv(NS_PER_DAY)
         var ns = nsOfDay + nanos.mod(NS_PER_DAY)
-        var d = Math.addExact(unixDay, days)
+        var d = Exact.addExact(unixDay, days)
         if (ns >= NS_PER_DAY) {
             ns -= NS_PER_DAY
-            d = Math.addExact(d, 1L)
+            d = Exact.addExact(d, 1L)
         }
         return ofUnixDay(d, ns)
     }
@@ -179,13 +222,19 @@ public class EmtInstant private constructor(
 
     public operator fun minus(duration: Duration): EmtInstant = plus(-duration)
 
+    /** The exact time from [other] to this instant (as on [kotlin.time.Instant]); see also [nanosUntil]. */
+    public operator fun minus(other: EmtInstant): Duration {
+        val dd = Exact.subExact(unixDay, other.unixDay)
+        return dd.toDuration(DurationUnit.DAYS) + (nsOfDay - other.nsOfDay).toDuration(DurationUnit.NANOSECONDS)
+    }
+
     /**
      * The same day number [years] week-years on. A leap-week day (364–370) that lands in a short
      * year clamps to day 363, or throws [EmtRangeException] with [YearOverflow.THROW].
      * The time of day is kept.
      */
     public fun plusYears(years: Int, overflow: YearOverflow = YearOverflow.CLAMP): EmtInstant {
-        val target = Math.addExactInt(weekYear, years)
+        val target = Exact.addExactInt(weekYear, years)
         var d = day
         if (d >= EmtCalendar.yearLength(target)) {
             if (overflow != YearOverflow.CLAMP) {
@@ -198,16 +247,16 @@ public class EmtInstant private constructor(
 
     /** Nanoseconds from this instant to [other]; negative when [other] is earlier. Throws on 64-bit overflow. */
     public fun nanosUntil(other: EmtInstant): Long {
-        val dd = Math.subExact(other.unixDay, unixDay)
+        val dd = Exact.subExact(other.unixDay, unixDay)
         val dn = other.nsOfDay - nsOfDay
         // (dd * NS + dn), computed so that in-range answers never overflow part-way.
-        return if (dd > 0 && dn < 0) Math.addExact(Math.mulExact(dd - 1, NS_PER_DAY), dn + NS_PER_DAY)
-        else if (dd < 0 && dn > 0) Math.addExact(Math.mulExact(dd + 1, NS_PER_DAY), dn - NS_PER_DAY)
-        else Math.addExact(Math.mulExact(dd, NS_PER_DAY), dn)
+        return if (dd > 0 && dn < 0) Exact.addExact(Exact.mulExact(dd - 1, NS_PER_DAY), dn + NS_PER_DAY)
+        else if (dd < 0 && dn > 0) Exact.addExact(Exact.mulExact(dd + 1, NS_PER_DAY), dn - NS_PER_DAY)
+        else Exact.addExact(Exact.mulExact(dd, NS_PER_DAY), dn)
     }
 
     /** Whole days from this instant's day to [other]'s day (date difference, ignoring time of day). */
-    public fun daysUntil(other: EmtInstant): Long = Math.subExact(other.unixDay, unixDay)
+    public fun daysUntil(other: EmtInstant): Long = Exact.subExact(other.unixDay, unixDay)
 
     /** The start of this instant's day (`.000`). */
     public fun atStartOfDay(): EmtInstant = if (nsOfDay == 0L) this else EmtInstant(unixDay, 0L)
@@ -275,27 +324,32 @@ public class EmtInstant private constructor(
         public val UNIX_EPOCH: EmtInstant = EmtInstant(0L, 0L)
 
         /** From a whole unix day and the nanoseconds elapsed in it. */
+        @JvmStatic
         public fun ofUnixDay(unixDay: Long, nsOfDay: Long = 0L): EmtInstant {
             if (nsOfDay < 0 || nsOfDay >= NS_PER_DAY) throw EmtRangeException("time of day out of range")
             return EmtInstant(checkDay(unixDay), nsOfDay)
         }
 
         /** From nanoseconds since the Unix epoch (may be negative). */
+        @JvmStatic
         public fun ofUnixNanos(unixNanos: Long): EmtInstant =
             EmtInstant(unixNanos.floorDiv(NS_PER_DAY), unixNanos.mod(NS_PER_DAY))
 
         /** From seconds since the Unix epoch plus a nanosecond adjustment of either sign. */
+        @JvmStatic
         public fun ofEpochSeconds(epochSeconds: Long, nanoAdjustment: Long = 0L): EmtInstant {
-            val sec = Math.addExact(epochSeconds, nanoAdjustment.floorDiv(1_000_000_000L))
+            val sec = Exact.addExact(epochSeconds, nanoAdjustment.floorDiv(1_000_000_000L))
             val nano = nanoAdjustment.mod(1_000_000_000L)
             return ofUnixDay(sec.floorDiv(86_400L), sec.mod(86_400L) * 1_000_000_000L + nano)
         }
 
         /** From milliseconds since the Unix epoch. */
+        @JvmStatic
         public fun ofEpochMillis(epochMillis: Long): EmtInstant =
             EmtInstant(epochMillis.floorDiv(86_400_000L), epochMillis.mod(86_400_000L) * 1_000_000L)
 
         /** From `unix_ns` written as a decimal integer of any size (as in `vectors.json`). */
+        @JvmStatic
         public fun ofUnixNanosString(unixNanos: String): EmtInstant {
             val neg = unixNanos.startsWith("-")
             val digits = if (neg) unixNanos.substring(1) else unixNanos
@@ -315,6 +369,7 @@ public class EmtInstant private constructor(
          * From EMT fields. Throws [EmtRangeException] when the day does not exist in that
          * week-year (`2025@364`: 2025 is a short year) or the time of day is out of range.
          */
+        @JvmStatic
         public fun of(weekYear: Int, day: Int, nsOfDay: Long = 0L): EmtInstant {
             if (weekYear > EmtCalendar.MAX_WEEK_YEAR || weekYear < -EmtCalendar.MAX_WEEK_YEAR) {
                 throw EmtRangeException("week-year out of range")
@@ -326,7 +381,12 @@ public class EmtInstant private constructor(
             return EmtInstant(EmtCalendar.yearStart(weekYear) + day, nsOfDay)
         }
 
+        /** Reads a date in words (`the 11th Thursday of Q4 2026`, …); see [EmtWords.parse]. */
+        @JvmStatic
+        public fun parseWords(text: String): EmtInstant = EmtWords.parse(text)
+
         /** The current instant, from the system clock. */
+        @JvmStatic
         public fun now(): EmtInstant {
             val now = kotlin.time.Clock.System.now()
             return ofEpochSeconds(now.epochSeconds, now.nanosecondsOfSecond.toLong())
@@ -335,6 +395,7 @@ public class EmtInstant private constructor(
         // ----- time of day alone (a time alone is not an instant) -----
 
         /** `534emt` / `534.12emt` for a number of nanoseconds into the day. */
+        @JvmStatic
         public fun formatTimeOfDay(nsOfDay: Long, precision: Int = 3): String {
             checkPrecision(precision, 3, "a time alone has at least three digits")
             checkNsOfDay(nsOfDay)
@@ -343,6 +404,7 @@ public class EmtInstant private constructor(
         }
 
         /** `.534` for a number of nanoseconds into the day — clock faces only. */
+        @JvmStatic
         public fun formatClockOfDay(nsOfDay: Long, precision: Int = 3): String {
             checkPrecision(precision, 1, "precision must be at least 1")
             checkNsOfDay(nsOfDay)
@@ -358,19 +420,27 @@ public class EmtInstant private constructor(
          * exactly. The whole string must match. Throws [EmtFormatException] or [EmtRangeException]
          * (both are [IllegalArgumentException]).
          */
+        @JvmStatic
         public fun parse(text: String): EmtInstant = Parser.parse(text)
 
         /** As [parse], returning null instead of throwing. */
+        @JvmStatic
         public fun parseOrNull(text: String): EmtInstant? =
             try { Parser.parse(text) } catch (_: IllegalArgumentException) { null }
 
-        /** As [parse], also accepting the `%40` spelling used inside URLs. */
+        /**
+         * As [parse], also accepting the `%40` spelling used inside URLs (the first `%40` is read as
+         * `@`). A raw `@` is accepted too, as in the reference, since some clients decode the path first.
+         */
+        @JvmStatic
         public fun parseUrl(text: String): EmtInstant = Parser.parse(text.replaceFirst("%40", "@"))
 
         /** `534emt`, `534.12emt`, `534 EMT` → nanoseconds into the day. */
+        @JvmStatic
         public fun parseTimeOfDay(text: String): Long = Parser.parseTime(text)
 
         /** As [parseTimeOfDay], returning null instead of throwing. */
+        @JvmStatic
         public fun parseTimeOfDayOrNull(text: String): Long? =
             try { Parser.parseTime(text) } catch (_: IllegalArgumentException) { null }
 
@@ -378,6 +448,7 @@ public class EmtInstant private constructor(
          * Spoken English for a three-digit time (SPEC §3): 534 → "five thirty-four E M T".
          * [millidays] is 0–999.
          */
+        @JvmStatic
         public fun spokenTime(millidays: Int): String = Spoken.time(millidays)
 
         // ----- shared private helpers -----
@@ -400,7 +471,7 @@ public class EmtInstant private constructor(
         }
 
         private fun checkDay(unixDay: Long): Long {
-            if (unixDay > EmtCalendar.MAX_UNIX_DAY || unixDay < -EmtCalendar.MAX_UNIX_DAY) {
+            if (unixDay > EmtCalendar.MAX_UNIX_DAY || unixDay < EmtCalendar.MIN_UNIX_DAY) {
                 throw EmtRangeException("instant out of range")
             }
             return unixDay
@@ -433,7 +504,7 @@ public class EmtInstant private constructor(
 }
 
 /** Overflow-checked integer arithmetic, available on every Kotlin target. */
-internal object Math {
+internal object Exact {
     fun addExact(a: Long, b: Long): Long {
         val r = a + b
         if (((a xor r) and (b xor r)) < 0) throw EmtRangeException("arithmetic overflow")
