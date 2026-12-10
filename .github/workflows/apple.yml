@@ -60,7 +60,9 @@ jobs:
         run: |
           IOS_SIM=$(xcrun simctl list devices available | grep -m1 'iPhone' | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' || true)
           WATCH_SIM=$(xcrun simctl list devices available | grep -m1 'Apple Watch' | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' || true)
-          echo "iPhone: $IOS_SIM   Watch: $WATCH_SIM"
+          SMALL_WATCH_SIM=$(xcrun simctl list devices available | grep -E 'Apple Watch.*\((40|41|42)mm\)' | head -1 | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' || true)
+          echo "iPhone: $IOS_SIM   Watch: $WATCH_SIM   Small watch: $SMALL_WATCH_SIM"
+          echo "SMALL_WATCH_SIM=$SMALL_WATCH_SIM" >> "$GITHUB_ENV"
           echo "IOS_SIM=$IOS_SIM" >> "$GITHUB_ENV"
           echo "WATCH_SIM=$WATCH_SIM" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/logs" "$RUNNER_TEMP/screenshots"
@@ -116,6 +118,9 @@ jobs:
           }
           xcrun simctl ui "$IOS_SIM" appearance light
           shot ios-clock-light 0
+          # Same launch, 90 s later: the face must have advanced by itself (TickSchedule).
+          sleep 90
+          xcrun simctl io "$IOS_SIM" screenshot "$OUT/ios-clock-light-90s-later.png"
           shot ios-convert-light 1
           shot ios-myday-light 2
           shot ios-about-light 3
@@ -139,7 +144,19 @@ jobs:
           xcrun simctl launch "$WATCH_SIM" com.earthmetrictime.app.watchkitapp
           sleep 8
           xcrun simctl io "$WATCH_SIM" screenshot "$OUT/watch-clock.png"
+          sleep 90
+          xcrun simctl io "$WATCH_SIM" screenshot "$OUT/watch-clock-90s-later.png"
           xcrun simctl shutdown "$WATCH_SIM" || true
+          # The smallest watch available, for the height of the face (checklist item 22).
+          if [ -n "$SMALL_WATCH_SIM" ]; then
+            xcrun simctl boot "$SMALL_WATCH_SIM" || true
+            xcrun simctl bootstatus "$SMALL_WATCH_SIM" -b
+            xcrun simctl install "$SMALL_WATCH_SIM" build/Build/Products/Debug-watchsimulator/EMTWatch.app
+            xcrun simctl launch "$SMALL_WATCH_SIM" com.earthmetrictime.app.watchkitapp
+            sleep 8
+            xcrun simctl io "$SMALL_WATCH_SIM" screenshot "$OUT/watch-clock-small.png"
+            xcrun simctl shutdown "$SMALL_WATCH_SIM" || true
+          fi
           ls -la "$OUT"
 
       - name: Screenshots — Mac menu bar
@@ -152,6 +169,14 @@ jobs:
           sleep 6
           pgrep -lf EMTMac
           screencapture -x "$OUT/mac-screen.png"
+          # 90 s later the menu-bar reading must have changed by itself (checklist item 5).
+          sleep 90
+          screencapture -x "$OUT/mac-screen-90s-later.png"
+          # Open the panel by clicking the menu-bar item. Needs accessibility permission for
+          # the runner's shell; if the runner refuses, this step says so and carries on.
+          osascript -e 'tell application "System Events" to tell process "EMTMac" to click menu bar item 1 of menu bar 2' \
+            && sleep 3 && screencapture -x "$OUT/mac-panel.png" \
+            || echo "Could not click the menu-bar item (no accessibility permission?)"
           pkill EMTMac || true
           ls -la "$OUT"
 
