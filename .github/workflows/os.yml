@@ -277,7 +277,6 @@ jobs:
         run: |
           got=$(EMT_PRELOAD=1 LD_PRELOAD=/usr/lib/libemt_preload.so python3 -c 'import time; print(time.strftime("%c", time.gmtime(1796906937)))')
           echo "python strftime under the packaged shim: $got"; case $got in 2026@346.533*) ;; *) exit 1 ;; esac
-          got=$(emtrun date +%c 2>/dev/null || true); echo "emtrun date +%c: $got"
           sudo apt-get install -y -qq tmux gawk >/dev/null
           make -C os/linux/preload test
       - name: REAL clock set (throw-away VM only) with the cross-built emt
