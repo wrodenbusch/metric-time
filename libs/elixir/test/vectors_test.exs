@@ -92,7 +92,8 @@ defmodule EarthMetricTime.VectorsTest do
               date = DateTime.to_date(dt)
               # Erlang's :calendar (which Date.day_of_week also uses) handles years from 0 on;
               # before OTP 28 it raises for earlier years, so it must not be called for them.
-              if date.year >= 0 do
+              # iso_week_number on the first days of year 0 looks at year -1, so start at 1.
+              if date.year >= 1 do
                 assert Date.day_of_week(date) - 1 == want.weekday
                 {iso_year, iso_week} = :calendar.iso_week_number(Date.to_erl(date))
                 assert({iso_year, iso_week} == {want.week_year, want.week + 1}, "ISO week of #{ns}")
