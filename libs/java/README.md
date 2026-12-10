@@ -7,15 +7,18 @@ is an immutable `EmtInstant` that wraps `java.time.Instant` exactly, with every 
 
 ## Install
 
-Not yet published to Maven Central. Build and install locally with `mvn install` in this directory, then:
+**Not yet published.** Once version 0.1.0 is on Maven Central, this will work:
 
 ```xml
 <dependency>
   <groupId>com.earthmetrictime</groupId>
   <artifactId>emt</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
 </dependency>
 ```
+
+(Gradle: `implementation("com.earthmetrictime:emt:0.1.0")`.) Until then, run `mvn install` in this
+directory to put 0.1.0 in your local Maven repository, and the same dependency resolves from there.
 
 Optional modules, same group and version: `emt-jackson` (Jackson 2.x), `emt-jackson3` (Jackson 3.x,
 `tools.jackson`; needs Java 17) and `emt-joda` (Joda-Time).
@@ -28,6 +31,7 @@ String stamp = t.formatStamp(3);                       // "2026@346.534"
 String time  = t.formatTime();                         // "534emt"
 EmtInstant p = EmtInstant.parse("2026@346.534");       // start of that milliday; strict
 Instant back = p.plusDays(7).toInstant();              // plain java.time from here on
+String label = p.toWords(EmtWords.Style.DISPLAY);      // "Thursday · week 50 · Q4"
 ```
 
 ## `getWeekYear()`, not `getYear()`
@@ -38,14 +42,41 @@ this API, only `getWeekYear()`, and `EmtInstant` deliberately does not answer `C
 Never build a `LocalDate` from the week-year number; convert through the instant
 (`toInstant()`, `toUtcLocalDate()`).
 
-Days, weeks, weekdays and quarters count from 0. Weekday 0 is Monday. Quarter 4 means the leap week
-(days 364-370 of a long year), which belongs to no quarter.
+The day number counts from 0: it measures days elapsed. Weeks, weekdays and quarters are labels and,
+for display, count from 1 like every calendar's labels: 2026@346 is "Thursday · week 50 · Q4".
 
 ## Fields
 
-`getWeekYear()`, `getDay()`, `getNsOfDay()`, `getWeekday()`, `getWeek()`, `getQuarter()`,
-`isLeapWeek()`, `isLongYear()`, `getMjdDay()`, plus `getYearLength()`, `getUnixDay()`, `getMilliday()`,
-`getTime()`.
+For arithmetic (counted from 0): `getWeekYear()`, `getDay()`, `getNsOfDay()`, `getWeekday()` (0 = Monday),
+`getWeek()`, `getQuarter()` (4 = the leap week), `isLeapWeek()`, `isLongYear()`, `getMjdDay()`, plus
+`getYearLength()`, `getUnixDay()`, `getMilliday()`, `getTime()`.
+
+For display (counted from 1, SPEC 3a): `getIsoWeek()` (1-53, the ISO 8601 week), `getIsoWeekday()`
+(1 = Monday), `getDayOfWeek()` (a `java.time.DayOfWeek`), `getWeekdayName()` ("Thursday"),
+`getQuarterNumber()` and `getWeekOfQuarter()` (`OptionalInt`: 1-4 and 1-13, empty in the leap week).
+
+## Dates in words
+
+| Style | `t.toWords(EmtWords.Style.…)` for 2026@346 |
+|---|---|
+| `DAY` | `2026 day 346` |
+| `QUARTER` (also `toWords()`) | `the 11th Thursday of Q4 2026` |
+| `SEASON` | `the 11th Thursday of Fall 2026` |
+| `YEAR` | `the 50th Thursday of 2026` |
+| `WEEK` | `Thursday of week 50, 2026` |
+| `DISPLAY` | `Thursday · week 50 · Q4` |
+
+In the leap week the quarter and season styles write `leap Thursday 2026` and the display line
+`Thursday · leap week`. `EmtInstant.parseWords(text)` (or `EmtWords.parse`) reads every style except
+`DISPLAY` strictly (exact casing and spacing, the right ordinal suffix; "Autumn" as well as "Fall") and
+returns 00:00 UTC of that day. English only. Season names follow the northern hemisphere; in contracts
+and software use Q1-Q4.
+
+Recurrences: `EmtCalendar.nthWeekdayOfQuarter(weekYear, quarterNumber, n, DayOfWeek.MONDAY)` gives the
+day number of the nth Monday of a quarter (n = 1…13, or -1…-13 from the end; "every third Monday of the
+quarter" is days 014, 105, 196 and 287 every year), `EmtCalendar.nthWeekdayOfYear(weekYear, n, weekday)`
+the nth weekday of a week-year, and `t.nextQuarterly(3, DayOfWeek.MONDAY)` the start of the next third
+Monday of a quarter strictly after `t`.
 
 ## Written forms
 
@@ -59,7 +90,7 @@ Days, weeks, weekdays and quarters count from 0. Weekday 0 is Monday. Quarter 4 
 | Day count `mjd61384.534` | `formatMjd(precision)` | `EmtInstant.parse` (also `MJD 61384.534`) |
 | Restricted `2026emt346.534` | `formatRestricted(precision)` | `EmtInstant.parse` |
 | URL `2026%40346.534` | `formatUrl(precision)` | `EmtInstant.parseUrl` |
-| Duration `0.062d`, `62.5md`, `62500ud` | `EmtDuration.format(duration, unit, precision)` | `EmtDuration.parse` (a `Duration`), `EmtDuration.parseNanos` (`BigInteger`) |
+| Duration `0.062d`, `62.500md`, `62500ud` | `EmtDuration.format(duration, unit, precision)` (`62.5md` needs precision 1) | `EmtDuration.parse` (a `Duration`), `EmtDuration.parseNanos` (`BigInteger`) |
 
 Fractions are **truncated, never rounded**: a stamp names the interval that contains the instant, and
 parsing returns the earliest nanosecond inside that interval (the floor of its start if it holds none).
@@ -75,7 +106,7 @@ Parse failures throw `java.time.format.DateTimeParseException`.
 leap-week day to day 363 in a short year; `plusYears(n, YearOverflow.ERROR)` throws instead.
 Durations are `java.time.Duration`; `EmtDuration.ofDays / ofMillidays / ofMicrodays` create them.
 `EmtDuration.parse("62.5md")` reads `-?DIGITS[.DIGITS](d|md|ud|µd)` strictly (no spaces, no `+`, no leading
-zeros beyond a single `0`, at most 18 decimals) and `EmtDuration.parseNanos` returns a `BigInteger` for durations
+zeros beyond a single `0`, at most 30 integer digits and 18 decimals) and `EmtDuration.parseNanos` returns a `BigInteger` for durations
 too long for a `long`. Parsing uses the same rule as for instants, on the magnitude, so `format(parse(s))`
 gives `s` back and **14 or more decimals of a day carry a nanosecond duration exactly**.
 
@@ -99,7 +130,7 @@ used to find the instant and then dropped; on the way out everything is UTC.
 | `java.sql.Timestamp` | `EmtSql.toEmt(ts)` | `EmtSql.toTimestamp(emt)` | exact (nanoseconds) |
 | epoch milliseconds | `EmtInstant.ofEpochMilli(ms)` | `toEpochMilli()` | floors |
 | Unix nanoseconds | `EmtInstant.ofUnixNanos(long or BigInteger)` | `toUnixNanos()`, `toUnixNanosExact()` | exact |
-| Jackson 2 (`emt-jackson`) | `mapper.registerModule(new EmtModule())` | | JSON strings only; the default writes 18-digit stamps (lossless; 14 digits already are), `new EmtModule(5)` writes shorter readings, `EmtModule.lossless()` writes Unix nanoseconds as a string; reads all of them |
+| Jackson 2 (`emt-jackson`) | `mapper.registerModule(new EmtModule())` | | JSON strings only; the default writes 18-digit stamps (lossless; 14 digits already are), `new EmtModule(5)` writes shorter readings, `EmtModule.lossless()` writes Unix nanoseconds as a string; reads all of them (Unix-nanosecond strings of at most 26 digits, no leading zeros) |
 | Jackson 3 (`emt-jackson3`, Java 17+) | `JsonMapper.builder().addModule(new com.earthmetrictime.jackson3.EmtModule()).build()` | | identical behaviour to the Jackson 2 module |
 | Joda-Time (`emt-joda`) | `EmtJoda.toEmt(readableInstant)`, `EmtJoda.ofUtcDay(localDate)` | `EmtJoda.toJodaInstant`, `toDateTime`, `toUtcLocalDate` | Joda is millisecond resolution: to Joda floors |
 
@@ -120,7 +151,16 @@ used to find the instant and then dropped; on the way out everything is UTC.
 ## Build and test
 
 ```sh
-mvn verify          # needs a JDK 8+ and Maven 3.9; tests read ../../vectors/vectors.json
+mvn verify                        # JDK 8+ and Maven 3.9; tests read ../../vectors/vectors.json
+mvn -Prelease -Dgpg.skip verify   # also sources/javadoc jars; refuses to run below JDK 17
 ```
+
+## Licence
+
+Licensed under either of the MIT licence ([LICENSE-MIT](LICENSE-MIT)) or the Apache License 2.0
+([LICENSE-APACHE](LICENSE-APACHE)), at your option. Both texts are inside every jar, under `META-INF/`.
+
+Source: https://github.com/wrodenbusch/metric-time · Issues: https://github.com/wrodenbusch/metric-time/issues ·
+Website: https://earthmetrictime.com
 
 See [STATUS.md](STATUS.md) for exactly what has been run.
