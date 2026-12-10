@@ -55,6 +55,14 @@ fn system_time() {
     for (e, ..) in vector_instants() {
         match SystemTime::try_from(e) {
             Ok(st) => {
+                // Windows keeps SystemTime in 100 ns steps, so the conversion there cannot be
+                // exact for most rows; it must come back within one step.
+                #[cfg(windows)]
+                {
+                    let back = Emt::try_from(st).unwrap();
+                    assert!((back.unix_nanos() - e.unix_nanos()).abs() < 100, "{e} came back as {back}");
+                }
+                #[cfg(not(windows))]
                 assert_eq!(Emt::try_from(st), Ok(e));
                 ok += 1;
             }
