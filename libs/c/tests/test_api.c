@@ -343,6 +343,35 @@ int main(void)
         CHECK(emt_now(NULL) == EMT_EINVAL);
     }
 
+    /* --- review S7: the public Gregorian helpers are checked (UBSan found overflow before) --- */
+    {
+        int64_t gy, ud = 0;
+        int mo, md;
+        CHECK(emt_unix_day_from_civil(2027, 1, 1, &ud) == EMT_OK && ud == 20819);
+        CHECK(emt_unix_day_from_civil(2024, 2, 29, &ud) == EMT_OK);
+        CHECK(emt_unix_day_from_civil(2026, 2, 29, &ud) == EMT_EINVAL);
+        CHECK(emt_unix_day_from_civil(1900, 2, 29, &ud) == EMT_EINVAL);
+        CHECK(emt_unix_day_from_civil(2000, 2, 29, &ud) == EMT_OK);
+        CHECK(emt_unix_day_from_civil(-4, 2, 29, &ud) == EMT_OK);
+        CHECK(emt_unix_day_from_civil(2026, 0, 1, &ud) == EMT_EINVAL);
+        CHECK(emt_unix_day_from_civil(2026, 13, 1, &ud) == EMT_EINVAL);
+        CHECK(emt_unix_day_from_civil(2026, -2147483647 - 1, 1, &ud) == EMT_EINVAL);
+        CHECK(emt_unix_day_from_civil(2026, 4, 31, &ud) == EMT_EINVAL);
+        CHECK(emt_unix_day_from_civil(2026, 4, 0, &ud) == EMT_EINVAL);
+        CHECK(emt_unix_day_from_civil(2026, 4, 1, NULL) == EMT_EINVAL);
+        CHECK(emt_unix_day_from_civil(INT64_MAX / 2, 1, 1, &ud) == EMT_ERANGE);
+        CHECK(emt_unix_day_from_civil(INT64_MIN, 1, 1, &ud) == EMT_ERANGE);
+        CHECK(emt_unix_day_from_civil(EMT_CIVIL_YEAR_LIMIT, 12, 31, &ud) == EMT_OK &&
+              emt_civil_from_unix_day(ud, &gy, &mo, &md) == EMT_OK && gy == EMT_CIVIL_YEAR_LIMIT && mo == 12 && md == 31);
+        CHECK(emt_unix_day_from_civil(-EMT_CIVIL_YEAR_LIMIT, 1, 1, &ud) == EMT_OK &&
+              emt_civil_from_unix_day(ud, &gy, &mo, &md) == EMT_OK && gy == -EMT_CIVIL_YEAR_LIMIT && mo == 1 && md == 1);
+        CHECK(emt_civil_from_unix_day(INT64_MAX, &gy, &mo, &md) == EMT_ERANGE);
+        CHECK(emt_civil_from_unix_day(INT64_MIN, &gy, &mo, &md) == EMT_ERANGE);
+        CHECK(emt_civil_from_unix_day(EMT_CIVIL_DAY_LIMIT, &gy, NULL, NULL) == EMT_OK);
+        CHECK(emt_civil_from_unix_day(-EMT_CIVIL_DAY_LIMIT, NULL, &mo, NULL) == EMT_OK);
+        CHECK(emt_civil_from_unix_day(20819, &gy, &mo, &md) == EMT_OK && gy == 2027 && mo == 1 && md == 1);
+    }
+
     /* --- draft 6: labels, words, reading words, recurrences --- */
     {
         emt_labels_t L;

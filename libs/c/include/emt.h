@@ -307,8 +307,13 @@ int emt_next_quarterly_wide(emt_wide_t after, int n, int iso_weekday, emt_wide_t
 
 /* ---- proleptic Gregorian helpers (for adapters; UTC) --------------------- */
 
-int64_t emt_unix_day_from_civil(int64_t greg_year, int month, int mday);
-void emt_civil_from_unix_day(int64_t unix_day, int64_t *greg_year, int *month, int *mday);
+/* Checked: EMT_EINVAL for a month outside 1..12, a day that the month does not have, or
+ * a NULL unix_day; EMT_ERANGE beyond the limits below (generous: about 1e15 years). */
+#define EMT_CIVIL_YEAR_LIMIT INT64_C(1000000000000000)
+#define EMT_CIVIL_DAY_LIMIT INT64_C(366000000000000000)
+int emt_unix_day_from_civil(int64_t greg_year, int month, int mday, int64_t *unix_day);
+/* EMT_ERANGE if |unix_day| > EMT_CIVIL_DAY_LIMIT.  Any output pointer may be NULL. */
+int emt_civil_from_unix_day(int64_t unix_day, int64_t *greg_year, int *month, int *mday);
 
 #ifdef __cplusplus
 }

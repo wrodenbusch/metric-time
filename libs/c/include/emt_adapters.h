@@ -27,6 +27,13 @@
 extern "C" {
 #endif
 
+/* Declared here as well: under strict -std=c99 (no _POSIX_C_SOURCE), <time.h> does not
+ * declare struct timespec, and the prototypes below would otherwise each introduce a new,
+ * incompatible struct type scoped to the parameter list. */
+struct timespec;
+struct timeval;
+struct tm;
+
 int emt_from_time_t(time_t t, int64_t *unix_ns);
 int emt_to_time_t(int64_t unix_ns, time_t *t);
 

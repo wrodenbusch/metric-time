@@ -112,7 +112,9 @@ int emt_from_tm_utc(const struct tm *tm, int64_t *unix_ns)
     mon = tm->tm_mon;
     greg_year = (int64_t)tm->tm_year + 1900 + floordiv(mon, 12);
     mon -= floordiv(mon, 12) * 12;
-    days = emt_unix_day_from_civil(greg_year, (int)mon + 1, 1) + ((int64_t)tm->tm_mday - 1);
+    if (emt_unix_day_from_civil(greg_year, (int)mon + 1, 1, &days) != EMT_OK)
+        return EMT_ERANGE;
+    days += (int64_t)tm->tm_mday - 1;
     secs = days * 86400 + (int64_t)tm->tm_hour * 3600 + (int64_t)tm->tm_min * 60 + (int64_t)tm->tm_sec;
     return from_sec_nsec(secs, 0, unix_ns);
 }
@@ -120,7 +122,7 @@ int emt_from_tm_utc(const struct tm *tm, int64_t *unix_ns)
 int emt_to_tm_utc(int64_t unix_ns, struct tm *tm)
 {
     emt_wide_t w;
-    int64_t greg_year, sod;
+    int64_t greg_year, sod, jan1 = 0;
     int month, mday;
     if (!tm)
         return EMT_EINVAL;
@@ -134,7 +136,8 @@ int emt_to_tm_utc(int64_t unix_ns, struct tm *tm)
     tm->tm_min = (int)(sod / 60 % 60);
     tm->tm_sec = (int)(sod % 60);
     tm->tm_wday = (int)(((w.unix_day % 7) + 7 + 4) % 7); /* 0 = Sunday; 1970-01-01 was a Thursday */
-    tm->tm_yday = (int)(w.unix_day - emt_unix_day_from_civil(greg_year, 1, 1));
+    emt_unix_day_from_civil(greg_year, 1, 1, &jan1);
+    tm->tm_yday = (int)(w.unix_day - jan1);
     tm->tm_isdst = 0;
     return EMT_OK;
 }

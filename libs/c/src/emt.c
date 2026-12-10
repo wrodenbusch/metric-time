@@ -152,7 +152,8 @@ static int w_fail(char *buf, size_t size, int err)
 
 /* ---------- proleptic Gregorian calendar ---------- */
 
-int64_t emt_unix_day_from_civil(int64_t greg_year, int month, int mday)
+/* Unchecked forms for internal callers, which stay far inside the limits below. */
+static int64_t days_from_civil(int64_t greg_year, int month, int mday)
 {
     int64_t y = greg_year - (month <= 2);
     int64_t era = floordiv(y, 400);
@@ -162,7 +163,7 @@ int64_t emt_unix_day_from_civil(int64_t greg_year, int month, int mday)
     return era * 146097 + doe - 719468;
 }
 
-void emt_civil_from_unix_day(int64_t unix_day, int64_t *greg_year, int *month, int *mday)
+static void civil_from_days(int64_t unix_day, int64_t *greg_year, int *month, int *mday)
 {
     int64_t z = unix_day + 719468;
     int64_t era = floordiv(z, 146097);
@@ -179,6 +180,33 @@ void emt_civil_from_unix_day(int64_t unix_day, int64_t *greg_year, int *month, i
         *mday = (int)(doy - (153 * mp + 2) / 5 + 1);
 }
 
+static int days_in_month(int64_t greg_year, int month)
+{
+    static const int DAYS[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    int leap = floormod(greg_year, 4) == 0 && (floormod(greg_year, 100) != 0 || floormod(greg_year, 400) == 0);
+    return DAYS[month - 1] + (month == 2 && leap);
+}
+
+int emt_unix_day_from_civil(int64_t greg_year, int month, int mday, int64_t *unix_day)
+{
+    if (!unix_day || month < 1 || month > 12 || mday < 1)
+        return EMT_EINVAL;
+    if (greg_year < -EMT_CIVIL_YEAR_LIMIT || greg_year > EMT_CIVIL_YEAR_LIMIT)
+        return EMT_ERANGE;
+    if (mday > days_in_month(greg_year, month))
+        return EMT_EINVAL;
+    *unix_day = days_from_civil(greg_year, month, mday);
+    return EMT_OK;
+}
+
+int emt_civil_from_unix_day(int64_t unix_day, int64_t *greg_year, int *month, int *mday)
+{
+    if (unix_day < -EMT_CIVIL_DAY_LIMIT || unix_day > EMT_CIVIL_DAY_LIMIT)
+        return EMT_ERANGE;
+    civil_from_days(unix_day, greg_year, month, mday);
+    return EMT_OK;
+}
+
 static int weekday_of_unix_day(int64_t unix_day) { return (int)floormod(unix_day + 3, 7); }
 
 static int week_year_ok(int64_t wy) { return wy >= EMT_WEEK_YEAR_MIN && wy <= EMT_WEEK_YEAR_MAX; }
@@ -186,7 +214,7 @@ static int week_year_ok(int64_t wy) { return wy >= EMT_WEEK_YEAR_MIN && wy <= EM
 /* No range check: callers guarantee |week_year| is small enough not to overflow. */
 static int64_t year_start(int64_t week_year)
 {
-    int64_t jan4 = emt_unix_day_from_civil(week_year, 1, 4);
+    int64_t jan4 = days_from_civil(week_year, 1, 4);
     return jan4 - weekday_of_unix_day(jan4);
 }
 
@@ -275,7 +303,7 @@ int emt_fields_from_wide(emt_wide_t t, emt_fields_t *out)
     if (!emt_wide_valid(t))
         return EMT_ERANGE;
     wd = weekday_of_unix_day(t.unix_day);
-    emt_civil_from_unix_day(t.unix_day - wd + 3, &wy, NULL, NULL); /* this week's Thursday */
+    civil_from_days(t.unix_day - wd + 3, &wy, NULL, NULL); /* this week's Thursday */
     if (!week_year_ok(wy))
         return EMT_ERANGE;
     out->week_year = wy;
@@ -621,7 +649,7 @@ static int w_iso8601(writer *w, emt_wide_t t, int subsec_digits)
     int mo, md;
     if (subsec_digits < 0 || subsec_digits > 9)
         return EMT_EINVAL;
-    emt_civil_from_unix_day(t.unix_day, &gy, &mo, &md);
+    civil_from_days(t.unix_day, &gy, &mo, &md);
     sec = t.ns_of_day / 1000000000;
     sub = t.ns_of_day % 1000000000;
     if (gy < 0 || gy > 9999) {

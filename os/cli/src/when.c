@@ -301,7 +301,8 @@ static int parse_iso(const char *s, int local, emt_wide_t now, when_t *out, char
         return local_to_instant(gy, mon, mday, ns_of_day, &out->t, err, errsz);
     {
         emt_wide_t t;
-        t.unix_day = emt_unix_day_from_civil(gy, mon, mday);
+        if (emt_unix_day_from_civil(gy, mon, mday, &t.unix_day) != EMT_OK)
+            return seterr(err, errsz, "'%s': no such date", s);
         t.ns_of_day = ns_of_day;
         if (emt_wide_add_ns(t, -(int64_t)offset * 1000000000, &out->t) != EMT_OK)
             return seterr(err, errsz, "date out of range");
