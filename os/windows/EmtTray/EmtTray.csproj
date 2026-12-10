@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Earth Metric Time tray clock for Windows. Builds on Windows, and cross-compiles from
+       Linux/macOS thanks to EnableWindowsTargeting (compile only: it cannot run there). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>EmtTray</AssemblyName>
+    <RootNamespace>EmtTray</RootNamespace>
+    <Version>0.1.0</Version>
+    <Authors>Earth Metric Time contributors</Authors>
+    <Company>Earth Metric Time contributors</Company>
+    <Product>Earth Metric Time tray clock</Product>
+    <Description>Shows Earth Metric Time next to the Windows clock.</Description>
+    <PackageProjectUrl>https://earthmetrictime.com</PackageProjectUrl>
+  </PropertyGroup>
+</Project>

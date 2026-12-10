@@ -242,23 +242,30 @@ func TestDurationAgainstBigIntOracle(t *testing.T) {
 			t.Fatalf("FormatDuration(%d, %s, %d) = %q, %v; want %q", ns, u.s, prec, got, err, want)
 		}
 	}
-	// |parse(format(d))| <= |d|, short by less than one unit of the last digit plus the
-	// nanosecond that truncation can cost; same sign; never an error.
+	// |parse(format(d))| <= |d| and within one unit of the last digit; the same sign;
+	// format(parse(s)) == s; and exact once the last digit is finer than a nanosecond.
 	for k := 0; k < 50_000; k++ {
 		ns := int64(r.Uint64())
 		u := units[r.Intn(3)]
 		prec := r.Intn(MaxPrecision + 1)
 		s, _ := FormatDuration(time.Duration(ns), u.u, prec)
 		back, err := ParseBigDuration(s)
-		if err != nil {
-			t.Fatalf("ParseBigDuration(%q): %v", s, err)
+		if err != nil || !back.IsInt64() {
+			t.Fatalf("ParseBigDuration(%q): %v, %v", s, back, err)
 		}
 		diff := new(big.Int).Sub(new(big.Int).Abs(big.NewInt(ns)), new(big.Int).Abs(back))
-		// diff - 1 < day / (scale * 10^prec)
-		lim := new(big.Int).Mul(new(big.Int).Sub(diff, big.NewInt(1)), big.NewInt(u.scale))
+		// diff < day / (scale * 10^prec)
+		lim := new(big.Int).Mul(diff, big.NewInt(u.scale))
 		lim.Mul(lim, pow10big(prec))
 		if diff.Sign() < 0 || lim.Cmp(bigDay) >= 0 || (back.Sign() != 0 && (back.Sign() < 0) != (ns < 0)) {
 			t.Fatalf("ParseBigDuration(%q) = %s for %d", s, back, ns)
+		}
+		if again, _ := FormatDuration(time.Duration(back.Int64()), u.u, prec); again != s && "-"+again != s {
+			t.Fatalf("format(parse(%q)) = %q", s, again)
+		}
+		// One unit of the last digit is day / (scale * 10^prec) ns: below 1 ns from 14, 11 and 8 digits.
+		if prec >= map[int64]int{1: 14, 1_000: 11, 1_000_000: 8}[u.scale] && diff.Sign() != 0 {
+			t.Fatalf("ParseBigDuration(%q) = %s, not exactly %d", s, back, ns)
 		}
 	}
 	if _, err := FormatDuration(1, Days, 19); !errors.Is(err, ErrPrecision) {

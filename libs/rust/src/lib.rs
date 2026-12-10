@@ -46,6 +46,8 @@
 //! | `chrono` | conversions with `chrono::DateTime` |
 //! | `time` | conversions with `time::OffsetDateTime` |
 //! | `jiff` | conversions with `jiff::Timestamp` |
+//! | `sqlx-postgres`, `sqlx-sqlite` | `sqlx` `Type`/`Encode`/`Decode` (native timestamps) and [`db::UnixNanos`] |
+//! | `diesel-postgres` | `diesel` `ToSql`/`FromSql` for `Timestamptz`/`Timestamp`, and [`db::UnixNanos`] for `BigInt` |
 //! | `cli` | the `emt` binary |
 //!
 //! Without `std` the crate is `#![no_std]` and does not allocate.
@@ -67,6 +69,12 @@
 struct ReadmeDoctests;
 
 mod adapters;
+#[cfg(any(
+    feature = "sqlx-postgres",
+    feature = "sqlx-sqlite",
+    feature = "diesel-postgres"
+))]
+pub mod db;
 mod duration;
 mod format;
 mod parse;
@@ -260,6 +268,12 @@ pub struct Fields {
 /// (default 5, maximum 18, `{:.0}` for the date alone). `FromStr` is the strict parser
 /// [`Emt::parse`].
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(
+    feature = "diesel-postgres",
+    derive(diesel::expression::AsExpression, diesel::deserialize::FromSqlRow)
+)]
+#[cfg_attr(feature = "diesel-postgres", diesel(sql_type = diesel::sql_types::Timestamptz))]
+#[cfg_attr(feature = "diesel-postgres", diesel(sql_type = diesel::sql_types::Timestamp))]
 pub struct Emt(i128);
 
 impl Emt {

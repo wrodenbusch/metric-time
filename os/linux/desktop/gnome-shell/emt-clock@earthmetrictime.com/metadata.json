@@ -1,0 +1,9 @@
+{
+    "uuid": "emt-clock@earthmetrictime.com",
+    "name": "Earth Metric Time Clock",
+    "description": "Shows Earth Metric Time (2026@346.534) in the top bar, next to the clock or instead of it. One decimal clock and calendar for the whole Earth: no time zones, no months.",
+    "url": "https://earthmetrictime.com",
+    "shell-version": ["45", "46", "47", "48"],
+    "settings-schema": "org.gnome.shell.extensions.emt-clock",
+    "version": 1
+}

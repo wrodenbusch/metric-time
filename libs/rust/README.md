@@ -46,6 +46,8 @@ never by copying the year number. Days, weeks, weekdays (`0` = Monday) and quart
 | `chrono::DateTime<Tz>` | `chrono` | `DateTime::<Utc>::try_from(t)?` | `Emt::from(dt)` | about ±262,000 years |
 | `time::OffsetDateTime` | `time` | `OffsetDateTime::try_from(t)?` (UTC) | `Emt::from(odt)` | years ±9999 |
 | `jiff::Timestamp` | `jiff` | `Timestamp::try_from(t)?` | `Emt::from(ts)` | years −9999…9999 |
+| `sqlx` (PostgreSQL, SQLite) | `sqlx-postgres`, `sqlx-sqlite` | `Type`/`Encode`/`Decode` on `Emt`: a native timestamp | same | PostgreSQL keeps microseconds (floored); SQLite text keeps nanoseconds. `db::UnixNanos` is an exact `BIGINT`. |
+| `diesel` (PostgreSQL) | `diesel-postgres` | `ToSql`/`FromSql` for `Timestamptz` and `Timestamp` | same | microseconds (floored); `db::UnixNanos` for `BigInt`. Needs libpq. |
 | `serde` | `serde` | stamp string, 18 digits | strict parse | exact round trip |
 | `Display` / `FromStr` | — | `{}`, `{:.3}`, `{:.0}` | `"…".parse()` | |
 | `Duration` text | — | `d.format(Unit::Millidays, 1)` → `62.5md` | `Duration::parse("62.5md")` | `i128` nanoseconds |

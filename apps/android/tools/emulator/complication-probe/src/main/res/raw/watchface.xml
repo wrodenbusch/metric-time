@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TEST FIXTURE. Three complication slots (short text, long text, ranged value), each defaulting to
+     the Earth Metric Time data source, drawn as plain text so the delivered values can be read. -->
+<WatchFace width="450" height="450" clipShape="CIRCLE">
+  <Metadata key="CLOCK_TYPE" value="DIGITAL"/>
+  <Scene backgroundColor="#FF000000">
+    <ComplicationSlot x="125" y="50" width="200" height="110" slotId="0" supportedTypes="SHORT_TEXT EMPTY">
+      <DefaultProviderPolicy defaultSystemProvider="EMPTY" defaultSystemProviderType="SHORT_TEXT"
+          primaryProvider="com.earthmetrictime.app/com.earthmetrictime.wear.EmtComplicationService" primaryProviderType="SHORT_TEXT"/>
+      <BoundingBox x="0" y="0" width="200" height="110"/>
+      <Complication type="SHORT_TEXT">
+        <PartText x="0" y="0" width="200" height="70"><Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="60" color="#FFECE8DF"><Template>%s<Parameter expression="[COMPLICATION.TEXT]"/></Template></Font></Text></PartText>
+        <PartText x="0" y="70" width="200" height="36"><Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="28" color="#FF9A958A"><Template>short · %s<Parameter expression="[COMPLICATION.TITLE]"/></Template></Font></Text></PartText>
+      </Complication>
+    </ComplicationSlot>
+    <ComplicationSlot x="45" y="180" width="360" height="100" slotId="1" supportedTypes="LONG_TEXT EMPTY">
+      <DefaultProviderPolicy defaultSystemProvider="EMPTY" defaultSystemProviderType="LONG_TEXT"
+          primaryProvider="com.earthmetrictime.app/com.earthmetrictime.wear.EmtComplicationService" primaryProviderType="LONG_TEXT"/>
+      <BoundingBox x="0" y="0" width="360" height="100"/>
+      <Complication type="LONG_TEXT">
+        <PartText x="0" y="0" width="360" height="56"><Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="44" color="#FFECE8DF"><Template>%s<Parameter expression="[COMPLICATION.TEXT]"/></Template></Font></Text></PartText>
+        <PartText x="0" y="58" width="360" height="36"><Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="28" color="#FF9A958A"><Template>long · %s<Parameter expression="[COMPLICATION.TITLE]"/></Template></Font></Text></PartText>
+      </Complication>
+    </ComplicationSlot>
+    <ComplicationSlot x="75" y="300" width="300" height="100" slotId="2" supportedTypes="RANGED_VALUE EMPTY">
+      <DefaultProviderPolicy defaultSystemProvider="EMPTY" defaultSystemProviderType="RANGED_VALUE"
+          primaryProvider="com.earthmetrictime.app/com.earthmetrictime.wear.EmtComplicationService" primaryProviderType="RANGED_VALUE"/>
+      <BoundingBox x="0" y="0" width="300" height="100"/>
+      <Complication type="RANGED_VALUE">
+        <PartText x="0" y="0" width="300" height="50"><Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="36" color="#FFFF8A5C"><Template>ranged %s<Parameter expression="[COMPLICATION.RANGED_VALUE_VALUE]"/></Template></Font></Text></PartText>
+        <PartText x="0" y="50" width="300" height="40"><Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="28" color="#FF9A958A"><Template>of %s to %s · %s<Parameter expression="[COMPLICATION.RANGED_VALUE_MIN]"/><Parameter expression="[COMPLICATION.RANGED_VALUE_MAX]"/><Parameter expression="[COMPLICATION.TEXT]"/></Template></Font></Text></PartText>
+      </Complication>
+    </ComplicationSlot>
+    <!-- A seconds readout, so that this face redraws every second like a face with a seconds hand. -->
+    <PartText x="125" y="400" width="200" height="40"><Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="26" color="#FF9A958A"><Template>utc s %s<Parameter expression="([SECONDS_IN_DAY] - [TIMEZONE_OFFSET_MINUTES_DST] * 60 + 86400) % 86400"/></Template></Font></Text></PartText>
+  </Scene>
+</WatchFace>

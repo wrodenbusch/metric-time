@@ -30,12 +30,20 @@ time = ["dep:time"]
 jiff = ["dep:jiff"]
 # The `emt` command-line tool.
 cli = ["std"]
+# Store instants in PostgreSQL / SQLite through sqlx (as native timestamps, via chrono).
+sqlx-postgres = ["dep:sqlx", "sqlx/postgres", "sqlx/chrono", "chrono", "std"]
+sqlx-sqlite = ["dep:sqlx", "sqlx/sqlite", "sqlx/chrono", "chrono", "std"]
+# Store instants in PostgreSQL through diesel (needs libpq, as diesel does).
+diesel-postgres = ["dep:diesel", "diesel/postgres", "std"]
 
 [dependencies]
 serde = { version = "1", default-features = false, optional = true }
 chrono = { version = "0.4.31", default-features = false, optional = true }
 time = { version = "0.3", default-features = false, optional = true }
 jiff = { version = "1", default-features = false, optional = true }
+# sqlx 0.9 changed the Encode trait; these impls are written for 0.9.
+sqlx = { version = "0.9", default-features = false, optional = true }
+diesel = { version = "2.2", default-features = false, optional = true }
 
 [dev-dependencies]
 serde_json = "1"

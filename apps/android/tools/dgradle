@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Run Gradle for this project inside Docker. Nothing Android-related needs to be installed on the host.
+#
+#   tools/dgradle :app:assembleDebug
+#   tools/dgradle -p ../../libs/kotlin test        (the Kotlin library on its own)
+#
+# First run downloads the JDK/Gradle image, the Android command-line tools and (through the
+# Android Gradle Plugin) the SDK packages it needs, into apps/android/.cache (git-ignored).
+# SDK licences are accepted non-interactively. No --privileged, no extra capabilities.
+set -euo pipefail
+here="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd "$here/../.." && pwd)"
+cache="$here/.cache"
+image="${EMT_GRADLE_IMAGE:-gradle:9.9.3-jdk21}"
+cmdline_tools_zip="commandlinetools-linux-13114758_latest.zip"
+mkdir -p "$cache/android-sdk" "$cache/gradle-home" "$cache/home"
+
+run() {
+  docker run --rm -u "$(id -u):$(id -g)" \
+    -e HOME=/cache/home -e GRADLE_USER_HOME=/cache/gradle-home \
+    -e ANDROID_HOME=/cache/android-sdk -e ANDROID_SDK_ROOT=/cache/android-sdk \
+    -e ANDROID_USER_HOME=/cache/home/.android \
+    ${EMT_DOCKER_ARGS:-} \
+    -v "$root":/w -v "$cache":/cache -w /w/apps/android "$image" "$@"
+}
+
+if [ ! -x "$cache/android-sdk/cmdline-tools/latest/bin/sdkmanager" ]; then
+  run bash -c "
+    set -e
+    cd /cache
+    curl -fsSLo ct.zip https://dl.google.com/android/repository/$cmdline_tools_zip
+    rm -rf ct && mkdir ct && cd ct && (unzip -q ../ct.zip || jar xf ../ct.zip)
+    mkdir -p /cache/android-sdk/cmdline-tools && rm -rf /cache/android-sdk/cmdline-tools/latest
+    mv cmdline-tools /cache/android-sdk/cmdline-tools/latest
+    chmod +x /cache/android-sdk/cmdline-tools/latest/bin/*
+    cd /cache && rm -rf ct ct.zip
+    yes | /cache/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null
+  "
+fi
+
+if [ "${1:-}" = "--shell" ]; then shift; run "$@"; else run gradle --no-daemon --console=plain "$@"; fi

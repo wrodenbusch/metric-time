@@ -1,0 +1,7 @@
+# toolchain caches created by tools/dgradle (Android SDK, Gradle home) — never committed
+.cache/
+local.properties
+.kotlin/
+*.iml
+.idea/
+captures/

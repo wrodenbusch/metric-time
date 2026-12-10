@@ -273,8 +273,8 @@ void test_duration_parsing(const json_min::value& v) {
         CHECK_NOTE(throws(emt::errc::syntax, [&] { (void)emt::parse_duration(c.str()); }), c.str());
     }
     // The edges of int64 nanoseconds (expected values from the reference).
-    CHECK(emt::parse_duration("106751.991167300645914351d").count() == INT64_MAX - 1);
-    CHECK(emt::parse_duration("-106751.991167300645914351d").count() == -(INT64_MAX - 1));
+    CHECK(emt::parse_duration("106751.991167300645914351d").count() == INT64_MAX);
+    CHECK(emt::parse_duration("-106751.991167300645914351d").count() == -INT64_MAX);
     CHECK(emt::parse_duration("106751991167.30064ud").count() == INT64_MAX - 511);
     CHECK(throws(emt::errc::range, [] { (void)emt::parse_duration("106752d"); }));
     CHECK(throws(emt::errc::range, [] { (void)emt::parse_duration("106751.991167300646d"); }));
@@ -298,6 +298,31 @@ void test_spoken(const json_min::value& v) {
     }
     CHECK(throws(emt::errc::range, [] { (void)emt::spoken(-1); }));
     CHECK(throws(emt::errc::range, [] { (void)emt::spoken(1000); }));
+}
+
+/// The duration_roundtrip section pins the draft-5 rule: parsing a duration returns the
+/// smallest magnitude inside the interval its digits name.
+void test_duration_roundtrip(const json_min::value& v) {
+    CHECK_EQ(v["duration_roundtrip"].array().size(), std::size_t{200});
+    const struct {
+        const char* key;
+        emt::unit u;
+        int p;
+    } forms[] = {{"d18", emt::unit::d, 18}, {"d14", emt::unit::d, 14}, {"md15", emt::unit::md, 15},
+                 {"ud12", emt::unit::ud, 12}, {"d6", emt::unit::d, 6}};
+    for (const auto& c : v["duration_roundtrip"].array()) {
+        const ns d(i64(c["ns"].str()));
+        for (const auto& f : forms) {
+            const std::string& text = c[f.key].str();
+            const ns want(i64(c[std::string("parsed_") + f.key].str()));
+            CHECK_EQ(emt::format_duration(d, f.u, f.p), text);
+            const auto back = emt::try_parse_duration(text);
+            CHECK_NOTE(back && *back == want, text);
+            const std::string again = emt::format_duration(want, f.u, f.p);
+            CHECK_NOTE(again == text || "-" + again == text, text);
+            if (std::string(f.key) != "d6") CHECK_NOTE(want == d, text);
+        }
+    }
 }
 
 /// The roundtrip section pins the parse rule of SPEC section 3: the earliest nanosecond
@@ -442,12 +467,22 @@ void test_properties() {
             std::string dw = (dur < 0 && value != 0 ? "-" : "") + digits(value / pow10(q), 1);
             if (q) dw += "." + digits(value % pow10(q), q);
             CHECK_EQ(emt::format_duration(ns(dur), u.u, q), dw + u.suffix);
-            // Parsing is the reference formula: floor(int(digits) * day / (scale * 10^q)).
+            // Parsing is the reference's rule: the smallest whole nanosecond inside
+            // [value, value + 1) * day / (scale * 10^q), else the floor of its start.
             const auto back = emt::try_parse_duration(dw + u.suffix);
-            const u128 mag = value * day / (u.scale * pow10(q));
-            CHECK_NOTE(back && static_cast<u128>(back->count() < 0 ? -back->count() : back->count()) == mag &&
-                           (back->count() == 0 || (back->count() < 0) == (dur < 0)),
+            const u128 scale = u.scale * pow10(q);
+            const u128 start = value * day;
+            u128 mag = start / scale;
+            if (start % scale != 0 && (mag + 1) * scale < start + day) mag += 1;
+            const u128 got = back ? static_cast<u128>(back->count() < 0 ? std::uint64_t{0} - static_cast<std::uint64_t>(back->count())
+                                                                         : static_cast<std::uint64_t>(back->count()))
+                                  : 0;
+            CHECK_NOTE(back && got == mag && got <= a && (back->count() == 0 || (back->count() < 0) == (dur < 0)),
                        dw + u.suffix);
+            if (back) {
+                const std::string again = emt::format_duration(*back, u.u, q);
+                CHECK_NOTE(again == dw + u.suffix || "-" + again == dw + u.suffix, dw + u.suffix);
+            }
         }
     }
     std::printf("properties: %ld random instants checked against 128-bit reference formulas\n", n);
@@ -654,6 +689,7 @@ int main(int argc, char** argv) {
         test_durations(v);
         test_roundtrip(v);
         test_duration_parsing(v);
+        test_duration_roundtrip(v);
         test_spoken(v);
         test_properties();
         test_arithmetic();

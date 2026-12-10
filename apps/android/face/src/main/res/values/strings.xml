@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="emt_weekdays">
+        <item>Monday</item>
+        <item>Tuesday</item>
+        <item>Wednesday</item>
+        <item>Thursday</item>
+        <item>Friday</item>
+        <item>Saturday</item>
+        <item>Sunday</item>
+    </string-array>
+    <string-array name="emt_weekdays_short">
+        <item>Mon</item>
+        <item>Tue</item>
+        <item>Wed</item>
+        <item>Thu</item>
+        <item>Fri</item>
+        <item>Sat</item>
+        <item>Sun</item>
+    </string-array>
+    <!-- Weeks and quarters count from 0, as everything in Earth Metric Time does. -->
+    <string name="emt_day_line">%1$s · week %2$d · quarter %3$d</string>
+    <string name="emt_day_line_leap_week">%1$s · week %2$d · leap week</string>
+    <string name="emt_day_line_short">%1$s · w%2$d · q%3$d</string>
+    <string name="emt_day_line_short_leap_week">%1$s · w%2$d · leap</string>
+    <string name="emt_dial_description">Day dial: %1$d percent of the day has elapsed</string>
+</resources>

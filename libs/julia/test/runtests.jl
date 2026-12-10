@@ -133,6 +133,21 @@ end
     end
 end
 
+@testset "duration_roundtrip" begin
+    @test length(VECTORS["duration_roundtrip"]) == 200
+    ok = true
+    for c in VECTORS["duration_roundtrip"]
+        ns = big128(c["ns"])
+        for (key, unit, p) in (("d18", :d, 18), ("d14", :d, 14), ("md15", :md, 15), ("ud12", :ud, 12), ("d6", :d, 6))
+            text, want = c[key], big128(c["parsed_"*key])
+            again = formatduration(want; unit=unit, precision=p)
+            ok &= formatduration(ns; unit=unit, precision=p) == text && parseduration(text) == want
+            ok &= (again == text || "-" * again == text) && (key == "d6" || want == ns)
+        end
+    end
+    @test ok
+end
+
 @testset "roundtrip" begin
     @test length(VECTORS["roundtrip"]) == 407
     ok = true
@@ -204,7 +219,10 @@ end
             u = abs(big(d)) * scale * pow ÷ NANOS_PER_DAY
             want = string(d < 0 && u != 0 ? "-" : "", u ÷ pow, p > 0 ? "." * lpad(u % pow, p, '0') : "", unit)
             ok &= formatduration(d; unit=unit, precision=p) == want
-            ok &= abs(big(parseduration(want))) == u * NANOS_PER_DAY ÷ (scale * pow)
+            back = parseduration(want)
+            again = formatduration(back; unit=unit, precision=p)
+            ok &= abs(back) <= abs(d) && (again == want || "-" * again == want)
+            ok &= (p < (unit === :d ? 14 : unit === :md ? 11 : 8)) || back == d
         end
         ok || (bad += 1; bad <= 5 && @error "property failed" t p)
     end

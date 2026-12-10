@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same values as EmtPalette.Light (a unit test keeps the two in step). -->
+<resources>
+    <color name="emt_background">#FFF3EFE6</color>
+    <color name="emt_surface">#FFFBF8F1</color>
+    <color name="emt_ink">#FF1D1B18</color>
+    <color name="emt_muted">#FF6A655B</color>
+    <color name="emt_hairline">#FFD9D3C5</color>
+    <color name="emt_accent">#FFC2441B</color>
+    <color name="emt_icon_background">#FFF3EFE6</color>
+    <color name="emt_icon_ink">#FF1D1B18</color>
+    <color name="emt_icon_hairline">#FFD9D3C5</color>
+    <color name="emt_icon_accent">#FFC2441B</color>
+</resources>

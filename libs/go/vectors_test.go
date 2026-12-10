@@ -76,8 +76,9 @@ type vectorFile struct {
 		Input string `json:"input"`
 		Ns    string `json:"ns"`
 	} `json:"duration_ok"`
-	DurationBad []string `json:"duration_bad"`
-	Spoken      []struct {
+	DurationBad       []string            `json:"duration_bad"`
+	DurationRoundtrip []map[string]string `json:"duration_roundtrip"`
+	Spoken            []struct {
 		Millidays int    `json:"millidays"`
 		Text      string `json:"text"`
 	} `json:"spoken"`
@@ -403,6 +404,38 @@ func TestVectorsSpoken(t *testing.T) {
 	for _, bad := range []int{-1, 1000, 1 << 40} {
 		if _, err := Spoken(bad); !errors.Is(err, ErrRange) {
 			t.Errorf("Spoken(%d): %v", bad, err)
+		}
+	}
+}
+
+// The duration_roundtrip section pins the draft-5 rule: parsing a duration returns the
+// smallest magnitude inside the interval its digits name.
+func TestVectorsDurationRoundtrip(t *testing.T) {
+	v := loadVectors(t)
+	if len(v.DurationRoundtrip) != 200 {
+		t.Fatalf("unexpected case count: %d", len(v.DurationRoundtrip))
+	}
+	for _, c := range v.DurationRoundtrip {
+		ns := time.Duration(bigInt(t, c["ns"]).Int64())
+		for _, f := range []struct {
+			key  string
+			unit Unit
+			prec int
+		}{{"d18", Days, 18}, {"d14", Days, 14}, {"md15", Millidays, 15}, {"ud12", Microdays, 12}, {"d6", Days, 6}} {
+			want := bigInt(t, c["parsed_"+f.key])
+			if got, err := FormatDuration(ns, f.unit, f.prec); err != nil || got != c[f.key] {
+				t.Errorf("FormatDuration(%d, %s) = %q, %v; want %q", ns, f.key, got, err, c[f.key])
+			}
+			got, err := ParseDuration(c[f.key])
+			if err != nil || int64(got) != want.Int64() {
+				t.Errorf("ParseDuration(%q) = %d, %v; want %s", c[f.key], got, err, want)
+			}
+			if again, _ := FormatDuration(got, f.unit, f.prec); again != c[f.key] && "-"+again != c[f.key] {
+				t.Errorf("format(parse(%q)) = %q", c[f.key], again)
+			}
+			if f.key != "d6" && got != ns {
+				t.Errorf("%q does not carry %d exactly", c[f.key], ns)
+			}
 		}
 	}
 }

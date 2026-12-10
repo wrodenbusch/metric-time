@@ -1000,7 +1000,10 @@ constexpr parsed_duration parse_duration(std::string_view s) noexcept {
         return {false, errc::syntax, 0};
     std::uint64_t per = 864;
     for (int k = 0; k < e; ++k) per *= 10;
-    // |ns| = whole * per + floor(frac * per / 10^len), the reference's formula split.
+    // |ns| = whole * per + (frac * per / 10^len), where the last term follows the same
+    // rule as for instants: the digits name an interval per / 10^len ns wide and the
+    // result is the smallest whole nanosecond inside it, or the floor of its start if
+    // it holds none. (The reference's formula, split to stay inside 64 bits.)
     // The largest magnitude that fits: INT64_MAX, or one more for a negative value.
     const std::uint64_t limit = static_cast<std::uint64_t>(INT64_MAX) + (neg ? 1 : 0);
     std::uint64_t whole = 0;
@@ -1017,7 +1020,9 @@ constexpr parsed_duration parse_duration(std::string_view s) noexcept {
     } else {
         std::uint64_t p = 1;
         for (int k = e; k < len; ++k) p *= 10;  // at most 10^13
-        part = part / p * 864 + part % p * 864 / p;
+        const std::uint64_t lo = part % p * 864;  // below 8.64 x 10^15
+        const std::uint64_t rem = lo % p;         // the start is ... + rem / p; the width is 864 / p
+        part = part / p * 864 + lo / p + ((rem != 0 && p - rem < 864) ? 1 : 0);
     }
     const std::uint64_t total = whole * per;  // whole <= limit / per
     if (part > limit - total) return {false, errc::range, 0};
@@ -1031,7 +1036,10 @@ constexpr parsed_duration parse_duration(std::string_view s) noexcept {
 
 /// Parses a duration written in decimal days ("0.0625d"), millidays ("62.5md") or
 /// microdays ("10ud"; the UTF-8 spelling with the micro sign is accepted too) into
-/// nanoseconds, truncated toward zero. Returns nullopt on any error.
+/// nanoseconds. The magnitude is the smallest one inside the interval the digits name
+/// (else it is truncated toward zero), so a formatted duration parses back to a value
+/// that formats identically, and 14 fraction digits of a day carry a nanosecond
+/// duration exactly. Returns nullopt on any error.
 ///
 /// Parsing is strict: an optional '-', digits with no leading zeros beyond a single 0,
 /// an optional '.' with 1 to 18 digits, then the unit; no white space. A value beyond

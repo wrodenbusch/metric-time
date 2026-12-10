@@ -1,0 +1,19 @@
+// Earth Metric Time for waybar.  UNTESTED against a running waybar (none installed where
+// this was written); the module's output is tested to be valid JSON, one object per line.
+//
+// 1. Add "custom/emt" to one of the modules lists in ~/.config/waybar/config, e.g.
+//        "modules-right": ["custom/emt", "clock"],
+// 2. Add this block next to your other module settings:
+{
+    "custom/emt": {
+        "exec": "emt-bar waybar 3",
+        "return-type": "json",
+        "format": "{}",
+        "format-alt": "{alt}",
+        "tooltip": true,
+        "restart-interval": 5
+    }
+}
+// No "interval": the script stays running and prints a line whenever the reading changes.
+// Style it in ~/.config/waybar/style.css with  #custom-emt { font-feature-settings: "tnum"; }
+// To REPLACE the clock instead of sitting next to it, remove "clock" from the list.
