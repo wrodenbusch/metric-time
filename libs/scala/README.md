@@ -7,14 +7,20 @@ the calendar arithmetic itself is not re-implemented here.
 
 ## Install
 
-Not published yet. Build the Java library and this one into your local Maven repository:
+**Not yet published.** Once version 0.1.0 is on Maven Central, this will work:
+
+```scala
+// sbt
+libraryDependencies += "com.earthmetrictime" % "emt-scala_3" % "0.1.0"
+```
+
+(Maven: `com.earthmetrictime:emt-scala_3:0.1.0`.) Until then, install both libraries into your local
+Maven repository and add `resolvers += Resolver.mavenLocal`:
 
     (cd libs/java  && mvn -DskipTests -pl emt -am install)
     (cd libs/scala && mvn install)
 
-then depend on `com.earthmetrictime:emt-scala_3:0.1.0-SNAPSHOT`
-(sbt: `"com.earthmetrictime" % "emt-scala_3" % "0.1.0-SNAPSHOT"`, with `resolvers += Resolver.mavenLocal`).
-Scala 3.3 LTS or later, Java 11 or later. Scala 2.13 is not supported.
+Scala 3.3 LTS or later. Compiled for Java 11; tested on JDK 17 and 21 only. Scala 2.13 is not supported.
 
 ## Example
 
@@ -25,6 +31,7 @@ java.time.Instant.now().toEmt.stamp(3)            // "2026@346.534"
 "2026@346.534".parseEmt                           // Right(2026@346.53400); never throws
 val Emt(weekYear, day, nsOfDay) = emt"2026@346.534": @unchecked
 List(emt"2027@000", emt"2026@346").sorted         // Ordering[EmtInstant] is given
+emt"2026@346".words(EmtWords.Style.DISPLAY)        // "Thursday · week 50 · Q4"
 ```
 
 ## `weekYear`, never `year`
@@ -32,7 +39,11 @@ List(emt"2027@000", emt"2026@346").sorted         // Ordering[EmtInstant] is giv
 The year number is the ISO 8601 week-numbering year. It differs from the Gregorian year on a few days
 around most New Years: `Instant.parse("2027-01-01T00:00:00Z").emtDate` is `"2026@368"`. There is
 deliberately no `year` accessor; convert to other calendars through the instant (`toInstant`), never by
-copying the year number. Days, weeks, weekdays and quarters count from 0; weekday 0 is Monday.
+copying the year number.
+
+The day number counts from 0 (it measures days elapsed), and so do the arithmetic fields `week`,
+`weekday` (0 = Monday) and `quarter`. For display, weeks, weekdays and quarters are labels counted from 1:
+`isoWeek`, `isoWeekday`, `quarterNumber`, `weekOfQuarter`, so 2026@346 is "Thursday · week 50 · Q4".
 
 ## What is in it
 
@@ -40,6 +51,10 @@ copying the year number. Days, weeks, weekdays and quarters count from 0; weekda
 |---|---|---|
 | `Instant`, `OffsetDateTime`, `ZonedDateTime`, `java.util.Date` (anything with a `ToEmt` given) | `.toEmt`, `.emtStamp(digits = 5)`, `.emtDate`, `.emtTime(digits = 3)` | `EmtInstant` / `String` |
 | `EmtInstant` | `.weekYear .day .nsOfDay .weekday .week .quarter .leapWeek .longYear .mjdDay .unixDay .unixNanos .time` | fields (`unixNanos` is a `BigInt`) |
+| `EmtInstant` | `.isoWeek .isoWeekday .dayOfWeek .weekdayName .quarterNumber .weekOfQuarter` | 1-based display labels (`quarterNumber` and `weekOfQuarter` are `Option[Int]`, `None` in the leap week) |
+| `EmtInstant` | `.words(style = QUARTER)` with `EmtWords.Style.DAY / QUARTER / SEASON / YEAR / WEEK / DISPLAY` | `"2026 day 346"`, `"the 11th Thursday of Q4 2026"`, `"the 11th Thursday of Fall 2026"`, `"the 50th Thursday of 2026"`, `"Thursday of week 50, 2026"`, `"Thursday · week 50 · Q4"` |
+| `String` | `.parseEmtWords`, `case EmtWordsDate(instant)` | strict reading of those forms (not `DISPLAY`) → 00:00 UTC of the day |
+| `Emt` | `Emt.nthWeekdayOfQuarter(weekYear, q, n, DayOfWeek.MONDAY)`, `Emt.nthWeekdayOfYear(weekYear, n, weekday)`; on an instant, the Java `.nextQuarterly(n, weekday)` | recurrences (n = 1…13 or −1…−13 per quarter) |
 | `EmtInstant` | `.stamp(d) .date .timeAlone(d) .mjd(d) .restricted(d) .url(d) .short(d) .clock(d) .spoken` | every written form |
 | `EmtInstant` | `+ FiniteDuration`, `- FiniteDuration`, `.since(other)`, `.nanosSince(other)`, `.plusYearsStrict(n)` | arithmetic; `since` is `None` beyond ±292 years |
 | `String` | `.parseEmt`, `.parseEmtUrl`, `.parseEmtTime`, `.parseEmtDuration` | `Either[EmtParseError, …]` |
@@ -61,5 +76,12 @@ The `emt"…"` interpolator is checked when it runs, not at compile time: an inv
 `2026@346.534` has the shape of `user@host`. Do not pass stamps to e-mail validators or linkifiers (Hibernate
 Validator's `@Email` accepts them — see `libs/java/STATUS.md`), never put one directly after `//` in a URL
 (use `.url(digits)`, which writes `%40`), and where `@` is forbidden use `.restricted(digits)` and nothing else.
+
+## Licence
+
+Licensed under either of the MIT licence (`LICENSE-MIT`) or the Apache License 2.0 (`LICENSE-APACHE`), at
+your option. Both texts are inside the jar, under `META-INF/`.
+
+Source: https://github.com/wrodenbusch/metric-time · Website: https://earthmetrictime.com
 
 See `STATUS.md` for what has been tested.
