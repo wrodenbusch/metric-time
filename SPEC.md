@@ -1,0 +1,121 @@
+# Earth Metric Time — Specification 1.0 (draft)
+
+Earth Metric Time (EMT) writes any instant as plain decimal numbers that every person on
+Earth reads the same way: a year, a day number, and the fraction of the day elapsed.
+
+    2026@346.534        "2026 at day 346.534"
+
+`reference/emt_ref.py` is the executable form of this document and `vectors/vectors.json`
+is its test suite. Where prose and reference disagree, the reference wins and the prose is a bug.
+The reasoning behind each choice is in `VISION.md` and `research/`.
+
+## 1. Time scale
+
+1. EMT is an exact function of POSIX time (Unix time): every day is exactly 86 400 SI seconds.
+   The canonical instant is an integer count of nanoseconds since 1970-01-01T00:00:00Z (`unix_ns`).
+2. There is one clock and one date for the whole Earth. The day begins at 00:00 UTC. There are
+   no time zones and no daylight saving. EMT never takes a location as input.
+3. Leap seconds are whatever POSIX time does with them. From 20 May 2027 UTC is continuous and
+   the question does not arise; the 27 historical leap seconds are not representable in EMT.
+
+## 2. Calendar
+
+All divisions are **floor** divisions (toward minus infinity). Languages whose `/` and `%`
+truncate toward zero must use their floor forms; this is the most likely porting bug.
+
+1. `unix_day = floor(unix_ns / 86_400_000_000_000)`; `ns_of_day` is the remainder, `0 ≤ ns_of_day < 86.4e12`.
+2. `weekday = (unix_day + 3) mod 7`, where **0 = Monday … 6 = Sunday**.
+3. The **week-year** is the ISO 8601 week-numbering year: the proleptic-Gregorian year of the
+   Thursday of the instant's week (`unix_day − weekday + 3`).
+4. Day 0 of week-year Y is the Monday of the week containing 4 January of Gregorian year Y.
+   `day = unix_day − year_start(Y)`. **Days count from 0.**
+5. A week-year has 364 days (days 0–363) or 371 days (0–370); 71 years in every 400 are long.
+6. Derived fields: `week = floor(day / 7)` (0–51, or 0–52 in a long year);
+   `quarter = floor(day / 91)` (0–3; the value 4 means the **leap week**, days 364–370, which
+   belongs to no quarter). ISO week number = `week + 1`; ISO weekday = `weekday + 1`.
+7. There are no months.
+8. `MJD day = unix_day + 40587`. Weekday is also `(MJD day + 2) mod 7`.
+
+### The year number is not the Gregorian year
+
+The week-year differs from the Gregorian year on a few days around most New Years
+(1 January 2027 is `2026@368`). APIs must therefore **never expose a field or accessor called
+plain `year`**; call it `week_year` (`weekYear`, `WeekYear`, …). Conversions to and from other
+calendars always go through the instant, never by copying the year number.
+
+### Year arithmetic
+
+"N years later" keeps the day number. A leap-week day (364–370) that lands in a short year
+clamps to day 363 by default; implementations also offer a mode that raises an error instead.
+Day and week arithmetic is plain addition on the instant. There is no year-length duration unit.
+
+## 3. Written forms
+
+The decimal marker is always a full stop, in every locale. Digits are ASCII `0-9` only.
+Fractions are **truncated, never rounded**: a reading names the interval that contains the instant.
+
+| Form | Example | Use |
+|---|---|---|
+| Stamp | `2026@346.534`, `2026@346.53412` | The canonical date and time. Any number of fraction digits (1–18). |
+| Date | `2026@346` | A whole day. |
+| Time alone | `534emt`, `534.12emt`; prose `534 EMT` | Millidays, then decimals of a milliday. At least three digits. |
+| Clock face | `.534`, `.53412` | Displays only. Never stored or exchanged. |
+| Short stamp | `@346.534` | Displays and running prose only ("this year"). Never stored, exchanged or parsed. |
+| Day count | `mjd61384.534`; prose `MJD 61384.534` | The Modified Julian Date, a real number, always labelled. |
+| Restricted | `2026emt346.534` | The **only** fallback where `@` is not allowed (container tags, DNS labels, …). |
+| URL | `2026%40346.534` | Inside a URL path or query, via the library's URL helper. |
+| Duration | `0.0625d`, `62.5md`, `10ud` (`µd`) | Decimal days, millidays, microdays. Deciday and centiday are always written as words. |
+
+Rules:
+
+- A stamp has an `@` and no suffix; a time alone has the suffix `emt` and no `@`; nothing that is
+  stored or parsed begins with `@`; a bare `534` is never a time.
+- In a stamp, the first three digits after the point are the millidays and any further digits are
+  decimals of a milliday: `2026@346.53412` is `534.12emt` on day 346.
+- Year: exactly four digits, zero-padded, for 0000–9999; a leading `-` for negative years
+  (`-0001@000`; `-0000` is invalid); more digits, without leading zeros, beyond 9999. Only
+  0000–9999 sort correctly as text. Day: exactly three digits.
+- Default precision: **3** fraction digits for everyday display, **5** where a seconds hand would
+  be; library formatters default to 5 for stamps and day counts and 3 for a time alone.
+- A day count is the true MJD, a signed real number truncated toward minus infinity
+  (`mjd-0.750` is 06:00 on 1858-11-16).
+- Parsing is strict: the whole string must match, with no surrounding whitespace, no other
+  separators, no sign on non-negative years, and the day must exist in that year
+  (`2025@364` is an error: 2025 is a short year). A parsed value is the **start** of the interval
+  it names, floored to the nanosecond. `parse(format(t, p)) ≤ t < parse(format(t, p)) + 10^-p day`.
+- Spoken English: `534emt` is "five thirty-four E-M-T"; the suffix is always said.
+
+## 4. Interoperability hazards (normative guards)
+
+A stamp has the shape of an e-mail address and of `user@host`. Implementations and documents must:
+
+1. Never auto-link a stamp or validate it as an e-mail address; in Markdown and HTML show stamps
+   in code formatting (`<time>`/`<code>`); tests assert that the project's own validators do not
+   classify `2026@346.534`, `2026@046.534` or `2026@100.5` as an e-mail, URL, host or mention.
+2. Never place a stamp directly after `//` in a URL, nor pass one as a bare argument to a tool
+   that takes `user@host` (`http://2026@046.534/` is user 2026 at IP 38.0.2.22). In URLs use the
+   path or query with `%40`.
+3. Keep machine logs on ISO 8601 UTC timestamps and carry the EMT stamp as an additional field:
+   e-mail-redacting log scrubbers will otherwise delete it.
+4. Use the restricted form, and no other invention, where `@` is forbidden.
+5. Never represent an EMT instant as a binary floating-point day count in an API. Use integers
+   (nanoseconds or the platform's native instant type) or decimal strings.
+
+## 5. Library conformance
+
+A conforming library:
+
+1. Converts between the platform's native instant type(s) and EMT fields, and exposes
+   `week_year`, `day`, `ns_of_day` (or the native resolution), `weekday`, `week`, `quarter`,
+   `leap_week`, `long_year`, `mjd_day`.
+2. Formats every form in §3 and parses stamp, restricted, URL, day-count and time-alone forms.
+3. Passes every case in `vectors/vectors.json`: all `instants` rows field-for-field (to the
+   platform's instant resolution — a platform with microsecond instants tests the vectors it can
+   represent and states so), all `parse_ok`, `parse_url_ok`, `time_ok`, `years`, `plus_years`,
+   `durations`, and rejects every string in `parse_bad` and `time_bad`.
+4. Obeys the naming rule (no bare `year`) and the no-float rule.
+5. Provides adapters to the platform's major date/time libraries that go through the instant.
+
+`vectors.json` stores 64-bit-overflowing integers as decimal strings. Its instants span years
+−5000 to 20000; a platform whose native type cannot represent some of them skips those rows
+explicitly and reports how many.

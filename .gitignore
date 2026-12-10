@@ -1,0 +1,20 @@
+# downloaded third-party research material stays local (copyright)
+research/sources/
+research/day-start/data/
+research/day-start/venv/
+research/day-start/work/
+research/scripts/
+research/scripts-clock/
+__pycache__/
+*.pyc
+node_modules/
+target/
+build/
+dist/
+.gradle/
+.venv/
+venv/
+*.egg-info/
+.DS_Store
+research/notes/
+research/oddities.md
