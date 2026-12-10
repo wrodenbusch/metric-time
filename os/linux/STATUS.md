@@ -17,9 +17,9 @@ in a real GNOME Shell 46** (headless, ubuntu-24.04) and **the Plasma applet load
 The arm64 `.deb` was installed and run on GitHub's `ubuntu-24.04-arm` runner, clock set included.
 The waybar/polybar/i3 snippets remain untested in the bars themselves.
 
-Licence: none chosen by the project owner. No LICENSE file. The Plasma `metadata.json` needs a
-licence field and says `LicenseRef-Proprietary`; the `.deb` has no copyright file and its
-description says no licence has been chosen.
+Licence: MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE` in this directory). The Plasma
+`metadata.json` says `MIT OR Apache-2.0`; the `.deb` carries `usr/share/doc/emt/copyright` in the
+machine-readable Debian format and its description names the licence.
 
 Nothing has set the development machine's clock; the real clock set ran only on throw-away CI
 virtual machines (`../ci/clock-set.sh`, which refuses to run anywhere else).

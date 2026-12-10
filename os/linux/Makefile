@@ -64,13 +64,15 @@ uninstall:
 	rm -rf $(DESTDIR)$(EMTDATA) $(DESTDIR)$(GNOME_DIR) $(DESTDIR)$(PLASMA_DIR)
 
 # A binary .deb straight from `make install`.  Not a policy-compliant Debian source package:
-# no changelog, no copyright file (the project has no licence yet), no lintian run.
+# no changelog and no lintian run; it does carry usr/share/doc/emt/copyright (MIT OR Apache-2.0).
 DEB_ARCH ?= $(shell dpkg --print-architecture 2>/dev/null)
 DEB       = $(B)/emt_$(VERSION)_$(DEB_ARCH).deb
 deb: all
 	rm -rf $(B)/deb-root
 	$(MAKE) install PREFIX=/usr ZSH_COMPDIR=/usr/share/zsh/vendor-completions DESTDIR=$(CURDIR)/$(B)/deb-root
-	install -d $(B)/deb-root/DEBIAN
+	install -d $(B)/deb-root/DEBIAN $(B)/deb-root/usr/share/doc/emt
+	{ printf 'Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/\nUpstream-Name: emt\nSource: https://github.com/wrodenbusch/metric-time\n\nFiles: *\nCopyright: Earth Metric Time contributors\nLicense: MIT or Apache-2.0\n\nLicense: MIT\n'; sed 's/^$$/./; s/^/ /' LICENSE-MIT; printf '\nLicense: Apache-2.0\n On Debian systems the full text is in /usr/share/common-licenses/Apache-2.0.\n'; } > $(B)/deb-root/usr/share/doc/emt/copyright
+	chmod 644 $(B)/deb-root/usr/share/doc/emt/copyright
 	sed -e 's/@VERSION@/$(VERSION)/' -e 's/@ARCH@/$(DEB_ARCH)/' \
 	    -e "s/@SIZE@/$$(du -sk $(B)/deb-root/usr | cut -f1)/" packaging/control.in > $(B)/deb-root/DEBIAN/control
 	fakeroot dpkg-deb --build $(B)/deb-root $(DEB)

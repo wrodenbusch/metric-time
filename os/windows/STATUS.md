@@ -20,8 +20,9 @@ Weekly Task Scheduler triggers were wrong (Task Scheduler takes the day of week 
 and are fixed. Never done: the tray app's menu, dialog, icon rendering and UAC prompt by a person
 at a screen, and anything on Windows 10/11 desktop editions or on ARM64.
 
-Licence: none chosen by the project owner. No LICENSE file; the module manifest has no `LicenseUri`
-and its `Copyright` says so; the `.csproj` has no licence expression.
+Licence: MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE` in this directory). The module
+manifest's `Copyright` names it and `PrivateData.PSData.LicenseUri` points at the MIT text in the
+public repository; the tray app's `.csproj` has `PackageLicenseExpression` `MIT OR Apache-2.0`.
 
 ## Ran on Windows (GitHub-hosted runner, workflow `.github/workflows/os.yml`, job "Windows")
 

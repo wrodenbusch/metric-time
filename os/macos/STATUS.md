@@ -13,8 +13,9 @@ launchd agent fired its job within 0.2 s after the EMT instant (never early), th
 `emt`, and the Homebrew formula installed, tested and uninstalled from a local tap. Never
 done: the plugin inside xbar or SwiftBar, behaviour across sleep, and macOS before 15.
 
-Licence: none chosen by the project owner. The Homebrew formula has no `license` line and says
-why; Homebrew core would not accept it as is.
+Licence: MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE` in this directory); the Homebrew
+formula says `license any_of: ["MIT", "Apache-2.0"]`. Its `url` and `sha256` remain placeholders
+until a release is tagged (owner step).
 
 ## Checked on Linux (2026-12-10)
 
