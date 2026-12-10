@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runs the same test sources on net8.0 against the *netstandard2.0* builds of both libraries. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <DefineConstants>$(DefineConstants);EMT_NETSTANDARD_ASSET</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../EarthMetricTime.Tests/**/*.cs" Exclude="../EarthMetricTime.Tests/obj/**;../EarthMetricTime.Tests/bin/**" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <ProjectReference Include="../../src/EarthMetricTime/EarthMetricTime.csproj" SetTargetFramework="TargetFramework=netstandard2.0" />
+    <ProjectReference Include="../../src/EarthMetricTime.NodaTime/EarthMetricTime.NodaTime.csproj" SetTargetFramework="TargetFramework=netstandard2.0" />
+  </ItemGroup>
+</Project>
