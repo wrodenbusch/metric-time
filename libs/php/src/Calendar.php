@@ -82,15 +82,21 @@ final class Calendar
     public static function yearStart(int $weekYear): int
     {
         self::checkWeekYear($weekYear);
-        $jan4 = self::daysFromCivil($weekYear, 1, 4);
-        return $jan4 - self::weekdayOfUnixDay($jan4);
+        return self::yearStartUnchecked($weekYear);
     }
 
     /** 364 or 371. */
     public static function yearLength(int $weekYear): int
     {
         self::checkWeekYear($weekYear);
-        return self::yearStart($weekYear + 1) - self::yearStart($weekYear);
+        // the next year's start may lie past the public limit (for week-year 999 999 999)
+        return self::yearStartUnchecked($weekYear + 1) - self::yearStartUnchecked($weekYear);
+    }
+
+    private static function yearStartUnchecked(int $weekYear): int
+    {
+        $jan4 = self::daysFromCivil($weekYear, 1, 4);
+        return $jan4 - self::weekdayOfUnixDay($jan4);
     }
 
     public static function isLongYear(int $weekYear): bool

@@ -6,9 +6,9 @@ Tested on Linux x86-64 in Docker, 2026-12-10, against spec 1.0 draft 5 (`spec_ve
 
 | Run | PHP | PHPUnit | Carbon | Result |
 |---|---|---|---|---|
-| `composer install && vendor/bin/phpunit` in the `composer:2` image | 8.5.13 | 11.5.58 | 3.15.2 | 46 tests, 855 839 assertions, 0 failures, 0 warnings/deprecations/notices (re-run 2026-12-10 after the unixMillis/unixMicros range fix) |
-| the same test files in the `php:8.1-cli` image (dependencies resolved for PHP 8.1.0 in a vendor directory outside the repository) | 8.1.34 | 10.5.67 | 3.15.2 | 46 tests, 855 831 assertions, 0 failures (before the 2026-12-10 unixMillis/unixMicros fix; not re-run on 8.1 since) |
-| `php vendor/bin/phpunit` in the `php:8.2-cli`, `php:8.3-cli` and `php:8.4-cli` images, using the `vendor/` directory installed by the `composer:2` run above | 8.2.36, 8.3.37, 8.4.28 | 11.5.58 | 3.15.2 | each: 46 tests, 855 839 assertions, 0 failures (re-run 2026-12-10) |
+| `composer install && vendor/bin/phpunit` in the `composer:2` image | 8.5.13 | 11.5.58 | 3.15.2 | 47 tests, 855 858 assertions, 0 failures, 0 warnings/deprecations/notices (re-run 2026-12-10 after the unixMillis/unixMicros and last-week-year fixes) |
+| the same test files in the `php:8.1-cli` image (dependencies resolved for PHP 8.1.0 in a vendor directory outside the repository) | 8.1.34 | 10.5.67 | 3.15.2 | 46 tests, 855 831 assertions, 0 failures (before the 2026-12-10 fixes; not re-run on 8.1 since) |
+| `php vendor/bin/phpunit` in the `php:8.2-cli`, `php:8.3-cli` and `php:8.4-cli` images, using the `vendor/` directory installed by the `composer:2` run above | 8.2.36, 8.3.37, 8.4.28 | 11.5.58 | 3.15.2 | each: 46 tests, 855 839 assertions, 0 failures (re-run 2026-12-10); after the last-week-year fix 8.2 and 8.4 re-run: 47 tests, 855 858 assertions, 0 failures |
 
 `composer validate --strict`: valid. Neither image has `bcmath` or `gmp` loaded on the 8.1 run, so
 the claim "no extensions required" was exercised, not assumed.
@@ -91,7 +91,7 @@ the claim "no extensions required" was exercised, not assumed.
   tested; only PHP's built-in filters were. Treat those validators as unknown.
 - `Emt::now()` is tested only for "within the current second and microsecond-resolution".
 - No static analysis (PHPStan/Psalm) or coding-standard tool was run.
-- Range is limited to week-years ±999 999 999 (guards throw `EmtException` beyond); the reference
+- Range is limited to week-years ±999 999 999 inclusive (both end years work in full; tested) (guards throw `EmtException` beyond); the reference
   implementation is unbounded. Fraction digits are limited to 18, as in the reference.
 - A PHP 8.1 bug was worked around: `new DateTimeImmutable('@<seconds>')` is one day off for dates in
   February of year 0 on 8.1.34; `toDateTimeImmutable()` uses `createFromFormat('U u')`, which is

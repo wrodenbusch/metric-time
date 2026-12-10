@@ -191,6 +191,34 @@ final class CoreTest extends TestCase
         self::assertSame('@346', Emt::of(2026, 346)->formatShort(0));
     }
 
+    public function testTheLastWeekYearsInRange(): void
+    {
+        // Regression: yearLength(999 999 999) asked for yearStart(1 000 000 000), which failed the
+        // range check, so nothing worked in the last supported week-year.
+        self::assertSame('31556889801504000000000000', Emt::parse('999999999@000')->unixNs());
+        self::assertSame('31556889832867200000000000', Emt::parse('999999999@363')->unixNs());
+        $last = Emt::parse('999999999@363.99999999999999');
+        self::assertSame('31556889832953599999999999', $last->unixNs());
+        self::assertSame(999_999_999, $last->weekYear());
+        self::assertSame(363, $last->day());
+        self::assertFalse($last->isLongYear());
+        self::assertSame(364, Calendar::yearLength(999_999_999));
+        self::assertTrue(Emt::of(999_999_999, 363, Calendar::NS_PER_DAY - 1)->equals($last));
+        self::assertTrue(Emt::fromUnixNs('31556889832953599999999999')->equals($last));
+        self::assertSame('999999999@363', Emt::of(999_999_998, 363)->plusYears(1)->format(0));
+        self::assertTrue(self::throwsEmt(fn () => Emt::of(999_999_999, 364)));
+        self::assertTrue(self::throwsEmt(fn () => Emt::of(999_999_999, 0)->plusYears(1)));
+        self::assertTrue(self::throwsEmt(fn () => Calendar::yearLength(1_000_000_000)));
+        // and the negative end
+        $first = Emt::parse('-999999999@000');
+        self::assertSame('-31557014135596800000000000', $first->unixNs());
+        self::assertSame(-999_999_999, $first->weekYear());
+        self::assertSame(364, Calendar::yearLength(-999_999_999));
+        self::assertSame('-31557014104147200000000001', Emt::parse('-999999999@363.99999999999999')->unixNs());
+        self::assertSame('-999999999@000', Emt::of(-999_999_998, 0)->plusYears(-1)->format(0));
+        self::assertTrue(self::throwsEmt(fn () => Emt::of(-999_999_999, 0)->plusYears(-1)));
+    }
+
     public function testArithmetic(): void
     {
         $e = Emt::parse('2026@346.534');
