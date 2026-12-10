@@ -3,6 +3,7 @@
 
 #include <errno.h>
 #include <getopt.h>
+#include <poll.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -26,6 +27,33 @@ static int parse_precision(const char *s)
 }
 
 /* ------------------------------------------------------------------ watch */
+
+/* Sleep until an instant, but wake at once if whoever reads our output has gone away
+ * (a status bar that exited, `| head -1`).  Otherwise a clock that ticks every 86.4 s
+ * would linger that long before its next write failed.  Returns 1 if the reader is gone. */
+static int sleep_until_or_hangup(int64_t unix_ns)
+{
+    for (;;) {
+        int64_t now, left;
+        struct pollfd pfd;
+        int rc;
+        if (emt_now(&now) != EMT_OK)
+            return 0;
+        left = unix_ns - now;
+        if (left <= 0)
+            return 0;
+        if (left > INT64_C(10000000000))
+            left = INT64_C(10000000000); /* slices: also notices a stepped clock */
+        pfd.fd = STDOUT_FILENO;
+        pfd.events = 0; /* POLLERR and POLLHUP are always reported */
+        pfd.revents = 0;
+        rc = poll(&pfd, 1, (int)((left + 999999) / 1000000));
+        if (rc > 0 && (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)))
+            return 1;
+        if (rc < 0 && errno != EINTR)
+            return 0;
+    }
+}
 
 static const char WATCH_USAGE[] =
     "Usage: emt watch [-p N] [-c COUNT] [+TEMPLATE]\n"
@@ -92,8 +120,8 @@ int cmd_watch(int argc, char **argv)
             emt_wide_t w = emt_wide_from_unix_ns(now);
             next = now + (tick - w.ns_of_day % tick);
         }
-        if (sleep_until(next) != 0)
-            die(EXIT_FAIL, "sleep failed: %s", strerror(errno));
+        if (sleep_until_or_hangup(next))
+            return 0;
     }
     if (tty)
         putchar('\n');
