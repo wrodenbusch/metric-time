@@ -89,9 +89,13 @@ late=$(( t2 - want_ns ))
 if [ "$code" = 0 ] && [ "$late" -ge 0 ] && [ "$late" -lt 2000000000 ]; then ok "clock reads $talone on $day_before ($((late / 1000000)) ms after)"; else bad "time-alone set: exit $code, $late ns from the target"; fi
 
 echo "== restore"
-m=$(mono); true_now=$(( t0 + m - m0 ))
-restore="unix:$((true_now / 1000000000)).$(printf '%09d' $((true_now % 1000000000)))"
-sudo "$EMT" --set "$restore" 2>&1 | sed 's/^/   /'
+# Undo the offset as a relative step, computed by emt at the moment it sets the clock: an absolute
+# target computed here goes stale by however long sudo takes to start (about 0.2 s on a macOS 26
+# runner, which once failed the 200 ms bound below).
+t=$("$EMT" -f unix-ns); m=$(mono); off=$(( t - (t0 + m - m0) ))
+back=$(python3 -c 'import sys; n=-int(sys.argv[1]); print(("+" if n >= 0 else "-") + "%d.%015dd" % divmod(abs(n) * 10**15 // 86400000000000, 10**15))' "$off")
+echo "   clock is $((off / 1000000)) ms ahead of the true time; sudo emt --set=$back"
+sudo "$EMT" --set="$back" 2>&1 | sed 's/^/   /'
 t=$("$EMT" -f unix-ns); m=$(mono)
 err=$(( t - (t0 + m - m0) ))
 if [ "$(abs "$err")" -lt 200000000 ]; then ok "clock restored from the monotonic clock: within $((err / 1000000)) ms of where it would have been"; else bad "restore is off by $((err / 1000000)) ms"; fi
