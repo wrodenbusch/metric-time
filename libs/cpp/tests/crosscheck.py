@@ -174,6 +174,70 @@ def build(rng, n):
     return [(q, str(a)) for q, a in cases]
 
 
+def edge_cases():
+    """A fixed corpus of hand-picked hard cases, run in addition to the random ones: every form and
+    precision at the int64 and calendar edges, and parser inputs that strict parsing must reject."""
+    cases = []
+    i63 = 2**63
+    instants = [0, -1, 1, -i63, -i63 + 1, i63 - 1, i63 - 2, MIN_NS, MAX_NS, -ref.MJD_UNIX_EPOCH * NS, -ref.MJD_UNIX_EPOCH * NS - 1]
+    for y in (-10000, -9999, -1, 0, 1, 1677, 1678, 1969, 1970, 2026, 2261, 2262, 9999, 10000, 999_999_999, -999_999_999):
+        start = ref.year_start(y) * NS
+        instants += [start, start - 1, start + NS - 1, start + 363 * NS, start + ref.year_length(y) * NS - 1]
+        if ref.is_long_year(y):
+            instants += [start + 364 * NS, start + 370 * NS + NS // 2]
+    instants = [ns for ns in instants if MIN_NS <= ns <= MAX_NS]
+    for ns in instants:
+        for name, (fn, low) in FORMS.items():
+            for p in (0, 1, 3, 5, 11, 12, 13, 14, 17, 18):
+                want = fn(ns, p) if p >= low else "ERR"
+                cases.append((f"format\t{name}\t{p}\t{ns}", want))
+                if name in ("stamp", "restricted", "mjd") and want != "ERR":
+                    cases.append((f"parse\t{want}", in_range(expect(ref.parse, want))))
+                if name == "url" and want != "ERR":
+                    cases.append((f"parseurl\t{want}", in_range(expect(ref.parse_url, want))))
+                if name == "time" and want != "ERR":
+                    cases.append((f"time\t{want}", expect(ref.parse_time, want)))
+        cases.append((f"fields\t{ns}", fields_line(ns)))
+        for years in (1, -1, 400, -400, 5, 0):
+            for mode in ("clamp", "error"):
+                cases.append((f"plusyears\t{ns}\t{years}\t{mode}", expect(plus_years, ns, years, mode)))
+    bad_stamps = ["-0000@000", "+2026@346", "02026@346", "2026@346.", "2026@346.1234567890123456789", " 2026@346",
+                  "2026@346 ", "2026 @346", "2026@0346", "2026@34", "2025@364", "2026@371", "2026@-01", "026@346",
+                  "\uff12\uff10\uff12\uff16@346", "2026@346.\uff15", "2026\uff20346", "2026@346,5", "2026@346.5emt",
+                  "2026EMT346", "2026Emt346", "2026emt346", "2026emt346.5", "mjd-0", "mjd-0.0", "mjd01", "mjd0", "mjd0.5",
+                  "MJD  1", "MJD 1", "MJD1", "Mjd1", "mjd 1", "mjd1.", "mjd.5", "mjd-0.750", "mjd1.1234567890123456789",
+                  "2026%40346", "2026%40346.5", "2026%4o346", "2026%2540346", "2026@@346", "@346.534", "2026@346.534@",
+                  "10000@000", "010000@000", "-10000@000", "-00001@000", "-0001@000", "0000@000", "9999@363",
+                  "999999999@000", "-999999999@000", "1000000000@000", "-1000000000@000", ""]
+    for s in bad_stamps:
+        cases.append((f"parse\t{s}", in_range(expect(ref.parse, s))))
+        cases.append((f"parseurl\t{s}", in_range(expect(ref.parse_url, s))))
+    for s in ["000emt", "999emt", "999.999999999999999emt", "999.9999999999999999emt", "534 EMT", "534.12 EMT",
+              "534 emt", "534EMT", "53emt", "5340emt", "-534emt", " 534emt", "534emt ", "534.emt", "534.12emt",
+              "\uff15\uff13\uff14emt", "534  EMT", "534 Emt", "1000emt", "534.0emt", ""]:
+        cases.append((f"time\t{s}", expect(ref.parse_time, s)))
+    for d in (0, 1, -1, i63 - 1, -i63, -i63 + 1, NS - 1, NS, -NS, -NS + 1, 106751 * NS, -106751 * NS - 1):
+        for unit in ("d", "md", "ud"):
+            for p in (0, 1, 3, 12, 14, 15, 16, 17, 18):
+                text = ref.format_duration(d, unit, p)
+                cases.append((f"duration\t{unit}\t{p}\t{d}", text))
+                back = ref.parse_duration(text)
+                cases.append((f"parseduration\t{text}", back if -(2**63) <= back < 2**63 else "ERR"))
+    for s in ["-0d", "0d", "00d", "01d", "1.d", ".5d", "1e3d", "1 d", "+1d", "1D", "1\u00b5d", "1\u03bcd", "-0.0d",
+              "0.0000000000000000001d", "0.000000000000000001d", "1.5md", "1.5MD", "1.5ud", "-1.5\u00b5d", "d", "-d",
+              "106751.991167300645925d", "106751.991167300645926d", "-106751.991167300645926d", "-106751.991167300645927d", ""]:
+        back = expect(ref.parse_duration, s)
+        cases.append((f"parseduration\t{s}", back if back != "ERR" and -(2**63) <= back < 2**63 else "ERR"))
+    for md in (-1, 0, 1, 9, 10, 11, 19, 20, 21, 99, 100, 101, 110, 500, 505, 999, 1000):
+        cases.append((f"spoken\t{md}", expect(ref.spoken, md)))
+    for y in (-999_999_999, -10000, -1, 0, 1, 1969, 1970, 2026, 2262, 2263, 9999, 10000, 999_999_999):
+        cases.append((f"yearinfo\t{y}", f"{ref.year_start(y)} {ref.year_length(y)}"))
+        for d in (-1, 0, 363, 364, 370, 371):
+            for t in (-1, 0, NS - 1, NS):
+                cases.append((f"fromfields\t{y}\t{d}\t{t}", in_range(expect(ref.to_unix_ns, y, d, t))))
+    return [(q, str(a)) for q, a in cases]
+
+
 def run(path, lines):
     out = subprocess.run(shlex.split(path) + ([] if path.endswith("-batch.sh") else ["batch"]), input="\n".join(lines) + "\n", capture_output=True, text=True, check=True)
     answers = out.stdout.split("\n")[:-1]
@@ -190,11 +254,12 @@ def main():
     ap.add_argument("--dump", help="append every mismatch to this file as JSON lines")
     ap.add_argument("--skip", action="append", default=[], metavar="NAME:op,op", help="operations a tool does not implement")
     ap.add_argument("--no-chain", action="store_true", help="skip the format-in-one, parse-in-the-next chain")
+    ap.add_argument("--no-edges", action="store_true", help="leave out the fixed corpus of hand-picked edge cases")
     ap.add_argument("tools", nargs="+", metavar="NAME=PATH")
     args = ap.parse_args()
     tools = dict(t.split("=", 1) for t in args.tools)  # PATH may be a whole command line
     rng = random.Random(args.seed)
-    cases = build(rng, args.n)
+    cases = build(rng, args.n) + ([] if args.no_edges else edge_cases())
     requests = [q for q, _ in cases]
     kinds = {}
     for q, a in cases:
