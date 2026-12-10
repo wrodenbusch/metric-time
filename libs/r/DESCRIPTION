@@ -1,0 +1,17 @@
+Package: earthmetrictime
+Title: Earth Metric Time: A Decimal Clock and Calendar
+Version: 0.1.0
+Author: Earth Metric Time contributors
+Maintainer: Earth Metric Time contributors <noreply@earthmetrictime.com>
+Description: Converts between ordinary UTC instants and Earth Metric Time, which writes
+    an instant as a week-year, a day number and the decimal fraction of the day elapsed
+    ('2026@346.534'). Vectorised formatting and strict parsing of every written form of
+    the specification, with adapters for 'POSIXct' and 'Date'. Instants are held at
+    nanosecond resolution without floating-point error.
+License: Proprietary (no licence chosen yet; all rights reserved)
+URL: https://earthmetrictime.com
+Encoding: UTF-8
+Depends: R (>= 3.5.0)
+Suggests: bit64, jsonlite
+Roxygen: list(markdown = TRUE)
+Config/roxygen2/version: 8.1.1
