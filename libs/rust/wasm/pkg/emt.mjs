@@ -7,6 +7,9 @@
 //   emt.format(ns, { form: "time", precision: 3 })   // "534emt"
 //   emt.fields(ns).weekYear                      // 2026   (the ISO week-year, NOT the Gregorian year)
 //   emt.fromDate(new Date())                     // Date -> BigInt nanoseconds; emt.toDate(ns) back
+//   emt.words(ns)                                // "the 11th Thursday of Q4 2026"
+//   emt.words(ns, { style: "display" })          // "Thursday · week 50 · Q4"
+//   emt.parseWords("leap Thursday 2026")         // { weekYear: 2026, day: 367 }
 //
 // Instants are BigInt nanoseconds since the Unix epoch: a JavaScript number cannot hold
 // them (2^53 ns is 104 days). Errors are thrown as EmtError with a `code` of "syntax",
@@ -18,6 +21,8 @@
 const FORMS = { stamp: 0, date: 1, restricted: 2, url: 3, short: 4, time: 5, clock: 6, mjd: 7 };
 const UNITS = { d: 0, md: 1, ud: 2 };
 const CODES = { "-1": "syntax", "-2": "range", "-3": "precision", "-4": "no_such_day", "-5": "argument" };
+const STYLES = { day: 0, quarter: 1, season: 2, year: 3, week: 4, display: 5 };
+const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const SCRATCH = 256;
 
 export class EmtError extends Error {
@@ -31,6 +36,11 @@ export class EmtError extends Error {
 function bigint(value, name) {
   if (typeof value !== "bigint") throw new TypeError(`${name} must be a BigInt (nanoseconds do not fit a number)`);
   if (value < -(1n << 127n) || value >= 1n << 127n) throw new EmtError("range", String(value));
+  return value;
+}
+
+function int32(value, name) {
+  if (!Number.isInteger(value) || value < -0x80000000 || value > 0x7fffffff) throw new EmtError("range", `${name}=${value}`);
   return value;
 }
 
@@ -101,7 +111,12 @@ export function wrap(instance) {
       const [lo, hi] = halves(bigint(ns, "ns"));
       return readText(check(x.emt_format(lo, hi, FORMS[form], small(p, "precision")), String(ns)));
     },
-    /** Every field. `weekYear` is the ISO week-numbering year, not the Gregorian year; counts start at 0. */
+    /**
+     * Every field. `weekYear` is the ISO week-numbering year, not the Gregorian year. `day`,
+     * `weekday`, `week` and `quarter` count from 0 (for arithmetic); `isoWeek` (1-53),
+     * `isoWeekday` (1 = Monday), `quarterNumber` (1-4) and `weekOfQuarter` (1-13) count from 1
+     * (for display); the last two are null in the leap week.
+     */
     fields(ns) {
       const [lo, hi] = halves(bigint(ns, "ns"));
       check(x.emt_fields(lo, hi), String(ns));
@@ -117,6 +132,11 @@ export function wrap(instance) {
         leapWeek: at(6) !== 0n,
         longYear: at(7) !== 0n,
         mjdDay: Number(at(8)),
+        isoWeek: Number(at(9)),
+        isoWeekday: Number(at(10)),
+        quarterNumber: at(11) === 0n ? null : Number(at(11)),
+        weekOfQuarter: at(12) === 0n ? null : Number(at(12)),
+        weekdayName: WEEKDAY_NAMES[Number(at(3))],
       };
     },
     /** The same day number `years` week-years on; a leap-week day clamps to day 363 unless `strict`. */
@@ -141,6 +161,39 @@ export function wrap(instance) {
     spoken(millidays) {
       if (!Number.isInteger(millidays) || millidays < 0) throw new EmtError("range", millidays);
       return readText(check(x.emt_spoken(Math.min(millidays, 0xffffffff)), millidays));
+    },
+    /**
+     * The instant's day in words. `style`: quarter (default) "the 11th Thursday of Q4 2026",
+     * season "the 11th Thursday of Fall 2026", year "the 50th Thursday of 2026",
+     * week "Thursday of week 50, 2026", day "2026 day 346", display "Thursday · week 50 · Q4".
+     */
+    words(ns, { style = "quarter" } = {}) {
+      const f = api.fields(ns);
+      return api.wordsOfDay(f.weekYear, f.day, { style });
+    },
+    /** Day `day` (from 0) of a week-year in words; see `words`. */
+    wordsOfDay(weekYear, day, { style = "quarter" } = {}) {
+      if (!(style in STYLES)) throw new EmtError("argument", style);
+      return readText(check(x.emt_words(int32(weekYear, "weekYear"), small(day, "day"), STYLES[style]), `${weekYear} day ${day}`));
+    },
+    /** Strictly reads a date in words (every style but display); returns { weekYear, day }. */
+    parseWords(s) {
+      check(x.emt_parse_words(writeText(s)), s);
+      return { weekYear: Number(view().getBigInt64(0, true)), day: Number(view().getBigInt64(8, true)) };
+    },
+    /** Day number of the nth (1-13, or -1..-13 from the end) weekday (1 = Monday) of a quarter (1-4). */
+    nthWeekdayOfQuarter(weekYear, quarterNumber, n, isoWeekday) {
+      return check(x.emt_nth_weekday_of_quarter(int32(weekYear, "weekYear"), small(quarterNumber, "quarterNumber"), int32(n, "n"), small(isoWeekday, "isoWeekday")));
+    },
+    /** Day number of the nth (1-52/53, or negative) weekday (1 = Monday) of a week-year. */
+    nthWeekdayOfYear(weekYear, n, isoWeekday) {
+      return check(x.emt_nth_weekday_of_year(int32(weekYear, "weekYear"), int32(n, "n"), small(isoWeekday, "isoWeekday")));
+    },
+    /** Start (00:00 UTC) of the next nth-weekday-of-the-quarter strictly after `ns`, as BigInt nanoseconds. */
+    nextQuarterly(ns, n, isoWeekday) {
+      const [lo, hi] = halves(bigint(ns, "ns"));
+      check(x.emt_next_quarterly(lo, hi, int32(n, "n"), small(isoWeekday, "isoWeekday")), String(ns));
+      return readI128();
     },
     /** A JavaScript Date (milliseconds) as Unix nanoseconds. Exact. */
     fromDate(date) {

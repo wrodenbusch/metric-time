@@ -2,7 +2,7 @@
 
 Earth Metric Time writes any instant as plain decimal numbers that read the same everywhere on
 Earth: `2026@346.534` is week-year 2026, day 346, 53.4 % of the UTC day elapsed. This is the Rust
-library `earthmetrictime` compiled to a 14 kB WebAssembly module with a thin JavaScript wrapper: a
+library `earthmetrictime` compiled to a 21 kB WebAssembly module with a thin JavaScript wrapper: a
 second implementation for the web that shares no code with the hand-written JavaScript library, so
 the two can check each other.
 
@@ -18,7 +18,9 @@ const emt = await load();
 const ns = emt.parse("2026@346.534");                 // 1796906937600000000n — Unix nanoseconds, a BigInt
 emt.format(ns);                                       // "2026@346.53400"
 emt.format(ns, { form: "time" });                     // "534emt"
-const { weekYear, day, weekday } = emt.fields(ns);    // 2026, 346, 3
+const { weekYear, day, isoWeek, quarterNumber } = emt.fields(ns);   // 2026, 346, 50, 4
+emt.words(ns, { style: "display" });                  // "Thursday · week 50 · Q4"
+emt.words(ns);                                        // "the 11th Thursday of Q4 2026"
 emt.format(emt.fromDate(new Date()), { precision: 3 });   // now
 ```
 
@@ -30,7 +32,11 @@ them (2^53 ns is 104 days); passing a number is a `TypeError`. Errors are thrown
 |---|---|
 | `parse(s)`, `parseUrl(s)`, `parseTime(s)`, `isStamp(s)` | strict parsing; `parseTime` gives nanoseconds of the day |
 | `format(ns, { form, precision })` | forms `stamp`, `date`, `restricted`, `url`, `short`, `time`, `clock`, `mjd`; fractions truncated, 0–18 digits |
-| `fields(ns)` | `weekYear`, `day`, `nsOfDay`, `weekday`, `week`, `quarter`, `leapWeek`, `longYear`, `mjdDay` |
+| `fields(ns)` | `weekYear`, `day`, `nsOfDay`, `weekday`, `week`, `quarter`, `leapWeek`, `longYear`, `mjdDay` (counting from 0, for arithmetic) and `isoWeek` (1–53), `isoWeekday` (1 = Monday), `quarterNumber` (1–4), `weekOfQuarter` (1–13), `weekdayName` (for display; the quarter labels are `null` in the leap week) |
+| `words(ns, { style })`, `wordsOfDay(weekYear, day, { style })` | dates in words, styles `quarter` (default), `season`, `year`, `week`, `day`, `display` |
+| `parseWords(s)` | strict reading of those forms → `{ weekYear, day }` |
+| `nthWeekdayOfQuarter(weekYear, quarterNumber, n, isoWeekday)`, `nthWeekdayOfYear(weekYear, n, isoWeekday)` | recurrences: day numbers; `n` negative counts from the end |
+| `nextQuarterly(ns, n, isoWeekday)` | start of the next nth-weekday-of-the-quarter after `ns` |
 | `plusYears(ns, years, { strict })` | same day number some week-years on |
 | `formatDuration(ns, { unit, precision })`, `parseDuration(s)` | `d`, `md`, `ud` |
 | `spoken(millidays)` | "five thirty-four E M T" |
