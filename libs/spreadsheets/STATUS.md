@@ -110,7 +110,7 @@ Steps for someone with Excel 365:
    in LibreOffice; row 4 must show `2026@346.534`, `534emt`, `mjd61384.53400`, week-year 2026, day 346,
    weekday 3. On sheet *Parse* rows 8–10 must show `#N/A`.
 2. Install the Excel Labs add-in, open *Advanced Formula Environment ▸ Modules*, paste `excel-lambdas.txt`,
-   save. In an empty cell enter `=EMT_STAMP(DATE(2026,12,10)+TIME(12,48,57.6),3)` → `2026@346.534`;
+   save. In an empty cell enter `=EMT_STAMP(DATE(2026,12,10)+12/24+48/1440+57.6/86400,3)` → `2026@346.534` (not `TIME(12,48,57.6)`: `TIME` drops the fraction of a second);
    `=EMT_STAMP(DATE(2027,1,1),0)` → `2026@368`; `=EMT_TIME(DATE(2026,12,10)+0.75)` → `750emt`;
    `=TEXT(EMT_PARSE("2026@346.534"),"yyyy-mm-dd hh:mm:ss.000")` → `2026-12-10 12:48:57.600`;
    `=EMT_PARSE("2025@364")` → `#N/A`; `=EMT_STAMP(DATE(1900,2,28))` → `#N/A`.
