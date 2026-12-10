@@ -1,0 +1,295 @@
+package emt
+
+import (
+	"encoding/json"
+	"errors"
+	"math/big"
+	"os"
+	"testing"
+	"time"
+)
+
+// The shared test suite, read from the repository (never copied).
+const vectorsPath = "../../vectors/vectors.json"
+
+type instantRow struct {
+	UnixNs      string `json:"unix_ns"`
+	WeekYear    int    `json:"week_year"`
+	Day         int    `json:"day"`
+	NsOfDay     string `json:"ns_of_day"`
+	Weekday     int    `json:"weekday"`
+	Week        int    `json:"week"`
+	Quarter     int    `json:"quarter"`
+	LeapWeek    bool   `json:"leap_week"`
+	LongYear    bool   `json:"long_year"`
+	MJDDay      int64  `json:"mjd_day"`
+	Date        string `json:"date"`
+	Stamp3      string `json:"stamp3"`
+	Stamp5      string `json:"stamp5"`
+	Stamp9      string `json:"stamp9"`
+	Restricted3 string `json:"restricted3"`
+	URL3        string `json:"url3"`
+	Short3      string `json:"short3"`
+	Time3       string `json:"time3"`
+	Time5       string `json:"time5"`
+	Clock3      string `json:"clock3"`
+	Clock5      string `json:"clock5"`
+	MJD0        string `json:"mjd0"`
+	MJD3        string `json:"mjd3"`
+	MJD5        string `json:"mjd5"`
+}
+
+type vectorFile struct {
+	Instants []instantRow `json:"instants"`
+	ParseOK  []struct {
+		Input  string `json:"input"`
+		UnixNs string `json:"unix_ns"`
+	} `json:"parse_ok"`
+	ParseBad   []string `json:"parse_bad"`
+	ParseURLOK []struct {
+		Input  string `json:"input"`
+		UnixNs string `json:"unix_ns"`
+	} `json:"parse_url_ok"`
+	TimeOK []struct {
+		Input   string `json:"input"`
+		NsOfDay string `json:"ns_of_day"`
+	} `json:"time_ok"`
+	TimeBad []string `json:"time_bad"`
+	Years   []struct {
+		WeekYear     int   `json:"week_year"`
+		StartUnixDay int64 `json:"start_unix_day"`
+		Length       int   `json:"length"`
+	} `json:"years"`
+	PlusYears []struct {
+		WeekYear       int  `json:"week_year"`
+		Day            int  `json:"day"`
+		Years          int  `json:"years"`
+		ResultWeekYear int  `json:"result_week_year"`
+		ResultDay      int  `json:"result_day"`
+		Clamped        bool `json:"clamped"`
+	} `json:"plus_years"`
+	Durations []map[string]string `json:"durations"`
+}
+
+func loadVectors(t testing.TB) *vectorFile {
+	t.Helper()
+	raw, err := os.ReadFile(vectorsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v vectorFile
+	if err := json.Unmarshal(raw, &v); err != nil {
+		t.Fatal(err)
+	}
+	return &v
+}
+
+func bigInt(t testing.TB, s string) *big.Int {
+	t.Helper()
+	n, ok := new(big.Int).SetString(s, 10)
+	if !ok {
+		t.Fatalf("bad integer %q", s)
+	}
+	return n
+}
+
+func mustBig(t testing.TB, s string) Instant {
+	t.Helper()
+	i, err := FromBigUnixNano(bigInt(t, s))
+	if err != nil {
+		t.Fatalf("FromBigUnixNano(%s): %v", s, err)
+	}
+	return i
+}
+
+func TestVectorsInstants(t *testing.T) {
+	v := loadVectors(t)
+	if len(v.Instants) != 6576 {
+		t.Fatalf("expected 6576 instants, file has %d", len(v.Instants))
+	}
+	inInt64, viaTime := 0, 0
+	for _, r := range v.Instants {
+		n := bigInt(t, r.UnixNs)
+		i := mustBig(t, r.UnixNs)
+		if got := i.BigUnixNano(); got.Cmp(n) != 0 {
+			t.Fatalf("%s: BigUnixNano = %s", r.UnixNs, got)
+		}
+		want := Fields{r.WeekYear, r.Day, bigInt(t, r.NsOfDay).Int64(), r.Weekday, r.Week, r.Quarter, r.LeapWeek, r.LongYear, r.MJDDay}
+		if got := i.Fields(); got != want {
+			t.Fatalf("%s: Fields = %+v, want %+v", r.UnixNs, got, want)
+		}
+		single := Fields{i.WeekYear(), i.Day(), i.NsOfDay(), i.Weekday(), i.Week(), i.Quarter(), i.LeapWeek(), i.LongYear(), i.MJDDay()}
+		if single != want {
+			t.Fatalf("%s: accessors = %+v, want %+v", r.UnixNs, single, want)
+		}
+		for _, c := range []struct{ name, got, want string }{
+			{"date", i.DateString(), r.Date},
+			{"stamp3", i.Stamp(3), r.Stamp3},
+			{"stamp5", i.Stamp(5), r.Stamp5},
+			{"String", i.String(), r.Stamp5},
+			{"stamp9", i.Stamp(9), r.Stamp9},
+			{"stamp0", i.Stamp(0), r.Date},
+			{"restricted3", i.Restricted(3), r.Restricted3},
+			{"url3", i.URL(3), r.URL3},
+			{"short3", i.Short(3), r.Short3},
+			{"time3", i.TimeOfDay(3), r.Time3},
+			{"time5", i.TimeOfDay(5), r.Time5},
+			{"clock3", i.Clock(3), r.Clock3},
+			{"clock5", i.Clock(5), r.Clock5},
+			{"mjd0", i.MJD(0), r.MJD0},
+			{"mjd3", i.MJD(3), r.MJD3},
+			{"mjd5", i.MJD(5), r.MJD5},
+		} {
+			if c.got != c.want {
+				t.Fatalf("%s: %s = %q, want %q", r.UnixNs, c.name, c.got, c.want)
+			}
+		}
+
+		// Every formatted form that is parseable names an interval containing the instant.
+		for _, c := range []struct {
+			s     string
+			width time.Duration
+			url   bool
+		}{
+			{r.Date, Day, false}, {r.Stamp3, Milliday, false}, {r.Stamp5, Microday * 10, false},
+			{r.Stamp9, 86_400, false}, {r.Restricted3, Milliday, false}, {r.URL3, Milliday, true},
+			{r.MJD0, Day, false}, {r.MJD3, Milliday, false}, {r.MJD5, Microday * 10, false},
+		} {
+			p, err := Parse(c.s)
+			if c.url {
+				if err == nil {
+					t.Fatalf("Parse accepted the URL form %q", c.s)
+				}
+				p, err = ParseURL(c.s)
+			}
+			if err != nil {
+				t.Fatalf("Parse(%q): %v", c.s, err)
+			}
+			if d := i.Sub(p); d < 0 || d >= c.width {
+				t.Fatalf("Parse(%q) is %v before %s; want within [0, %v)", c.s, d, r.UnixNs, c.width)
+			}
+		}
+		if ns, err := ParseTimeOfDay(r.Time5); err != nil || i.NsOfDay()-ns < 0 || i.NsOfDay()-ns >= int64(Microday*10) {
+			t.Fatalf("ParseTimeOfDay(%q) = %d, %v", r.Time5, ns, err)
+		}
+
+		// Adapters, through the instant.
+		got, ok := i.UnixNano()
+		if n.IsInt64() != ok || (ok && got != n.Int64()) {
+			t.Fatalf("%s: UnixNano = %d, %v", r.UnixNs, got, ok)
+		}
+		if ok {
+			inInt64++
+			if FromUnixNano(got) != i {
+				t.Fatalf("%s: FromUnixNano round trip", r.UnixNs)
+			}
+		}
+		tm := i.Time()
+		if FromTime(tm) != i {
+			t.Fatalf("%s: time.Time round trip via %v", r.UnixNs, tm)
+		}
+		// Go's own ISO week computation is an independent check of the week-year.
+		if y, w := tm.ISOWeek(); y != r.WeekYear || w != r.Week+1 || tm.Weekday() != i.GoWeekday() {
+			t.Fatalf("%s: time.ISOWeek = %d, %d weekday %v", r.UnixNs, y, w, tm.Weekday())
+		}
+		viaTime++
+	}
+	t.Logf("instants: %d of %d rows passed field-for-field, 0 skipped; %d fit int64 nanoseconds; %d cross-checked against time.Time.ISOWeek",
+		len(v.Instants), len(v.Instants), inInt64, viaTime)
+}
+
+func TestVectorsParse(t *testing.T) {
+	v := loadVectors(t)
+	for _, c := range v.ParseOK {
+		got, err := Parse(c.Input)
+		if err != nil || got != mustBig(t, c.UnixNs) {
+			t.Errorf("Parse(%q) = %s, %v; want %s", c.Input, got.BigUnixNano(), err, c.UnixNs)
+		}
+	}
+	for _, s := range v.ParseBad {
+		if got, err := Parse(s); err == nil {
+			t.Errorf("Parse(%q) accepted as %v", s, got)
+		} else if !errors.Is(err, ErrSyntax) && !errors.Is(err, ErrRange) {
+			t.Errorf("Parse(%q): unexpected error type %v", s, err)
+		}
+	}
+	for _, c := range v.ParseURLOK {
+		got, err := ParseURL(c.Input)
+		if err != nil || got != mustBig(t, c.UnixNs) {
+			t.Errorf("ParseURL(%q) = %v, %v; want %s", c.Input, got, err, c.UnixNs)
+		}
+	}
+	for _, c := range v.TimeOK {
+		got, err := ParseTimeOfDay(c.Input)
+		if err != nil || got != bigInt(t, c.NsOfDay).Int64() {
+			t.Errorf("ParseTimeOfDay(%q) = %d, %v; want %s", c.Input, got, err, c.NsOfDay)
+		}
+	}
+	for _, s := range v.TimeBad {
+		if got, err := ParseTimeOfDay(s); err == nil {
+			t.Errorf("ParseTimeOfDay(%q) accepted as %d", s, got)
+		}
+	}
+	if len(v.ParseOK) != 29 || len(v.ParseBad) != 41 || len(v.ParseURLOK) != 3 || len(v.TimeOK) != 9 || len(v.TimeBad) != 17 {
+		t.Errorf("unexpected case counts: %d %d %d %d %d", len(v.ParseOK), len(v.ParseBad), len(v.ParseURLOK), len(v.TimeOK), len(v.TimeBad))
+	}
+}
+
+func TestVectorsYears(t *testing.T) {
+	v := loadVectors(t)
+	if len(v.Years) != 863 || len(v.PlusYears) != 9 {
+		t.Fatalf("unexpected case counts: %d years, %d plus_years", len(v.Years), len(v.PlusYears))
+	}
+	for _, c := range v.Years {
+		start, err := YearStart(c.WeekYear)
+		if err != nil || start != c.StartUnixDay || YearLength(c.WeekYear) != c.Length || IsLongYear(c.WeekYear) != (c.Length == 371) {
+			t.Errorf("week-year %d: start %d length %d, want %d %d", c.WeekYear, start, YearLength(c.WeekYear), c.StartUnixDay, c.Length)
+		}
+		first, err := Date(c.WeekYear, 0, 0)
+		if err != nil || first.UnixDay() != c.StartUnixDay || first.Weekday() != 0 {
+			t.Errorf("week-year %d: day 0 is %v, %v", c.WeekYear, first, err)
+		}
+		last, err := Date(c.WeekYear, c.Length-1, NanosPerDay-1)
+		if err != nil || last.WeekYear() != c.WeekYear || last.Day() != c.Length-1 || last.Weekday() != 6 {
+			t.Errorf("week-year %d: last day is %v, %v", c.WeekYear, last, err)
+		}
+		if _, err := Date(c.WeekYear, c.Length, 0); !errors.Is(err, ErrRange) {
+			t.Errorf("week-year %d: day %d accepted", c.WeekYear, c.Length)
+		}
+	}
+	for _, c := range v.PlusYears {
+		y, d, clamped, err := PlusYears(c.WeekYear, c.Day, c.Years, Clamp)
+		if err != nil || y != c.ResultWeekYear || d != c.ResultDay || clamped != c.Clamped {
+			t.Errorf("PlusYears(%d, %d, %d) = %d, %d, %v, %v", c.WeekYear, c.Day, c.Years, y, d, clamped, err)
+		}
+		_, _, _, err = PlusYears(c.WeekYear, c.Day, c.Years, Strict)
+		if c.Clamped != errors.Is(err, ErrNoSuchDay) || (!c.Clamped && err != nil) {
+			t.Errorf("PlusYears(%d, %d, %d, Strict): %v", c.WeekYear, c.Day, c.Years, err)
+		}
+		const tod = 46_137_600_000_000
+		from, _ := Date(c.WeekYear, c.Day, tod)
+		to, err := from.PlusYears(c.Years, Clamp)
+		if err != nil || to.WeekYear() != c.ResultWeekYear || to.Day() != c.ResultDay || to.NsOfDay() != tod {
+			t.Errorf("Instant.PlusYears(%v, %d) = %v, %v", from, c.Years, to, err)
+		}
+	}
+}
+
+func TestVectorsDurations(t *testing.T) {
+	v := loadVectors(t)
+	if len(v.Durations) != 9 {
+		t.Fatalf("unexpected case count: %d", len(v.Durations))
+	}
+	for _, c := range v.Durations {
+		d := time.Duration(bigInt(t, c["ns"]).Int64())
+		for _, f := range []struct {
+			key  string
+			unit Unit
+			prec int
+		}{{"d3", Days, 3}, {"d6", Days, 6}, {"md1", Millidays, 1}, {"md0", Millidays, 0}, {"ud0", Microdays, 0}} {
+			if got, err := FormatDuration(d, f.unit, f.prec); err != nil || got != c[f.key] {
+				t.Errorf("FormatDuration(%d, %s) = %q, %v; want %q", d, f.key, got, err, c[f.key])
+			}
+		}
+	}
+}
