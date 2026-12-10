@@ -2,9 +2,15 @@
 -- Loads the whole of vectors/vectors.json and asserts every case; the first failure aborts.
 SET NAMES utf8mb4;
 SET SESSION sql_mode = 'STRICT_ALL_TABLES,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO';
-SET @doc = CAST(CONVERT(LOAD_FILE('/var/lib/mysql-files/vectors.json') USING utf8mb4) AS JSON);
 
 DELIMITER //
+DROP PROCEDURE IF EXISTS emt_check_loaded //
+CREATE PROCEDURE emt_check_loaded(doc LONGTEXT)
+BEGIN
+    IF doc IS NULL OR NOT JSON_VALID(doc) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'FAIL the vectors file could not be loaded';
+    END IF;
+END //
 DROP PROCEDURE IF EXISTS emt_check //
 CREATE PROCEDURE emt_check(label VARCHAR(200), got BIGINT, want BIGINT)
 BEGIN
@@ -58,6 +64,10 @@ BEGIN
     RETURN 0;
 END //
 DELIMITER ;
+
+-- kept as text, not CAST(... AS JSON): MariaDB has no JSON type to cast to, and both servers accept JSON text
+SET @doc = CONVERT(LOAD_FILE('/var/lib/mysql-files/vectors.json') USING utf8mb4);
+CALL emt_check_loaded(@doc);
 
 DROP TABLE IF EXISTS emt_test_instants;
 CREATE TABLE emt_test_instants AS
@@ -116,8 +126,8 @@ CALL emt_check('DATETIME: stamps up to 5 digits and fields equal the vectors', (
     AND emt_week_year(emt_from_utc(utc)) = week_year AND emt_day(emt_from_utc(utc)) = day), 6081);
 CALL emt_check('DATETIME: agrees with MySQL''s own YEARWEEK(utc, 3) and WEEKDAY(utc)', (SELECT COUNT(*) FROM emt_test_native WHERE
     YEARWEEK(utc, 3) = week_year * 100 + week + 1 AND WEEKDAY(utc) = weekday), 6081);
-SET time_zone = '+14:00';
-CALL emt_check('DATETIME: same answers with session time_zone +14:00', (SELECT COUNT(*) FROM emt_test_native WHERE
+SET time_zone = '+13:00';
+CALL emt_check('DATETIME: same answers with session time_zone +13:00', (SELECT COUNT(*) FROM emt_test_native WHERE
     BINARY emt_stamp(emt_from_utc(utc), 5) = stamp5 AND emt_to_utc(unix_ns) = utc), 6081);
 SET time_zone = 'SYSTEM';
 
@@ -237,5 +247,5 @@ UPDATE emt_test_events SET utc = '2027-01-01 00:00:00' WHERE id = 1;
 CALL emt_check('... and follows an UPDATE', (SELECT COUNT(*) FROM emt_test_events WHERE id = 1 AND stamp = '2026@368.00000'), 1);
 
 DROP TABLE emt_test_events; DROP TABLE emt_test_native; DROP TABLE emt_test_instants; DROP TABLE emt_test_roundtrip; DROP TABLE emt_test_roundtrip_us;
-DROP PROCEDURE emt_check; DROP FUNCTION emt_parse_raises; DROP FUNCTION emt_time_raises; DROP FUNCTION emt_plus_raises; DROP FUNCTION emt_duration_raises; DROP FUNCTION emt_stamp_raises;
+DROP PROCEDURE emt_check; DROP PROCEDURE emt_check_loaded; DROP FUNCTION emt_parse_raises; DROP FUNCTION emt_time_raises; DROP FUNCTION emt_plus_raises; DROP FUNCTION emt_duration_raises; DROP FUNCTION emt_stamp_raises;
 SELECT 'ALL MYSQL TESTS PASSED' AS result;

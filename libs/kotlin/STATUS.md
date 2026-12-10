@@ -1,6 +1,7 @@
 # Status — libs/kotlin
 
-Built and tested on Linux in Docker (`gradle:9.9.3-jdk21`, Kotlin 2.5.0, JVM target 17), 2026-12-10.
+Built and tested on Linux in Docker (`gradle:9.9.3-jdk21`, Kotlin 2.5.0, JVM target 17 and Kotlin/JS on
+the Node.js that Gradle downloads), 2026-12-10, and on every push by `.github/workflows/android.yml`.
 
 ## Compiled and run
 
@@ -23,13 +24,19 @@ Command (from `apps/android`): `tools/dgradle -p ../../libs/kotlin build`
 | `LibraryTest` — java.time and kotlin.time adapters, arithmetic, limits, SPEC §4 guard | 9 tests, all pass |
 | `emt-kotlinx-datetime` `KotlinxDatetimeTest` (kotlinx-datetime 0.8.0) | 2 tests, all pass |
 
-Total: 25 tests, 0 failures.
+| `CommonVectorsTest` (in `commonTest`: every section of the vectors through the common API only) on the **JVM** | 7 tests, all pass |
+| `CommonVectorsTest` on **JavaScript** (Kotlin/JS IR, run on Node.js) | 7 tests, all pass |
+
+Total: 32 tests on the JVM and 7 on JavaScript, 0 failures. The JavaScript run covers all 6 576
+instants, both bad-input lists, `roundtrip`, the duration sections and `spoken`. Adding the target
+found one call in `commonMain` that only compiled on the JVM (`String(CharArray)`), now fixed.
 
 ## Never executed
 
-- Any non-JVM Kotlin target. The code under `commonMain` uses only the common standard library and the
-  build is Kotlin Multiplatform, but no native/JS/Wasm target is declared, so none has been compiled or
-  run. The vector tests live in `jvmTest` because they read a file.
+- Kotlin/Native and Wasm targets: not declared, never compiled. (JavaScript is declared and tested.)
+- The JavaScript build in a browser or bundler; it was run only by Gradle's Node.js test task. No npm
+  package is produced or published.
+- The `emt-kotlinx-datetime` module on JavaScript: it is JVM-only.
 - Publishing. Nothing is published; there is no publishing configuration.
 
 ## Deviations and notes

@@ -31,6 +31,13 @@ import com.earthmetrictime.toJavaInstant
  *
  * If the system is ever later than the timeline is long (86 minutes), the complication shows a
  * dash rather than an old reading.
+ *
+ * **How fresh it is depends on the watch face, not on this service.** A timeline entry is picked
+ * when the face redraws. Observed on a Wear OS 6 emulator: on a face that redraws every second the
+ * complication had changed 3.3 s after a milliday boundary; on a face with nothing else changing
+ * it still showed the previous milliday 3.4 s after. So on a face that redraws once a minute (and
+ * in ambient mode) the three digits can be up to about a minute behind — the previous reading,
+ * never a wrong one. The bundled watch face does not have this lag: it computes the reading itself.
  */
 class EmtComplicationService : SuspendingTimelineComplicationDataSourceService() {
     override fun getPreviewData(type: ComplicationType): ComplicationData? =

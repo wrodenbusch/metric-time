@@ -102,7 +102,7 @@ private fun Face(now: EmtInstant, fiveDigits: Boolean, onToggleDigits: () -> Uni
     ) {
         ClockReading(
             nsOfDay = now.nsOfDay,
-            fontSize = if (fiveDigits) 50.sp else 76.sp,
+            fontSize = if (fiveDigits) 60.sp else 76.sp,
             precision = if (fiveDigits) 5 else 3,
         )
     }
@@ -115,7 +115,7 @@ private fun Readout(now: EmtInstant, precision: Int, align: Alignment.Horizontal
         val stamp = now.formatStamp(precision)
         val copyLabel = stringResource(R.string.clock_stamp_copy)
         StampText(
-            now, precision, 30.sp,
+            now, precision, 24.sp,
             Modifier.clickable(onClickLabel = copyLabel) { copyToClipboard(context, stamp) }.padding(vertical = 4.dp),
         )
         Spacer(Modifier.height(4.dp))

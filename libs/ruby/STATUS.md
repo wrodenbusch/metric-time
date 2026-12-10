@@ -8,8 +8,9 @@ earliest rule for durations from draft 5). Nothing was published.
 
 | Command (from `libs/ruby`, repo root mounted) | Ruby | Result |
 |---|---|---|
-| `bundle install && bundle exec rake test` | 3.3, minitest 5.27.0, activesupport + activemodel + activerecord + railties 8.1.4.1, sqlite3 2.10.2 | 61 runs, 481 534 assertions, 0 failures, 0 errors, 0 skips |
-| `ruby -w -Ilib -Itest -e 'Dir["test/*_test.rb"].sort.each { \|f\| require "./" + f }'` (no Bundler, no gems) | 2.7 | 61 runs, 448 328 assertions, 0 failures, 0 errors, **15 skips** (the 6 ActiveSupport/ActiveModel tests and the 9 attribute-type/Railtie tests: gems absent) |
+| `bundle install && bundle exec rake test` | 3.3, minitest 5.27.0, activesupport + activemodel + activerecord + railties 8.1.4.1, sqlite3 2.10.2 | 62 runs, 488 120 assertions, 0 failures, 0 errors, 0 skips |
+| `test/run-db.sh`: `test/rails_type_test.rb` against throwaway **PostgreSQL 17.12** and **MySQL 8.0.46** containers on a private docker network (pg 1.7.1, mysql2 0.5.7, Rails 8.1.4.1) | 3.3 | PostgreSQL: 11 runs, 26 435 assertions, 0 failures, 0 skips. MySQL: 11 runs, 25 709 assertions, 0 failures, 0 skips |
+| `ruby -w -Ilib -Itest -e 'Dir["test/*_test.rb"].sort.each { \|f\| require "./" + f }'` (no Bundler, no gems) | 2.7 | 62 runs, 448 328 assertions, 0 failures, 0 errors, **16 skips** (the 6 ActiveSupport/ActiveModel tests and the 10 attribute-type/Railtie tests: gems absent) |
 | `gem build earthmetrictime.gemspec`, `gem install --local`, a script using the installed gem outside the source tree (stamp, time, `spoken`, `parse_duration`) | 3.3 | built, installed, printed the expected output; `EarthMetricTime::Railtie` is not defined outside Rails |
 
 ## Vector coverage (`../../vectors/vectors.json`, read from the file, nothing copied)
@@ -47,8 +48,9 @@ earliest rule for durations from draft 5). Nothing was published.
 - `EarthMetricTime::InstantType` (`:emt_instant`), in-process, ActiveModel and ActiveRecord 8.1.4.1
   with in-memory SQLite: registration in both registries; casting from `Instant`, stamp, restricted
   and MJD strings, `Time` (UTC and offset), `DateTime`, `Date`; non-EMT strings become `nil`; bare
-  numbers raise; `where`, `order`, `pluck`, dirty tracking, `nil`; `default_timezone = :local` with
-  `TZ=Asia/Kathmandu` does not move the instant.
+  numbers raise; `where`, `order`, `pluck`, dirty tracking, `nil`; under `default_timezone = :local` with
+  `TZ=Asia/Kathmandu` the type stores and returns exactly what a plain Rails datetime attribute does
+  (on SQLite and MySQL the instant is unchanged; see PostgreSQL below).
 - Precision, on **all 6 576 vector instants** written and read back through both storages:
   `storage: :string` returns every instant exactly (nanoseconds); `storage: :time` on a
   `datetime(6)` column returns the instant **floored to the microsecond** on every row (2 769 rows
@@ -57,9 +59,28 @@ earliest rule for durations from draft 5). Nothing was published.
   process: `rails`, `active_model/railtie`, `active_record/railtie`, then the gem; `initialize!`;
   SQLite via `DATABASE_URL`): the type is not loaded before boot, is registered in both registries
   after it, a record round-trips, and neither `Time` nor `TimeWithZone` gains `to_emt`.
+- **Real database servers** (`test/run-db.sh`; the same test file, connection taken from `EMT_DATABASE_URL`). Both
+  storages, every vector instant, and the Railtie boot test run under each adapter:
+  - **PostgreSQL 17, `timestamptz(6)`**: 6 572 of the 6 576 vector instants round-trip floored to the microsecond
+    (2 769 exactly); the other 4 lie before 4713 BC, outside the type, and an INSERT of such an instant raises
+    (asserted). BC dates and five-digit years work through Rails' PostgreSQL adapter. A sample of rows is also read
+    back with `to_char(at AT TIME ZONE 'UTC', …)` so the server itself, not only Rails, confirms the instant.
+  - **MySQL 8.0, `datetime(6)`**: 6 208 instants round-trip floored to the microsecond (2 657 exactly). Tested range
+    0001-01-01 up to the last second of 9999: MySQL documents 1000-01-01 as the start of its supported range, but
+    the 128 vector rows in years 1–999 stored and read back correctly. An instant before year 1 raises on INSERT
+    (asserted). **Driver limitation found:** for values in the last second of year 9999 the `mysql2` driver returns
+    a `DateTime` without microseconds, so `9999-12-31 23:59:59.999999` is stored correctly by the server but read
+    back as `…59.000000`; the one vector row there is excluded from the count and the behaviour is printed by the test.
+  - **String column** (`storage: :string`, `varchar(40)`): all 6 576 instants exact to the nanosecond on both servers.
+  - **`default_timezone = :local` on PostgreSQL**: Rails writes wall-clock text in the Ruby process's zone and
+    PostgreSQL reads it in the session zone, so when the two differ every datetime attribute shifts — observed
+    `2026@346.534` stored as `2026@346.773` with `TZ=Asia/Kathmandu` against a UTC session, identically for a plain
+    Rails attribute and for `:emt_instant` (asserted equal). This is Rails' behaviour, not something the type can
+    correct; with the zones equal nothing moves (asserted). Use the default `:utc`.
+  - The Railtie boot test (a really booted minimal Rails application) ran with each server as its database.
 - Not exercised: a generated full Rails app (`rails new`), `Bundler.require` ordering in such an
   app, eager loading in production mode, form helpers, migrations/schema dumps with the type,
-  fixtures, and any database other than SQLite.
+  fixtures; MariaDB, the `trilogy` MySQL driver, PostgreSQL `timestamp without time zone` columns.
 
 ## SPEC §4 guards — what the tests found
 
@@ -76,8 +97,7 @@ earliest rule for durations from draft 5). Nothing was published.
 - Ruby versions other than 2.7.8 and 3.3.14 were not run (3.0–3.2, 3.4+, JRuby, TruffleRuby).
   `required_ruby_version` is `>= 2.7` on the strength of the 2.7.8 run.
 - The ActiveSupport/ActiveModel/ActiveRecord integration ran only on Ruby 3.3 with version 8.1.4.1
-  and only against SQLite. Older Rails versions, PostgreSQL and MySQL were not run (on those the
-  `:time` storage should behave the same, microseconds floored, but that is an expectation).
+  (against SQLite, PostgreSQL 17 and MySQL 8.0). Older Rails versions were not run.
 - No JSON serializer is provided. A lossless text encoding is `stamp(14)` or more digits (18
   maximum); the default `to_s` is 5 digits and is a reading, not a lossless encoding.
 - `to_active_support` builds a seconds-only `ActiveSupport::Duration` holding an Integer or a
