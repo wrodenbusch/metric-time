@@ -1,0 +1,10 @@
+{
+  "name": "earthmetrictime-google-sheets",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Earth Metric Time custom functions for Google Sheets (Apps Script). This file exists only so that the tests run with node --test; it is not part of the script.",
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test test/emt.test.js"
+  }
+}
