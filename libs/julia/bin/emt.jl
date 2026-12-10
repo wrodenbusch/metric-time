@@ -1,8 +1,9 @@
 # emt: converts between Unix nanoseconds and Earth Metric Time.
 #
-#   julia --project=libs/julia libs/julia/bin/emt.jl now|format|parse|time|batch [-p N] [-form F] [ARG]
+#   julia --project=libs/julia libs/julia/bin/emt.jl now|format|parse|time|words|batch [-p N] [-form F] [-style S] [ARG]
 #
-# Forms: stamp, date, restricted, url, short, time, clock, mjd. `batch` answers the
+# Forms: stamp, date, restricted, url, short, time, clock, mjd. `words` writes a stamp (or
+# `now`) in words; styles: quarter (default), season, year, week, day, display. `batch` answers the
 # tab-separated protocol shared by every language's tool, one request per line.
 using EarthMetricTime
 
@@ -47,13 +48,15 @@ function request(line)
 end
 
 function main(args)
-    precision, form, rest = -1, "stamp", String[]
+    precision, form, style, rest = -1, "stamp", "quarter", String[]
     k = 2
     while k <= length(args)
         if args[k] in ("-p", "--p") && k < length(args)
             precision = parse(Int, args[k+1]); k += 1
         elseif args[k] in ("-form", "--form") && k < length(args)
             form = args[k+1]; k += 1
+        elseif args[k] in ("-style", "--style") && k < length(args)
+            style = args[k+1]; k += 1
         else
             push!(rest, args[k])
         end
@@ -69,6 +72,9 @@ function main(args)
         println(parse(EMTInstant, rest[1]).unix_ns)
     elseif cmd == "time" && length(rest) == 1
         println(parsetime(rest[1]))
+    elseif cmd == "words" && length(rest) == 1
+        t = rest[1] == "now" ? emtnow() : parse(EMTInstant, rest[1])
+        println(words(t; style=Symbol(style)))
     elseif cmd == "batch" && isempty(rest)
         out = IOBuffer()
         for line in eachline(stdin)
@@ -77,7 +83,7 @@ function main(args)
         end
         write(stdout, take!(out))
     else
-        println(stderr, "usage: emt.jl now|format|parse|time|batch [-p N] [-form F] [ARG]")
+        println(stderr, "usage: emt.jl now|format|parse|time|words|batch [-p N] [-form F] [-style S] [ARG]")
         return 2
     end
     return 0
