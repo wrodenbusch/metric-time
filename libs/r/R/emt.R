@@ -47,6 +47,7 @@ MAX_WEEK_YEAR <- 999999999
 .MAX_UNIX_DAY <- .year_start(MAX_WEEK_YEAR + 1) - 1
 
 .whole <- function(x, what) {
+  if (!(is.numeric(x) || (is.logical(x) && all(is.na(x))))) stop(what, " must be numeric", call. = FALSE)
   x <- as.numeric(x)
   if (any(x != floor(x), na.rm = TRUE)) stop(what, " must be whole numbers", call. = FALSE)
   x
@@ -224,6 +225,7 @@ emt_from_fields <- function(week_year, day, ns_of_day = 0) {
   ns_of_day <- .whole(ns_of_day, "ns_of_day")
   .check_week_year(week_year)
   if (any(day < 0 | day >= .year_length(week_year), na.rm = TRUE)) stop("no such day in week_year", call. = FALSE)
+  if (min(length(week_year), length(day), length(ns_of_day)) == 0L) return(.new_emt(numeric(0), numeric(0)))
   n <- max(length(week_year), length(day), length(ns_of_day))
   .checked_emt(rep_len(.year_start(week_year) + day, n), rep_len(ns_of_day, n))
 }
@@ -233,6 +235,7 @@ emt_from_fields <- function(week_year, day, ns_of_day = 0) {
 emt_from_unix_day <- function(unix_day, ns_of_day = 0) {
   unix_day <- .whole(unix_day, "unix_day")
   ns_of_day <- .whole(ns_of_day, "ns_of_day")
+  if (min(length(unix_day), length(ns_of_day)) == 0L) return(.new_emt(numeric(0), numeric(0)))
   n <- max(length(unix_day), length(ns_of_day))
   .checked_emt(rep_len(unix_day, n), rep_len(ns_of_day, n))
 }
@@ -305,6 +308,13 @@ as_emt.character <- function(x, ...) emt_parse(x, ...)
 
 #' @rdname as_emt
 #' @export
+as_emt.logical <- function(x, ...) {
+  if (!all(is.na(x))) stop("only NA can be converted from logical to emt", call. = FALSE)
+  .new_emt(rep(NA_real_, length(x)), rep(NA_real_, length(x)))
+}
+
+#' @rdname as_emt
+#' @export
 as.POSIXct.emt <- function(x, tz = "UTC", ...) {
   p <- .pair(x)
   .POSIXct(p$day * 86400 + p$ns / 1e9, tz = tz)
@@ -318,9 +328,11 @@ as.Date.emt <- function(x, ...) structure(as.numeric(unclass(x)), class = "Date"
 
 #' Fields of an instant
 #'
-#' All counts start at 0: `emt_day()` is 0-363 (0-370 in a long year), `emt_weekday()`
-#' is 0 = Monday ... 6 = Sunday, `emt_week()` is 0-52 and `emt_quarter()` is 0-3, with
-#' 4 meaning the leap week (days 364-370), which belongs to no quarter.
+#' These counts start at 0, for arithmetic: `emt_day()` is 0-363 (0-370 in a long
+#' year), `emt_weekday()` is 0 = Monday ... 6 = Sunday, `emt_week()` is 0-52 and
+#' `emt_quarter()` is 0-3, with 4 meaning the leap week (days 364-370), which belongs
+#' to no quarter. For display use the 1-based labels of [emt_iso_week()] and friends
+#' (week 1-53, Monday = 1, Q1-Q4). `emt_fields()` includes both.
 #'
 #' `emt_week_year()` is the ISO 8601 week-numbering year. It is **not** the Gregorian
 #' year: 1 January 2027 is `2026@368`. Nothing in this package is called plain `year`.
@@ -395,14 +407,14 @@ emt_fields <- function(x) {
   data.frame(
     week_year = emt_week_year(x), day = day, ns_of_day = emt_ns_of_day(x), weekday = emt_weekday(x),
     week = day %/% 7, quarter = day %/% 91, leap_week = day >= 364, long_year = emt_long_year(x),
-    mjd_day = emt_mjd_day(x)
+    mjd_day = emt_mjd_day(x), .labels(day)[c("iso_week", "iso_weekday", "quarter_number", "week_of_quarter", "weekday_name")]
   )
 }
 
 # ----- formatting (fractions are TRUNCATED, never rounded) -----
 
 .precision <- function(precision, min) {
-  if (length(precision) != 1L || is.na(precision) || precision != floor(precision) ||
+  if (!is.numeric(precision) || length(precision) != 1L || is.na(precision) || precision != floor(precision) ||
     precision < min || precision > MAX_PRECISION) {
     stop("precision must be a single whole number from ", min, " to ", MAX_PRECISION, call. = FALSE)
   }
@@ -421,11 +433,13 @@ emt_fields <- function(x) {
   out
 }
 
+.fmt_year <- function(wy) paste0(ifelse(wy < 0, "-", ""), sprintf("%04.0f", abs(wy)))
+
 .stamp <- function(x, sep, precision, with_year = TRUE) {
   precision <- .precision(precision, 0)
   p <- .pair(x)
   wy <- emt_week_year(x)
-  year <- if (with_year) paste0(ifelse(wy < 0, "-", ""), sprintf("%04.0f", abs(wy))) else ""
+  year <- if (with_year) .fmt_year(wy) else ""
   out <- paste0(year, sep, sprintf("%03.0f", p$day - .year_start(wy)))
   if (precision > 0) out <- paste0(out, ".", .frac_digits(p$ns, NS_PER_DAY, precision))
   out[is.na(p$day)] <- NA_character_
@@ -449,6 +463,13 @@ emt_fields <- function(x) {
 #'
 #' A stamp of 14 or more digits carries a nanosecond instant exactly:
 #' `emt_parse(emt_stamp(x, 18))` is `x`.
+#'
+#' @section Saving: `as.character()`, `format()` and `print()` write the 5-digit
+#'   display form, which names an interval of 0.864 seconds. Anything that goes
+#'   through `as.character()` -- `write.csv()`, `paste()`, `factor()` and so `table()`
+#'   -- therefore keeps only that much. To save instants without loss write
+#'   `emt_stamp(x, 18)` or `emt_unix_ns(x)`. (`==`, `match()`, `%in%`, `unique()` and
+#'   `duplicated()` compare the exact instant.)
 #'
 #' A stamp has the shape of an e-mail address. Never auto-link one, check
 #' [emt_is_stamp()] before treating text as an address or host, and in a URL use
@@ -575,7 +596,7 @@ format.emt <- function(x, precision = NULL, form = "stamp", ...) {
 }
 
 #' @export
-as.character.emt <- function(x, ...) emt_stamp(x, 5)
+as.character.emt <- function(x, ...) emt_stamp(x, 5) # display precision: see ?emt_stamp, "Saving"
 
 #' @export
 print.emt <- function(x, ...) {
@@ -617,6 +638,46 @@ is.na.emt <- function(x) is.na(as.numeric(unclass(x)))
 
 #' @export
 unique.emt <- function(x, ...) x[!duplicated(emt_unix_ns(x))]
+
+# duplicated(), match(), %in% and table() would otherwise see only the day number (the
+# double itself) or the 5-digit as.character(); compare the exact instant instead.
+
+#' @export
+duplicated.emt <- function(x, incomparables = FALSE, ...) duplicated(emt_unix_ns(x), incomparables = incomparables, ...)
+
+#' @export
+anyDuplicated.emt <- function(x, incomparables = FALSE, ...) anyDuplicated(emt_unix_ns(x), incomparables = incomparables, ...)
+
+#' @export
+mtfrm.emt <- function(x) emt_unix_ns(x)
+
+#' @export
+as.list.emt <- function(x, ...) lapply(seq_along(x), function(k) x[k])
+
+#' @export
+Summary.emt <- function(..., na.rm = FALSE) {
+  if (!.Generic %in% c("min", "max", "range")) {
+    stop("'", .Generic, "' is not defined for emt vectors", call. = FALSE)
+  }
+  x <- c.emt(...)
+  missing <- is.na(x)
+  width <- if (.Generic == "range") 2L else 1L
+  if (any(missing) && !na.rm) return(.new_emt(rep(NA_real_, width), rep(NA_real_, width)))
+  x <- x[!missing]
+  if (!length(x)) stop("no non-missing instants to take the ", .Generic, " of", call. = FALSE)
+  p <- .pair(x)
+  o <- order(p$day, p$ns)
+  switch(.Generic, min = x[o[1]], max = x[o[length(o)]], range = x[c(o[1], o[length(o)])])
+}
+
+#' @export
+summary.emt <- function(object, ...) {
+  ok <- object[!is.na(object)]
+  out <- if (length(ok)) c(Min = emt_stamp(min(ok)), Max = emt_stamp(max(ok))) else c(Min = NA_character_, Max = NA_character_)
+  nas <- sum(is.na(object))
+  if (nas) out <- c(out, "NA's" = as.character(nas))
+  noquote(out)
+}
 
 #' @export
 as.data.frame.emt <- function(x, row.names = NULL, optional = FALSE, ..., nm = deparse1(substitute(x))) {
@@ -814,7 +875,10 @@ emt_diff_days <- function(a, b) .pair(a)$day - .pair(b)$day
 .strict <- function(result_na, x, strict, what) {
   bad <- result_na & !is.na(x)
   if (strict && any(bad)) {
-    stop("not ", what, ": ", encodeString(x[bad][1], quote = "\""),
+    first <- x[bad][1]
+    bytes <- charToRaw(first)
+    if (length(bytes) > 60L) first <- paste0(rawToChar(bytes[1:60]), "...") # never echo a huge hostile string
+    stop("not ", what, ": ", encodeString(first, quote = "\""),
       if (sum(bad) > 1) paste0(" (and ", sum(bad) - 1, " more)") else "",
       call. = FALSE
     )
@@ -922,10 +986,15 @@ emt_is_stamp <- function(x) {
 #' Durations in decimal days
 #'
 #' `emt_format_duration()` writes a number of nanoseconds as decimal days (`0.062d`),
-#' millidays (`62.5md`) or microdays (`62500ud`), truncated toward zero.
+#' millidays (`62.5md`) or microdays (`62500ud`), truncated toward zero. The whole
+#' part of the result must stay below 2^53 output units (about 9 x 10^15 days in
+#' `"d"`, 9 x 10^12 in `"md"`, 9 x 10^9 in `"ud"`); longer durations are an error
+#' (the reference has no bound).
 #' `emt_parse_duration()` reads those forms (and the micro-sign spelling of `ud`) strictly: an optional `-`,
 #' digits with no leading zeros beyond a single `0`, an optional `.` with 1 to 18
-#' digits, then the unit, and no white space.
+#' digits, then the unit, and no white space. At most 30 digits before the point
+#' are accepted (the reference has no limit; nothing that long is a meaningful
+#' duration, and refusing it keeps parsing fast on hostile input).
 #'
 #' Nanosecond counts are exact decimal **character strings** by default, because a
 #' double is exact only up to 2^53 ns (104 days). `as = "numeric"` returns doubles and
@@ -977,7 +1046,9 @@ emt_parse_duration <- function(x, strict = TRUE, as = c("character", "numeric", 
   x <- as.character(x)
   g <- .groups(x, .DURATION_RE, 4L)
   ok <- !is.na(g[, 2])
-  ok[ok] <- !(nchar(g[ok, 2]) > 1 & startsWith(g[ok, 2], "0"))
+  # More than 30 integer digits is far beyond any time range; refusing it up front keeps
+  # the digit-by-digit arithmetic below from being a quadratic-time trap on hostile input.
+  ok[ok] <- !(nchar(g[ok, 2]) > 1 & startsWith(g[ok, 2], "0")) & nchar(g[ok, 2]) <= 30
   out <- rep(NA_character_, length(x))
   for (i in which(ok)) {
     e <- .UNIT_E[[if (g[i, 4] == "\u00b5d") "ud" else g[i, 4]]]
