@@ -27,7 +27,7 @@ yet; `cpp-v0.1.0` is a placeholder):
 include(FetchContent)
 FetchContent_Declare(emt
   GIT_REPOSITORY https://github.com/wrodenbusch/metric-time.git
-  GIT_TAG        cpp-v0.1.0   # placeholder until the first release is tagged
+  GIT_TAG        cpp-v0.1.0   # TODO(owner): placeholder until the first release is tagged
   SOURCE_SUBDIR  libs/cpp)
 FetchContent_MakeAvailable(emt)
 target_link_libraries(your_target PRIVATE emt::emt)
