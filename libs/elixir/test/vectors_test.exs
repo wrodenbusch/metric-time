@@ -91,10 +91,12 @@ defmodule EarthMetricTime.VectorsTest do
               assert E.to_datetime(back) == {:ok, dt}
               date = DateTime.to_date(dt)
               assert Date.day_of_week(date) - 1 == want.weekday
-              {iso_year, iso_week} = :calendar.iso_week_number(Date.to_erl(date))
-              # :calendar handles years from 0 on.
-              if date.year >= 0,
-                do: assert({iso_year, iso_week} == {want.week_year, want.week + 1}, "ISO week of #{ns}")
+              # :calendar handles years from 0 on; before OTP 28 it raises for earlier years,
+              # so it must not even be called for them.
+              if date.year >= 0 do
+                {iso_year, iso_week} = :calendar.iso_week_number(Date.to_erl(date))
+                assert({iso_year, iso_week} == {want.week_year, want.week + 1}, "ISO week of #{ns}")
+              end
 
               assert E.from_datetime(DateTime.to_naive(dt)) == back
               assert E.from_datetime(date) == E.from_unix_ns!(E.unix_day(t) * @day)
