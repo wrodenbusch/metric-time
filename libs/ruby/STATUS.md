@@ -1,17 +1,19 @@
 # Status — libs/ruby (`earthmetrictime` gem 0.1.0)
 
-Verified on 2026-12-10 in official Docker images on Linux x86_64, against vectors `1.0-draft5`
-(earliest-instant parsing from draft 2; duration parsing from draft 3; spoken form from draft 4;
-earliest rule for durations from draft 5). Nothing was published.
+Verified on 2026-12-10 in official Docker images on Linux x86_64, against vectors `1.0-draft6`:
+every vector section passes in full on Ruby 3.3 (80 tests, 0 failures, 0 skips) and Ruby 2.7,
+including draft 6's dates in words, their strict reading and weekday recurrences. The gem builds
+with no warnings and ships its MIT and Apache-2.0 licence texts. It is not yet published to
+rubygems.org.
 
 ## What was run
 
 | Command (from `libs/ruby`, repo root mounted) | Ruby | Result |
 |---|---|---|
-| `bundle install && bundle exec rake test` | 3.3, minitest 5.27.0, activesupport + activemodel + activerecord + railties 8.1.4.1, sqlite3 2.10.2 | 62 runs, 488 120 assertions, 0 failures, 0 errors, 0 skips |
-| `test/run-db.sh`: `test/rails_type_test.rb` against throwaway **PostgreSQL 17.12** and **MySQL 8.0.46** containers on a private docker network (pg 1.7.1, mysql2 0.5.7, Rails 8.1.4.1) | 3.3 | PostgreSQL: 11 runs, 26 435 assertions, 0 failures, 0 skips. MySQL: 11 runs, 25 709 assertions, 0 failures, 0 skips |
-| `ruby -w -Ilib -Itest -e 'Dir["test/*_test.rb"].sort.each { \|f\| require "./" + f }'` (no Bundler, no gems) | 2.7 | 62 runs, 448 328 assertions, 0 failures, 0 errors, **16 skips** (the 6 ActiveSupport/ActiveModel tests and the 10 attribute-type/Railtie tests: gems absent) |
-| `gem build earthmetrictime.gemspec`, `gem install --local`, a script using the installed gem outside the source tree (stamp, time, `spoken`, `parse_duration`) | 3.3 | built, installed, printed the expected output; `EarthMetricTime::Railtie` is not defined outside Rails |
+| `bundle install && bundle exec rake test` | 3.3, minitest 5.27.0, activesupport + activemodel + activerecord + railties 8.1.4.1, sqlite3 2.10.2 | 80 runs, 496 883 assertions, 0 failures, 0 errors, 0 skips |
+| `test/run-db.sh` (run before the draft 6 changes, which do not touch the attribute type or `Instant` storage; not re-run): `test/rails_type_test.rb` against throwaway **PostgreSQL 17.12** and **MySQL 8.0.46** containers on a private docker network (pg 1.7.1, mysql2 0.5.7, Rails 8.1.4.1) | 3.3 | PostgreSQL: 11 runs, 26 435 assertions, 0 failures, 0 skips. MySQL: 11 runs, 25 709 assertions, 0 failures, 0 skips |
+| `ruby -w -Ilib -Itest -e 'Dir["test/*_test.rb"].sort.each { \|f\| require "./" + f }'` (no Bundler, no gems) | 2.7 | 80 runs, 457 091 assertions, 0 failures, 0 errors, **16 skips** (the 6 ActiveSupport/ActiveModel tests and the 10 attribute-type/Railtie tests: gems absent) |
+| `gem build earthmetrictime.gemspec` (RubyGems' packaging step; nothing pushed), `gem spec … files`, `gem install --local`, a script using the installed gem outside the source tree (stamp, `words`, `words(:display)`, `next_quarterly`) | 3.3 | built with no warnings; the file list contains `LICENSE-MIT`, `LICENSE-APACHE`, `CHANGELOG.md`, `README.md`, `STATUS.md` and the 13 `lib` files; metadata has `rubygems_mfa_required`, source, bug-tracker and changelog URIs; installed and printed `2026@346.534`, `the 11th Thursday of Q4 2026`, `Thursday · week 50 · Q4`, `2027@014` |
 
 ## Vector coverage (`../../vectors/vectors.json`, read from the file, nothing copied)
 
@@ -40,6 +42,19 @@ earliest rule for durations from draft 5). Nothing was published.
 - Adapters, on all 6 576 rows each: `Time` round trip; `Date` round trip (to the UTC day);
   `DateTime` round trip (also via a +05:45 offset); `ActiveSupport::TimeWithZone` round trip
   (Ruby 3.3 only).
+- **Draft 6 (SPEC §3a)**, `test/vectors_test.rb`, counts asserted:
+  - `words` **377/377**: the six labels and all six written styles equal the row, through
+    `EarthMetricTime.labels`/`words` and through an `Instant` at the last nanosecond of that day;
+    every style except `display` reads back to the same day with `Words.parse` and
+    `EarthMetricTime.parse_words`; "Fall" rows also read back with "Autumn"; the display line is rejected.
+  - `words_bad` **17/17** rejected with `ParseError`.
+  - `recur_quarter` **60/60**, `recur_year` **25/25**, `next_quarterly` **60/60** (both the
+    nanosecond form and the `Instant` form).
+  - `test/words_test.rb` adds the SPEC text's own examples, the leap week (`nil` quarter labels,
+    "leap Thursday 2026"), ordinal suffixes, argument errors, and `next_quarterly` strictly-after
+    and across the year end.
+- `test/packaging_test.rb`: the gemspec ships both licence texts, no shipped file says there is no
+  licence, and the metadata URIs and MFA flag are set (regression tests for the 2026-12-10 review).
 - Independent cross-check on all 6 576 rows: `week_year`, `week + 1`, `weekday + 1` equal Ruby's own
   `Time#strftime("%G %V %u")` and `Date#cwyear/cweek/cwday`; `mjd_day` equals `Date#mjd`.
 
@@ -104,10 +119,11 @@ earliest rule for durations from draft 5). Nothing was published.
   Rational. Arithmetic with it was checked only as `Time + duration` on one case; how every
   ActiveSupport API treats a Rational-valued duration was not explored.
 - `spoken` is English only.
-- Not published to rubygems.org; the install line in the README is therefore untested against the
-  registry.
+- Dates in words are English only (SPEC §3a: other languages come later).
+- Not yet published to rubygems.org, so `gem install earthmetrictime` in the README has not been
+  run against the registry.
 
 ## Licence
 
-The owner has not chosen a licence. The gemspec says `license = "Nonstandard"` (RubyGems' value for
-"not an SPDX licence") and no LICENSE file is included.
+Dual-licensed under MIT OR Apache-2.0, at your option; see `LICENSE-MIT` and `LICENSE-APACHE`.
+Both texts are in the built gem.
