@@ -2,7 +2,7 @@
 
 Earth Metric Time writes any instant as plain decimal numbers that read the same everywhere on
 Earth: `2026@346.534` is week-year 2026, day 346, 53.4 % of the UTC day elapsed. `emt.lua` is a single
-pure-Lua file with no dependencies that runs unchanged on Lua 5.1, 5.3, 5.4 and LuaJIT, converts
+pure-Lua file with no dependencies that runs unchanged on Lua 5.1, 5.2, 5.3, 5.4 and LuaJIT, converts
 POSIX time to and from EMT, and formats and strictly parses every written form of the
 [specification](../../SPEC.md).
 
