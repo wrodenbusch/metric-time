@@ -28,7 +28,8 @@ data class DialSpec(
 
 /**
  * Draws the day ring: the whole UTC day as one circle, `.000` at the top, running clockwise.
- * The part of the day that has elapsed is inked; an ember dot marks now. Ten ticks mark the decidays.
+ * The part of the day that has elapsed is drawn in the accent (sun) and a sun disc marks now; ten
+ * ticks mark the decidays.
  *
  * It draws on a plain [android.graphics.Canvas], so the phone (Compose), the widget (a bitmap in
  * RemoteViews) and the watch all get the identical face. Floating point is used here for pixel
@@ -74,7 +75,7 @@ object DialRenderer {
         // The day so far.
         if (!spec.ambient) {
             paint.strokeWidth = w
-            paint.color = palette.ink
+            paint.color = palette.accent
             canvas.drawArc(oval, -90f, 360f * f, false, paint)
         }
 
@@ -91,7 +92,7 @@ object DialRenderer {
             }
         }
         paint.strokeWidth = w * 0.34f
-        paint.color = palette.muted
+        paint.color = palette.faint
         // With bands present the ticks sit inside them rather than being drawn across them.
         val tickOuter = if (spec.arcs.isEmpty()) r - w * 1.0f else r - w * 3.3f
         for (i in 0 until 10) {
@@ -104,7 +105,7 @@ object DialRenderer {
             text.typeface = lightFace
             text.textAlign = Paint.Align.CENTER
             text.textSize = radius * 0.105f
-            text.color = palette.muted
+            text.color = palette.faint
             val nr = tickInner - radius * 0.055f
             val metrics = text.fontMetrics
             val dy = -(metrics.ascent + metrics.descent) / 2f
@@ -114,7 +115,7 @@ object DialRenderer {
             }
         }
 
-        // Now: the ember point, with a halo of background so it reads against the inked arc.
+        // Now: the sun point, with a halo of background so it reads against the inked arc.
         val a = angle(f)
         val px = cx + r * cos(a)
         val py = cy + r * sin(a)
@@ -131,29 +132,44 @@ object DialRenderer {
     }
 
     /**
-     * Draws the clock-face reading (`.534`) centred on ([cx], [cy]): an ember point, then the
+     * Draws the clock-face reading (`.534`) centred on ([cx], [cy]): a sun-coloured point, then the
      * digits. Used where text cannot be laid out by the toolkit (the widget bitmap).
      */
     fun drawReading(canvas: Canvas, cx: Float, cy: Float, radius: Float, nsOfDay: Long, palette: EmtPalette, precision: Int = 3) {
         val digits = com.earthmetrictime.EmtInstant.formatClockOfDay(nsOfDay, precision).substring(1)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.typeface = lightFace
-        paint.fontFeatureSettings = "tnum"
-        paint.textSize = radius * (if (precision <= 3) 0.56f else 0.40f)
-        val pointWidth = paint.measureText(".")
-        val total = pointWidth + paint.measureText(digits)
+        val size = radius * (if (precision <= 3) 0.56f else 0.44f)
+        val main = Paint(Paint.ANTI_ALIAS_FLAG)
+        main.typeface = lightFace
+        main.fontFeatureSettings = "tnum"
+        main.textSize = size
+        main.color = palette.ink
+        // Digits beyond the third are half size and quieter: decimals of a milliday.
+        val extra = Paint(main)
+        extra.textSize = size / 2f
+        extra.color = palette.muted
+        val head = digits.take(3)
+        val tail = digits.drop(3)
+        // The point is a disc 0.15 of the digit size across, on the baseline, 0.05 clear of the digits.
+        val disc = size * POINT_DIAMETER
+        val gap = size * POINT_GAP
+        val total = disc + gap + main.measureText(head) + extra.measureText(tail)
         val bounds = android.graphics.Rect()
-        paint.getTextBounds("0", 0, 1, bounds)
+        main.getTextBounds("0", 0, 1, bounds)
         val baseline = cy + bounds.height() / 2f
-        // The point sits a little left of true centre so the digits, not the dot, are centred by eye.
-        val x = cx - total / 2f - pointWidth * 0.25f
-        paint.color = palette.accent
-        paint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-        canvas.drawText(".", x, baseline, paint)
-        paint.typeface = lightFace
-        paint.color = palette.ink
-        canvas.drawText(digits, x + pointWidth, baseline, paint)
+        // Centre the digits rather than the whole run, so the point hangs to the left of centre.
+        val x = cx - total / 2f - (disc + gap) / 4f
+        val dot = Paint(Paint.ANTI_ALIAS_FLAG)
+        dot.color = palette.accent
+        canvas.drawCircle(x + disc / 2f, baseline - disc / 2f, disc / 2f, dot)
+        canvas.drawText(head, x + disc + gap, baseline, main)
+        if (tail.isNotEmpty()) canvas.drawText(tail, x + disc + gap + main.measureText(head), baseline, extra)
     }
+
+    /** The point of the reading: a disc this fraction of the digit size across (apps/apple/DESIGN.md). */
+    const val POINT_DIAMETER = 0.15f
+
+    /** The clear space between the point and the first digit, as a fraction of the digit size. */
+    const val POINT_GAP = 0.05f
 
     /** A square bitmap of the ring, for surfaces that cannot run drawing code (app widgets). */
     fun bitmap(sizePx: Int, nsOfDay: Long, palette: EmtPalette, spec: DialSpec = DialSpec(), readingPrecision: Int = 0): Bitmap {

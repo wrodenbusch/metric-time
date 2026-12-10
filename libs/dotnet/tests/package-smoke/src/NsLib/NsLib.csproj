@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A netstandard2.0 class library: it can only resolve the packages' lib/netstandard2.0 assets. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Smoke.cs" />
+    <PackageReference Include="EarthMetricTime" Version="0.1.0" />
+    <PackageReference Include="EarthMetricTime.NodaTime" Version="0.1.0" />
+  </ItemGroup>
+</Project>

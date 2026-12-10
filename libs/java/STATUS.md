@@ -103,8 +103,13 @@ Beyond the vectors, over all 6576 instants:
   `.jackson`, `.jackson3`, `.joda`). Not tested on the module path.
 - Not tested: Android, GraalVM native image, Jackson 2 versions other than 2.17.2, Jackson 3 versions other than
   3.2.4, Kotlin interop, Gradle consumption.
-- Javadoc is written but `mvn javadoc:javadoc` was **not run**. No sources/javadoc jars, signing or
-  Central publishing configuration yet.
+- Javadoc builds: `mvn clean verify javadoc:javadoc` succeeds on JDK 17 (all four modules) and
+  `mvn -DskipTests package javadoc:javadoc` on JDK 8 (three modules), with `maven-javadoc-plugin` 3.12.0 configured
+  in the parent POM as `doclint=all,-missing` and `failOnWarnings=true`: **0 errors, 0 warnings**. The `missing`
+  group is switched off on purpose — with it on, javadoc reports more than 114 absent `@param`/`@return` tags
+  (its output stops at 100 per module) on methods that have a summary sentence but no tag blocks; those tags have not been
+  written. No other class of doc defect was reported. No sources/javadoc jars, signing or Central publishing
+  configuration yet.
 
 ## Licence
 

@@ -29,9 +29,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material3.AppScaffold
@@ -42,9 +39,9 @@ import com.earthmetrictime.atZone
 import com.earthmetrictime.face.ClockReading
 import com.earthmetrictime.face.DialSpec
 import com.earthmetrictime.face.EmtDial
-import com.earthmetrictime.face.EmtNumerals
 import com.earthmetrictime.face.EmtPalette
 import com.earthmetrictime.face.EmtSpeech
+import com.earthmetrictime.face.EmtStampStyle
 import com.earthmetrictime.face.EmtText
 import com.earthmetrictime.face.LocalEmtClock
 import com.earthmetrictime.face.LocalEmtPalette
@@ -117,18 +114,12 @@ fun WatchFaceScreen() {
         EmtDial(now.nsOfDay, Modifier.fillMaxSize().padding(3.dp), DialSpec(stroke = 0.05f)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(10.dp))
-                ClockReading(now.nsOfDay, fontSize = if (fiveDigits) 34.sp else 50.sp, precision = precision)
-                val date = now.formatDate()
-                val at = date.indexOf('@')
+                ClockReading(now.nsOfDay, fontSize = if (fiveDigits) 42.sp else 50.sp, precision = precision)
                 val spoken = EmtSpeech.date(now)
                 Text(
-                    buildAnnotatedString {
-                        append(date.substring(0, at))
-                        withStyle(SpanStyle(color = palette.muted.toColor())) { append("@") }
-                        append(date.substring(at + 1))
-                    },
+                    now.formatDate(),
                     Modifier.semantics { contentDescription = spoken },
-                    style = EmtNumerals.copy(fontSize = 17.sp),
+                    style = EmtStampStyle.copy(fontSize = 15.sp),
                     color = palette.ink.toColor(),
                 )
                 Spacer(Modifier.height(2.dp))

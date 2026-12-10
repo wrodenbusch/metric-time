@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.earthmetrictime.EmtInstant
 import com.earthmetrictime.app.R
 import com.earthmetrictime.face.EmtNumerals
+import com.earthmetrictime.face.EmtStampStyle
 import com.earthmetrictime.face.EmtSpeech
 import com.earthmetrictime.face.LocalEmtClock
 import com.earthmetrictime.face.LocalEmtPalette
@@ -58,25 +60,18 @@ fun rememberMinuteNow(): State<EmtInstant> {
 }
 
 /**
- * A stamp, `2026@346.534`, set in the face's numerals with a quiet `@`. It is plain text —
+ * A stamp, `2026@346.534`: monospaced, medium weight, primary colour, verbatim. It is plain text —
  * never a link, never treated as an e-mail address (SPEC §4) — and a screen reader hears
  * "2026 at day 346, five thirty-four E M T".
  */
 @Composable
 fun StampText(instant: EmtInstant, precision: Int, fontSize: TextUnit, modifier: Modifier = Modifier) {
     val palette = LocalEmtPalette.current
-    val stamp = instant.formatStamp(precision)
-    val at = stamp.indexOf('@')
-    val text = buildAnnotatedString {
-        withStyle(SpanStyle(color = palette.ink.toColor())) { append(stamp.substring(0, at)) }
-        withStyle(SpanStyle(color = palette.muted.toColor())) { append("@") }
-        withStyle(SpanStyle(color = palette.ink.toColor())) { append(stamp.substring(at + 1)) }
-    }
     val spoken = if (precision == 0) EmtSpeech.date(instant) else EmtSpeech.stamp(instant)
     Text(
-        text = text,
+        text = instant.formatStamp(precision),
         modifier = modifier.semantics { contentDescription = spoken },
-        style = EmtNumerals.copy(fontSize = fontSize),
+        style = EmtStampStyle.copy(fontSize = fontSize, color = palette.ink.toColor()),
         maxLines = 1,
         softWrap = false,
     )
@@ -106,8 +101,11 @@ fun Caption(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         modifier = modifier,
-        style = MaterialTheme.typography.labelMedium.merge(TextStyle(letterSpacing = MaterialTheme.typography.labelMedium.fontSize * 0.18f)),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        // Small labels: caption size, semibold, tracked out, in the tertiary colour.
+        style = MaterialTheme.typography.labelMedium.merge(
+            TextStyle(fontWeight = FontWeight.SemiBold, letterSpacing = MaterialTheme.typography.labelMedium.fontSize * 0.12f),
+        ),
+        color = LocalEmtPalette.current.faint.toColor(),
     )
 }
 

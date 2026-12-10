@@ -1,0 +1,10 @@
+stamp=2026@346.534
+fields=2026,346,3
+unix_ns=1796906937600000000
+newyear=2026@368
+duration_ns=5400000000000
+json="2026@346.534000000000000000"
+json_roundtrip=True
+noda_ms=1796906937600
+noda_back=2026@368
+spoken=five thirty-four E M T

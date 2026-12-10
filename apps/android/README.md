@@ -20,9 +20,10 @@ See `screenshots/`. `phone/` and `wear/` are rendered on the JVM at a fixed inst
 and `emulator-wear/` are captures from real Android 16 / Wear OS 6 emulators.
 
 The face is the same on every surface: the whole UTC day as one ring with `.000` at the top, the part
-already elapsed inked in, an ember dot at *now*, ten ticks at the tenths of the day, and the reading in
-light tabular numerals with an ember decimal point. Paper and ink by day, near-black by night; ember is
-used for nothing but the point and the dot.
+already elapsed drawn in the one accent colour (*sun*), a sun disc at *now*, ten ticks at the tenths of
+the day, and the reading in light tabular numerals behind a sun-coloured point. Paper by day, night ink
+by night. Colours and type follow `apps/apple/DESIGN.md`; the shape of the day (a ring here, a line
+there) is an open decision recorded in `STATUS.md`.
 
 ## Build
 
@@ -59,6 +60,10 @@ A three-digit reading changes every 86.4 s, which none of Android's built-in clo
   `app/src/main/kotlin/com/earthmetrictime/app/widget/EmtWidgets.kt` and `STATUS.md`.
 - **Complication and tile** hand the system a timeline: one entry per milliday, each valid for exactly
   its 86.4 s, so the watch switches entries itself without running the app.
+  A complication changes only when the watch face it sits on redraws, so on a face that redraws once
+  a minute (or in ambient mode) its three digits can lag by up to about a minute. It then shows the
+  previous reading, never an invented one. The bundled watch face computes the reading itself and
+  does not lag.
 - **Watch face**: the Watch Face Format's expression language *can* compute the fraction of the UTC day
   (from local seconds of day minus the UTC offset) and the week-year date. In ambient mode, where faces
   redraw about once a minute, it shows two digits.

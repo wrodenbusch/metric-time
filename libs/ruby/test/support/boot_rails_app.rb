@@ -2,7 +2,8 @@
 
 # Run in a child process by railtie_test.rb: boots a minimal Rails application the way a real
 # one loads gems (rails first, then this gem) and prints what the Railtie did.
-ENV["DATABASE_URL"] = "sqlite3::memory:" # no config/database.yml in this throwaway app
+# no config/database.yml in this throwaway app: SQLite in memory, or the server under test
+ENV["DATABASE_URL"] = ENV["EMT_DATABASE_URL"].to_s.empty? ? "sqlite3::memory:" : ENV["EMT_DATABASE_URL"]
 require "tmpdir"
 require "logger"
 require "rails"
@@ -22,8 +23,9 @@ before = defined?(EarthMetricTime::InstantType) ? "loaded-before-boot" : "not-lo
 Rails.application.initialize!
 
 ActiveRecord::Schema.verbose = false
-ActiveRecord::Schema.define { create_table(:events) { |t| t.datetime :at, precision: 6 } }
+ActiveRecord::Schema.define { create_table(:emt_boot_events, force: true) { |t| t.datetime :at, precision: 6 } }
 class Event < ActiveRecord::Base
+  self.table_name = "emt_boot_events"
   attribute :at, :emt_instant
 end
 e = Event.create!(at: "2026@346.534")
@@ -36,5 +38,7 @@ puts [
   "roundtrip=#{Event.find(e.id).at.stamp(3)}",
   "time_patched=#{Time.now.respond_to?(:to_emt)}",
   "twz_patched=#{Time.zone.now.respond_to?(:to_emt)}",
+  "adapter=#{Event.connection.adapter_name}",
   "rails=#{Rails::VERSION::STRING}"
 ].join("\n")
+ActiveRecord::Base.connection.drop_table(:emt_boot_events)

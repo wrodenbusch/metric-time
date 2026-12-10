@@ -80,6 +80,20 @@
           <artifactId>maven-jar-plugin</artifactId>
           <version>3.4.1</version>
         </plugin>
+        <plugin>
+          <!-- `mvn package javadoc:javadoc`: doclint checks syntax, HTML, references and
+               accessibility and any warning fails the build. The "missing" group (a @param or
+               @return tag absent from an otherwise documented method) is switched off. -->
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-javadoc-plugin</artifactId>
+          <version>3.12.0</version>
+          <configuration>
+            <doclint>all,-missing</doclint>
+            <failOnWarnings>true</failOnWarnings>
+            <failOnError>true</failOnError>
+            <quiet>true</quiet>
+          </configuration>
+        </plugin>
       </plugins>
     </pluginManagement>
   </build>

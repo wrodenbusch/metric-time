@@ -22,8 +22,9 @@ dependencies {
 }
 ```
 
-Kotlin 2.5, JVM 17 bytecode (works on Android from API 26). The modules are laid out as Kotlin
-Multiplatform with all logic in `commonMain`; only the JVM target is declared and tested today.
+Kotlin 2.5, Kotlin Multiplatform with all logic in `commonMain`. Two targets are built and pass the
+shared vectors: the JVM (17 bytecode; works on Android from API 26) and JavaScript (Node.js). The
+`java.time` adapters are JVM-only; the `kotlinx-datetime` module is JVM-only for now.
 
 ## Example
 

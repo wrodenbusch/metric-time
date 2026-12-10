@@ -10,7 +10,7 @@
     <string name="tab_learn">Learn</string>
 
     <!-- Clock -->
-    <string name="clock_local_heading">Your local time</string>
+    <string name="clock_local_heading">Your time</string>
     <string name="clock_face_action">Switch between three and five digits</string>
     <string name="clock_stamp_copy">Copy the stamp</string>
     <string name="copied">Copied %1$s</string>
