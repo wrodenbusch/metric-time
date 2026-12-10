@@ -36,14 +36,25 @@ the PowerShell Gallery.
 The number before the `@` is the ISO 8601 week-numbering year. It differs from the calendar year on
 a few days around most New Years: **1 January 2027 is `2026@368`**. That is why no cmdlet has a
 `Year` property or parameter; it is always `WeekYear`. Never build a `DateTime` by copying the
-week-year into its year: convert through the instant (`ConvertFrom-EmtStamp`). Days, weeks,
-weekdays (0 = Monday) and quarters count from 0; quarter 4 means the leap week (days 364-370).
+week-year into its year: convert through the instant (`ConvertFrom-EmtStamp`). Day numbers count
+from 0. Weeks, weekdays and quarters are shown counted from 1 (`IsoWeek` 50, `QuarterNumber` 4,
+"Thursday · week 50 · Q4"); `QuarterNumber` and `WeekOfQuarter` are `$null` in the leap week (days
+364-370). The 0-based `Weekday` (0 = Monday), `Week` and `Quarter` (4 = leap week) are for arithmetic.
+
+    ConvertTo-EmtWords '2026@346'                         # the 11th Thursday of Q4 2026
+    ConvertTo-EmtWords -Style Display                     # Thursday · week 50 · Q4   (now)
+    ConvertFrom-EmtWords 'the 1st Thursday of Spring 2026' # WeekYear 2026, Day 94
+    Get-EmtNextQuarterly -N 3 -IsoWeekday 1 -Count 4 -AsStamp   # every third Monday of the quarter
 
 ### Cmdlets
 
 | Cmdlet | What it does |
 |---|---|
-| `Get-EmtDate` | Now (or any instant) as an object: `WeekYear`, `Day`, `NsOfDay`, `Weekday`, `Week`, `Quarter`, `LeapWeek`, `LongYear`, `MjdDay`, `UnixNanoseconds`. With `-Format` and `-Precision`, a string. |
+| `Get-EmtDate` | Now (or any instant) as an object: `WeekYear`, `Day`, `NsOfDay`, `Weekday`, `Week`, `Quarter`, `LeapWeek`, `LongYear`, `MjdDay`, `UnixNanoseconds`, and the 1-based labels `IsoWeek`, `IsoWeekday`, `QuarterNumber`, `WeekOfQuarter`, `WeekdayName`. With `-Format` and `-Precision`, a string. |
+| `ConvertTo-EmtWords` | A date in words (SPEC 3a): `-Style Quarter` (default, "the 11th Thursday of Q4 2026"), `Season`, `Year`, `Week`, `Day`, `Display`. Takes an instant, a stamp, or `-WeekYear`/`-Day`. |
+| `ConvertFrom-EmtWords` | Strict reading of those forms (Autumn as well as Fall) to `WeekYear`, `Day` and the labels, or the start of that day with `-AsUnixNanoseconds` / `-AsDateTimeOffset`. Dates in words are also accepted wherever a cmdlet takes an instant as a string. |
+| `Get-EmtNthWeekday` | Day number of the Nth weekday of a quarter (`-Quarter 1..4`, N = 1..13 or -1..-13) or of a week-year. |
+| `Get-EmtNextQuarterly` | The next Nth-weekday-of-the-quarter after an instant (default now): `-N 3 -IsoWeekday 1` is every third Monday of the quarter (days 014, 105, 196, 287). |
 | `ConvertTo-EmtStamp` | Instant to text. `-Form Stamp` (default), `Date`, `Time`, `Clock`, `Short`, `Mjd`, `Restricted`, `Url`; `-Precision 0..18`. Fractions are truncated, never rounded. |
 | `ConvertFrom-EmtStamp` | Strict parse of a stamp, restricted form or day count (`-Url` also takes `%40`). Returns the earliest instant inside the interval the text names: its start for up to 11 fraction digits, and with 14 or more digits a nanosecond instant comes back exactly. |
 | `ConvertFrom-EmtTime` | Strict parse of a time alone (`534emt`, `534 EMT`) to a `TimeSpan` since 00:00 UTC. |

@@ -11,6 +11,7 @@
     FunctionsToExport    = @(
         'Get-EmtDate', 'ConvertTo-EmtStamp', 'ConvertFrom-EmtStamp', 'ConvertFrom-EmtTime',
         'Format-EmtDuration', 'ConvertFrom-EmtDuration', 'Get-EmtSpokenTime', 'Get-EmtWeekYear', 'Add-EmtWeekYear', 'Set-EmtDate',
+        'ConvertTo-EmtWords', 'ConvertFrom-EmtWords', 'Get-EmtNthWeekday', 'Get-EmtNextQuarterly',
         'Get-EmtPromptString', 'Enable-EmtPrompt', 'Disable-EmtPrompt',
         'ConvertTo-EmtTriggerTime', 'New-EmtScheduledTaskTrigger'
     )

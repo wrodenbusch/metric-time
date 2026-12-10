@@ -1,5 +1,5 @@
 // Earth Metric Time core for the tray clock: a self-contained, single-file port of
-// reference/emt_ref.py (SPEC.md 1.0 draft 5). No dependencies beyond System.Numerics.
+// reference/emt_ref.py (SPEC.md 1.0 draft 6). No dependencies beyond System.Numerics.
 //
 // Rules enforced here: integers only (no double), FLOOR division, truncated fractions,
 // strict ASCII parsing, and the year number is always called WeekYear (it is the ISO
@@ -30,6 +30,12 @@ namespace EmtTray
         public bool LeapWeek => Day >= 364;
         public bool LongYear { get; }
         public BigInteger MjdDay { get; }
+        // 1-based display labels (SPEC section 3a); the leap week has no quarter (null)
+        public int IsoWeek => Day / 7 + 1;              // 1-53, the ISO 8601 week number
+        public int IsoWeekday => Weekday + 1;           // 1 = Monday ... 7 = Sunday
+        public int? QuarterNumber => LeapWeek ? (int?)null : Day / 91 + 1;
+        public int? WeekOfQuarter => LeapWeek ? (int?)null : Day % 91 / 7 + 1;
+        public string WeekdayName => EmtCore.WeekdayNames[Weekday];
     }
 
     internal static class EmtCore
@@ -305,6 +311,125 @@ namespace EmtTray
 
         /// <summary>The spoken time of an instant (decimals of a milliday are not spoken).</summary>
         public static string SpokenAt(BigInteger unixNs) => Spoken((int)(FloorMod(unixNs, NsPerDayBig) * 1000 / NsPerDayBig));
+
+        // ---------- weeks, quarters and dates in words (SPEC section 3a, English) ----------
+
+        public static readonly string[] WeekdayNames = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" };
+        private static readonly string[] Seasons = { "Winter", "Spring", "Summer", "Fall" };
+        private const string WY = "(-?[0-9]{4,})", WD = "(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)", ORD = "([1-9][0-9]?)(st|nd|rd|th)";
+        private static readonly (string Kind, Regex Rx)[] WordsRx =
+        {
+            ("day", new Regex(@"\A" + WY + @" day ([0-9]{3})\z", RegexOptions.CultureInvariant)),
+            ("quarter", new Regex(@"\Athe " + ORD + " " + WD + " of Q([1-4]) " + WY + @"\z", RegexOptions.CultureInvariant)),
+            ("season", new Regex(@"\Athe " + ORD + " " + WD + " of (Winter|Spring|Summer|Fall|Autumn) " + WY + @"\z", RegexOptions.CultureInvariant)),
+            ("year", new Regex(@"\Athe " + ORD + " " + WD + " of " + WY + @"\z", RegexOptions.CultureInvariant)),
+            ("week", new Regex(@"\A" + WD + " of week ([1-9][0-9]?), " + WY + @"\z", RegexOptions.CultureInvariant)),
+            ("leap", new Regex(@"\Aleap " + WD + " " + WY + @"\z", RegexOptions.CultureInvariant)),
+        };
+
+        public static string Ordinal(int n)
+        {
+            int t = n % 100, u = n % 10;
+            return n.ToString(CultureInfo.InvariantCulture) + (t >= 10 && t <= 20 ? "th" : u == 1 ? "st" : u == 2 ? "nd" : u == 3 ? "rd" : "th");
+        }
+
+        /// <summary>Written-out form. style: day, quarter, season, year, week or display.</summary>
+        public static string Words(BigInteger weekYear, int day, string style = "quarter")
+        {
+            if (day < 0 || day >= WeekYearLength(weekYear)) throw new ArgumentOutOfRangeException(nameof(day), "day out of range for year");
+            bool leap = day >= 364;
+            string wd = WeekdayNames[day % 7], y = FmtWeekYear(weekYear);
+            int isoWeek = day / 7 + 1, q = day / 91 + 1, wq = day % 91 / 7 + 1;
+            switch (style)
+            {
+                case "day": return y + " day " + day.ToString("000", CultureInfo.InvariantCulture);
+                case "display": return leap ? wd + " \u00b7 leap week" : wd + " \u00b7 week " + isoWeek + " \u00b7 Q" + q;
+            }
+            if (leap && (style == "quarter" || style == "season")) return "leap " + wd + " " + y;
+            switch (style)
+            {
+                case "quarter": return "the " + Ordinal(wq) + " " + wd + " of Q" + q + " " + y;
+                case "season": return "the " + Ordinal(wq) + " " + wd + " of " + Seasons[q - 1] + " " + y;
+                case "year": return "the " + Ordinal(isoWeek) + " " + wd + " of " + y;
+                case "week": return wd + " of week " + isoWeek + ", " + y;
+            }
+            throw new ArgumentException("unknown style", nameof(style));
+        }
+
+        public static string FormatWords(BigInteger unixNs, string style = "quarter")
+        {
+            EmtFields f = FromUnixNs(unixNs);
+            return Words(f.WeekYear, f.Day, style);
+        }
+
+        private static BigInteger WordsYear(string t)
+        {
+            string digits = t.TrimStart('-');
+            BigInteger v = BigInteger.Parse(digits, NumberStyles.None, CultureInfo.InvariantCulture);
+            if ((t[0] == '-' && v.IsZero) || (digits.Length > 4 && digits[0] == '0')) throw new FormatException("non-canonical year");
+            return t[0] == '-' ? -v : v;
+        }
+
+        /// <summary>Strict inverse of Words (not the display line). Throws FormatException.</summary>
+        public static (BigInteger WeekYear, int Day) ParseWords(string s)
+        {
+            foreach (var (kind, rx) in WordsRx)
+            {
+                Match m = rx.Match(s ?? "");
+                if (!m.Success) continue;
+                string G(int i) => m.Groups[i].Value;
+                BigInteger y;
+                int d;
+                switch (kind)
+                {
+                    case "day": y = WordsYear(G(1)); d = int.Parse(G(2), CultureInfo.InvariantCulture); break;
+                    case "leap": y = WordsYear(G(2)); d = 364 + Array.IndexOf(WeekdayNames, G(1)); break;
+                    case "week": y = WordsYear(G(3)); d = (int.Parse(G(2), CultureInfo.InvariantCulture) - 1) * 7 + Array.IndexOf(WeekdayNames, G(1)); break;
+                    default:
+                        int n = int.Parse(G(1), CultureInfo.InvariantCulture);
+                        if (Ordinal(n) != G(1) + G(2)) throw new FormatException("wrong ordinal suffix");
+                        int w = Array.IndexOf(WeekdayNames, G(3));
+                        if (kind == "year") { y = WordsYear(G(4)); d = (n - 1) * 7 + w; break; }
+                        int q = kind == "quarter" ? int.Parse(G(4), CultureInfo.InvariantCulture) - 1 : G(4) == "Autumn" ? 3 : Array.IndexOf(Seasons, G(4));
+                        y = WordsYear(G(5));
+                        if (n > 13) throw new FormatException("a quarter has 13 weeks");
+                        d = q * 91 + (n - 1) * 7 + w;
+                        break;
+                }
+                if (d < 0 || d >= WeekYearLength(y)) throw new FormatException("no such day in that year");
+                return (y, d);
+            }
+            throw new FormatException("not an Earth Metric Time date in words: '" + s + "'");
+        }
+
+        /// <summary>Day number of the nth (1-13, or -1..-13 from the end) given weekday (1 = Monday) of a quarter (1-4).</summary>
+        public static int NthWeekdayOfQuarter(int quarterNumber, int n, int isoWeekday)
+        {
+            if (quarterNumber < 1 || quarterNumber > 4 || isoWeekday < 1 || isoWeekday > 7 || n == 0 || n < -13 || n > 13)
+                throw new ArgumentOutOfRangeException(nameof(n));
+            return (quarterNumber - 1) * 91 + (n > 0 ? n - 1 : 13 + n) * 7 + isoWeekday - 1;
+        }
+
+        /// <summary>Day number of the nth (1..52/53, or negative) given weekday of a week-year.</summary>
+        public static int NthWeekdayOfYear(BigInteger weekYear, int n, int isoWeekday)
+        {
+            int weeks = WeekYearLength(weekYear) / 7;
+            if (isoWeekday < 1 || isoWeekday > 7 || n == 0 || n < -weeks || n > weeks) throw new ArgumentOutOfRangeException(nameof(n));
+            return (n > 0 ? n - 1 : weeks + n) * 7 + isoWeekday - 1;
+        }
+
+        /// <summary>Start (00:00 UTC) of the next nth-weekday-of-the-quarter strictly after an instant.</summary>
+        public static BigInteger NextQuarterly(BigInteger afterNs, int n, int isoWeekday)
+        {
+            BigInteger y = FromUnixNs(afterNs).WeekYear;
+            for (BigInteger yy = y; yy <= y + 1; yy++)
+                for (int q = 1; q <= 4; q++)
+                {
+                    BigInteger t = ToUnixNs(yy, NthWeekdayOfQuarter(q, n, isoWeekday), 0);
+                    if (t > afterNs) return t;
+                }
+            throw new InvalidOperationException("unreachable");
+        }
 
         // ---------- adapters: .NET instants count 100 ns ticks ----------
 

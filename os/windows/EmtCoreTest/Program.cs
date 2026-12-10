@@ -246,6 +246,86 @@ namespace EmtTray
             Eq(EmtCore.SpokenAt(BigInteger.Parse("1796906937600000000")), "five thirty-four E M T", "spoken at an instant");
             counts.Add($"spoken {n}");
 
+            // ---- draft 6: labels, dates in words, recurrences ----
+            n = 0;
+            foreach (JsonElement r in v.GetProperty("instants").EnumerateArray())
+            {
+                EmtFields f = EmtCore.FromUnixNs(Big(r.GetProperty("unix_ns")));
+                bool leap = r.GetProperty("leap_week").GetBoolean();
+                int day = r.GetProperty("day").GetInt32();
+                Check(f.IsoWeek == r.GetProperty("week").GetInt32() + 1 && f.IsoWeekday == r.GetProperty("weekday").GetInt32() + 1 &&
+                      f.QuarterNumber == (leap ? (int?)null : r.GetProperty("quarter").GetInt32() + 1) &&
+                      f.WeekOfQuarter == (leap ? (int?)null : day % 91 / 7 + 1), "labels " + r.GetProperty("unix_ns").GetString());
+                n++;
+            }
+            counts.Add($"instants (1-based labels) {n}");
+            n = 0;
+            string[] styles = { "day", "quarter", "season", "year", "week", "display" };
+            foreach (JsonElement c in v.GetProperty("words").EnumerateArray())
+            {
+                n++;
+                BigInteger y = Big(c.GetProperty("week_year"));
+                string dayText = c.GetProperty("day").GetString()!;
+                int day = int.Parse(dayText.Substring(dayText.LastIndexOf(' ') + 1), CultureInfo.InvariantCulture);
+                EmtFields f = EmtCore.FromUnixNs(EmtCore.ToUnixNs(y, day, 0));
+                int? Opt(string k) => c.GetProperty(k).ValueKind == JsonValueKind.Null ? (int?)null : c.GetProperty(k).GetInt32();
+                Check(f.IsoWeek == c.GetProperty("iso_week").GetInt32() && f.IsoWeekday == c.GetProperty("iso_weekday").GetInt32() &&
+                      f.QuarterNumber == Opt("quarter_number") && f.WeekOfQuarter == Opt("week_of_quarter") &&
+                      f.WeekdayName == c.GetProperty("weekday_name").GetString() && f.LeapWeek == c.GetProperty("leap_week").GetBoolean(),
+                      "words labels " + dayText);
+                foreach (string st in styles)
+                {
+                    string want = c.GetProperty(st).GetString()!;
+                    Eq(EmtCore.Words(y, day, st), want, $"words {dayText} {st}");
+                    Eq(EmtCore.FormatWords(EmtCore.ToUnixNs(y, day, EmtCore.NsPerDay - 1), st), want, $"format words {dayText} {st}");
+                    if (st == "display")
+                    {
+                        Check(Throws<FormatException>(() => EmtCore.ParseWords(want)), "the display line is not read");
+                        continue;
+                    }
+                    var back = EmtCore.ParseWords(want);
+                    Check(back.WeekYear == y && back.Day == day, $"parse words {want}");
+                    if (st == "season" && want.Contains(" of Fall "))
+                        Check(EmtCore.ParseWords(want.Replace(" of Fall ", " of Autumn ")).Day == day, $"parse words Autumn {want}");
+                }
+            }
+            counts.Add($"words {n}");
+            n = 0;
+            foreach (JsonElement c in v.GetProperty("words_bad").EnumerateArray())
+            {
+                n++;
+                string s = c.GetString()!;
+                Check(Throws<FormatException>(() => EmtCore.ParseWords(s)), "words_bad accepted: '" + s + "'");
+            }
+            counts.Add($"words_bad {n}");
+            n = 0;
+            foreach (JsonElement c in v.GetProperty("recur_quarter").EnumerateArray())
+            {
+                n++;
+                Check(EmtCore.NthWeekdayOfQuarter(c.GetProperty("quarter_number").GetInt32(), c.GetProperty("n").GetInt32(), c.GetProperty("iso_weekday").GetInt32())
+                      == c.GetProperty("day").GetInt32(), "recur_quarter " + c);
+            }
+            counts.Add($"recur_quarter {n}");
+            n = 0;
+            foreach (JsonElement c in v.GetProperty("recur_year").EnumerateArray())
+            {
+                n++;
+                Check(EmtCore.NthWeekdayOfYear(Big(c.GetProperty("week_year")), c.GetProperty("n").GetInt32(), c.GetProperty("iso_weekday").GetInt32())
+                      == c.GetProperty("day").GetInt32(), "recur_year " + c);
+            }
+            counts.Add($"recur_year {n}");
+            n = 0;
+            foreach (JsonElement c in v.GetProperty("next_quarterly").EnumerateArray())
+            {
+                n++;
+                Check(EmtCore.NextQuarterly(Big(c.GetProperty("after_unix_ns")), c.GetProperty("n").GetInt32(), c.GetProperty("iso_weekday").GetInt32())
+                      == Big(c.GetProperty("next_unix_ns")), "next_quarterly " + c);
+            }
+            counts.Add($"next_quarterly {n}");
+            Check(Throws<ArgumentOutOfRangeException>(() => EmtCore.NthWeekdayOfQuarter(1, 14, 1)) &&
+                  Throws<ArgumentOutOfRangeException>(() => EmtCore.NthWeekdayOfYear(2025, 53, 1)), "recurrence ranges");
+            Eq(EmtCore.Words(2026, 346, "display"), "Thursday \u00b7 week 50 \u00b7 Q4", "display line");
+
             // ---- the clock-setting plan (the dry-run text), pure logic only ----
             int before = checks;
             var now = new DateTimeOffset(2026, 12, 10, 23, 59, 0, TimeSpan.Zero);
