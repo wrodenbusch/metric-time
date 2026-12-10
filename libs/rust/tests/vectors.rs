@@ -1,0 +1,245 @@
+//! Loads the shared test suite `vectors/vectors.json` from the repository root and checks
+//! every case in it.
+
+use earthmetrictime::{
+    is_long_year, parse_time_of_day, plus_years, year_length, year_start, Duration, Emt, Error,
+    Fields, Overflow, Unit, NANOS_PER_DAY,
+};
+use serde_json::Value;
+
+fn vectors() -> Value {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../vectors/vectors.json");
+    let text = std::fs::read_to_string(path).expect("vectors/vectors.json is readable");
+    serde_json::from_str(&text).expect("vectors.json is JSON")
+}
+
+fn s<'a>(v: &'a Value, key: &str) -> &'a str {
+    v[key]
+        .as_str()
+        .unwrap_or_else(|| panic!("{key} is not a string in {v}"))
+}
+
+fn int(v: &Value, key: &str) -> i64 {
+    v[key]
+        .as_i64()
+        .unwrap_or_else(|| panic!("{key} is not an integer in {v}"))
+}
+
+fn big(v: &Value, key: &str) -> i128 {
+    s(v, key)
+        .parse()
+        .unwrap_or_else(|_| panic!("{key} is not a decimal integer in {v}"))
+}
+
+fn list<'a>(v: &'a Value, key: &str, expected: usize) -> &'a Vec<Value> {
+    let rows = v[key]
+        .as_array()
+        .unwrap_or_else(|| panic!("{key} is not an array"));
+    assert_eq!(rows.len(), expected, "number of {key} cases");
+    rows
+}
+
+#[test]
+fn instants() {
+    let v = vectors();
+    let mut in_i64 = 0;
+    let rows = list(&v, "instants", 6576);
+    for r in rows {
+        let ns = big(r, "unix_ns");
+        let e = Emt::from_unix_nanos(ns).expect("in range");
+        assert_eq!(e.unix_nanos(), ns);
+        let want = Fields {
+            week_year: int(r, "week_year") as i32,
+            day: int(r, "day") as u16,
+            ns_of_day: big(r, "ns_of_day") as u64,
+            weekday: int(r, "weekday") as u8,
+            week: int(r, "week") as u8,
+            quarter: int(r, "quarter") as u8,
+            leap_week: r["leap_week"].as_bool().unwrap(),
+            long_year: r["long_year"].as_bool().unwrap(),
+            mjd_day: int(r, "mjd_day"),
+        };
+        assert_eq!(e.fields(), want, "{ns}");
+        let single = Fields {
+            week_year: e.week_year(),
+            day: e.day(),
+            ns_of_day: e.ns_of_day(),
+            weekday: e.weekday(),
+            week: e.week(),
+            quarter: e.quarter(),
+            leap_week: e.leap_week(),
+            long_year: e.long_year(),
+            mjd_day: e.mjd_day(),
+        };
+        assert_eq!(single, want, "{ns}");
+        assert_eq!(e.unix_day(), want.mjd_day - 40_587);
+
+        assert_eq!(e.date(), s(r, "date"), "{ns}");
+        assert_eq!(e.stamp(0), s(r, "date"), "{ns}");
+        assert_eq!(e.stamp(3), s(r, "stamp3"), "{ns}");
+        assert_eq!(e.stamp(5), s(r, "stamp5"), "{ns}");
+        assert_eq!(e.to_string(), s(r, "stamp5"), "{ns}");
+        assert_eq!(format!("{e:.9}"), s(r, "stamp9"), "{ns}");
+        assert_eq!(e.restricted(3), s(r, "restricted3"), "{ns}");
+        assert_eq!(e.url(3), s(r, "url3"), "{ns}");
+        assert_eq!(e.short(3), s(r, "short3"), "{ns}");
+        assert_eq!(e.time_of_day(3), s(r, "time3"), "{ns}");
+        assert_eq!(e.time_of_day(5), s(r, "time5"), "{ns}");
+        assert_eq!(e.clock(3), s(r, "clock3"), "{ns}");
+        assert_eq!(e.clock(5), s(r, "clock5"), "{ns}");
+        assert_eq!(e.mjd(0), s(r, "mjd0"), "{ns}");
+        assert_eq!(e.mjd(3), s(r, "mjd3"), "{ns}");
+        assert_eq!(e.mjd(5), s(r, "mjd5"), "{ns}");
+
+        // Every parseable form names an interval that contains the instant.
+        let day = NANOS_PER_DAY as i128;
+        for (key, width) in [
+            ("date", day),
+            ("stamp3", day / 1_000),
+            ("stamp5", day / 100_000),
+            ("stamp9", day / 1_000_000_000),
+            ("restricted3", day / 1_000),
+            ("mjd0", day),
+            ("mjd3", day / 1_000),
+            ("mjd5", day / 100_000),
+        ] {
+            let p: Emt = s(r, key)
+                .parse()
+                .unwrap_or_else(|e| panic!("{}: {e}", s(r, key)));
+            let diff = (e - p).as_nanos();
+            assert!(
+                (0..width).contains(&diff),
+                "{} parses {diff} ns before {ns}",
+                s(r, key)
+            );
+        }
+        assert_eq!(Emt::parse(s(r, "url3")), Err(Error::Syntax));
+        assert_eq!(Emt::parse_url(s(r, "url3")), Emt::parse(s(r, "stamp3")));
+        let tod = parse_time_of_day(s(r, "time5")).unwrap();
+        assert!(tod <= want.ns_of_day && want.ns_of_day - tod < NANOS_PER_DAY / 100_000);
+
+        assert_eq!(e.unix_nanos_i64().is_some(), i64::try_from(ns).is_ok());
+        if let Some(n) = e.unix_nanos_i64() {
+            in_i64 += 1;
+            assert_eq!(Emt::from_unix_nanos_i64(n), e);
+        }
+    }
+    println!(
+        "instants: {} of {} rows passed field-for-field, 0 skipped; {in_i64} fit i64 nanoseconds",
+        rows.len(),
+        rows.len()
+    );
+}
+
+#[test]
+fn parsing() {
+    let v = vectors();
+    for c in list(&v, "parse_ok", 29) {
+        assert_eq!(
+            Emt::parse(s(c, "input")).map(Emt::unix_nanos),
+            Ok(big(c, "unix_ns")),
+            "{c}"
+        );
+        assert_eq!(
+            s(c, "input").parse::<Emt>().map(Emt::unix_nanos),
+            Ok(big(c, "unix_ns"))
+        );
+    }
+    for c in list(&v, "parse_bad", 41) {
+        let input = c.as_str().unwrap();
+        assert!(Emt::parse(input).is_err(), "accepted {input:?}");
+    }
+    for c in list(&v, "parse_url_ok", 3) {
+        assert_eq!(
+            Emt::parse_url(s(c, "input")).map(Emt::unix_nanos),
+            Ok(big(c, "unix_ns")),
+            "{c}"
+        );
+    }
+    for c in list(&v, "time_ok", 9) {
+        assert_eq!(
+            parse_time_of_day(s(c, "input")),
+            Ok(big(c, "ns_of_day") as u64),
+            "{c}"
+        );
+    }
+    for c in list(&v, "time_bad", 17) {
+        let input = c.as_str().unwrap();
+        assert_eq!(
+            parse_time_of_day(input),
+            Err(Error::Syntax),
+            "accepted {input:?}"
+        );
+    }
+}
+
+#[test]
+fn years_and_plus_years() {
+    let v = vectors();
+    for c in list(&v, "years", 863) {
+        let y = int(c, "week_year") as i32;
+        let length = int(c, "length") as u16;
+        assert_eq!(year_start(y), Ok(int(c, "start_unix_day")), "{c}");
+        assert_eq!(year_length(y), Ok(length), "{c}");
+        assert_eq!(is_long_year(y), length == 371);
+        let first = Emt::from_week_year_day(y, 0, 0).unwrap();
+        assert_eq!(
+            (first.unix_day(), first.weekday()),
+            (int(c, "start_unix_day"), 0)
+        );
+        let last = Emt::from_week_year_day(y, length - 1, NANOS_PER_DAY - 1).unwrap();
+        assert_eq!(
+            (last.week_year(), last.day(), last.weekday()),
+            (y, length - 1, 6)
+        );
+        assert_eq!(Emt::from_week_year_day(y, length, 0), Err(Error::Range));
+    }
+    for c in list(&v, "plus_years", 9) {
+        let (y, d, n) = (
+            int(c, "week_year") as i32,
+            int(c, "day") as u16,
+            int(c, "years") as i32,
+        );
+        let want = (
+            int(c, "result_week_year") as i32,
+            int(c, "result_day") as u16,
+        );
+        let clamped = c["clamped"].as_bool().unwrap();
+        assert_eq!(
+            plus_years(y, d, n, Overflow::Clamp),
+            Ok((want.0, want.1, clamped)),
+            "{c}"
+        );
+        let strict = plus_years(y, d, n, Overflow::Error);
+        if clamped {
+            assert_eq!(strict, Err(Error::NoSuchDay), "{c}");
+        } else {
+            assert_eq!(strict, Ok((want.0, want.1, false)), "{c}");
+        }
+        let tod = 46_137_600_000_000;
+        let to = Emt::from_week_year_day(y, d, tod)
+            .unwrap()
+            .plus_years(n, Overflow::Clamp)
+            .unwrap();
+        assert_eq!(
+            (to.week_year(), to.day(), to.ns_of_day()),
+            (want.0, want.1, tod),
+            "{c}"
+        );
+    }
+}
+
+#[test]
+fn durations() {
+    let v = vectors();
+    for c in list(&v, "durations", 9) {
+        let d = Duration::from_nanos(big(c, "ns"));
+        assert_eq!(d.format(Unit::Days, 3).unwrap(), s(c, "d3"), "{c}");
+        assert_eq!(d.to_string(), s(c, "d3"), "{c}");
+        assert_eq!(d.format(Unit::Days, 6).unwrap(), s(c, "d6"), "{c}");
+        assert_eq!(format!("{d:.6}"), s(c, "d6"), "{c}");
+        assert_eq!(d.format(Unit::Millidays, 1).unwrap(), s(c, "md1"), "{c}");
+        assert_eq!(d.format(Unit::Millidays, 0).unwrap(), s(c, "md0"), "{c}");
+        assert_eq!(d.format(Unit::Microdays, 0).unwrap(), s(c, "ud0"), "{c}");
+    }
+}
