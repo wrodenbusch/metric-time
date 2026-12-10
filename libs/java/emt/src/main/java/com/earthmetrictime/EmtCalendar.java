@@ -69,13 +69,19 @@ public final class EmtCalendar {
      */
     public static long yearStart(long weekYear) {
         checkWeekYear(weekYear);
+        return yearStartUnchecked(weekYear);
+    }
+
+    private static long yearStartUnchecked(long weekYear) {
         long jan4 = daysFromCivil(weekYear, 1, 4);
         return jan4 - weekdayOfUnixDay(jan4);
     }
 
     /** Number of days in a week-year: 364 or 371. */
     public static int yearLength(long weekYear) {
-        return (int) (yearStart(weekYear + 1) - yearStart(weekYear));
+        checkWeekYear(weekYear);
+        // the next year's start may lie past the range check (for the last supported week-year)
+        return (int) (yearStartUnchecked(weekYear + 1) - yearStartUnchecked(weekYear));
     }
 
     /** Whether a week-year has a leap week (371 days). 71 years in every 400 do. */

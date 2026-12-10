@@ -17,6 +17,8 @@ and, since draft 5, for durations; the `roundtrip`, `duration_ok` / `duration_ba
 0 failures, 0 errors, 0 skipped on each JDK:
 
 - **JDK 17 and JDK 21: 34 tests** (core 26, Jackson 2: 3, Jackson 3: 3, Joda 2). JDK 21 was re-run for this draft.
+- After the 2026-12-10 `yearLength` range fix (new `CalendarRangeTest`), **JDK 17 was re-run: 35 tests** (core 27),
+  BUILD SUCCESS; JDK 8 and 21 were not re-run for that change.
 - **JDK 8: 31 tests** (core 26, Jackson 2: 3, Joda 2). The Jackson 3 module needs Java 17 and is left out of
   the build on older JDKs by a Maven profile; it was therefore not built or run on JDK 8.
 
