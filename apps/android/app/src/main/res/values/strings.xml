@@ -69,7 +69,7 @@
     <string name="widget_date_name">EMT date</string>
     <string name="widget_date_description">The year and day number, with the weekday, week and quarter</string>
     <string name="widget_date_placeholder" translatable="false">2026@346</string>
-    <string name="widget_line_placeholder">Thursday · week 49 · quarter 3</string>
+    <string name="widget_line_placeholder">Thursday · week 50 · Q4</string>
 
     <string name="widget_add_heading">On your home screen</string>
     <string name="widget_add_body">Two widgets keep the reading in view: a small clock and a date line.</string>
@@ -85,7 +85,7 @@
     <string name="learn_3_h">Writing it down</string>
     <string name="learn_3_b">On a clock face: %1$s. In a sentence: %2$s, always with “emt”. With the date: %3$s, said “%4$s at day %5$s”. More digits give more precision: %6$s.</string>
     <string name="learn_4_h">The date has no months</string>
-    <string name="learn_4_b">The date is a year and a day number. Day 0 is always a Monday, so the day number alone tells you the weekday, the week (day ÷ 7) and the quarter (day ÷ 91). Days, weeks and quarters all count from 0. Most years have 364 days; some end with a leap week and have 371.</string>
+    <string name="learn_4_b">The date is a year and a day number. Day 0 is always a Monday, so the day number alone tells you the weekday, the week and the quarter: day 346 is the Thursday of week 50, in Q4 — the 11th Thursday of Q4. The day number counts from 0, because it measures days gone by; weeks and quarters are names, and count from 1 as on any calendar. Most years have 364 days; some end with a leap week and have 371, which belongs to no quarter.</string>
     <string name="learn_5_h">The year is not quite the calendar year</string>
     <string name="learn_5_b">Because every year starts on a Monday, the year number can differ from the ordinary calendar for a few days around New Year. 1 January 2027 is 2026@368. This is the same week-numbering year that ISO 8601 uses.</string>
     <string name="learn_6_h">Durations</string>

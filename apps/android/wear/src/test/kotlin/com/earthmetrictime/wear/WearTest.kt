@@ -40,7 +40,7 @@ class WearTest {
     fun longTextIsTheStamp() {
         val d = EmtComplications.data(app, ComplicationType.LONG_TEXT, now) as LongTextComplicationData
         assertEquals("2026@346.534", d.text.getTextAt(app.resources, at).toString())
-        assertEquals("Thu · w49 · q3", d.title!!.getTextAt(app.resources, at).toString())
+        assertEquals("Thu · W50 · Q4", d.title!!.getTextAt(app.resources, at).toString())
     }
 
     @Test
@@ -76,7 +76,7 @@ class WearTest {
         val entries = EmtComplications.timeline(app, ComplicationType.LONG_TEXT, late)!!.timelineEntries.toList()
         val second = entries[1].complicationData as LongTextComplicationData
         assertEquals("2026@347.000", second.text.getTextAt(app.resources, entries[1].validity.start).toString())
-        assertEquals("Fri · w49 · q3", second.title!!.getTextAt(app.resources, at).toString())
+        assertEquals("Fri · W50 · Q4", second.title!!.getTextAt(app.resources, at).toString())
     }
 
     @Test

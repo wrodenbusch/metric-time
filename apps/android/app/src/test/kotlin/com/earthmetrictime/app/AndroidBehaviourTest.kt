@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.earthmetrictime.EmtInstant
+import com.earthmetrictime.face.EmtText
 import com.earthmetrictime.app.data.Prefs
 import com.earthmetrictime.app.data.Reminder
 import com.earthmetrictime.app.reminders.ReminderReceiver
@@ -84,10 +85,28 @@ class AndroidBehaviourTest {
     fun dateWidgetShowsTheDateAndTheDayLine() {
         val view = EmtWidgets.dateViews(app, now).apply(app, FrameLayout(app))
         assertEquals("2026@346", view.findViewById<TextView>(R.id.widget_date).text.toString())
-        assertEquals("Thursday · week 49 · quarter 3", view.findViewById<TextView>(R.id.widget_line).text.toString())
-        assertEquals("2026 at day 346, Thursday, week 49, quarter 3", view.contentDescription)
+        assertEquals("Thursday · week 50 · Q4", view.findViewById<TextView>(R.id.widget_line).text.toString())
+        assertEquals("2026 at day 346, Thursday, week 50, quarter 4", view.contentDescription)
         val leap = EmtWidgets.dateViews(app, EmtInstant.parse("2026@368.1")).apply(app, FrameLayout(app))
-        assertEquals("Friday · week 52 · leap week", leap.findViewById<TextView>(R.id.widget_line).text.toString())
+        assertEquals("Friday · leap week", leap.findViewById<TextView>(R.id.widget_line).text.toString())
+        assertEquals("2026 at day 368, Friday, week 53, the leap week", leap.contentDescription)
+    }
+
+    /** SPEC §3a: every day's line, short line and words use the 1-based labels and the library's wording. */
+    @Test
+    fun dayLinesUseTheOneBasedLabelsOnEveryDay() {
+        for (weekYear in intArrayOf(2025, 2026)) {
+            for (day in 0 until com.earthmetrictime.EmtCalendar.yearLength(weekYear)) {
+                val t = EmtInstant.of(weekYear, day)
+                assertEquals("$weekYear@$day", t.words(com.earthmetrictime.WordsStyle.DISPLAY), EmtText.dayLine(app, t))
+                val wd = EmtText.weekdayShort(app, t.weekday)
+                val short = if (t.isLeapWeek) "$wd · W${t.isoWeek} · leap" else "$wd · W${day / 7 + 1} · Q${day / 91 + 1}"
+                assertEquals("$weekYear@$day", short, EmtText.dayLineShort(app, t))
+            }
+        }
+        assertEquals("the 11th Thursday of Q4 2026", EmtText.dayWords(now))
+        assertEquals("Mon · W1 · Q1", EmtText.dayLineShort(app, EmtInstant.parse("2026@000")))
+        assertEquals("Sun · W52 · Q4", EmtText.dayLineShort(app, EmtInstant.parse("2025@363")))
     }
 
     @Test

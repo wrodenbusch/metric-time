@@ -71,4 +71,7 @@ A three-digit reading changes every 86.4 s, which none of Android's built-in clo
 ## The year is the week-year
 
 `2026@368` is 1 January 2027. The apps never copy a calendar year into a stamp; every conversion goes
-through the instant. Weeks, weekdays and quarters count from 0.
+through the instant. The day number counts from 0; weeks and quarters are shown counted from 1, as on
+any calendar (SPEC §3a): `Thursday · week 50 · Q4` on the phone, `Thu · W50 · Q4` on the watch,
+`Thursday · leap week` on days 364–370, which belong to no quarter. The clock and converter screens
+also write the day out — "the 11th Thursday of Q4 2026" — in the specification's English wording.

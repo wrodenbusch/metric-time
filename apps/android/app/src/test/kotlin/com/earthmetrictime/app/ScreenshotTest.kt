@@ -97,6 +97,7 @@ class ScreenshotTest {
         compose.onNodeWithContentDescription("five thirty-four E M T").assertIsDisplayed()
         compose.onNodeWithContentDescription("2026 at day 346, five thirty-four E M T").assertIsDisplayed()
         compose.onNodeWithContentDescription("Day dial: 53 percent of the day has elapsed").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Thursday, week 50, quarter 4").assertIsDisplayed()
     }
 
     // ---------- widgets ----------
