@@ -33,6 +33,8 @@ function answer(f) {
     }
     case "yearinfo": return `${E.yearStart(BigInt(f[1]))} ${E.yearLength(BigInt(f[1]))}`;
     case "fromfields": return E.toUnixNs(BigInt(f[1]), Number(f[2]), BigInt(f[3]));
+    case "native": // ns -> Date -> ns, through the site core's toDate / fromDate
+      return E.formatStamp(E.fromDate(E.toDate(BigInt(f[1]))), 18);
   }
   throw new Error("op");
 }
