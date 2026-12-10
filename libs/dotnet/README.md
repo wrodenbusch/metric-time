@@ -54,8 +54,10 @@ nanosecond over week-years −999 999 999 … 999 999 999, far beyond `DateTimeO
 
 Fractions are **truncated, never rounded**, up to 18 digits. Output and parsing ignore the current culture and
 any `IFormatProvider`: the decimal marker is always `.` and digits are ASCII. Parsing is strict: the whole
-string must match, the day must exist (`2025@364` is a `FormatException`), and a parsed value is the start of
-the interval it names.
+string must match, the day must exist (`2025@364` is a `FormatException`), and a parsed value is the earliest
+nanosecond inside the interval the text names (its start, for up to 11 digits). So `Parse(t.ToStamp(p)).ToStamp(p)`
+always reproduces the text, and **14 or more digits carry the instant exactly**: `Parse(t.ToStamp(14)) == t`.
+`EmtInstant.ParseDateTimeOffset(text)` applies the same rule at the 100 ns resolution of .NET ticks.
 
 Arithmetic: `PlusDays`, `PlusWeeks`, `PlusNanoseconds`, `+`/`-` with `EmtDuration` or `TimeSpan`, instant
 minus instant, and `PlusYears(n, YearOverflow.Clamp | Throw)`, which keeps the day number and clamps a
@@ -84,13 +86,13 @@ Also implemented: `IFormattable`, `IEquatable<T>`, `IComparable<T>`, comparison 
 
 ### JSON
 
-`EmtInstant` serialises as a JSON string holding a stamp with 9 fraction digits (`"2026@346.534120000"`) and
-reads a stamp, restricted form or day count. **A stamp is lossy**: it names an interval, so the value read back
-is the start of that interval (up to 86.4 µs early at 9 digits). No digit count fixes this completely, because
-one nanosecond, and indeed one second, is not a finite decimal fraction of a day; at 18 digits about half of
-all instants still come back 1 ns early. Where the exact instant must survive, register
-`EmtInstantUnixNanosecondsJsonConverter` (a decimal string of Unix nanoseconds) or keep an ISO 8601 timestamp
-alongside, as the specification recommends for machine logs.
+`EmtInstant` serialises as a JSON string holding a stamp with 14 fraction digits
+(`"2026@346.53412000000000"`) and reads a stamp, restricted form or day count of any length. **14 digits are
+lossless**: the value read back equals the value written, to the nanosecond. A stamp with fewer digits is a
+*reading*, not an encoding: `new EmtInstantJsonConverter(9)` writes a shorter string and reads back the start of
+that 86.4 µs interval. `EmtInstantUnixNanosecondsJsonConverter` (a decimal string of Unix nanoseconds) is the
+alternative when the consumer wants an integer. For machine logs keep an ISO 8601 timestamp and carry the stamp
+as an additional field, as the specification recommends.
 
 ## A stamp looks like an e-mail address
 

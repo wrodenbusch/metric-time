@@ -24,7 +24,7 @@ namespace EarthMetricTime.Tests
         {
             var e = new Event { Name = "x", At = EmtInstant.Parse("2026@346.53412") };
             string json = JsonSerializer.Serialize(e);
-            Assert.Equal("{\"Name\":\"x\",\"At\":\"2026@346.534120000\",\"Maybe\":null}", json.Replace("\\u0040", "@"));
+            Assert.Equal("{\"Name\":\"x\",\"At\":\"2026@346.53412000000000\",\"Maybe\":null}", json.Replace("\\u0040", "@"));
             Event back = JsonSerializer.Deserialize<Event>(json)!;
             Assert.Equal(e.At, back.At);
             Assert.Null(back.Maybe);
@@ -42,28 +42,38 @@ namespace EarthMetricTime.Tests
         }
 
         [Fact]
-        public void Stamp_converter_truncates_and_ns_converter_is_exact_on_every_row()
+        public void Default_and_ns_converters_are_lossless_on_every_row_and_short_stamps_are_readings()
         {
             var stamp18 = new JsonSerializerOptions();
             stamp18.Converters.Add(new EmtInstantJsonConverter(18));
+            var stamp9 = new JsonSerializerOptions();
+            stamp9.Converters.Add(new EmtInstantJsonConverter(9));
             var exact = new JsonSerializerOptions();
             exact.Converters.Add(new EmtInstantUnixNanosecondsJsonConverter());
-            int lossy = 0, n = 0;
+            int n = 0, early9 = 0;
             foreach (JsonElement r in Vectors.Section("instants"))
             {
                 EmtInstant t = EmtInstant.FromUnixNanoseconds(r.Big("unix_ns"));
                 Assert.Equal("\"" + r.Str("unix_ns") + "\"", JsonSerializer.Serialize(t, exact));
                 Assert.Equal(t, JsonSerializer.Deserialize<EmtInstant>(JsonSerializer.Serialize(t, exact), exact));
 
-                Assert.Equal(r.Str("stamp9"), JsonSerializer.Deserialize<string>(JsonSerializer.Serialize(t)));
-                EmtInstant back = JsonSerializer.Deserialize<EmtInstant>(JsonSerializer.Serialize(t, stamp18), stamp18);
-                Assert.True(back <= t && (t - back).Nanoseconds <= 1);
-                if (back != t) lossy++;
+                // default converter: 14 digits, exact
+                Assert.Equal(t.ToStamp(14), JsonSerializer.Deserialize<string>(JsonSerializer.Serialize(t)));
+                Assert.Equal(t, JsonSerializer.Deserialize<EmtInstant>(JsonSerializer.Serialize(t)));
+                Assert.Equal(t, JsonSerializer.Deserialize<EmtInstant>(JsonSerializer.Serialize(t, stamp18), stamp18));
+
+                // an explicit 9-digit converter writes a reading: never later, less than 86 400 ns early,
+                // and still readable by the default converter
+                string j9 = JsonSerializer.Serialize(t, stamp9);
+                Assert.Equal(r.Str("stamp9"), JsonSerializer.Deserialize<string>(j9));
+                EmtInstant back = JsonSerializer.Deserialize<EmtInstant>(j9);
+                Assert.True(back <= t && (t - back).Nanoseconds < 86_400);
+                if (back != t) early9++;
                 n++;
             }
-            // Documented, and pinned here: even 18 digits do not round-trip every nanosecond.
-            Assert.True(lossy > 0);
-            Output.WriteLine($"JSON: {n} rows exact through the unix-ns converter; {lossy} rows come back 1 ns early through an 18-digit stamp");
+            Assert.Equal(6576, n);
+            Assert.True(early9 > 0);
+            Output.WriteLine($"JSON: {n} rows exact through the default 14-digit stamp, an 18-digit stamp and the unix-ns converter; {early9} rows come back early through a 9-digit stamp");
             Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<EmtInstant>("12", exact));
             Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<EmtInstant>("\"1e9\"", exact));
         }

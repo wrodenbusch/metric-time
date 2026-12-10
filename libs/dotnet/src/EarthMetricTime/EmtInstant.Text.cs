@@ -161,20 +161,39 @@ namespace EarthMetricTime
 
         // ------------------------------------------------------------------ parsing (strict)
 
-        /// <summary>floor(0.digits × day) in nanoseconds.</summary>
-        private static long FractionToNanoseconds(string digits)
+        /// <summary>
+        /// The parse rule of SPEC §3 (draft 2). A written value names the interval [units, units + 1) / scale days.
+        /// Returns, in nanoseconds, the EARLIEST instant inside it that is a multiple of <paramref name="resolutionNs"/>;
+        /// if the interval is narrower than the resolution and contains none, the floor of its start at that resolution.
+        /// With resolution 1 this is <c>_earliest</c> of the reference implementation.
+        /// </summary>
+        private static BigInteger Earliest(BigInteger units, BigInteger scale, long resolutionNs)
+        {
+            BigInteger den = scale * resolutionNs;
+            BigInteger floor = EmtCalendar.FloorDiv(units * BigD, den, out BigInteger rem);
+            BigInteger c = rem.IsZero ? floor : floor + BigInteger.One;         // ceiling of the interval start
+            return (c * den < (units + BigInteger.One) * BigD ? c : floor) * resolutionNs;
+        }
+
+        private static long FractionToNanoseconds(string digits, long resolutionNs)
         {
             if (digits.Length == 0) return 0;
-            long n = long.Parse(digits, NumberStyles.None, Inv);            // ≤ 18 digits, fits
-            if (digits.Length <= 5) return n * D / Pow10[digits.Length];     // < 8.64e18, fits
-            return (long)(new BigInteger(n) * BigD / Pow10[digits.Length]);
+            BigInteger n = BigInteger.Parse(digits, NumberStyles.None, Inv);
+            return (long)Earliest(n, BigInteger.Pow(10, digits.Length), resolutionNs);
         }
 
         /// <summary>
         /// Strictly parses a stamp (<c>2026@346.534</c>), the restricted form (<c>2026emt346.534</c>) or a day count
-        /// (<c>mjd61384.534</c>, <c>MJD 61384.534</c>). The result is the START of the interval the text names.
+        /// (<c>mjd61384.534</c>, <c>MJD 61384.534</c>). The text names an interval of 10^-p day; the result is the
+        /// earliest nanosecond inside it (for up to 11 digits that is simply its start), or the floor of its start
+        /// when the interval is narrower than a nanosecond and contains none. Hence
+        /// <c>Parse(t.ToStamp(p)).ToStamp(p) == t.ToStamp(p)</c> always, and <c>Parse(t.ToStamp(p)) == t</c> for p ≥ 14.
         /// </summary>
-        public static bool TryParse(string? s, out EmtInstant result)
+        public static bool TryParse(string? s, out EmtInstant result) => TryParseCore(s, 1L, out result);
+
+        /// <summary>The parser, at a resolution of <paramref name="resolutionNs"/> nanoseconds (1, or 100 for .NET ticks).
+        /// Day starts and the MJD origin are multiples of both, so the rule is applied to the fraction alone.</summary>
+        private static bool TryParseCore(string? s, long resolutionNs, out EmtInstant result)
         {
             result = default;
             if (s is null) return false;
@@ -191,7 +210,7 @@ namespace EarthMetricTime
                 if (negative) year = -year;
                 int day = int.Parse(m.Groups[4].Value, NumberStyles.None, Inv);
                 if (day >= EmtCalendar.YearLengthUnchecked(year)) return false;
-                long ns = m.Groups[5].Success ? FractionToNanoseconds(m.Groups[5].Value) : 0;
+                long ns = m.Groups[5].Success ? FractionToNanoseconds(m.Groups[5].Value, resolutionNs) : 0;
                 result = new EmtInstant(EmtCalendar.YearStartUnchecked(year) + day, ns);
                 return true;
             }
@@ -210,10 +229,34 @@ namespace EarthMetricTime
                     if (units.IsZero) return false;                          // negative zero
                     units = -units;
                 }
-                BigInteger mjdNs = EmtCalendar.FloorDiv(units * BigD, Pow10[f.Length], out _);
+                BigInteger mjdNs = Earliest(units, BigInteger.Pow(10, f.Length), resolutionNs);
                 return TryFromUnixNanoseconds(mjdNs - new BigInteger(EmtCalendar.MjdOfUnixEpoch) * BigD, out result);
             }
             return false;
+        }
+
+        /// <summary>
+        /// Parses a stamp, restricted form or day count straight to a <see cref="DateTimeOffset"/> (offset zero), applying
+        /// the parse rule at the 100 ns resolution of .NET ticks: the earliest tick inside the written interval, or the
+        /// floor of its start when the interval (13 or more digits) contains no tick. Use this rather than
+        /// <c>Parse(s).ToDateTimeOffset()</c>, which truncates a nanosecond result and can fall just below the interval.
+        /// False if the text is invalid or outside years 0001–9999.
+        /// </summary>
+        public static bool TryParseDateTimeOffset(string? s, out DateTimeOffset value)
+        {
+            value = default;
+            return TryParseCore(s, 100L, out EmtInstant t) && t.TryToDateTimeOffset(out value);
+        }
+
+        /// <summary>See <see cref="TryParseDateTimeOffset"/>.</summary>
+        /// <exception cref="FormatException">Not an Earth Metric Time string.</exception>
+        /// <exception cref="OverflowException">Outside Gregorian years 0001–9999.</exception>
+        public static DateTimeOffset ParseDateTimeOffset(string s)
+        {
+            if (s is null) throw new ArgumentNullException(nameof(s));
+            if (!TryParseCore(s, 100L, out EmtInstant t))
+                throw new FormatException("Not an Earth Metric Time string: '" + s + "'.");
+            return t.ToDateTimeOffset();
         }
 
         /// <summary>Strictly parses a stamp, restricted form or day count. See <see cref="TryParse(string, out EmtInstant)"/>.</summary>
@@ -252,7 +295,7 @@ namespace EarthMetricTime
             if (s is null) return false;
             Match m = TimeRegex.Match(s);
             if (!m.Success) return false;
-            nanosecondOfDay = FractionToNanoseconds(m.Groups[1].Value + (m.Groups[2].Success ? m.Groups[2].Value : string.Empty));
+            nanosecondOfDay = FractionToNanoseconds(m.Groups[1].Value + (m.Groups[2].Success ? m.Groups[2].Value : string.Empty), 1L);
             return true;
         }
 

@@ -12,7 +12,8 @@ Verified on Linux x64 in the `mcr.microsoft.com/dotnet/sdk:8.0` container (SDK 8
 
 ## What was run
 
-`dotnet test` (Debug and Release): two xUnit projects, the same 29 tests each, **29 passed, 0 failed, 0 skipped** in both.
+`dotnet test` (Debug and Release): two xUnit projects, the same 34 tests each, **34 passed, 0 failed, 0 skipped** in both
+(re-run after the spec draft 2 change; `spec_version` `1.0-draft2` is asserted).
 
 - `tests/EarthMetricTime.Tests` runs against the `net8.0` build of both libraries.
 - `tests/EarthMetricTime.NetStandard20.Tests` compiles the same test sources and runs them on the .NET 8 runtime
@@ -33,6 +34,12 @@ Both load the whole of `vectors/vectors.json` from the repository root. Counts, 
 | `years` | 863 | pass |
 | `plus_years` | 9 | pass in clamp mode; throw mode throws exactly on the clamped rows |
 | `durations` | 9 | pass (5 formats each) |
+| `roundtrip` (draft 2) | 407 of 407, **0 skipped** | at 12, 14 and 18 digits: `ToStamp`/`ToMjd` equal `stampN`/`mjdN`; `Parse` of the stamp, MJD, restricted and URL forms equals `parsedN`; `format(parse(s), p) == s`; `time18` formats and parses to the row's nanosecond of day |
+
+Draft 2 parse rule (earliest representable instant inside the written interval, else the floor of its start),
+beyond the `roundtrip` section: on all 6576 `instants` rows `Parse(ToStamp(p)) == t` for p = 14, 15, 18 (stamp,
+restricted and MJD forms), `ParseTimeOfDay(ToTime(14 | 18))` is exact, and `format(parse(s), p) == s` holds for
+every p from 0 to 18 (stamp and MJD) and 3 to 18 (time alone).
 
 ### How the 100 ns tick is handled
 
@@ -46,14 +53,29 @@ every row:
 | in range, not a whole tick: `ToDateTimeOffset()` equals floor(ns/100) computed independently; coming back is earlier by < 100 ns; date fields and `stamp3` unchanged | 3534 |
 | outside Gregorian years 0001–9999: `OverflowException` asserted | 367 |
 
+**Parsing at tick resolution.** `Parse` works in nanoseconds and `ToDateTimeOffset()` truncates: that is an
+adapter, not a parse, and is unchanged. `EmtInstant.ParseDateTimeOffset` / `TryParseDateTimeOffset` parse text
+straight to a `DateTimeOffset` and apply the draft 2 rule at 100 ns, computed from the written digits: the
+earliest tick inside the written interval, or the floor of its start when the interval holds no tick. Tested on
+the `roundtrip` section: **383 rows in range, 24 outside `DateTimeOffset`'s range (not testable through it)**. The
+expected tick is derived in the test from each row's exact `unix_ns` with that rule (the same derivation at 1 ns
+reproduces the vector's `parsedN`, which the test also asserts), for the stamp, MJD and restricted forms at 12, 14
+and 18 digits. In 228 of those strings the result differs from truncating the nanosecond parse, so the distinction
+is real; 405 of the 12-digit strings name an interval with no tick in it and take the floor branch. Also on all
+6209 in-range `instants` rows a whole-tick instant written with 14 or 18 digits (stamp or MJD) parses back to the
+identical `DateTimeOffset`, and a 12-digit stamp re-reads to a tick that prints the same text.
+
 On the 6209 in-range rows `WeekYear`, `IsoWeek`, weekday and long-year also agree with the BCL's own
 `System.Globalization.ISOWeek`, an independent oracle.
 
 NodaTime (nanosecond resolution): 6384 rows round-trip exactly and agree with `WeekYearRules.Iso`; 192 rows are
 outside NodaTime's range and `OverflowException` is asserted.
 
-`System.Text.Json`: the Unix-nanosecond converter round-trips all 6576 rows exactly. The default stamp
-converter is lossy by design; with 18 digits 3760 of the 6576 rows come back 1 ns early (pinned by a test).
+`System.Text.Json`: the default converter now writes a **14-digit stamp, which is lossless** (draft 2: 14 or
+more digits carry a nanosecond exactly); it and the 18-digit and Unix-nanosecond converters round-trip all 6576
+rows exactly. A converter explicitly constructed with 9 digits writes a reading: 3813 rows come back early (by
+less than 86 400 ns, never late), and its output is still read by the default converter. This default changed
+from 9 digits with draft 2; older, shorter stamps are still accepted on read.
 
 ### SPEC §4 guards
 

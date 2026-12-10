@@ -7,21 +7,24 @@ using System.Text.Json.Serialization;
 namespace EarthMetricTime
 {
     /// <summary>
-    /// The default <c>System.Text.Json</c> converter for <see cref="EmtInstant"/>: a JSON string holding a stamp,
-    /// <c>"2026@346.534120000"</c>. Reads a stamp, the restricted form or a day count, strictly.
+    /// The default <c>System.Text.Json</c> converter for <see cref="EmtInstant"/>: a JSON string holding a stamp with
+    /// 14 fraction digits, <c>"2026@346.53412000000000"</c>. Reads a stamp, the restricted form or a day count, strictly.
     /// </summary>
     /// <remarks>
-    /// A stamp names an interval and is truncated, so this converter is LOSSY below 10^-precision day
-    /// (precision 9, the default, is 86.4 microseconds): the value read back is the start of the written interval,
-    /// never later than the original. No number of digits makes a stamp round-trip an arbitrary nanosecond, because
-    /// one nanosecond is not a finite decimal fraction of a day. Use <see cref="EmtInstantUnixNanosecondsJsonConverter"/>
-    /// where the exact instant must survive.
+    /// LOSSLESS by default: 14 or more fraction digits carry a nanosecond instant exactly (SPEC §3), so the value read
+    /// back equals the value written. A converter constructed with fewer than 14 digits writes a <i>reading</i>: the
+    /// value read back is the earliest nanosecond of the written interval, never later than the original. Stamps of
+    /// any length (0–18 digits) are accepted on read. <see cref="EmtInstantUnixNanosecondsJsonConverter"/> is the
+    /// alternative for consumers that want an integer.
     /// </remarks>
     public sealed class EmtInstantJsonConverter : JsonConverter<EmtInstant>
     {
         private readonly int _precision;
 
-        public EmtInstantJsonConverter() : this(9) { }
+        /// <summary>The smallest precision at which a stamp carries a nanosecond instant exactly.</summary>
+        public const int LosslessPrecision = 14;
+
+        public EmtInstantJsonConverter() : this(LosslessPrecision) { }
 
         /// <param name="precision">Fraction digits written, 0–18.</param>
         public EmtInstantJsonConverter(int precision)
@@ -46,7 +49,7 @@ namespace EarthMetricTime
     }
 
     /// <summary>
-    /// A lossless converter: the instant as a JSON string of integer nanoseconds since the Unix epoch
+    /// Another lossless converter: the instant as a JSON string of integer nanoseconds since the Unix epoch
     /// (a string, because the value overflows both a double and, outside 1678–2262, a 64-bit integer).
     /// </summary>
     public sealed class EmtInstantUnixNanosecondsJsonConverter : JsonConverter<EmtInstant>
