@@ -1,6 +1,13 @@
 package com.earthmetrictime.face
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.aspectRatio
@@ -18,12 +25,9 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
 import com.earthmetrictime.EmtInstant
 import com.earthmetrictime.NS_PER_DAY
@@ -67,8 +71,8 @@ val EmtNumerals = TextStyle(
 fun Int.toColor(): Color = Color(this)
 
 /**
- * The clock-face reading, `.534`: an ember point, then the digits. With more than three digits
- * the extra ones are quieter — they are decimals of a milliday, the "seconds hand".
+ * The clock-face reading, `.534`: the point — a solid sun disc on the baseline — then the digits.
+ * Digits beyond the third are half size and quieter: decimals of a milliday, the "seconds hand".
  * A screen reader hears "five thirty-four E M T".
  */
 @Composable
@@ -80,20 +84,37 @@ fun ClockReading(
     palette: EmtPalette = LocalEmtPalette.current,
 ) {
     val digits = EmtInstant.formatClockOfDay(nsOfDay, precision).substring(1)
-    val text = buildAnnotatedString {
-        withStyle(SpanStyle(color = palette.accent.toColor(), fontWeight = FontWeight.Normal)) { append(".") }
-        withStyle(SpanStyle(color = palette.ink.toColor())) { append(digits.take(3)) }
-        if (digits.length > 3) withStyle(SpanStyle(color = palette.muted.toColor())) { append(digits.drop(3)) }
-    }
     val spoken = EmtSpeech.time((nsOfDay / EmtInstant.NS_PER_MILLIDAY).toInt())
-    BasicText(
-        text = text,
-        modifier = modifier.clearAndSetSemantics { contentDescription = spoken },
-        style = EmtNumerals.copy(fontSize = fontSize),
-        maxLines = 1,
-        softWrap = false,
-    )
+    val em = with(LocalDensity.current) { fontSize.toDp() }
+    Row(modifier.clearAndSetSemantics { contentDescription = spoken }) {
+        Box(
+            Modifier
+                .alignBy { it.measuredHeight } // the disc sits on the baseline, like a full stop
+                .size(em * DialRenderer.POINT_DIAMETER)
+                .background(palette.accent.toColor(), CircleShape),
+        )
+        Spacer(Modifier.width(em * DialRenderer.POINT_GAP))
+        BasicText(
+            text = digits.take(3),
+            modifier = Modifier.alignByBaseline(),
+            style = EmtNumerals.copy(fontSize = fontSize, color = palette.ink.toColor()),
+            maxLines = 1,
+            softWrap = false,
+        )
+        if (digits.length > 3) {
+            BasicText(
+                text = digits.drop(3),
+                modifier = Modifier.alignByBaseline(),
+                style = EmtNumerals.copy(fontSize = fontSize / 2, color = palette.muted.toColor()),
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
 }
+
+/** Stamps and anything copyable: monospaced, medium weight, shown verbatim and never linked. */
+val EmtStampStyle = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
 
 /** The day ring with whatever belongs in its centre. See [DialRenderer]. */
 @Composable

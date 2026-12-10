@@ -2,11 +2,11 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="110dp" android:height="110dp" android:viewportWidth="68" android:viewportHeight="68">
   <group android:translateX="-20" android:translateY="-20">
     <!-- the day: a hairline ring -->
-    <path android:pathData="M54,26 a28,28 0 1,1 -0.01,0" android:strokeColor="#FF30343B" android:strokeWidth="2.4" />
+    <path android:pathData="M54,26 a28,28 0 1,1 -0.01,0" android:strokeColor="#FF2A3550" android:strokeWidth="2.4" />
     <!-- the day so far: .534, a little past half way round -->
-    <path android:pathData="M54,26 A28,28 0 1,1 48.06,81.36" android:strokeColor="#FFECE8DF" android:strokeWidth="2.4" />
+    <path android:pathData="M54,26 A28,28 0 1,1 48.06,81.36" android:strokeColor="#FFFFB23E" android:strokeWidth="2.4" />
     <!-- now: the ember point -->
     <path android:pathData="M48.06,81.36 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" android:fillColor="#FF000000" />
-    <path android:pathData="M48.06,81.36 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" android:fillColor="#FFFF8A5C" />
+    <path android:pathData="M48.06,81.36 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" android:fillColor="#FFFFB23E" />
   </group>
 </vector>

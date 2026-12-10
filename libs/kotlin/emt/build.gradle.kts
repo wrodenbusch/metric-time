@@ -6,13 +6,17 @@ plugins {
 
 kotlin {
     explicitApi()
-    // Only the JVM target is built and tested today. Everything under commonMain uses the common
-    // standard library only, so further targets (native, js, wasm) are a matter of declaring them.
+    // Two targets are built and tested: the JVM and JavaScript (run on Node.js). Everything under
+    // commonMain uses the common standard library only, and the conformance suite in commonTest
+    // runs on both, so the non-JVM code path is exercised against the same vectors.
     jvm {
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
     }
+    js {
+        nodejs()
+    }
     sourceSets {
-        jvmTest.dependencies {
+        commonTest.dependencies {
             implementation(kotlin("test"))
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
         }
@@ -22,6 +26,10 @@ kotlin {
 tasks.withType<JavaCompile>().configureEach {
     sourceCompatibility = "17"
     targetCompatibility = "17"
+}
+
+tasks.withType<org.jetbrains.kotlin.gradle.targets.js.testing.KotlinJsTest>().configureEach {
+    environment("EMT_VECTORS", rootProject.file("../../vectors/vectors.json").absolutePath)
 }
 
 tasks.withType<Test>().configureEach {

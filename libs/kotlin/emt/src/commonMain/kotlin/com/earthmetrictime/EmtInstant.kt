@@ -409,7 +409,7 @@ public class EmtInstant private constructor(
                     else -> { borrowed = true; '0' + (10 - d) }
                 }
             }
-            return String(out)
+            return out.concatToString()
         }
 
         /** t + 1 for a decimal string that is not all nines, same width. */
@@ -418,7 +418,7 @@ public class EmtInstant private constructor(
             var i = out.size - 1
             while (out[i] == '9') { out[i] = '0'; i-- }
             out[i] = out[i] + 1
-            return String(out)
+            return out.concatToString()
         }
     }
 }

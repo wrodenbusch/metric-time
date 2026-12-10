@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The same values as EmtPalette.Dark. -->
+<!-- The tokens of apps/apple/DESIGN.md, the same values as EmtPalette.Dark. -->
 <resources>
-    <color name="emt_background">#FF0F1114</color>
-    <color name="emt_surface">#FF181B20</color>
-    <color name="emt_ink">#FFECE8DF</color>
-    <color name="emt_muted">#FF9A958A</color>
-    <color name="emt_hairline">#FF30343B</color>
-    <color name="emt_accent">#FFFF8A5C</color>
+    <color name="emt_background">#FF0B1220</color>
+    <color name="emt_surface">#FF141C2E</color>
+    <color name="emt_ink">#FFF2EEE6</color>
+    <color name="emt_muted">#FFA3ACBD</color>
+    <color name="emt_hairline">#FF2A3550</color>
+    <color name="emt_accent">#FFFFB23E</color>
 </resources>

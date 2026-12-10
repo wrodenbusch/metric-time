@@ -18,7 +18,7 @@ import java.time.ZoneId
 val LocalZone = staticCompositionLocalOf<ZoneId> { ZoneId.systemDefault() }
 
 /**
- * Material 3 dressed in the face's own palette (paper and ember) rather than the wallpaper's
+ * Material 3 dressed in the face's own palette (paper, night ink and sun) rather than the wallpaper's
  * dynamic colours: the clock should look like itself on every phone, as it does on the widget
  * and the watch.
  */

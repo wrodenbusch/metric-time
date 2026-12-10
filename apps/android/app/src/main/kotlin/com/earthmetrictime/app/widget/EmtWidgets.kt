@@ -11,9 +11,6 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
 import android.widget.RemoteViews
 import com.earthmetrictime.EmtInstant
 import com.earthmetrictime.app.MainActivity
@@ -138,10 +135,7 @@ object EmtWidgets {
         val palette = palette(context)
         val density = context.resources.displayMetrics.density
         val views = RemoteViews(context.packageName, R.layout.widget_date)
-        val date = SpannableString(now.formatDate())
-        val at = date.indexOf('@')
-        date.setSpan(ForegroundColorSpan(palette.muted), at, at + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        views.setTextViewText(R.id.widget_date, date)
+        views.setTextViewText(R.id.widget_date, now.formatDate())
         views.setTextViewText(R.id.widget_line, EmtText.dayLine(context, now))
         views.setImageViewBitmap(
             R.id.widget_ring,

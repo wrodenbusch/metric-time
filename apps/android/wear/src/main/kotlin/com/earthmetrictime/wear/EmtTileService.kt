@@ -136,7 +136,7 @@ object EmtTile {
         if (t != null) {
             val sweep = 360f * DialRenderer.fraction(t.nsOfDay)
             // The day so far, then the ember point at its tip (a very short, thick, round-capped arc).
-            if (sweep > 0f) box.addContent(ring(0f, sweep, 4f, palette.ink))
+            if (sweep > 0f) box.addContent(ring(0f, sweep, 4f, palette.accent))
             box.addContent(ring(sweep - 0.5f, 1f, 10f, palette.background))
             box.addContent(ring(sweep - 0.05f, 0.1f, 7f, palette.accent))
         }

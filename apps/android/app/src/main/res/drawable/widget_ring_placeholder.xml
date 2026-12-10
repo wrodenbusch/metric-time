@@ -4,7 +4,7 @@
     <!-- the day: a hairline ring -->
     <path android:pathData="M54,26 a28,28 0 1,1 -0.01,0" android:strokeColor="@color/emt_hairline" android:strokeWidth="2.4" />
     <!-- the day so far: .534, a little past half way round -->
-    <path android:pathData="M54,26 A28,28 0 1,1 48.06,81.36" android:strokeColor="@color/emt_ink" android:strokeWidth="2.4" />
+    <path android:pathData="M54,26 A28,28 0 1,1 48.06,81.36" android:strokeColor="@color/emt_accent" android:strokeWidth="2.4" />
     <!-- now: the ember point -->
     <path android:pathData="M48.06,81.36 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" android:fillColor="@color/emt_background" />
     <path android:pathData="M48.06,81.36 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" android:fillColor="@color/emt_accent" />

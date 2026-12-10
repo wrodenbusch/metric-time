@@ -47,6 +47,7 @@ import com.earthmetrictime.app.R
 import com.earthmetrictime.app.logic.Conversion
 import com.earthmetrictime.atZone
 import com.earthmetrictime.face.EmtNumerals
+import com.earthmetrictime.face.EmtStampStyle
 import com.earthmetrictime.face.EmtText
 import com.earthmetrictime.face.LocalEmtClock
 import java.time.Instant
@@ -100,7 +101,7 @@ fun ConvertScreen(modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(16.dp))
-            StampText(toEmt, 3, 34.sp)
+            StampText(toEmt, 3, 28.sp)
             Spacer(Modifier.height(2.dp))
             Text(
                 "${toEmt.formatTime()} · ${EmtText.dayLine(context, toEmt)}",
@@ -150,7 +151,7 @@ fun ConvertScreen(modifier: Modifier = Modifier) {
                 label = { Text(stringResource(R.string.convert_stamp_label)) },
                 singleLine = true,
                 isError = parsed == null,
-                textStyle = EmtNumerals.copy(fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurface),
+                textStyle = EmtStampStyle.copy(fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface),
                 supportingText = {
                     when {
                         parsed == null -> Text(stringResource(R.string.convert_stamp_error))

@@ -13,10 +13,11 @@ touched; the only device settings changed were the emulators' own time zone and 
 |---|---|---|
 | Debug APKs: `app`, `wear`, `watchface` | `tools/dgradle assembleDebug` | built |
 | Unsigned release APKs (R8 on) | `tools/dgradle :app:assembleRelease :wear:assembleRelease :watchface:assembleRelease` | built; never installed |
-| Lint, all four modules | `tools/dgradle lintDebug` | 0 errors; 14 warnings (see below) |
+| Lint, all four modules | `tools/dgradle lintDebug` | 0 errors; 17 warnings (see below) |
 | `face` unit tests (spoken forms against all 1 000 `spoken` vectors) | `tools/dgradle :face:testDebugUnitTest` | 5 pass |
 | `app` unit tests (JVM + Robolectric, SDK 36) | `tools/dgradle :app:testDebugUnitTest` | 30 pass |
 | `wear` unit tests (Robolectric, SDK 36) | `tools/dgradle :wear:testDebugUnitTest` | 10 pass |
+| Continuous integration | `.github/workflows/android.yml` | all of the above plus a phone-emulator check, on every push; see the Actions tab |
 | Watch face arithmetic | `python3 watchface/tools/gen_watchface.py --check` | 14 784 evaluations agree with `reference/emt_ref.py` |
 | Wear OS 6 emulator (API 36, round) | `tools/emulator/run wear tools/emulator/wear-checks.sh` | see "On emulators" |
 | Android 16 emulator (API 36) | `tools/emulator/run phone tools/emulator/phone-checks.sh` | see "On emulators" |
@@ -61,17 +62,17 @@ were changed. All on 2026-12-10, unix day 20797 (`2026@346`).
 
 | Capture | Device state | Expected | Shown |
 |---|---|---|---|
-| `watchface-America-New_York` | local 2026-12-10 03:33 EST | `.356` | `.356`, `2026@346`, `Thu · w49 · q3` |
-| `watchface-Pacific-Honolulu` | local 2026-12-**09** 22:33 HST | `.356`, UTC date | `.356`, `2026@346`, `Thu · w49 · q3` |
-| `watchface-Asia-Kolkata` | local 2026-12-10 14:03 IST (+5:30) | `.356` | `.356`, `2026@346`, `Thu · w49 · q3` |
-| `watchface-rollover-1-before` / `-2-after` | 3.9 s before / 3.4 s after a milliday boundary | `.356` → `.357` | `.356` → `.357` |
-| `watchface-ambient` | ambient mode | two digits | `.35`, outline ring |
-| `complications` (probe face) | — | `.357` | short `357` · `emt`; long `2026@346.357` · `Thu · w49 · q3`; ranged `0.357` of 0 to 1 |
-| `complications-rollover-1-before` / `-2-after` / `-3-later` | 3.9 s before / 3.3 s after / 28.6 s after a boundary | `.357` → `.358` | `357` → `358` → `358` in all three slots |
-| `watch-app` | — | `.358` | `.358`, `2026@346`, `Thu · w49 · q3`, `14:06 local` |
-| `tile` | added via the system debug interface, shown by the system tile renderer | `.358` | `.358`, `2026@346`, `Thu · w49 · q3` |
+| `watchface-America-New_York` | local 2026-12-10 04:07 EST | `.380` | `.380`, `2026@346`, `Thu · w49 · q3` |
+| `watchface-Pacific-Honolulu` | local 2026-12-**09** 23:07 HST | `.380`, UTC date | `.380`, `2026@346`, `Thu · w49 · q3` |
+| `watchface-Asia-Kolkata` | local 2026-12-10 14:37 IST (+5:30) | `.380` | `.380`, `2026@346`, `Thu · w49 · q3` |
+| `watchface-rollover-1-before` / `-2-after` | 3.9 s before / 3.4 s after a milliday boundary | `.380` → `.381` | `.380` → `.381` |
+| `watchface-ambient` | ambient mode | two digits | `.38`, outline ring |
+| `complications` (probe face) | — | `.381` | short `381` · `emt`; long `2026@346.381` · `Thu · w49 · q3`; ranged `0.381` of 0 to 1 |
+| `complications-rollover-1-before` / `-2-after` / `-3-later` | 3.9 s before / 3.4 s after / 28.7 s after a boundary | `.381` → `.382` | `381` → `382` → `382` in all three slots |
+| `watch-app` | — | `.382` | `.382`, `2026@346`, `Thu · w49 · q3`, `14:40 local` |
+| `tile` | added via the system debug interface, shown by the system tile renderer | `.382` | `.382`, `2026@346`, `Thu · w49 · q3` |
 
-The watch face was loaded by the system's declarative watch-face runtime (renderer 2.0.19) with no
+Crashes in the log: 0. The watch face was loaded by the system's declarative watch-face runtime with no
 error in the log. The complication was shown through `tools/emulator/complication-probe`, a test-only
 face with three slots that default to this project's data source (the shipped face has no slot).
 
@@ -79,26 +80,32 @@ One thing learned about complications: the timeline is honoured only when the wa
 the probe face as first written (nothing on it changing), the complication still read the old milliday
 3.4 s after a boundary; once the probe face had a seconds readout, forcing a redraw every second, it had
 switched by 3.3 s. So on a face that redraws once a minute, an EMT complication can be up to about a
-minute late. The first observation was from an earlier run and its capture was not kept.
+minute late (it shows the previous reading). The first observation was from an earlier run and its
+capture was not kept. This is stated in the README and in the data source's documentation.
 
 **Android 16 phone (API 36)** — `tools/emulator/run phone tools/emulator/phone-checks.sh`
 
 | Capture | What was done | Expected | Shown |
 |---|---|---|---|
-| `clock` | app opened, zone New York | `.362` | `.362`, `2026@346.362`, local 03:42, UTC−05:00 |
-| `clock-rollover-1-before` / `-2-after` | 3.9 s before / 3.7 s after a boundary | `.362` → `.363` | `.362` → `.363` (face and stamp) |
-| `widget-pin-dialog-clock`, `-date` | the app's "Add the … widget" buttons | launcher's dialog | shown; its preview is the bare ring without digits |
-| `widgets-on-launcher` | "Add to home screen" tapped for both | `.363` | clock widget `.363`; date widget `2026@346`, `Thursday · week 49 · quarter 3` |
-| `widgets-rollover-1-before` / `-2-after` | 3.9 s before / 5.9 s after a boundary, on the home screen | `.363` → `.364` | `.363` → `.364` |
-| `reminder-set` | reminder for `367emt` entered through the UI, notification permission allowed | — | listed as `367emt`, "03:48 your time, next 2026@346", switched on |
-| `reminder-fired` | waited; notification shade opened 9.1 s after `.367` began | a notification | "Earth Metric Time · now — 367emt — 03:48 your time" |
+| `clock` | app opened, zone New York | `.374` | `.374`, `2026@346.374`, local 03:59, UTC−05:00 |
+| `clock-rollover-1-before` / `-2-after` | 3.9 s before / 3.5 s after a boundary | `.374` → `.375` | `.374` → `.375` (face and stamp) |
+| `widget-pin-dialog-clock`, `-date` | the app's "Add the … widget" buttons | launcher's dialog with a real preview | clock preview shows `.534`; date preview shows `2026@346` and the calendar line |
+| `widgets-on-launcher` | "Add to home screen" tapped for both | `.375` | clock widgets `.375`; date widgets `2026@346`, `Thursday · week 49 · quarter 3` |
+| `widgets-rollover-1-before` / `-2-after` | 3.9 s before / 5.9 s after a boundary, on the home screen | `.375` → `.376` | `.375` → `.376` |
+| `reminder-set` | reminder for `379emt` entered through the UI | — | listed as `379emt`, "04:05 your time, next 2026@346", on |
+| `reminder-fired` | waited; notification shade opened 9.1 s after `.379` began | a notification | "Earth Metric Time · now — 379emt — 04:05 your time" |
 
-`dumpsys alarm` on the device showed the widget tick as `type=RTC` (non-wakeup), `window=0`,
-`exactAllowReason=policy_permission`, due at 03:45:36.000 local — exactly the start of `.365`; and the
-reminder as `type=RTC_WAKEUP`, `window=0`, due at 03:48:28.800 — exactly the start of `.367`.
-In that final run the script stopped at its last diagnostic line (a `grep` that matched nothing), so
-its closing "crashes" count was not printed for that run; the earlier, shorter phone run reported 0, and
-the screenshots above are from the app running normally. The script has since been corrected.
+Crashes in the log: 0 (printed by the corrected script). The emulator kept its state from the earlier
+run, so the launcher shows two clock and two date widgets (all four ticked), and the reminders list
+also shows the earlier `367emt` reminder, which had fired in that run and now reads "next 2026@347":
+`dumpsys alarm` showed it re-armed as `RTC_WAKEUP`, `window=0`, for 2026-12-11 03:48:28.800 — the
+next-day re-arm, observed on a device. The same dump showed the widget tick as `type=RTC` (non-wakeup),
+`window=0`, `exactAllowReason=policy_permission`, due exactly at the start of the next milliday, and the
+new reminder as `RTC_WAKEUP`, `window=0`, due at 04:05:45.600, exactly the start of `.379`.
+
+**In CI** (GitHub's Ubuntu runners provide KVM): `tools/emulator/phone-ci.sh` boots an Android 16
+emulator on every push, reads the stamp off the screen, requires it to equal the reference
+implementation applied to the device's own clock, and requires it to change across one milliday boundary.
 
 ## Answers to the open questions in the assignment
 
@@ -127,12 +134,67 @@ the screenshots above are from the app running normally. The script has since be
 - **Glance or RemoteViews?** Plain `RemoteViews`: the clock widget is a single bitmap of the shared face
   (so it is identical to the app and renders in JVM tests), the date widget is text plus a small ring.
 
+## Design: where Android and the Apple apps agree and differ
+
+Compared against `apps/apple/DESIGN.md` (which says of itself that it has not yet been seen on a
+screen; the Android screens have).
+
+**Brought into line (constants):**
+
+- Colour: Android now uses the Apple tokens exactly — paper `#F6F2EA` / night ink `#0B1220`, surface,
+  primary, secondary, tertiary, track, and the single accent *sun* `#AD4E08` / `#FFB23E` (previously an
+  Android-only "ember" red-orange on a warmer paper). A test keeps the resource colours equal to the
+  palette. The watch uses the dark values on true black, as the Apple watch app does.
+- The elapsed part of the day is drawn in the accent (it was ink).
+- The point is a solid accent disc, 0.15 of the digit size across, on the baseline, 0.05 clear of the
+  first digit (it was a full-stop glyph) — on the phone, the widget and the watch app.
+- Digits beyond the third are half size in the secondary colour (they were full size).
+- Stamps are monospace, medium weight, primary colour, verbatim (they were light sans with a grey `@`).
+- Small labels are semibold, tracked, tertiary; the local-time heading reads `YOUR TIME`.
+- Launcher icon: night-ink ground, accent line and point (it was paper).
+- Words: same spoken forms (the specification's), same calendar line `Thursday · week 49 · quarter 3`.
+
+**Still different — open design decisions for the owner, not guessed at:**
+
+1. **Ring or line.** The largest difference. Apple draws the day as a horizontal line with the point
+   riding above it ("a sun over a horizon"); Android draws it as a ring with `.000` at the top and the
+   reading in the middle. Both share the idea (the day as one stroke, elapsed part in the accent, one
+   point for now), not the shape. A ring suits a round watch and a square widget; a line suits Apple's
+   system-drawn widget bar. One should probably be chosen per surface type and used on both platforms.
+2. **Where the point sits.** Apple: above the line, 4 pt clear. Android: on the ring, at the tip of the
+   elapsed arc, with a halo.
+3. **Ticks.** Apple: nine, below the line, between the ends. Android: ten round the ring (one at
+   `.000`), plus the digits 0–9 and centiday ticks on the phone's large face.
+4. **Layout of the face.** Apple: left-aligned column — label, reading, line, stamp, calendar line.
+   Android: centred — label, ring with the reading inside, stamp, calendar line. Order of stamp and
+   calendar line is the same; local time is below a divider on both.
+5. **Local time block.** Apple shows the time-zone name; Android shows the UTC offset.
+6. **A person's own day.** Apple: one thin secondary line under the day line. Android: two coloured
+   bands inside the ring (asleep, at work), which use two further colours the Apple palette does not have.
+7. **Motion.** Apple specifies a 0.6 s numeric roll on a digit change (off under Reduce Motion).
+   Android changes digits without animation. Not implemented here.
+8. **Widgets when the system stops refreshing them.** Apple's timeline drops digits step by step
+   (three, two, one, date only, "open to refresh"). Android's widget cannot know it is stale; it shows
+   three digits, or two when exact alarms are unavailable. The Wear tile and complication do fall back
+   to a reading-less face when their timeline runs out. Apple also has a separate two-digit "calm"
+   widget; Android does not.
+9. **Widget content.** Apple's small widget carries label, reading, day line, date and `Thu · W49 · Q3`.
+   Android's clock widget is the ring and reading only; the date is a second widget. Apple writes
+   `W49 · Q3`, Android `w49 · q3` on small surfaces.
+10. **Platform limits on Android.** The Wear tile and the watch face still draw the point as a glyph and
+    the date in the system sans, because their layout languages offer no baseline-aligned disc or
+    monospace family that was verified here.
+11. **Screen-reader sentence.** Apple reads the whole face as one sentence ("five thirty-four E M T.
+    Thursday, day 346 of 2026, week 49, quarter 3."). Android exposes the reading, the stamp ("2026 at
+    day 346, five thirty-four E M T") and the calendar line as separate items.
+
 ## Never executed — treat as unverified
 
 - **Widgets beyond what the table above shows.** They were on a real launcher for about a minute and
   crossed one boundary. Behaviour over hours, in Doze, after reboot, when resized, and the battery cost
   are untested. The exact-alarm-denied fallback (two digits) was exercised only under Robolectric.
-- **Reminders beyond one firing.** The next-day re-arm and the reboot path ran only under Robolectric.
+- **Reminders beyond what the table shows.** Two fired and one was seen re-armed for the next day; a
+  second-day firing and the reboot path ran only under Robolectric.
 - **Long-running behaviour of anything.** Each rollover check is one boundary. Nothing was watched
   across midnight UTC, a year end or a leap week on a device; for the watch face those cases are covered
   only by the arithmetic checker. How often a watch face is redrawn in ambient mode was not measured.
@@ -148,11 +210,10 @@ the screenshots above are from the app running normally. The script has since be
 
 ## Known rough edges
 
-- Lint warnings (14): string formats that could be plurals (4), `targetCellWidth/Height` unused below
-  API 31 (4), `SharedPreferences.edit` KTX suggestions (3), `allowBackup` deprecation on wear (1),
-  `watch_face_info` reported unused and resource shrinking off in the watch-face module (2, both required
-  by the format).
-- The launcher's "add widget" dialog previews both widgets as a bare ring, without digits.
+- Lint warnings (17): string formats that could be plurals (4), attributes that only take effect on
+  newer Android versions — `targetCellWidth/Height`, `previewLayout`, `textFontWeight` (7),
+  `SharedPreferences.edit` KTX suggestions (3), `allowBackup` deprecation on wear (1), `watch_face_info`
+  reported unused and resource shrinking off in the watch-face module (2, both required by the format).
 - The widget's ring bitmap keeps its colours until the next tick after a light/dark switch (≤ 86.4 s).
 - The debug watch APK is 40 MB because it bundles the tile renderer for JVM screenshots; release is 2.2 MB.
 - The wear app and the phone app share the application id `com.earthmetrictime.app`; the watch face is

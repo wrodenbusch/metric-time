@@ -15,5 +15,5 @@
         android:contentDescription="@string/widget_clock_name"
         android:importantForAccessibility="yes"
         android:scaleType="fitCenter"
-        android:src="@drawable/widget_clock_preview" />
+        android:src="@drawable/widget_clock_sample" />
 </FrameLayout>

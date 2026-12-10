@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The same values as EmtPalette.Light (a unit test keeps the two in step). -->
+<!-- The tokens of apps/apple/DESIGN.md, the same values as EmtPalette.Light (a unit test keeps the two in step). -->
 <resources>
-    <color name="emt_background">#FFF3EFE6</color>
-    <color name="emt_surface">#FFFBF8F1</color>
-    <color name="emt_ink">#FF1D1B18</color>
-    <color name="emt_muted">#FF6A655B</color>
-    <color name="emt_hairline">#FFD9D3C5</color>
-    <color name="emt_accent">#FFC2441B</color>
-    <color name="emt_icon_background">#FFF3EFE6</color>
-    <color name="emt_icon_ink">#FF1D1B18</color>
-    <color name="emt_icon_hairline">#FFD9D3C5</color>
-    <color name="emt_icon_accent">#FFC2441B</color>
+    <color name="emt_background">#FFF6F2EA</color>
+    <color name="emt_surface">#FFFFFFFF</color>
+    <color name="emt_ink">#FF10182B</color>
+    <color name="emt_muted">#FF4E586C</color>
+    <color name="emt_hairline">#FFDDD6C8</color>
+    <color name="emt_accent">#FFAD4E08</color>
+    <color name="emt_icon_background">#FF0B1220</color>
+    <color name="emt_icon_ink">#FFFFB23E</color>
+    <color name="emt_icon_hairline">#FF2A3550</color>
+    <color name="emt_icon_accent">#FFFFB23E</color>
 </resources>
