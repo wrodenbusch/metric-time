@@ -169,6 +169,9 @@ rc 2 "is unknown" $EMT is tuesday
 eq "$($EMT diff 2026@000 2026@346.5)" "346.500d" "diff"
 eq "$($EMT diff -u md -p 1 2026@346.5 2026@346.4375)" "-62.5md" "diff negative millidays"
 eq "$($EMT diff 0000@000 0001@000)" "364.000d" "diff outside int64 range"
+eq "$($EMT diff -u d -p 3 unix:0 unix:9223372036.854775807)" "106751.991d" "diff up to INT64_MAX ns"
+eq "$($EMT diff -u d -p 3 unix:0 unix:-9223372036.854775808)" "-106751.991d" "diff down to INT64_MIN ns"
+rc 1 "diff one ns beyond INT64_MAX fails" $EMT diff unix:-0.000000001 unix:9223372036.854775807
 
 echo "== filter"
 eq "$(printf 'a 2026-12-10T12:48:57.6Z b\n' | $EMT filter)" "a 2026@346.53400 b" "filter Z"

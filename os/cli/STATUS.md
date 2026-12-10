@@ -15,8 +15,8 @@ and clang 17.0.6 / musl (alpine:3.20 container). Also an ASan + UBSan build.
 
 ## Run: `make test`
 
-`tests/run-tests.sh` against the normal binary: **503 passed, 0 failed, 0 skipped**; against the
-ASan/UBSan binary with the slow tests off: 496 passed, 1 skipped, no sanitizer reports. In the
+`tests/run-tests.sh` against the normal binary: **506 passed, 0 failed, 0 skipped**; against the
+ASan/UBSan binary with the slow tests off: 499 passed, 1 skipped, no sanitizer reports. In the
 alpine container: 144 passed, 3 skipped, for each of gcc and clang (no systemd there, and the
 suite refuses to try the real clock-setting path as root).
 
