@@ -220,8 +220,8 @@ _DUR = re.compile(r"\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|µd)\Z")
 
 
 def parse_duration(s):
-    """'0.0625d', '62.5md', '10ud', '-1.5d' -> signed nanoseconds, truncated toward zero.
-    No whitespace; canonical integer part (no leading zeros except a single 0)."""
+    """'0.0625d', '62.5md', '10ud', '-1.5d' -> signed nanoseconds: the smallest magnitude that formats
+    back to the same digits (else truncated toward zero). No whitespace; canonical integer part (no leading zeros except a single 0)."""
     m = _DUR.match(s)
     if not m:
         raise ValueError(f"not an Earth Metric Time duration: {s!r}")
@@ -229,5 +229,26 @@ def parse_duration(s):
     f = f or ""
     if len(n) > 1 and n[0] == "0":
         raise ValueError("non-canonical duration")
-    ns = int(n + f) * NS_PER_DAY // (_UNITS[unit] * 10 ** len(f))
+    ns = _earliest(int(n + f), _UNITS[unit] * 10 ** len(f))  # same rule as instants, on the magnitude
     return -ns if sign else ns
+
+
+_ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+_TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+
+def spoken(millidays):
+    """English spoken form of a three-digit time: 534 -> 'five thirty-four E M T'.
+    First digit as a word, then the last two digits as a number: '00' is 'hundred', '0n' is 'oh n'."""
+    if not 0 <= millidays <= 999:
+        raise ValueError("millidays out of range")
+    h, r = divmod(millidays, 100)
+    if r == 0:
+        tail = "hundred"
+    elif r < 10:
+        tail = "oh " + _ONES[r]
+    elif r < 20:
+        tail = _ONES[r]
+    else:
+        tail = _TENS[r // 10] + ("-" + _ONES[r % 10] if r % 10 else "")
+    return f"{_ONES[h]} {tail} E M T"
