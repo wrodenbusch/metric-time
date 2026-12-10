@@ -1,17 +1,24 @@
 Package: earthmetrictime
 Title: Earth Metric Time: A Decimal Clock and Calendar
 Version: 0.1.0
-Author: Earth Metric Time contributors
-Maintainer: Earth Metric Time contributors <noreply@earthmetrictime.com>
+Authors@R: c(
+    person("TODO-owner", "Maintainer name",
+           email = "todo-owner@earthmetrictime.invalid",
+           role = c("aut", "cre"),
+           comment = "PLACEHOLDER: replace with the real maintainer before submitting to CRAN"),
+    person("Earth Metric Time contributors", role = c("aut", "cph"))
+  )
 Description: Converts between ordinary UTC instants and Earth Metric Time, which writes
     an instant as a week-year, a day number and the decimal fraction of the day elapsed
     ('2026@346.534'). Vectorised formatting and strict parsing of every written form of
-    the specification, with adapters for 'POSIXct' and 'Date'. Instants are held at
-    nanosecond resolution without floating-point error.
+    the specification, dates in words ("the 11th Thursday of Q4 2026"), recurring days
+    such as the third Monday of every quarter, and adapters for POSIXct and Date.
+    Instants are held at nanosecond resolution without floating-point error.
 License: MIT + file LICENSE | Apache License 2.0
-URL: https://earthmetrictime.com
+URL: https://earthmetrictime.com, https://github.com/wrodenbusch/metric-time
+BugReports: https://github.com/wrodenbusch/metric-time/issues
 Encoding: UTF-8
-Depends: R (>= 3.5.0)
+Depends: R (>= 4.1.0)
 Suggests: bit64, jsonlite
 Roxygen: list(markdown = TRUE)
 Config/roxygen2/version: 8.1.1

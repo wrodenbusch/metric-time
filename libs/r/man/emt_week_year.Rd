@@ -50,9 +50,11 @@ A numeric or logical vector; \code{emt_unix_ns()} returns exact decimal strings,
 and \code{emt_fields()} a data frame with one column per field.
 }
 \description{
-All counts start at 0: \code{emt_day()} is 0-363 (0-370 in a long year), \code{emt_weekday()}
-is 0 = Monday ... 6 = Sunday, \code{emt_week()} is 0-52 and \code{emt_quarter()} is 0-3, with
-4 meaning the leap week (days 364-370), which belongs to no quarter.
+These counts start at 0, for arithmetic: \code{emt_day()} is 0-363 (0-370 in a long
+year), \code{emt_weekday()} is 0 = Monday ... 6 = Sunday, \code{emt_week()} is 0-52 and
+\code{emt_quarter()} is 0-3, with 4 meaning the leap week (days 364-370), which belongs
+to no quarter. For display use the 1-based labels of \code{\link[=emt_iso_week]{emt_iso_week()}} and friends
+(week 1-53, Monday = 1, Q1-Q4). \code{emt_fields()} includes both.
 }
 \details{
 \code{emt_week_year()} is the ISO 8601 week-numbering year. It is \strong{not} the Gregorian

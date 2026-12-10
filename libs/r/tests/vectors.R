@@ -1,24 +1,46 @@
-# Loads the shared test suite vectors/vectors.json and checks every section, using the
+# Loads the shared test suite vectors.json and checks every section, using the
 # package's vectorised functions on whole columns at a time.
 #
-# The file is found through the EMT_VECTORS environment variable, or by walking up from
-# the working directory (R CMD check runs tests from a copy of the package, so set
-# EMT_VECTORS there). Without the file the tests FAIL; they never skip silently.
+# Which file: EMT_VECTORS if set; otherwise the repository's vectors/vectors.json when
+# the tests run inside a checkout; otherwise the copy shipped in the package as
+# tests/vectors.json (that is what CRAN's check farm uses). Whenever both the shipped
+# copy and the repository's file are visible they must be byte-identical, so the copy
+# cannot drift. Without any file the tests FAIL; they never skip silently.
 library(earthmetrictime)
 
-find_vectors <- function() {
-  path <- Sys.getenv("EMT_VECTORS", "")
-  if (nzchar(path)) return(path)
-  dir <- getwd()
-  for (k in 1:8) {
-    candidate <- file.path(dir, "vectors", "vectors.json")
-    if (file.exists(candidate)) return(candidate)
-    dir <- dirname(dir)
-  }
-  stop("vectors/vectors.json not found; set EMT_VECTORS to its path")
+if (!requireNamespace("jsonlite", quietly = TRUE)) {
+  # jsonlite is only Suggested, and CRAN checks without Suggested packages too.
+  if (nzchar(Sys.getenv("NOT_CRAN"))) stop("the vector tests need the jsonlite package")
+  cat("jsonlite is not installed: the shared vectors were NOT tested\n")
+  quit(save = "no", status = 0)
 }
-if (!requireNamespace("jsonlite", quietly = TRUE)) stop("the tests need the jsonlite package")
+
+find_vectors <- function() {
+  shipped <- c("vectors.json", file.path("tests", "vectors.json"))
+  shipped <- shipped[file.exists(shipped)][1]
+  canonical <- Sys.getenv("EMT_VECTORS", "")
+  if (nzchar(canonical) && !file.exists(canonical)) stop("EMT_VECTORS names a missing file: ", canonical)
+  if (!nzchar(canonical)) {
+    dir <- getwd()
+    for (k in 1:8) {
+      candidate <- file.path(dir, "vectors", "vectors.json")
+      if (file.exists(candidate)) {
+        canonical <- candidate
+        break
+      }
+      dir <- dirname(dir)
+    }
+  }
+  if (nzchar(canonical) && !is.na(shipped) && unname(tools::md5sum(canonical)) != unname(tools::md5sum(shipped))) {
+    stop("tests/vectors.json differs from ", canonical, "; copy the repository's file into libs/r/tests/")
+  }
+  path <- if (nzchar(canonical)) canonical else shipped
+  if (is.na(path)) stop("vectors.json not found; set EMT_VECTORS to its path")
+  cat("vectors:", path, if (!is.na(shipped) && nzchar(canonical)) "(shipped copy identical)" else "", "\n")
+  path
+}
 v <- jsonlite::fromJSON(find_vectors(), simplifyDataFrame = TRUE)
+if (!identical(v$spec_version, "1.0-draft6")) stop("expected spec_version 1.0-draft6, file has ", v$spec_version)
 
 checks <- 0
 same <- function(got, want, what) {
@@ -227,5 +249,56 @@ count(s, 1000, "spoken")
 same(emt_spoken(s$millidays), s$text, "spoken")
 same(emt_spoken(emt_from_unix_day(20000, s$millidays * 86400000000 + 86399999999)), s$text, "spoken(emt)")
 if (!fails(emt_spoken(1000)) || !fails(emt_spoken(-1))) stop("spoken out of range accepted")
+
+# ---------- words, labels and recurrences (SPEC 3a, draft 6) ----------
+same_na <- function(got, want, what) {
+  checks <<- checks + length(want)
+  if (length(got) != length(want) || !identical(is.na(got), is.na(want)) || any(got != want, na.rm = TRUE)) {
+    stop(what, ": differs", call. = FALSE)
+  }
+}
+w <- v$words
+count(w, 377, "words")
+wday <- as.numeric(sub("^.* day ", "", w$day))
+x <- emt_from_fields(w$week_year, wday, 46137600000000) # the time of day must not matter
+L <- emt_labels(w$week_year, wday)
+for (col in c("iso_week", "iso_weekday", "quarter_number", "week_of_quarter", "weekday_name", "leap_week")) {
+  same_na(L[[col]], w[[col]], paste("labels", col))
+}
+same(emt_iso_week(x), w$iso_week, "emt_iso_week")
+same(emt_iso_weekday(x), w$iso_weekday, "emt_iso_weekday")
+same_na(emt_quarter_number(x), w$quarter_number, "emt_quarter_number")
+same_na(emt_week_of_quarter(x), w$week_of_quarter, "emt_week_of_quarter")
+same(emt_weekday_name(x), w$weekday_name, "emt_weekday_name")
+same(emt_leap_week(x), w$leap_week, "emt_leap_week (words)")
+f <- emt_fields(x)
+same_na(f$quarter_number, w$quarter_number, "fields$quarter_number")
+same(f$iso_week, w$iso_week, "fields$iso_week")
+start <- emt_from_fields(w$week_year, wday)
+for (style in c("day", "quarter", "season", "year", "week", "display")) {
+  same(emt_words(x, style), w[[style]], paste("words", style))
+  if (style != "display") {
+    same(emt_unix_ns(emt_parse_words(w[[style]])), emt_unix_ns(start), paste("parse_words", style))
+  }
+}
+same(emt_words(x), w$quarter, "words default style is quarter")
+autumn <- sub(" of Fall ", " of Autumn ", w$season, fixed = TRUE)
+same(emt_parse_words(autumn) == start, rep(TRUE, nrow(w)), "parse_words Autumn")
+count(v$words_bad, 17, "words_bad")
+same(is.na(emt_parse_words(v$words_bad, strict = FALSE)), rep(TRUE, 17), "words_bad gives NA")
+for (s in v$words_bad) if (!fails(emt_parse_words(s))) stop("words_bad accepted: ", encodeString(s, quote = "\""))
+checks <- checks + 17
+
+rq <- v$recur_quarter
+count(rq, 60, "recur_quarter")
+same(emt_nth_weekday_of_quarter(rq$week_year, rq$quarter_number, rq$n, rq$iso_weekday), rq$day, "recur_quarter")
+ry <- v$recur_year
+count(ry, 25, "recur_year")
+same(emt_nth_weekday_of_year(ry$week_year, ry$n, ry$iso_weekday), ry$day, "recur_year")
+nq <- v$next_quarterly
+count(nq, 60, "next_quarterly")
+same(emt_unix_ns(emt_next_quarterly(emt_from_unix_ns(nq$after_unix_ns), nq$n, nq$iso_weekday)), nq$next_unix_ns, "next_quarterly")
+cat(sprintf("draft 6: %d words rows x 6 styles, %d words_bad, %d recur_quarter, %d recur_year, %d next_quarterly\n",
+  nrow(w), length(v$words_bad), nrow(rq), nrow(ry), nrow(nq)))
 
 cat(checks, "vector checks passed\n")

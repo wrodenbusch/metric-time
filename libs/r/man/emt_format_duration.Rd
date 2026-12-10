@@ -31,10 +31,15 @@ A character vector (or as requested by \code{as}).
 }
 \description{
 \code{emt_format_duration()} writes a number of nanoseconds as decimal days (\verb{0.062d}),
-millidays (\verb{62.5md}) or microdays (\verb{62500ud}), truncated toward zero.
+millidays (\verb{62.5md}) or microdays (\verb{62500ud}), truncated toward zero. The whole
+part of the result must stay below 2^53 output units (about 9 x 10^15 days in
+\code{"d"}, 9 x 10^12 in \code{"md"}, 9 x 10^9 in \code{"ud"}); longer durations are an error
+(the reference has no bound).
 \code{emt_parse_duration()} reads those forms (and the micro-sign spelling of \code{ud}) strictly: an optional \code{-},
 digits with no leading zeros beyond a single \code{0}, an optional \code{.} with 1 to 18
-digits, then the unit, and no white space.
+digits, then the unit, and no white space. At most 30 digits before the point
+are accepted (the reference has no limit; nothing that long is a meaningful
+duration, and refusing it keeps parsing fast on hostile input).
 }
 \details{
 Nanosecond counts are exact decimal \strong{character strings} by default, because a

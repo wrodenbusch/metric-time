@@ -65,11 +65,20 @@ rounded}; \code{precision} is the number of fraction digits, 0 to 18.
 
 A stamp of 14 or more digits carries a nanosecond instant exactly:
 \code{emt_parse(emt_stamp(x, 18))} is \code{x}.
+}
+\section{Saving}{
+ \code{as.character()}, \code{format()} and \code{print()} write the 5-digit
+display form, which names an interval of 0.864 seconds. Anything that goes
+through \code{as.character()} -- \code{write.csv()}, \code{paste()}, \code{factor()} and so \code{table()}
+-- therefore keeps only that much. To save instants without loss write
+\code{emt_stamp(x, 18)} or \code{emt_unix_ns(x)}. (\code{==}, \code{match()}, \code{\%in\%}, \code{unique()} and
+\code{duplicated()} compare the exact instant.)
 
 A stamp has the shape of an e-mail address. Never auto-link one, check
 \code{\link[=emt_is_stamp]{emt_is_stamp()}} before treating text as an address or host, and in a URL use
 \code{emt_url()} in the path or query, never directly after \verb{//}.
 }
+
 \examples{
 x <- emt_parse("2026@346.534")
 emt_stamp(x, 3); emt_time(x); emt_mjd(x, 3); emt_url(x, 3); emt_spoken(x)

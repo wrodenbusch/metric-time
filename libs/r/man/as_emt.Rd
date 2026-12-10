@@ -7,6 +7,7 @@
 \alias{as_emt.POSIXlt}
 \alias{as_emt.Date}
 \alias{as_emt.character}
+\alias{as_emt.logical}
 \alias{as.POSIXct.emt}
 \alias{as.Date.emt}
 \title{Convert to and from Earth Metric Time}
@@ -22,6 +23,8 @@ as_emt(x, ...)
 \method{as_emt}{Date}(x, ...)
 
 \method{as_emt}{character}(x, ...)
+
+\method{as_emt}{logical}(x, ...)
 
 \method{as.POSIXct}{emt}(x, tz = "UTC", ...)
 
