@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Run a job every day at 250emt.  UNTESTED on macOS.
+
+  launchd's StartCalendarInterval is in LOCAL time and has no UTC option, so a job
+  scheduled that way drifts against Earth Metric Time whenever the zone's offset changes
+  (daylight saving) or the Mac travels.  This agent does not use it.  Instead launchd keeps
+  one small process alive:
+
+      emt at -w 250emt - - /path/to/job      (written with two hyphens in a row)
+
+  which sleeps until the next 250emt, runs the job in its place, and exits; KeepAlive then
+  starts the next wait.  It sleeps in slices of a minute, so after the Mac wakes from sleep
+  a time that passed meanwhile runs at once.
+
+  Install (as your own user, no root):
+      cp com.earthmetrictime.example-daily.plist ~/Library/LaunchAgents/
+      launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.earthmetrictime.example-daily.plist
+  Undo:
+      launchctl bootout gui/$(id -u)/com.earthmetrictime.example-daily
+      rm ~/Library/LaunchAgents/com.earthmetrictime.example-daily.plist
+
+  Edit the paths: /usr/local/bin/emt is /opt/homebrew/bin/emt on Apple silicon Homebrew.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.earthmetrictime.example-daily</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/local/bin/emt</string>
+        <string>at</string>
+        <string>--wait</string>
+        <string>250emt</string>
+        <string>--</string>
+        <string>/usr/bin/logger</string>
+        <string>-t</string>
+        <string>emt</string>
+        <string>250emt: a quarter of the day has passed</string>
+    </array>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+    <key>ProcessType</key>
+    <string>Background</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/com.earthmetrictime.example-daily.err</string>
+</dict>
+</plist>

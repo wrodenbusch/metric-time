@@ -45,6 +45,9 @@ int parse_when(const char *s, int local, emt_wide_t now, when_t *out, char *err,
 int parse_time_of_day(const char *s, int64_t *ns_of_day, char *err, size_t errsz);
 
 emt_wide_t wide_now(void);
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noreturn, format(printf, 2, 3)))
+#endif
 void die(int code, const char *fmt, ...);
 void warnx_(const char *fmt, ...);
 /* seconds east of UTC at an instant in the system time zone; 0 on failure */

@@ -129,7 +129,7 @@ enum {
     C_SECONDS = 8,
     C_FULL_DATE = 16, /* a complete date on its own */
     C_FULL_TIME = 32, /* a complete time of day on its own */
-    C_YEAR = 64,
+    C_GREG_YEAR = 64,
     C_MONTH = 128,
     C_MDAY = 256,    /* day of month or of year */
     C_HOUR = 512,
@@ -159,7 +159,7 @@ static int classify(const char *fmt, size_t *len)
     case 'd': case 'e': case 'j':
         return C_DATE | C_MDAY;
     case 'C': case 'g': case 'G': case 'y': case 'Y':
-        return C_DATE | C_YEAR;
+        return C_DATE | C_GREG_YEAR;
     case 'D': case 'F': case 'x':
         return C_DATE | C_FULL_DATE;
     case 'H': case 'I': case 'k': case 'l':
@@ -248,7 +248,7 @@ int emt_preload_format(char *s, size_t max, const char *fmt, const struct tm *tm
     if (!first)
         return 0;
     {
-        int full_date = (classes & C_FULL_DATE) || ((classes & C_MDAY) && (classes & (C_YEAR | C_MONTH)));
+        int full_date = (classes & C_FULL_DATE) || ((classes & C_MDAY) && (classes & (C_GREG_YEAR | C_MONTH)));
         int full_time = (classes & C_FULL_TIME) || ((classes & C_HOUR) && (classes & C_MINUTE));
         if (!full_date && !full_time)
             return 0; /* lone components: the caller is assembling its own layout */

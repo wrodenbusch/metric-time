@@ -75,6 +75,16 @@ rc 2 "stray argument" $EMT 2026@346
 rc 2 "--dry-run without --set" $EMT -n
 has "$($EMT -d @346.534 2>&1)" "never parsed" "short stamp explains itself"
 
+echo "== stamps are not e-mail addresses (SPEC section 4)"
+# the tool's own classifiers: a stamp is an instant, and the stream filter never touches one
+for s in 2026@346.534 2026@046.534 2026@100.5; do
+    rc 0 "$s is accepted as an instant" $EMT -d "$s"
+    eq "$(printf 'mail user@example.org at %s ok\n' "$s" | $EMT filter --assume-utc)" "mail user@example.org at $s ok" "filter leaves $s and addresses alone"
+done
+rc 2 "an e-mail address is not an instant" $EMT -d user@example.org
+rc 2 "user@host is not an instant" $EMT -d 2026@host
+has "$($EMT -d 2026@046.534 -f url)" "2026%40046.534" "the URL form escapes the @"
+
 echo "== set (dry run)"
 out=$($EMT --set 2026@346.534 --dry-run); eq $? 0 "dry run exits 0"
 has "$out" "tv_sec = 1796906937, tv_nsec = 600000000" "dry run prints the exact timespec"

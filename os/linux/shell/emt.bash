@@ -7,8 +7,8 @@
 #
 #     emt_prompt_install            # prefixes PS1 with the short stamp, e.g. "@346.534 "
 #
-# emt_stamp is pure bash arithmetic (bash >= 5.0 for EPOCHREALTIME; no process is
-# started, so it costs nothing per prompt).  Everything else uses the emt tool.
+# emt_stamp is pure bash arithmetic.  With bash >= 5.0 (EPOCHREALTIME) no process is
+# started, so it costs nothing per prompt; older bash calls date(1) once for the seconds.  Everything else uses the emt tool.
 
 # emt_stamp [PRECISION 0..6] [UNIX_SECONDS [MICROSECONDS]]
 # Prints the stamp of now, or of the given Unix time (>= 0).  Result also in $REPLY.
@@ -17,9 +17,14 @@ emt_stamp() {
     if [ $# -ge 2 ]; then
         s=$2 us=${3:-0}
     else
-        local now=${EPOCHREALTIME:-$(date +%s.%6N)}
-        s=${now%[.,]*} us=${now#*[.,]}
-        us=$((10#${us:-0}))
+        local now=${EPOCHREALTIME:-}
+        if [ -n "$now" ]; then
+            s=${now%[.,]*} us=${now#*[.,]}
+            us=$((10#${us:-0}))
+        else
+            # bash < 5 (macOS ships 3.2): whole seconds from date(1); %N is not portable
+            s=$(date +%s) us=0
+        fi
     fi
     local day=$((s / 86400)) sod=$((s % 86400))
     local wd=$(((day + 3) % 7))

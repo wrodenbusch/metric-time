@@ -16,6 +16,9 @@
 #ifdef __linux__
 #include <sys/timex.h>
 #endif
+#ifdef EMT_USE_SETTIMEOFDAY
+#include <sys/time.h>
+#endif
 
 static const char USAGE[] =
     "Usage: emt [OPTION]... [+TEMPLATE]\n"
@@ -167,7 +170,7 @@ static int do_set(const char *arg, int local, int dry_run)
     when_t w;
     int64_t target, now_ns, delta;
     struct timespec ts;
-    int ntp;
+    int ntp, set_rc;
 
     if (parse_when(arg, local, now, &w, err, sizeof err))
         die(EXIT_USAGE, "%s", err);
@@ -194,11 +197,26 @@ static int do_set(const char *arg, int local, int dry_run)
         if (ntp == 1)
             printf("  note: the kernel reports the clock as NTP-synchronised; a time service would undo the step.\n"
                    "        Stop it first: timedatectl set-ntp false\n");
+#ifdef __APPLE__
+        printf("  note: if \"Set time and date automatically\" is on, timed will undo the step.\n"
+               "        Turn it off first: sudo systemsetup -setusingnetworktime off\n");
+#endif
         printf("emt: dry run: nothing was changed\n");
         return 0;
     }
 
-    if (clock_settime(CLOCK_REALTIME, &ts) != 0) {
+#if defined(EMT_USE_SETTIMEOFDAY)
+    {
+        /* For systems without clock_settime (macOS before 10.12): microsecond resolution. */
+        struct timeval tv;
+        tv.tv_sec = ts.tv_sec;
+        tv.tv_usec = (int)(ts.tv_nsec / 1000);
+        set_rc = settimeofday(&tv, NULL);
+    }
+#else
+    set_rc = clock_settime(CLOCK_REALTIME, &ts);
+#endif
+    if (set_rc != 0) {
         int e = errno;
         fprintf(stderr, "%s: cannot set the system clock: %s\n", progname, strerror(e));
         if (e == EPERM)
@@ -215,7 +233,11 @@ static int do_set(const char *arg, int local, int dry_run)
                 "%s: warning: NTP synchronisation is active and will pull the clock back.\n"
                 "%s: to keep this setting: timedatectl set-ntp false\n",
                 progname, progname);
+#ifdef __APPLE__
+    fprintf(stderr, "%s: if \"Set time and date automatically\" is on, timed will undo this (systemsetup -setusingnetworktime off)\n", progname);
+#else
     fprintf(stderr, "%s: the hardware clock was not touched; to keep the setting across a reboot: hwclock --systohc\n", progname);
+#endif
     return 0;
 }
 

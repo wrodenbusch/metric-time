@@ -610,7 +610,7 @@ int cmd_at(int argc, char **argv)
                                          {"help", no_argument, NULL, 'h'},     {NULL, 0, NULL, 0}};
     enum { M_AUTO, M_WAIT, M_SYSTEMD, M_ATD } mode = M_AUTO;
     int print_only = 0, local = 0, c, i, ncmd;
-    int64_t grace = 0, target, now_ns;
+    int64_t grace = 0, target = 0, now_ns = 0;
     char err[512], stamp[EMT_BUFSIZE], cal[64], att[32];
     char **cmd;
     emt_wide_t now;
