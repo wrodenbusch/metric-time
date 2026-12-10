@@ -6,7 +6,7 @@ draft 5. Nothing here is published; nothing was uploaded to npm.
 ## What was built
 
 `npm run build` (esbuild 0.25 + TypeScript 5): `dist/esm` and `dist/cjs` (one file per module,
-with `.d.ts` beside each), and `dist/emt.min.js` (19 290 bytes, IIFE, global `EMT`). `tsc`
+with `.d.ts` beside each), and `dist/emt.min.js` (21 793 bytes, IIFE, global `EMT`). `tsc`
 type-checks the sources in strict mode with `noUncheckedIndexedAccess` as part of the build.
 `dist/` is git-ignored by the repository; **`dist/emt.min.js` alone is force-added** so a static
 site can include it without a build step. Rebuild it with `npm ci && npm run build`.
@@ -15,9 +15,9 @@ site can include it without a build step. Rebuild it with `npm ci && npm run bui
 
 | Environment | Result |
 |---|---|
-| Node 22.21.1, `npm test` (node:test, 9 files) | **60 passed, 0 failed, 0 skipped** (the whole suite was also run 25 times in a row: 0 failures) |
-| Bun 1.3.11, `bun test` (the same files) | **60 passed, 0 failed** |
-| Node 18.20.8 and Node 20.20.2 (`node:18-slim`, `node:20-slim`), running the artefacts built on Node 22 | **59 passed**, 1 skipped (no Chromium in the container) on each |
+| Node 22.21.1, `npm test` (node:test, 10 files) | **66 passed, 0 failed, 0 skipped** (run 6 times in a row: 0 failures) |
+| Bun 1.3.11, `bun test` (the same files) | **66 passed, 0 failed** |
+| Node 18.20.8 and Node 20.20.2 (`node:18-slim`, `node:20-slim`), running the artefacts built on Node 22 | **65 passed**, 1 skipped (no Chromium in the container) on each |
 
 How the browser bundle was checked (both run as part of `npm test`):
 
@@ -50,6 +50,30 @@ Firefox, Safari, and any mobile browser: **never run**.
   library's own ISO week-year / week / weekday. date-fns: 5 000+ rows from year 100 on,
   cross-checked against `getISOWeekYear` / `getISOWeek` / `getISODay`. The adapter tests run with
   `TZ=America/St_Johns` to show the local zone has no effect.
+
+## Framework bindings (`earthmetrictime/react`, `/vue`, `/svelte`) and `EMTFormat`
+
+Run with react 19.3.1 + react-dom, vue 3.5.47, svelte 5.60.2 (dev dependencies only).
+
+- **React**: `renderToString` on the server (no DOM present) gives placeholders for live clocks
+  and real text for a fixed `at`; `hydrateRoot` on that exact markup in jsdom logs **no warnings
+  and keeps the server's DOM node**; then ticking, pausing while hidden, no re-render while the
+  text is unchanged, unmount. A negative control (a component that renders the time directly)
+  does make React report a mismatch, so the test can tell the difference.
+- **Vue**: the same sequence with `vue/server-renderer` and `createSSRApp().mount()`, with the
+  same negative control, plus reactive options and use outside a component.
+- **Svelte**: the store against `svelte/store` (`get`, `derived`), and a component compiled by
+  `svelte/compiler` and rendered by `svelte/server` and by the client runtime (`mount`, in a
+  child process with the `browser` export condition and jsdom). Svelte's own hydration of
+  server markup was **not** run.
+- **`EMTFormat`**: all 6 576 instants × 8 forms and the 1 000 spoken vectors; `formatToParts`
+  rejoins to the text for every one.
+- The type-consumer compile covers the three bindings and `EMTFormat` (ESM and CommonJS).
+
+Not run: Next.js, Remix, Nuxt, SvelteKit or any other meta-framework; React 18 (only 19);
+React Native; Vue 2; Svelte 3 and 4 (the store uses only the store contract, but only 5 was run);
+real browsers for the bindings (jsdom only; the plain `<emt-clock>` element is the part that ran
+in Chromium).
 
 ## Beyond the vectors
 

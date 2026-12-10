@@ -5,7 +5,7 @@ Earth: `2026@346.534` is week-year 2026, day 346, 53.4 % of the UTC day elapsed.
 converts between that and `Date`, `Temporal`, Luxon, date-fns, Day.js and Moment, and ships a
 ticking `<emt-clock>` element.
 
-Written in TypeScript, zero runtime dependencies, ESM + CommonJS + a 19 kB single-file browser
+Written in TypeScript, zero runtime dependencies, ESM + CommonJS + a 22 kB single-file browser
 build. Specification: <https://earthmetrictime.com>.
 
 ## Install
@@ -131,6 +131,7 @@ date libraries are optional peer dependencies, each loaded only by its own entry
 | date-fns | `earthmetrictime/date-fns` | `formatEMT(date, 3)`, `getEMTWeekYear(date)`, `toEMT(date)` | `parseEMT(text)`, `fromEMT(t)` |
 | Day.js | `earthmetrictime/dayjs` (plugin) | `dayjs().emtStamp(3)`, `.emt()`, `.emtWeekYear()` | `dayjs.emt(text)` |
 | Moment | `earthmetrictime/moment` (plugin) | `moment().emtStamp(3)`, `.emt()`, `.emtWeekYear()` | `moment.emt(text)` |
+| React / Vue / Svelte | `earthmetrictime/react`, `/vue`, `/svelte` | `useEmt()`, `<EmtClock>`, `emtClock()` | see below |
 
 ```js
 import { EMT } from "earthmetrictime";
@@ -198,6 +199,71 @@ default precision), and schedules nothing while the page is hidden or the elemen
 Its accessible name (`aria-label`) is the spoken form, "five thirty-four E M T" (with the day
 in front where the form shows one), and changes once per milliday. For server rendering,
 `renderClock(Date.now(), "stamp", 3)` and `clockLabel(Date.now(), "stamp")` give the same text.
+
+## React, Vue, Svelte
+
+Separate entry points; `react` and `vue` are optional peer dependencies, and the Svelte store
+imports nothing from Svelte. All three re-render only when the text changes (every 86.4 s at
+the default precision), stop while the tab is hidden, and expose the spoken form as a label.
+
+```jsx
+import { useEmt, EmtClock } from "earthmetrictime/react";
+
+function Header() {
+  const { text, label } = useEmt({ form: "time" });      // "534emt"; null until hydrated
+  return <span aria-label={label ?? undefined}>{text ?? "…"}</span>;
+}
+
+<EmtClock />                                   // <time role="timer">2026@346.534</time>
+<EmtClock form="time" precision={5} className="clock" />
+<EmtClock at={order.createdAt} />              // a fixed instant; rendered on the server too
+```
+
+```vue
+<script setup>
+import { useEmt } from "earthmetrictime/vue";
+const { text, label } = useEmt({ form: "time" });        // refs; options may be refs or getters
+</script>
+<template><time role="timer" :aria-label="label">{{ text ?? "…" }}</time></template>
+```
+
+```svelte
+<script>
+  import { emtClock } from "earthmetrictime/svelte";
+  const clock = emtClock({ form: "time" });
+</script>
+<time role="timer" aria-label={$clock?.label}>{$clock?.text ?? "…"}</time>
+```
+
+**Server rendering and hydration.** A server cannot know what time it will be in the browser, so
+a live clock renders a placeholder on the server and the *same* placeholder on the client's
+first, hydrating render; the live text appears only after hydration. In React this is
+`useSyncExternalStore` with a server snapshot; in Vue the refs are filled in `onMounted`. There
+is no hydration mismatch and no `suppressHydrationWarning`. `<EmtClock>`'s default placeholder is
+made of figure spaces of the clock's final width, so nothing shifts when the time arrives. A clock
+given a fixed `at` is deterministic and renders its text on the server. (The Svelte store's
+value is `null` on the server.)
+
+## An `Intl.DateTimeFormat`-shaped formatter
+
+For code that already passes a formatter object around:
+
+```js
+import { EMTFormat } from "earthmetrictime";
+
+const fmt = new EMTFormat("en-GB", { form: "stamp", precision: 3 });   // the locale is accepted and ignored
+const d = new Date("2026-12-10T12:48:57.600Z");
+fmt.format(d);                                        // => "2026@346.534"
+[d, d].map(fmt.format);                               // => ["2026@346.534", "2026@346.534"]
+fmt.formatToParts(d).map((p) => p.type);              // => ["weekYear", "literal", "day", "literal", "fraction"]
+fmt.formatRange(d, new Date(d.getTime() + 86400000)); // => "2026@346.534 – 2026@347.534"
+fmt.resolvedOptions().timeZone;                       // => "UTC"
+new EMTFormat({ form: "time", precision: 5 }).format(d);   // => "534.00emt"
+new EMTFormat({ form: "spoken" }).format(d);          // => "five thirty-four E M T"
+```
+
+Forms: `stamp`, `date`, `time`, `clock`, `short`, `mjd`, `restricted`, `url`, `spoken`. It
+takes a `Date`, integer milliseconds, an `EMT`, or nothing (now).
 
 ## A stamp is not an e-mail address
 
