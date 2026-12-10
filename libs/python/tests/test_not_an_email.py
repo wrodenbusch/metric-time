@@ -49,14 +49,22 @@ def test_validators_package_rejects(stamp):
 
 
 @pytest.mark.parametrize("stamp", STAMPS)
-def test_django_validators_reject(stamp):
-    pytest.importorskip("django")
+def test_django_validators(stamp):
+    """Version-dependent, measured: Django's EmailValidator rejects a stamp from 5.2 on; before
+    that it accepts one whose last label has two or more digits. Never a URL on any version.
+    (tests/test_django.py covers the shipped guard, validate_not_stamp.)"""
+    django = pytest.importorskip("django")
     from django.core.exceptions import ValidationError
     from django.core.validators import EmailValidator, URLValidator
 
-    for validator in (EmailValidator(), URLValidator()):
+    with pytest.raises(ValidationError):
+        URLValidator()(stamp)
+    fooled = django.VERSION < (5, 2) and len(stamp.rsplit(".", 1)[1]) >= 2
+    if fooled:
+        EmailValidator()(stamp)            # the hazard: accepted
+    else:
         with pytest.raises(ValidationError):
-            validator(stamp)
+            EmailValidator()(stamp)
 
 
 @pytest.mark.parametrize("stamp", STAMPS)

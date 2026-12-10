@@ -13,7 +13,8 @@ FLAGS = doctest.ELLIPSIS | doctest.NORMALIZE_WHITESPACE | doctest.IGNORE_EXCEPTI
 CORE = ["earthmetrictime", "earthmetrictime._core", "earthmetrictime._instant"]
 OPTIONAL = {"earthmetrictime.numpy": ["numpy"], "earthmetrictime.pandas": ["pandas"],
             "earthmetrictime.arrow": ["arrow"], "earthmetrictime.pendulum": ["pendulum"],
-            "earthmetrictime.dateutil": ["dateutil"]}
+            "earthmetrictime.dateutil": ["dateutil"], "earthmetrictime.pydantic": ["pydantic"],
+            "earthmetrictime.jinja2": ["jinja2"]}
 
 
 @pytest.mark.parametrize("name", CORE + sorted(OPTIONAL))
@@ -43,7 +44,7 @@ def test_readme_examples():
     """All pycon blocks run in one shared namespace, in order, like a reader following along."""
     sections = _readme_sections()
     assert len(sections) >= 5
-    needs = {"Adapters": ["numpy", "pandas"]}
+    needs = {"Adapters": ["numpy", "pandas"], "Frameworks": ["pydantic", "jinja2"]}
     globs = {}
     ran = 0
     for title, source in sections:
@@ -64,7 +65,7 @@ def test_core_imports_no_optional_dependency():
     import subprocess
     import sys
     code = ("import sys, earthmetrictime, earthmetrictime._cli, earthmetrictime.logging; "
-            "bad = [m for m in ('numpy','pandas','arrow','pendulum','dateutil') if m in sys.modules]; "
+            "bad = [m for m in ('numpy','pandas','arrow','pendulum','dateutil','pydantic','django','sqlalchemy','jinja2') if m in sys.modules]; "
             "print(bad); sys.exit(1 if bad else 0)")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert out.returncode == 0, out.stdout + out.stderr
