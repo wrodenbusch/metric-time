@@ -125,8 +125,11 @@ Official written-out forms (English), for 2026@346:
 | Week and weekday | "Thursday of week 50, 2026" |
 | Leap week | "leap Thursday 2026" — "the Thursday of the leap week" |
 
-Quarters are "Q1"–"Q4" or "the first"–"fourth quarter"; season names are not used (they are reversed
-in the southern hemisphere and do not align with the quarters). "Last" counts from the end: the last
+Quarters are "Q1"–"Q4" or "the first"–"fourth quarter" in formal use. For casual use the quarters
+may be called by season: Q1 Winter, Q2 Spring, Q3 Summer, Q4 Fall (or Autumn) — "the first Thursday
+of Spring 2026" is 2026@094. These are names for quarters, not astronomical seasons: Q2 begins near
+1 April, about ten days after the March equinox, and the offset varies by up to a week from year to
+year. The names follow the northern hemisphere; in contracts, schedules and software use Q1–Q4. "Last" counts from the end: the last
 Friday of a quarter is its 13th. Recurrences name a weekday and its ordinal: "every third Monday of
 the quarter" falls on the same day numbers (014, 105, 196, 287) every year.
 
