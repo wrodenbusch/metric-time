@@ -8,12 +8,13 @@ Verified on Linux x64 in the `mcr.microsoft.com/dotnet/sdk:8.0` container (SDK 8
 - `src/EarthMetricTime` for `netstandard2.0` and `net8.0`: 0 errors, 0 warnings.
 - `src/EarthMetricTime.NodaTime` (NodaTime 3.2.0) for `netstandard2.0` and `net8.0`: 0 errors, 0 warnings.
 - `dotnet pack -c Release` produced `EarthMetricTime.0.1.0.nupkg` and `EarthMetricTime.NodaTime.0.1.0.nupkg`.
-  The packages were not inspected, installed into another project, or published.
+  Their contents were listed with `unzip -l`: each contains `lib/net8.0/` and `lib/netstandard2.0/` (the assembly
+  and its XML documentation), the nuspec and `README.md`. They were not installed into another project or published.
 
 ## What was run
 
-`dotnet test` (Debug and Release): two xUnit projects, the same 38 tests each, **38 passed, 0 failed, 0 skipped** in both
-(re-run after the spec draft 3 change; `spec_version` `1.0-draft3` is asserted). `dotnet pack -c Release` was re-run
+`dotnet test` (Debug and Release): two xUnit projects, the same 41 tests each, **41 passed, 0 failed, 0 skipped** in both
+(re-run after the spec draft 5 change; `spec_version` `1.0-draft5` is asserted). `dotnet pack -c Release` was re-run
 and produced both packages.
 
 - `tests/EarthMetricTime.Tests` runs against the `net8.0` build of both libraries.
@@ -35,6 +36,8 @@ Both load the whole of `vectors/vectors.json` from the repository root. Counts, 
 | `years` | 863 | pass |
 | `plus_years` | 9 | pass in clamp mode; throw mode throws exactly on the clamped rows |
 | `durations` | 9 | pass (5 formats each) |
+| `spoken` (draft 4) | 1000 of 1000 | `EmtInstant.SpokenTime(millidays)` equals `text`; `ToSpoken()` equals it at the first and last nanosecond of that milliday; run under the `tr-TR` culture; every value 0–999 is covered |
+| `duration_roundtrip` (draft 5) | 200 of 200 (× 5 forms = 1000 checks) | `d18`, `d14`, `md15`, `ud12`, `d6` each format from `ns` to the given text, parse to `parsed_*` (the first four equal `ns`), and `format(parse(s)) == s`; `ParseTimeSpan`/`TryParseTimeSpan` on all 1000 against an expected tick count the test derives from the written digits |
 | `duration_ok` (draft 3) | 17 of 17 | `Parse`, `TryParse`, `ParseNanoseconds`, `TryParseNanoseconds` equal `ns` exactly (BigInteger); 16 rows also through `ParseTimeSpan`/`TryParseTimeSpan`; the one row `TimeSpan` cannot hold, `123456789.123456789d`, is asserted to throw `OverflowException` |
 | `duration_bad` (draft 3) | 20 | all rejected by every `TryParse*` (false) and `Parse*` (`FormatException`), also under 5 cultures |
 | `roundtrip` (draft 2) | 407 of 407, **0 skipped** | at 12, 14 and 18 digits: `ToStamp`/`ToMjd` equal `stampN`/`mjdN`; `Parse` of the stamp, MJD, restricted and URL forms equals `parsedN`; `format(parse(s), p) == s`; `time18` formats and parses to the row's nanosecond of day |
@@ -93,11 +96,15 @@ Reflection tests assert that no public member is named `Year` and that no public
 
 ## Not done / not verified
 
-- Duration parsing (draft 3): `TimeSpan` holds at most ±10 675 199 days at 100 ns, so the `TimeSpan` variant
-  truncates toward zero to the tick and cannot hold one `duration_ok` row (above); the `BigInteger` API holds
-  all of them. A formatted duration does not in general parse back to the same value: format and parse both
-  truncate toward zero (1 ns writes as `0.000000000000011574d`, which parses to 0 ns). `µd` is read but never
-  written. There is no JSON converter for `EmtDuration`.
+- Duration parsing (drafts 3 and 5): the result is the smallest magnitude inside the written interval, else
+  truncated toward zero, so a formatted duration re-formats to the same text and 14 fraction digits of a day are
+  lossless (asserted on the `durations` rows at 7 precisions × 3 units as well as on `duration_roundtrip`).
+  `TimeSpan` holds at most ±10 675 199 days at 100 ns: `ParseTimeSpan` applies the rule at the tick, from the
+  written digits, and cannot hold one `duration_ok` row (above); the `BigInteger` API holds all of them. On the
+  1000 `duration_roundtrip` strings the tick rule happens to give the same result as truncating the nanosecond
+  value, so the cases where the two differ (`0.0000011ud` is 1 tick, not 0) are covered only by hand-written
+  assertions. `µd` is read but never written. There is no JSON converter for `EmtDuration`.
+- The spoken form is English only; there is no parser for spoken text.
 - No `TypeConverter`, no Newtonsoft.Json converter, no EF Core value converter, no `ISpanParsable<T>`,
   no `IUtf8SpanFormattable`.
 - `ISpanFormattable.TryFormat` allocates a string internally; correctness tested, performance not measured.

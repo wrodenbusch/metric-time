@@ -88,10 +88,20 @@ Also implemented: `IFormattable`, `IEquatable<T>`, `IComparable<T>`, comparison 
 
 `EmtDuration.Parse("62.5md")` reads `-?DIGITS[.DIGITS](d|md|ud|µd)` strictly: no whitespace, no `+`, no leading
 zeros beyond a single `0`, at most 18 fraction digits, culture-independent. The result is exact signed
-nanoseconds (`EmtDuration.Nanoseconds`, a `BigInteger`; also `ParseNanoseconds`), truncated toward zero.
-`ParseTimeSpan` truncates further to the 100 ns tick and throws `OverflowException` beyond `TimeSpan`'s
-±10 675 199 days; `TryParseTimeSpan` returns false there. Formatting writes `ud`, never `µd`. Unlike a stamp, a
-formatted duration is a truncated reading: `Parse(d.ToString(...))` is never longer than `d` but may be shorter.
+nanoseconds (`EmtDuration.Nanoseconds`, a `BigInteger`; also `ParseNanoseconds`) found by the same rule as for
+instants, applied to the magnitude: the smallest magnitude inside the written interval, else truncated toward
+zero. So `Parse(d.ToString(unit, p)).ToString(unit, p)` is always the same text, and 14 fraction digits of a day
+(`d.ToString("d14", null)`) carry a nanosecond duration exactly. `ParseTimeSpan` applies the same rule at
+`TimeSpan`'s 100 ns tick, from the written digits (smallest whole-tick magnitude inside the interval, else
+truncated to the tick), and throws `OverflowException` beyond `TimeSpan`'s ±10 675 199 days; `TryParseTimeSpan`
+returns false there. `ToTimeSpan()` on an existing duration is a conversion and simply truncates toward zero.
+Formatting writes `ud`, never `µd`.
+
+### Spoken English
+
+`t.ToSpoken()` gives the time of day as it is said, `"five thirty-four E M T"` for `534emt`;
+`EmtInstant.SpokenTime(millidays)` does the same for a number 0–999 and throws outside that range. English only,
+independent of the current culture (`500` "five hundred", `505` "five oh five", `041` "zero forty-one").
 
 ### JSON
 

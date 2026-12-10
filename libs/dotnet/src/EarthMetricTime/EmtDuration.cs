@@ -59,10 +59,16 @@ namespace EarthMetricTime
         /// <summary>
         /// Strict parser for a written duration, <c>-?DIGITS[.DIGITS](d|md|ud|µd)</c>: <c>0.0625d</c>, <c>62.5md</c>,
         /// <c>10ud</c>, <c>-1.5d</c>. No whitespace, no <c>+</c>, no leading zeros beyond a single <c>0</c>, at most 18
-        /// fraction digits. The result is exact signed nanoseconds, truncated toward zero (the sign is applied after
-        /// truncation, so <c>-0d</c> is zero). Culture-independent.
+        /// fraction digits. The result is exact signed nanoseconds found by the same rule as for instants (SPEC §3,
+        /// draft 5), applied to the magnitude: the smallest whole-nanosecond magnitude inside the written interval, or,
+        /// if the interval holds none, the magnitude truncated toward zero. The sign is applied afterwards, so
+        /// <c>-0d</c> is zero. Consequently <c>Parse(d.ToString(unit, p)).ToString(unit, p)</c> is the same text, and 14
+        /// fraction digits of a day carry a nanosecond duration exactly. Culture-independent.
         /// </summary>
-        public static bool TryParse(string? s, out EmtDuration result)
+        public static bool TryParse(string? s, out EmtDuration result) => TryParseCore(s, 1, out result);
+
+        /// <summary>The parser at a chosen resolution: the result is a multiple of <paramref name="resolutionNs"/>.</summary>
+        private static bool TryParseCore(string? s, long resolutionNs, out EmtDuration result)
         {
             result = default;
             if (s is null) return false;
@@ -74,7 +80,8 @@ namespace EarthMetricTime
             string unit = m.Groups[4].Value;
             long perDay = unit == "d" ? 1 : unit == "md" ? 1_000 : 1_000_000;   // ud and µd
             BigInteger units = BigInteger.Parse(n + f, NumberStyles.None, CultureInfo.InvariantCulture);
-            BigInteger ns = units * BigD / (perDay * BigInteger.Pow(10, f.Length));   // non-negative: truncation = floor
+            // the magnitude names the interval [units, units + 1) / scale days: earliest inside it, else its floor
+            BigInteger ns = EmtInstant.Earliest(units, perDay * BigInteger.Pow(10, f.Length), resolutionNs);
             result = new EmtDuration(m.Groups[1].Length > 0 ? -ns : ns);
             return true;
         }
@@ -100,16 +107,28 @@ namespace EarthMetricTime
             return ok;
         }
 
-        /// <summary>Parses straight to a <see cref="TimeSpan"/>, truncated toward zero to the 100 ns tick.</summary>
+        /// <summary>
+        /// Parses straight to a <see cref="TimeSpan"/>, applying the same rule at TimeSpan's own resolution, computed
+        /// from the written digits: the smallest magnitude in whole 100 ns ticks inside the written interval, or, if
+        /// the interval holds no whole tick, the magnitude truncated toward zero to the tick. (This is what
+        /// <c>EmtInstant.ParseDateTimeOffset</c> does for instants. <c>Parse(s).ToTimeSpan()</c> would instead truncate
+        /// the nanosecond result and can be one tick shorter.)
+        /// </summary>
         /// <exception cref="FormatException">The string is not a duration.</exception>
         /// <exception cref="OverflowException">A valid duration beyond the range of TimeSpan (about ±10 675 199 days).</exception>
-        public static TimeSpan ParseTimeSpan(string s) => Parse(s).ToTimeSpan();
+        public static TimeSpan ParseTimeSpan(string s)
+        {
+            if (s is null) throw new ArgumentNullException(nameof(s));
+            if (!TryParseCore(s, 100, out EmtDuration d))
+                throw new FormatException("Not an Earth Metric Time duration: '" + s + "'.");
+            return d.ToTimeSpan();
+        }
 
         /// <summary>False when the string is not a duration <b>or</b> does not fit a TimeSpan.</summary>
         public static bool TryParseTimeSpan(string? s, out TimeSpan result)
         {
             result = default;
-            if (!TryParse(s, out EmtDuration d)) return false;
+            if (!TryParseCore(s, 100, out EmtDuration d)) return false;
             BigInteger ticks = d.Nanoseconds / 100;
             if (ticks < long.MinValue || ticks > long.MaxValue) return false;
             result = new TimeSpan((long)ticks);

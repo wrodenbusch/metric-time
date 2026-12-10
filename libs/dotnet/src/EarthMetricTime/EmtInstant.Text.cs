@@ -159,6 +159,38 @@ namespace EarthMetricTime
         }
 #endif
 
+        // ------------------------------------------------------------------ spoken English (SPEC §3, optional)
+
+        private static readonly string[] Ones =
+        {
+            "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+            "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+        };
+        private static readonly string[] Tens = { "", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety" };
+
+        /// <summary>
+        /// The English spoken form of a three-digit time: <c>534</c> is "five thirty-four E M T". The first digit as a
+        /// word, then the last two digits as a number; a final <c>00</c> is "hundred" (<c>000</c> "zero hundred"),
+        /// <c>0n</c> is "oh n" (<c>505</c> "five oh five"). The suffix is always said. English only, whatever the culture.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Not in 0–999.</exception>
+        public static string SpokenTime(int millidays)
+        {
+            if (millidays < 0 || millidays > 999)
+                throw new ArgumentOutOfRangeException(nameof(millidays), millidays, "Millidays must be between 0 and 999.");
+            int h = millidays / 100, r = millidays % 100;
+            string tail;
+            if (r == 0) tail = "hundred";
+            else if (r < 10) tail = "oh " + Ones[r];
+            else if (r < 20) tail = Ones[r];
+            else tail = Tens[r / 10] + (r % 10 != 0 ? "-" + Ones[r % 10] : string.Empty);
+            return Ones[h] + " " + tail + " E M T";
+        }
+
+        /// <summary>The spoken English form of this instant's time of day, truncated to the milliday like
+        /// <c>ToTime(3)</c>: "five thirty-four E M T". See <see cref="SpokenTime(int)"/>.</summary>
+        public string ToSpoken() => SpokenTime((int)(_nsOfDay / 86_400_000_000L));
+
         // ------------------------------------------------------------------ parsing (strict)
 
         /// <summary>
@@ -167,7 +199,7 @@ namespace EarthMetricTime
         /// if the interval is narrower than the resolution and contains none, the floor of its start at that resolution.
         /// With resolution 1 this is <c>_earliest</c> of the reference implementation.
         /// </summary>
-        private static BigInteger Earliest(BigInteger units, BigInteger scale, long resolutionNs)
+        internal static BigInteger Earliest(BigInteger units, BigInteger scale, long resolutionNs)
         {
             BigInteger den = scale * resolutionNs;
             BigInteger floor = EmtCalendar.FloorDiv(units * BigD, den, out BigInteger rem);
