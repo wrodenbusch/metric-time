@@ -5,7 +5,10 @@ Built and tested on Linux, 2026-12-10, entirely in Docker (`gradle:9.9.3-jdk21`;
 host. An emulator **was** possible: `/dev/kvm` is usable from an unprivileged container when the
 container is given the device and its group (no `--privileged`, no added capabilities), so the phone app,
 the watch app, the tile and the watch face were also run on real system images. The host clock was never
-touched; the only device settings changed were the emulators' own time zone and battery state.
+touched; the only device settings changed were the emulators' own time zone and battery state. Every
+surface shows weeks and quarters counted from 1 (spec draft 6): `Thursday · week 50 · Q4` on the phone,
+`Thu · W50 · Q4` on the watch, and the clock and converter screens also write the day out as
+"the 11th Thursday of Q4 2026".
 
 ## Verified — what was run and what passed
 
@@ -13,9 +16,9 @@ touched; the only device settings changed were the emulators' own time zone and 
 |---|---|---|
 | Debug APKs: `app`, `wear`, `watchface` | `tools/dgradle assembleDebug` | built |
 | Unsigned release APKs (R8 on) | `tools/dgradle :app:assembleRelease :wear:assembleRelease :watchface:assembleRelease` | built; never installed |
-| Lint, all four modules | `tools/dgradle lintDebug` | 0 errors; 17 warnings (see below) |
+| Lint, all four modules | `tools/dgradle lintDebug` | 0 errors; 20 warnings (see below) |
 | `face` unit tests (spoken forms against all 1 000 `spoken` vectors) | `tools/dgradle :face:testDebugUnitTest` | 5 pass |
-| `app` unit tests (JVM + Robolectric, SDK 36) | `tools/dgradle :app:testDebugUnitTest` | 30 pass |
+| `app` unit tests (JVM + Robolectric, SDK 36) | `tools/dgradle :app:testDebugUnitTest` | 31 pass |
 | `wear` unit tests (Robolectric, SDK 36) | `tools/dgradle :wear:testDebugUnitTest` | 10 pass |
 | Continuous integration | `.github/workflows/android.yml` | all of the above plus a phone-emulator check, on every push; see the Actions tab |
 | Watch face arithmetic | `python3 watchface/tools/gen_watchface.py --check` | 14 784 evaluations agree with `reference/emt_ref.py` |
@@ -32,12 +35,14 @@ What the unit tests cover:
   next daylight-saving change, reminder occurrence arithmetic across a year end, reminder storage.
 - **Android behaviour (Robolectric):** the merged manifest requests no network permission and nothing
   beyond the documented set; resource colours equal the shared palette in day and night; the clock
-  widget's accessibility text is "five thirty-four E M T"; the date widget's text and leap-week line; the
+  widget's accessibility text is "five thirty-four E M T"; the date widget's text and spoken description, including the leap week; on every day of 2025 and
+  2026 the calendar line equals the library's display words and the short line uses `W`/`Q` counted
+  from 1; the
   widget tick is an `RTC` (non-wakeup) alarm at exactly the next reading change, falls back to the next
   centiday without exact alarms, and nothing is scheduled with no widgets; a reminder is scheduled at
   the right millisecond, posts its notification and reschedules.
 - **Accessibility semantics (Compose test):** the clock screen exposes "five thirty-four E M T",
-  "2026 at day 346, five thirty-four E M T" and a description of the dial.
+  "2026 at day 346, five thirty-four E M T", "Thursday, week 50, quarter 4" and a description of the dial.
 - **Wear:** no permissions at all; short text `534`, long text `2026@346.534`, ranged value 0.534 of
   0–1; a 60-entry timeline with contiguous 86.4 s intervals, correct across midnight, and a dash as the
   out-of-data fallback; the tile timeline (30 entries plus a reading-less default, 20-minute freshness).
@@ -62,15 +67,15 @@ were changed. All on 2026-12-10, unix day 20797 (`2026@346`).
 
 | Capture | Device state | Expected | Shown |
 |---|---|---|---|
-| `watchface-America-New_York` | local 2026-12-10 04:07 EST | `.380` | `.380`, `2026@346`, `Thu · w49 · q3` |
-| `watchface-Pacific-Honolulu` | local 2026-12-**09** 23:07 HST | `.380`, UTC date | `.380`, `2026@346`, `Thu · w49 · q3` |
-| `watchface-Asia-Kolkata` | local 2026-12-10 14:37 IST (+5:30) | `.380` | `.380`, `2026@346`, `Thu · w49 · q3` |
-| `watchface-rollover-1-before` / `-2-after` | 3.9 s before / 3.4 s after a milliday boundary | `.380` → `.381` | `.380` → `.381` |
-| `watchface-ambient` | ambient mode | two digits | `.38`, outline ring |
-| `complications` (probe face) | — | `.381` | short `381` · `emt`; long `2026@346.381` · `Thu · w49 · q3`; ranged `0.381` of 0 to 1 |
-| `complications-rollover-1-before` / `-2-after` / `-3-later` | 3.9 s before / 3.4 s after / 28.7 s after a boundary | `.381` → `.382` | `381` → `382` → `382` in all three slots |
-| `watch-app` | — | `.382` | `.382`, `2026@346`, `Thu · w49 · q3`, `14:40 local` |
-| `tile` | added via the system debug interface, shown by the system tile renderer | `.382` | `.382`, `2026@346`, `Thu · w49 · q3` |
+| `watchface-America-New_York` | local 2026-12-10 16:24 EST | `.891` | `.891`, `2026@346`, `Thu · W50 · Q4` |
+| `watchface-Pacific-Honolulu` | local 2026-12-10 11:24 HST | `.892` | `.892`, `2026@346`, `Thu · W50 · Q4` |
+| `watchface-Asia-Kolkata` | local 2026-12-**11** 02:54 IST (+5:30) | `.892`, UTC date | `.892`, `2026@346`, `Thu · W50 · Q4` |
+| `watchface-rollover-1-before` / `-2-after` | 3.9 s before / 3.4 s after a milliday boundary | `.892` → `.893` | `.892` → `.893` |
+| `watchface-ambient` | ambient mode | two digits | `.89`, outline ring |
+| `complications` (probe face) | — | `.893` | short `893` · `emt`; long `2026@346.893` · `Thu · W50 · Q4`; ranged `0.893` of 0 to 1 |
+| `complications-rollover-1-before` / `-2-after` / `-3-later` | 3.9 s before / 3.4 s after / 28.7 s after a boundary | `.893` → `.894` | `893` → `894` → `894` in all three slots |
+| `watch-app` | — | `.894` | `.894`, `2026@346`, `Thu · W50 · Q4`, `02:58 local` (Kolkata) |
+| `tile` | added via the system debug interface, shown by the system tile renderer | `.894` | `.894`, `2026@346`, `Thu · W50 · Q4` |
 
 Crashes in the log: 0. The watch face was loaded by the system's declarative watch-face runtime with no
 error in the log. The complication was shown through `tools/emulator/complication-probe`, a test-only
@@ -87,21 +92,22 @@ capture was not kept. This is stated in the README and in the data source's docu
 
 | Capture | What was done | Expected | Shown |
 |---|---|---|---|
-| `clock` | app opened, zone New York | `.374` | `.374`, `2026@346.374`, local 03:59, UTC−05:00 |
-| `clock-rollover-1-before` / `-2-after` | 3.9 s before / 3.5 s after a boundary | `.374` → `.375` | `.374` → `.375` (face and stamp) |
-| `widget-pin-dialog-clock`, `-date` | the app's "Add the … widget" buttons | launcher's dialog with a real preview | clock preview shows `.534`; date preview shows `2026@346` and the calendar line |
-| `widgets-on-launcher` | "Add to home screen" tapped for both | `.375` | clock widgets `.375`; date widgets `2026@346`, `Thursday · week 49 · quarter 3` |
-| `widgets-rollover-1-before` / `-2-after` | 3.9 s before / 5.9 s after a boundary, on the home screen | `.375` → `.376` | `.375` → `.376` |
-| `reminder-set` | reminder for `379emt` entered through the UI | — | listed as `379emt`, "04:05 your time, next 2026@346", on |
-| `reminder-fired` | waited; notification shade opened 9.1 s after `.379` began | a notification | "Earth Metric Time · now — 379emt — 04:05 your time" |
+| `clock` | app opened, zone New York | `.895` | `.895`, `2026@346.895`, `Thursday · week 50 · Q4`, "the 11th Thursday of Q4 2026", local 16:29, UTC−05:00 |
+| `clock-rollover-1-before` / `-2-after` | 3.9 s before / 3.7 s after a boundary | `.895` → `.896` | `.895` → `.896` (face and stamp) |
+| `widget-pin-dialog-clock`, `-date` | the app's "Add the … widget" buttons | launcher's dialog with a real preview | clock preview shows `.534`; date preview shows `2026@346` and `Thursday · week 50 · Q4` |
+| `widgets-on-launcher` | "Add to home screen" tapped for both | `.896` | clock widgets `.896`; date widgets `2026@346`, `Thursday · week 50 · Q4` |
+| `widgets-rollover-1-before` / `-2-after` | 3.9 s before / 5.9 s after a boundary, on the home screen | `.896` → `.897` | `.896` → `.897` |
+| `reminder-set` | reminder for `900emt` entered through the UI | — | listed as `900emt`, "16:36 your time, next 2026@346", on |
+| `reminder-fired` | waited; notification shade opened 9.1 s after `.900` began | a notification | "Earth Metric Time · now — 900emt — 16:36 your time" |
 
-Crashes in the log: 0 (printed by the corrected script). The emulator kept its state from the earlier
-run, so the launcher shows two clock and two date widgets (all four ticked), and the reminders list
-also shows the earlier `367emt` reminder, which had fired in that run and now reads "next 2026@347":
-`dumpsys alarm` showed it re-armed as `RTC_WAKEUP`, `window=0`, for 2026-12-11 03:48:28.800 — the
-next-day re-arm, observed on a device. The same dump showed the widget tick as `type=RTC` (non-wakeup),
-`window=0`, `exactAllowReason=policy_permission`, due exactly at the start of the next milliday, and the
-new reminder as `RTC_WAKEUP`, `window=0`, due at 04:05:45.600, exactly the start of `.379`.
+Crashes in the log: 0. The emulator kept its state from earlier runs, so the launcher shows two clock
+and three date widgets (all ticked), and the reminders list also shows the earlier `367emt` and
+`379emt` reminders, now reading "next 2026@347". `dumpsys alarm` showed the widget tick as `type=RTC`
+(non-wakeup), `window=0`, `exactAllowReason=policy_permission`, due exactly at the start of the next
+milliday (16:33:07.200 local), the new reminder as `RTC_WAKEUP`, `window=0`, due at 16:36:00.000,
+exactly the start of `.900`, and the `367emt` reminder re-armed for 2026-12-11 03:48:28.800 — the
+next-day re-arm, observed on a device. These runs (wear, then phone) were on 2026-12-10 between about
+21:24 and 21:36 UTC; the earlier runs this file used to describe showed the old 0-based labels.
 
 **In CI** (GitHub's Ubuntu runners provide KVM): `tools/emulator/phone-ci.sh` boots an Android 16
 emulator on every push, reads the stamp off the screen, requires it to equal the reference
@@ -152,7 +158,7 @@ screen; the Android screens have).
 - Stamps are monospace, medium weight, primary colour, verbatim (they were light sans with a grey `@`).
 - Small labels are semibold, tracked, tertiary; the local-time heading reads `YOUR TIME`.
 - Launcher icon: night-ink ground, accent line and point (it was paper).
-- Words: same spoken forms (the specification's), same calendar line `Thursday · week 49 · quarter 3`.
+- Words: same spoken forms (the specification's), same calendar line `Thursday · week 50 · Q4` (weeks and quarters counted from 1).
 
 **Still different — open design decisions for the owner, not guessed at:**
 
@@ -178,15 +184,16 @@ screen; the Android screens have).
    three digits, or two when exact alarms are unavailable. The Wear tile and complication do fall back
    to a reading-less face when their timeline runs out. Apple also has a separate two-digit "calm"
    widget; Android does not.
-9. **Widget content.** Apple's small widget carries label, reading, day line, date and `Thu · W49 · Q3`.
-   Android's clock widget is the ring and reading only; the date is a second widget. Apple writes
-   `W49 · Q3`, Android `w49 · q3` on small surfaces.
+9. **Widget content.** Apple's small widget carries label, reading, day line, date and `Thu · W50 · Q4`.
+   Android's clock widget is the ring and reading only; the date is a second widget. Both now write
+   `W50 · Q4` on small surfaces.
 10. **Platform limits on Android.** The Wear tile and the watch face still draw the point as a glyph and
     the date in the system sans, because their layout languages offer no baseline-aligned disc or
     monospace family that was verified here.
 11. **Screen-reader sentence.** Apple reads the whole face as one sentence ("five thirty-four E M T.
-    Thursday, day 346 of 2026, week 49, quarter 3."). Android exposes the reading, the stamp ("2026 at
-    day 346, five thirty-four E M T") and the calendar line as separate items.
+    Thursday, day 346 of 2026, week 50, quarter 4."). Android exposes the reading, the stamp ("2026 at
+    day 346, five thirty-four E M T") and the calendar line ("Thursday, week 50, quarter 4") as
+    separate items.
 
 ## Never executed — treat as unverified
 
@@ -210,12 +217,14 @@ screen; the Android screens have).
 
 ## Known rough edges
 
-- Lint warnings (17): string formats that could be plurals (4), attributes that only take effect on
+- Lint warnings (20): a newer Android Gradle Plugin is available (2, new since the last run, not acted
+  on), Compose state autoboxing suggestions (2), string formats that could be plurals (4), attributes that only take effect on
   newer Android versions — `targetCellWidth/Height`, `previewLayout`, `textFontWeight` (7),
   `SharedPreferences.edit` KTX suggestions (3), `allowBackup` deprecation on wear (1), `watch_face_info`
   reported unused and resource shrinking off in the watch-face module (2, both required by the format).
+  (Exact per-module counts: app 13 + 2 hints, face 2, watchface 2, wear 3.)
 - The widget's ring bitmap keeps its colours until the next tick after a light/dark switch (≤ 86.4 s).
 - The debug watch APK is 40 MB because it bundles the tile renderer for JVM screenshots; release is 2.2 MB.
 - The wear app and the phone app share the application id `com.earthmetrictime.app`; the watch face is
   `com.earthmetrictime.app.watchface`.
-- Licence: none chosen by the owner. No licence file is included and the manifests carry no licence field.
+- Licence: MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE` in this directory). The manifests carry no licence field (Android has none).

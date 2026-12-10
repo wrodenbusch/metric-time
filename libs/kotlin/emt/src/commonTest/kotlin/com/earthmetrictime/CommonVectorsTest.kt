@@ -6,6 +6,8 @@ import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlin.test.Test
@@ -34,7 +36,8 @@ class CommonVectorsTest {
     fun fileHasExactlyTheSectionsThisSuiteCovers() {
         assertEquals(
             setOf("spec_version", "notes", "instants", "parse_ok", "parse_bad", "parse_url_ok", "time_ok", "time_bad",
-                "years", "plus_years", "durations", "roundtrip", "duration_ok", "duration_bad", "duration_roundtrip", "spoken"),
+                "years", "plus_years", "durations", "roundtrip", "duration_ok", "duration_bad", "duration_roundtrip",
+                "words", "words_bad", "recur_quarter", "recur_year", "next_quarterly", "spoken"),
             vectors.keys,
         )
     }
@@ -159,5 +162,75 @@ class CommonVectorsTest {
         val rows = rows("spoken")
         assertEquals(1000, rows.size)
         for (r in rows) assertEquals(r.s("text"), EmtInstant.spokenTime(r.i("millidays")))
+    }
+
+    @Test
+    fun words() {
+        val rows = rows("words")
+        assertEquals(377, rows.size)
+        for (r in rows) {
+            val y = r.i("week_year")
+            val d = r.s("day").substringAfterLast(' ').toInt()
+            val id = r.s("day")
+            val l = EmtWords.labels(y, d)
+            assertEquals(r.i("iso_week"), l.isoWeek, id)
+            assertEquals(r.i("iso_weekday"), l.isoWeekday, id)
+            assertEquals(r.getValue("quarter_number").jsonPrimitive.intOrNull, l.quarterNumber, id)
+            assertEquals(r.getValue("week_of_quarter").jsonPrimitive.intOrNull, l.weekOfQuarter, id)
+            assertEquals(r.s("weekday_name"), l.weekdayName, id)
+            assertEquals(r.b("leap_week"), l.isLeapWeek, id)
+            if (r.getValue("quarter_number") is JsonNull) assertEquals(true, l.isLeapWeek, id)
+            // the same labels through the instant
+            val t = EmtInstant.of(y, d, 12_345L)
+            assertEquals(l, t.labels(), id)
+            assertEquals(l.isoWeek, t.isoWeek, id)
+            assertEquals(l.isoWeekday, t.isoWeekday, id)
+            assertEquals(l.quarterNumber, t.quarterNumber, id)
+            assertEquals(l.weekOfQuarter, t.weekOfQuarter, id)
+            assertEquals(l.weekdayName, t.weekdayName, id)
+            for ((key, style) in listOf("day" to WordsStyle.DAY, "quarter" to WordsStyle.QUARTER,
+                "season" to WordsStyle.SEASON, "year" to WordsStyle.YEAR, "week" to WordsStyle.WEEK,
+                "display" to WordsStyle.DISPLAY)) {
+                val text = r.s(key)
+                assertEquals(text, EmtWords.format(y, d, style), "$id $key")
+                assertEquals(text, t.words(style), "$id $key")
+                if (style != WordsStyle.DISPLAY) {
+                    val back = EmtWords.parse(text)
+                    assertEquals(y, back.weekYear, text)
+                    assertEquals(d, back.day, text)
+                    assertEquals(0L, back.nsOfDay, text)
+                    assertEquals(back, EmtInstant.parseWords(text), text)
+                }
+            }
+            if (r.s("season").contains(" of Fall ")) {
+                assertEquals(EmtWords.parse(r.s("season")), EmtWords.parse(r.s("season").replace(" of Fall ", " of Autumn ")))
+            }
+        }
+        val bad = strings("words_bad")
+        assertEquals(17, bad.size)
+        for (s in bad) {
+            assertFailsWith<IllegalArgumentException>("should reject \"$s\"") { EmtWords.parse(s) }
+            assertNull(EmtWords.parseOrNull(s), s)
+        }
+    }
+
+    @Test
+    fun recurrences() {
+        val q = rows("recur_quarter")
+        assertEquals(60, q.size)
+        for (r in q) {
+            assertEquals(r.i("day"), EmtCalendar.nthWeekdayOfQuarter(r.i("week_year"), r.i("quarter_number"), r.i("n"), r.i("iso_weekday")), r.toString())
+        }
+        val y = rows("recur_year")
+        assertEquals(25, y.size)
+        for (r in y) {
+            assertEquals(r.i("day"), EmtCalendar.nthWeekdayOfYear(r.i("week_year"), r.i("n"), r.i("iso_weekday")), r.toString())
+        }
+        val next = rows("next_quarterly")
+        assertEquals(60, next.size)
+        for (r in next) {
+            val after = EmtInstant.ofUnixNanosString(r.s("after_unix_ns"))
+            assertEquals(r.s("next_unix_ns"), after.nextQuarterly(r.i("n"), r.i("iso_weekday")).toUnixNanosString(), r.toString())
+        }
     }
 }

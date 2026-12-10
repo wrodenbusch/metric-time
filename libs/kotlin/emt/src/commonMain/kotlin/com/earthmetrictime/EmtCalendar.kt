@@ -19,7 +19,11 @@ public object EmtCalendar {
     /** Largest magnitude of week-year this library accepts. */
     public const val MAX_WEEK_YEAR: Int = 999_999_999
 
-    internal const val MAX_UNIX_DAY: Long = 365_250_000_000L
+    /** Last unix day of week-year [MAX_WEEK_YEAR], so every accepted instant formats as a parseable stamp. */
+    internal val MAX_UNIX_DAY: Long = yearStart(MAX_WEEK_YEAR + 1) - 1
+
+    /** Day 0 of week-year −[MAX_WEEK_YEAR]. */
+    internal val MIN_UNIX_DAY: Long = yearStart(-MAX_WEEK_YEAR)
 
     /** Days since 1970-01-01 of a proleptic Gregorian date. */
     public fun daysFromCivil(gregorianYear: Long, month: Int, dayOfMonth: Int): Long {
@@ -58,6 +62,32 @@ public object EmtCalendar {
 
     /** True when the week-year has a leap week (371 days). */
     public fun isLongYear(weekYear: Int): Boolean = yearLength(weekYear) == 371
+
+    /**
+     * Day number of the [n]th weekday [isoWeekday] (1 = Monday … 7 = Sunday) of quarter
+     * [quarterNumber] (1–4) of [weekYear]. [n] is 1–13, or −1…−13 counting from the end of the
+     * quarter (−1 is the last, which is the 13th). "Every third Monday of the quarter" falls on
+     * days 014, 105, 196 and 287 in every week-year. Throws [EmtRangeException] out of range.
+     */
+    public fun nthWeekdayOfQuarter(weekYear: Int, quarterNumber: Int, n: Int, isoWeekday: Int): Int {
+        if (quarterNumber !in 1..4 || isoWeekday !in 1..7 || n == 0 || n !in -13..13) {
+            throw EmtRangeException("out of range")
+        }
+        val week = if (n > 0) n - 1 else 13 + n
+        return (quarterNumber - 1) * 91 + week * 7 + isoWeekday - 1
+    }
+
+    /**
+     * Day number of the [n]th weekday [isoWeekday] (1 = Monday) of [weekYear]. [n] is 1…52 (53 in a
+     * long year), or negative counting from the end. For n > 0 it equals the ISO week number.
+     * Throws [EmtRangeException] out of range.
+     */
+    public fun nthWeekdayOfYear(weekYear: Int, n: Int, isoWeekday: Int): Int {
+        val weeks = yearLength(weekYear) / 7
+        if (isoWeekday !in 1..7 || n == 0 || n !in -weeks..weeks) throw EmtRangeException("out of range")
+        val week = if (n > 0) n - 1 else weeks + n
+        return week * 7 + isoWeekday - 1
+    }
 
     /** The week-year that contains a unix day. */
     public fun weekYearOfUnixDay(unixDay: Long): Int {

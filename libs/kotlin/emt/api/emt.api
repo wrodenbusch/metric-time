@@ -1,0 +1,257 @@
+public final class com/earthmetrictime/EmtCalendar {
+	public static final field INSTANCE Lcom/earthmetrictime/EmtCalendar;
+	public static final field MAX_WEEK_YEAR I
+	public final fun civilYearOfUnixDay (J)J
+	public final fun daysFromCivil (JII)J
+	public final fun isLongYear (I)Z
+	public final fun nthWeekdayOfQuarter (IIII)I
+	public final fun nthWeekdayOfYear (III)I
+	public final fun weekYearOfUnixDay (J)I
+	public final fun weekdayOfUnixDay (J)I
+	public final fun yearLength (I)I
+	public final fun yearStart (I)J
+}
+
+public final class com/earthmetrictime/EmtCalendarKt {
+	public static final field MAX_FRACTION_DIGITS I
+	public static final field MJD_UNIX_EPOCH J
+	public static final field NS_PER_DAY J
+}
+
+public final class com/earthmetrictime/EmtDuration {
+	public static final field INSTANCE Lcom/earthmetrictime/EmtDuration;
+	public final fun format (JLcom/earthmetrictime/EmtUnit;I)Ljava/lang/String;
+	public static synthetic fun format$default (Lcom/earthmetrictime/EmtDuration;JLcom/earthmetrictime/EmtUnit;IILjava/lang/Object;)Ljava/lang/String;
+	public final fun millidaysToNanos (J)J
+	public final fun parse (Ljava/lang/String;)Lcom/earthmetrictime/EmtSpan;
+	public final fun parseOrNull (Ljava/lang/String;)Lcom/earthmetrictime/EmtSpan;
+}
+
+public final class com/earthmetrictime/EmtDurationKt {
+	public static final fun toEmtString-KLykuaI (JLcom/earthmetrictime/EmtUnit;I)Ljava/lang/String;
+	public static synthetic fun toEmtString-KLykuaI$default (JLcom/earthmetrictime/EmtUnit;IILjava/lang/Object;)Ljava/lang/String;
+}
+
+public final class com/earthmetrictime/EmtFormatException : java/lang/IllegalArgumentException {
+	public fun <init> (Ljava/lang/String;)V
+}
+
+public final class com/earthmetrictime/EmtInstant : java/lang/Comparable {
+	public static final field Companion Lcom/earthmetrictime/EmtInstant$Companion;
+	public static final field NS_PER_MILLIDAY J
+	public final fun atStartOfDay ()Lcom/earthmetrictime/EmtInstant;
+	public fun compareTo (Lcom/earthmetrictime/EmtInstant;)I
+	public synthetic fun compareTo (Ljava/lang/Object;)I
+	public final fun daysUntil (Lcom/earthmetrictime/EmtInstant;)J
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun formatClock (I)Ljava/lang/String;
+	public static synthetic fun formatClock$default (Lcom/earthmetrictime/EmtInstant;IILjava/lang/Object;)Ljava/lang/String;
+	public static final fun formatClockOfDay (JI)Ljava/lang/String;
+	public final fun formatDate ()Ljava/lang/String;
+	public final fun formatMjd (I)Ljava/lang/String;
+	public static synthetic fun formatMjd$default (Lcom/earthmetrictime/EmtInstant;IILjava/lang/Object;)Ljava/lang/String;
+	public final fun formatRestricted (I)Ljava/lang/String;
+	public static synthetic fun formatRestricted$default (Lcom/earthmetrictime/EmtInstant;IILjava/lang/Object;)Ljava/lang/String;
+	public final fun formatShort (I)Ljava/lang/String;
+	public static synthetic fun formatShort$default (Lcom/earthmetrictime/EmtInstant;IILjava/lang/Object;)Ljava/lang/String;
+	public final fun formatStamp (I)Ljava/lang/String;
+	public static synthetic fun formatStamp$default (Lcom/earthmetrictime/EmtInstant;IILjava/lang/Object;)Ljava/lang/String;
+	public final fun formatTime (I)Ljava/lang/String;
+	public static synthetic fun formatTime$default (Lcom/earthmetrictime/EmtInstant;IILjava/lang/Object;)Ljava/lang/String;
+	public static final fun formatTimeOfDay (JI)Ljava/lang/String;
+	public final fun formatUrl (I)Ljava/lang/String;
+	public static synthetic fun formatUrl$default (Lcom/earthmetrictime/EmtInstant;IILjava/lang/Object;)Ljava/lang/String;
+	public final fun getDay ()I
+	public final fun getEpochSeconds ()J
+	public final fun getIsoWeek ()I
+	public final fun getIsoWeekday ()I
+	public final fun getMillidays ()I
+	public final fun getMjdDay ()J
+	public final fun getNanoOfSecond ()I
+	public final fun getNsOfDay ()J
+	public final fun getQuarter ()I
+	public final fun getQuarterNumber ()Ljava/lang/Integer;
+	public final fun getUnixDay ()J
+	public final fun getWeek ()I
+	public final fun getWeekOfQuarter ()Ljava/lang/Integer;
+	public final fun getWeekYear ()I
+	public final fun getWeekday ()I
+	public final fun getWeekdayName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun isLeapWeek ()Z
+	public final fun isLongYear ()Z
+	public final fun labels ()Lcom/earthmetrictime/EmtLabels;
+	public final fun minus-5sfh64U (Lcom/earthmetrictime/EmtInstant;)J
+	public final fun minus-LRDsOJo (J)Lcom/earthmetrictime/EmtInstant;
+	public final fun nanosUntil (Lcom/earthmetrictime/EmtInstant;)J
+	public final fun nextQuarterly (II)Lcom/earthmetrictime/EmtInstant;
+	public final fun nextReadingChange (I)Lcom/earthmetrictime/EmtInstant;
+	public static final fun now ()Lcom/earthmetrictime/EmtInstant;
+	public static final fun of (IIJ)Lcom/earthmetrictime/EmtInstant;
+	public static final fun ofEpochMillis (J)Lcom/earthmetrictime/EmtInstant;
+	public static final fun ofEpochSeconds (JJ)Lcom/earthmetrictime/EmtInstant;
+	public static final fun ofUnixDay (JJ)Lcom/earthmetrictime/EmtInstant;
+	public static final fun ofUnixNanos (J)Lcom/earthmetrictime/EmtInstant;
+	public static final fun ofUnixNanosString (Ljava/lang/String;)Lcom/earthmetrictime/EmtInstant;
+	public static final fun parse (Ljava/lang/String;)Lcom/earthmetrictime/EmtInstant;
+	public static final fun parseOrNull (Ljava/lang/String;)Lcom/earthmetrictime/EmtInstant;
+	public static final fun parseTimeOfDay (Ljava/lang/String;)J
+	public static final fun parseTimeOfDayOrNull (Ljava/lang/String;)Ljava/lang/Long;
+	public static final fun parseUrl (Ljava/lang/String;)Lcom/earthmetrictime/EmtInstant;
+	public static final fun parseWords (Ljava/lang/String;)Lcom/earthmetrictime/EmtInstant;
+	public final fun plus-LRDsOJo (J)Lcom/earthmetrictime/EmtInstant;
+	public final fun plusDays (J)Lcom/earthmetrictime/EmtInstant;
+	public final fun plusMillidays (J)Lcom/earthmetrictime/EmtInstant;
+	public final fun plusNanos (J)Lcom/earthmetrictime/EmtInstant;
+	public final fun plusWeeks (J)Lcom/earthmetrictime/EmtInstant;
+	public final fun plusYears (ILcom/earthmetrictime/YearOverflow;)Lcom/earthmetrictime/EmtInstant;
+	public static synthetic fun plusYears$default (Lcom/earthmetrictime/EmtInstant;ILcom/earthmetrictime/YearOverflow;ILjava/lang/Object;)Lcom/earthmetrictime/EmtInstant;
+	public final fun spokenTime ()Ljava/lang/String;
+	public static final fun spokenTime (I)Ljava/lang/String;
+	public final fun toEpochMillis ()J
+	public fun toString ()Ljava/lang/String;
+	public final fun toUnixNanos ()J
+	public final fun toUnixNanosOrNull ()Ljava/lang/Long;
+	public final fun toUnixNanosString ()Ljava/lang/String;
+	public final fun truncatedTo (I)Lcom/earthmetrictime/EmtInstant;
+	public final fun withNsOfDay (J)Lcom/earthmetrictime/EmtInstant;
+	public final fun words (Lcom/earthmetrictime/WordsStyle;)Ljava/lang/String;
+	public static synthetic fun words$default (Lcom/earthmetrictime/EmtInstant;Lcom/earthmetrictime/WordsStyle;ILjava/lang/Object;)Ljava/lang/String;
+}
+
+public final class com/earthmetrictime/EmtInstant$Companion {
+	public final fun formatClockOfDay (JI)Ljava/lang/String;
+	public static synthetic fun formatClockOfDay$default (Lcom/earthmetrictime/EmtInstant$Companion;JIILjava/lang/Object;)Ljava/lang/String;
+	public final fun formatTimeOfDay (JI)Ljava/lang/String;
+	public static synthetic fun formatTimeOfDay$default (Lcom/earthmetrictime/EmtInstant$Companion;JIILjava/lang/Object;)Ljava/lang/String;
+	public final fun getUNIX_EPOCH ()Lcom/earthmetrictime/EmtInstant;
+	public final fun now ()Lcom/earthmetrictime/EmtInstant;
+	public final fun of (IIJ)Lcom/earthmetrictime/EmtInstant;
+	public static synthetic fun of$default (Lcom/earthmetrictime/EmtInstant$Companion;IIJILjava/lang/Object;)Lcom/earthmetrictime/EmtInstant;
+	public final fun ofEpochMillis (J)Lcom/earthmetrictime/EmtInstant;
+	public final fun ofEpochSeconds (JJ)Lcom/earthmetrictime/EmtInstant;
+	public static synthetic fun ofEpochSeconds$default (Lcom/earthmetrictime/EmtInstant$Companion;JJILjava/lang/Object;)Lcom/earthmetrictime/EmtInstant;
+	public final fun ofUnixDay (JJ)Lcom/earthmetrictime/EmtInstant;
+	public static synthetic fun ofUnixDay$default (Lcom/earthmetrictime/EmtInstant$Companion;JJILjava/lang/Object;)Lcom/earthmetrictime/EmtInstant;
+	public final fun ofUnixNanos (J)Lcom/earthmetrictime/EmtInstant;
+	public final fun ofUnixNanosString (Ljava/lang/String;)Lcom/earthmetrictime/EmtInstant;
+	public final fun parse (Ljava/lang/String;)Lcom/earthmetrictime/EmtInstant;
+	public final fun parseOrNull (Ljava/lang/String;)Lcom/earthmetrictime/EmtInstant;
+	public final fun parseTimeOfDay (Ljava/lang/String;)J
+	public final fun parseTimeOfDayOrNull (Ljava/lang/String;)Ljava/lang/Long;
+	public final fun parseUrl (Ljava/lang/String;)Lcom/earthmetrictime/EmtInstant;
+	public final fun parseWords (Ljava/lang/String;)Lcom/earthmetrictime/EmtInstant;
+	public final fun spokenTime (I)Ljava/lang/String;
+}
+
+public final class com/earthmetrictime/EmtJavaTime {
+	public static final fun atZone (Lcom/earthmetrictime/EmtInstant;Ljava/time/ZoneId;)Ljava/time/ZonedDateTime;
+	public static final fun durationUntil (Lcom/earthmetrictime/EmtInstant;Lcom/earthmetrictime/EmtInstant;)Ljava/time/Duration;
+	public static final fun emtInstant (Ljava/time/Clock;)Lcom/earthmetrictime/EmtInstant;
+	public static final fun plus (Lcom/earthmetrictime/EmtInstant;Ljava/time/Duration;)Lcom/earthmetrictime/EmtInstant;
+	public static final fun toEmtInstant (Ljava/time/Instant;)Lcom/earthmetrictime/EmtInstant;
+	public static final fun toEmtInstant (Ljava/time/OffsetDateTime;)Lcom/earthmetrictime/EmtInstant;
+	public static final fun toEmtInstant (Ljava/time/ZonedDateTime;)Lcom/earthmetrictime/EmtInstant;
+	public static final fun toEmtSpan (Ljava/time/Duration;)Lcom/earthmetrictime/EmtSpan;
+	public static final fun toEmtString (Ljava/time/Duration;Lcom/earthmetrictime/EmtUnit;I)Ljava/lang/String;
+	public static synthetic fun toEmtString$default (Ljava/time/Duration;Lcom/earthmetrictime/EmtUnit;IILjava/lang/Object;)Ljava/lang/String;
+	public static final fun toJavaInstant (Lcom/earthmetrictime/EmtInstant;)Ljava/time/Instant;
+}
+
+public final class com/earthmetrictime/EmtLabels {
+	public fun <init> (IILjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Z)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()Ljava/lang/Integer;
+	public final fun component4 ()Ljava/lang/Integer;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Z
+	public final fun copy (IILjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Z)Lcom/earthmetrictime/EmtLabels;
+	public static synthetic fun copy$default (Lcom/earthmetrictime/EmtLabels;IILjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;ZILjava/lang/Object;)Lcom/earthmetrictime/EmtLabels;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getIsoWeek ()I
+	public final fun getIsoWeekday ()I
+	public final fun getQuarterNumber ()Ljava/lang/Integer;
+	public final fun getWeekOfQuarter ()Ljava/lang/Integer;
+	public final fun getWeekdayName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun isLeapWeek ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/earthmetrictime/EmtRangeException : java/lang/IllegalArgumentException {
+	public fun <init> (Ljava/lang/String;)V
+}
+
+public final class com/earthmetrictime/EmtSpan : java/lang/Comparable {
+	public static final field Companion Lcom/earthmetrictime/EmtSpan$Companion;
+	public fun compareTo (Lcom/earthmetrictime/EmtSpan;)I
+	public synthetic fun compareTo (Ljava/lang/Object;)I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun format (Lcom/earthmetrictime/EmtUnit;I)Ljava/lang/String;
+	public static synthetic fun format$default (Lcom/earthmetrictime/EmtSpan;Lcom/earthmetrictime/EmtUnit;IILjava/lang/Object;)Ljava/lang/String;
+	public final fun getDays ()J
+	public final fun getNanosOfDay ()J
+	public fun hashCode ()I
+	public final fun isNegative ()Z
+	public static final fun of (ZJJ)Lcom/earthmetrictime/EmtSpan;
+	public static final fun ofNanos (J)Lcom/earthmetrictime/EmtSpan;
+	public final fun toDuration-UwyO8pc ()J
+	public final fun toNanos ()J
+	public final fun toNanosOrNull ()Ljava/lang/Long;
+	public final fun toNanosString ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/earthmetrictime/EmtSpan$Companion {
+	public final fun of (ZJJ)Lcom/earthmetrictime/EmtSpan;
+	public final fun ofNanos (J)Lcom/earthmetrictime/EmtSpan;
+}
+
+public final class com/earthmetrictime/EmtUnit : java/lang/Enum {
+	public static final field DAY Lcom/earthmetrictime/EmtUnit;
+	public static final field MICRODAY Lcom/earthmetrictime/EmtUnit;
+	public static final field MILLIDAY Lcom/earthmetrictime/EmtUnit;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getSuffix ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Lcom/earthmetrictime/EmtUnit;
+	public static fun values ()[Lcom/earthmetrictime/EmtUnit;
+}
+
+public final class com/earthmetrictime/EmtWords {
+	public static final field INSTANCE Lcom/earthmetrictime/EmtWords;
+	public final fun format (IILcom/earthmetrictime/WordsStyle;)Ljava/lang/String;
+	public static synthetic fun format$default (Lcom/earthmetrictime/EmtWords;IILcom/earthmetrictime/WordsStyle;ILjava/lang/Object;)Ljava/lang/String;
+	public final fun getSEASONS ()Ljava/util/List;
+	public final fun getWEEKDAYS ()Ljava/util/List;
+	public final fun labels (II)Lcom/earthmetrictime/EmtLabels;
+	public final fun ordinal (I)Ljava/lang/String;
+	public final fun parse (Ljava/lang/String;)Lcom/earthmetrictime/EmtInstant;
+	public final fun parseOrNull (Ljava/lang/String;)Lcom/earthmetrictime/EmtInstant;
+}
+
+public final class com/earthmetrictime/KotlinTimeKt {
+	public static final fun toEmtInstant (Lkotlin/time/Instant;)Lcom/earthmetrictime/EmtInstant;
+	public static final fun toKotlinInstant (Lcom/earthmetrictime/EmtInstant;)Lkotlin/time/Instant;
+}
+
+public final class com/earthmetrictime/WordsStyle : java/lang/Enum {
+	public static final field DAY Lcom/earthmetrictime/WordsStyle;
+	public static final field DISPLAY Lcom/earthmetrictime/WordsStyle;
+	public static final field QUARTER Lcom/earthmetrictime/WordsStyle;
+	public static final field SEASON Lcom/earthmetrictime/WordsStyle;
+	public static final field WEEK Lcom/earthmetrictime/WordsStyle;
+	public static final field YEAR Lcom/earthmetrictime/WordsStyle;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/earthmetrictime/WordsStyle;
+	public static fun values ()[Lcom/earthmetrictime/WordsStyle;
+}
+
+public final class com/earthmetrictime/YearOverflow : java/lang/Enum {
+	public static final field CLAMP Lcom/earthmetrictime/YearOverflow;
+	public static final field THROW Lcom/earthmetrictime/YearOverflow;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/earthmetrictime/YearOverflow;
+	public static fun values ()[Lcom/earthmetrictime/YearOverflow;
+}
+

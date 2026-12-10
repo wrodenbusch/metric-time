@@ -142,7 +142,7 @@ object EmtWidgets {
             DialRenderer.bitmap((44 * density).toInt(), now.truncatedTo(2).nsOfDay, palette, DialSpec(stroke = 0.11f)),
         )
         views.setContentDescription(
-            R.id.widget_root, EmtSpeech.date(now) + ", " + EmtText.dayLine(context, now).replace(" · ", ", "),
+            R.id.widget_root, EmtSpeech.date(now) + ", " + EmtText.dayLineSpoken(context, now),
         )
         views.setOnClickPendingIntent(R.id.widget_root, openApp(context))
         return views

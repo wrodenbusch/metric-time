@@ -52,6 +52,9 @@ DOY = f"({R} - 365 * {YOC})"              # the Thursday's day of its Gregorian 
 WEEK = f"round(floor({DOY} / 7))"
 DAY = f"round(7 * floor({DOY} / 7) + {WD})"
 QUARTER = f"round(floor({DAY} / 91))"
+# Display labels (SPEC §3a): weeks and quarters are shown counted from 1 (ISO week, Q1-Q4).
+ISO_WEEK = f"round(floor({DOY} / 7) + 1)"
+QUARTER_NUMBER = f"round(floor({DAY} / 91) + 1)"
 
 
 def digit(expr, place):
@@ -107,8 +110,8 @@ def build():
     for i, name in enumerate(WEEKDAYS):
         # One line per weekday, shown only on its day; and a second set for the leap week
         # (days 364-370), which belongs to no quarter.
-        normal = font(MUTED, f"<Template>{name} · w%s · q%s" + params(WEEK, QUARTER) + "</Template>")
-        leap = font(MUTED, f"<Template>{name} · w%s · leap" + params(WEEK) + "</Template>")
+        normal = font(MUTED, f"<Template>{name} · W%s · Q%s" + params(ISO_WEEK, QUARTER_NUMBER) + "</Template>")
+        leap = font(MUTED, f"<Template>{name} · W%s · leap" + params(ISO_WEEK) + "</Template>")
         show = f"({WD} == {i} &amp;&amp; {DAY} &lt; 364) ? 255 : 0"
         show_leap = f"({WD} == {i} &amp;&amp; {DAY} &gt;= 364) ? 255 : 0"
         lines.append(text_part(294, 34, 26, normal, ' alpha="0"').replace(
@@ -155,7 +158,7 @@ def build():
 
     <!-- 2026@346 -->{text_part(246, 46, 38, date)}
 
-    <!-- Thu · w49 · q3 -->{"".join(lines)}
+    <!-- Thu · W50 · Q4 (weeks and quarters counted from 1) -->{"".join(lines)}
   </Scene>
 </WatchFace>
 """
@@ -245,6 +248,10 @@ def check():
                     "week": evaluate(WEEK, src, num), "quarter": evaluate(QUARTER, src, num),
                     "weekday": evaluate(WD, src, num),
                 }
+                lab = emt_ref.labels(f["week_year"], f["day"])
+                assert evaluate(ISO_WEEK, src, num) == lab["iso_week"], (mode_name, sec, off)
+                if not lab["leap_week"]:
+                    assert evaluate(QUARTER_NUMBER, src, num) == lab["quarter_number"], (mode_name, sec, off)
                 for k, v in got.items():
                     assert v == f[k], (mode_name, whole_hours, sec, off, k, v, f[k])
                 md = f["ns_of_day"] * 1000 // emt_ref.NS_PER_DAY

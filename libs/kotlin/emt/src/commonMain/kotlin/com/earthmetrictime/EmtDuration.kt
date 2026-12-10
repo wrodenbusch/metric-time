@@ -1,5 +1,6 @@
 package com.earthmetrictime
 
+import kotlin.jvm.JvmStatic
 import kotlin.time.Duration
 import kotlin.time.DurationUnit
 import kotlin.time.toDuration
@@ -56,14 +57,14 @@ public object EmtDuration {
         try { Parser.parseDuration(text) } catch (_: IllegalArgumentException) { null }
 
     /** Nanoseconds in a whole number of millidays. */
-    public fun millidaysToNanos(millidays: Long): Long = Math.mulExact(millidays, EmtInstant.NS_PER_MILLIDAY)
+    public fun millidaysToNanos(millidays: Long): Long = Exact.mulExact(millidays, EmtInstant.NS_PER_MILLIDAY)
 }
 
 /** `0.062d`, `62.500md`, … for a finite [Duration] (which carries nanoseconds up to about ±146 years). */
 public fun Duration.toEmtString(unit: EmtUnit = EmtUnit.DAY, precision: Int = 3): String {
     if (isInfinite()) throw EmtRangeException("infinite duration")
     val ns = toComponents { seconds, nanoseconds ->
-        Math.addExact(Math.mulExact(seconds, 1_000_000_000L), nanoseconds.toLong())
+        Exact.addExact(Exact.mulExact(seconds, 1_000_000_000L), nanoseconds.toLong())
     }
     return EmtDuration.format(ns, unit, precision)
 }
@@ -99,13 +100,26 @@ public class EmtSpan private constructor(
 
     /** Signed nanoseconds as a decimal string, exact for every span. */
     public fun toNanosString(): String {
-        val magnitude = Decimal.nanosToString(days * 86_400L + nanosOfDay / 1_000_000_000L, nanosOfDay % 1_000_000_000L)
+        // days * 86 400 can exceed 64 bits (up to 15 whole-day digits parse), so the seconds are
+        // built in two limbs, hi * 10^6 + lo, each of which stays far inside a Long.
+        var hi = (days / 1_000_000L) * 86_400L
+        var lo = (days % 1_000_000L) * 86_400L + nanosOfDay / 1_000_000_000L
+        hi += lo / 1_000_000L
+        lo %= 1_000_000L
+        val seconds = if (hi == 0L) lo.toString() else hi.toString() + lo.toString().padStart(6, '0')
+        val nanos = (nanosOfDay % 1_000_000_000L).toString().padStart(9, '0')
+        val magnitude = (seconds + nanos).trimStart('0').ifEmpty { "0" }
         return if (isNegative) "-$magnitude" else magnitude
     }
 
-    /** As a [kotlin.time.Duration] (which keeps nanoseconds up to about ±146 years, milliseconds beyond). */
+    /**
+     * As a [kotlin.time.Duration], which keeps nanoseconds up to about ±146 years and milliseconds
+     * beyond. Throws [EmtRangeException] for a span too large for a finite [Duration] (about
+     * ±1.07 × 10^11 days), rather than returning [Duration.INFINITE].
+     */
     public fun toDuration(): Duration {
         val magnitude = days.toDuration(DurationUnit.DAYS) + nanosOfDay.toDuration(DurationUnit.NANOSECONDS)
+        if (magnitude.isInfinite()) throw EmtRangeException("duration too large for kotlin.time.Duration")
         return if (isNegative) -magnitude else magnitude
     }
 
@@ -128,12 +142,14 @@ public class EmtSpan private constructor(
 
     public companion object {
         /** From a sign and a magnitude of whole days plus nanoseconds. */
+        @JvmStatic
         public fun of(negative: Boolean, days: Long, nanosOfDay: Long): EmtSpan {
             if (days < 0 || nanosOfDay < 0 || nanosOfDay >= NS_PER_DAY) throw EmtRangeException("duration out of range")
             return EmtSpan(negative && (days != 0L || nanosOfDay != 0L), days, nanosOfDay)
         }
 
         /** From signed nanoseconds. */
+        @JvmStatic
         public fun ofNanos(nanos: Long): EmtSpan {
             val d = nanos / NS_PER_DAY
             val r = nanos % NS_PER_DAY

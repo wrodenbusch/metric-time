@@ -18,10 +18,15 @@
         <item>Sat</item>
         <item>Sun</item>
     </string-array>
-    <!-- Weeks and quarters count from 0, as everything in Earth Metric Time does. -->
-    <string name="emt_day_line">%1$s · week %2$d · quarter %3$d</string>
-    <string name="emt_day_line_leap_week">%1$s · week %2$d · leap week</string>
-    <string name="emt_day_line_short">%1$s · w%2$d · q%3$d</string>
-    <string name="emt_day_line_short_leap_week">%1$s · w%2$d · leap</string>
+    <!-- Display labels (SPEC §3a): weeks and quarters are labels and count from 1, as on any
+         calendar (day 346 is in week 50 and Q4); only the day number counts from 0. The leap week
+         (days 364-370) belongs to no quarter. The English line equals the library's DISPLAY words. -->
+    <string name="emt_day_line">%1$s · week %2$d · Q%3$d</string>
+    <string name="emt_day_line_leap_week">%1$s · leap week</string>
+    <string name="emt_day_line_short">%1$s · W%2$d · Q%3$d</string>
+    <string name="emt_day_line_short_leap_week">%1$s · W%2$d · leap</string>
+    <!-- Read aloud by screen readers: "Q4" would be spelled out letter by letter. -->
+    <string name="emt_day_line_spoken">%1$s, week %2$d, quarter %3$d</string>
+    <string name="emt_day_line_spoken_leap_week">%1$s, week %2$d, the leap week</string>
     <string name="emt_dial_description">Day dial: %1$d percent of the day has elapsed</string>
 </resources>

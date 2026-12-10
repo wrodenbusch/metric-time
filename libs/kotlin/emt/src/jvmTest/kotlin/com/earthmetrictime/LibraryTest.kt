@@ -151,7 +151,139 @@ class LibraryTest {
         assertNull(EmtInstant.ofUnixNanos(Long.MIN_VALUE).plusNanos(-1).toUnixNanosOrNull())
         assertEquals("9223372036854775808", EmtInstant.ofUnixNanos(Long.MAX_VALUE).plusNanos(1).toUnixNanosString())
         assertEquals("-1", EmtInstant.ofUnixNanosString("-1").toUnixNanosString())
-        assertEquals("1970@002.999999999", EmtInstant.ofUnixNanosString("-1").toString())
+        assertEquals("1970@002.99999999999998", EmtInstant.ofUnixNanosString("-1").toString())
+    }
+
+    // ---------- regressions for the 2026-12-10 pre-release review ----------
+
+    /** Review S1: toNanosString multiplied days * 86 400 in a Long and wrapped to the wrong sign. */
+    @Test
+    fun spanToNanosStringIsExactForFifteenDayDigits() {
+        assertEquals("86399999999999913600000000000", EmtDuration.parse("999999999999999d").toNanosString())
+        assertEquals("17280000000000000000000000000", EmtDuration.parse("200000000000000d").toNanosString())
+        assertEquals("-86399999999999913600000000000", EmtDuration.parse("-999999999999999d").toNanosString())
+        assertEquals("0", EmtDuration.parse("0d").toNanosString())
+        assertEquals("1", EmtSpan.ofNanos(1).toNanosString())
+        assertEquals("86400000000001", EmtSpan.of(false, 1, 1).toNanosString())
+        assertEquals("-9223372036854775808", EmtSpan.ofNanos(Long.MIN_VALUE).toNanosString())
+        // agrees with exact arithmetic everywhere along the range
+        var d = 1L
+        while (d < 1_000_000_000_000_000L) {
+            val span = EmtSpan.of(false, d, 123_456_789_012L)
+            val expect = java.math.BigInteger.valueOf(d).multiply(java.math.BigInteger.valueOf(NS_PER_DAY)) +
+                java.math.BigInteger.valueOf(123_456_789_012L)
+            assertEquals(expect.toString(), span.toNanosString(), "$d")
+            d = d * 7 + 3
+        }
+    }
+
+    /** Review S2: toDuration returned Duration.INFINITE for very large spans. */
+    @Test
+    fun spanToDurationThrowsInsteadOfInfinity() {
+        assertFailsWith<EmtRangeException> { EmtDuration.parse("999999999999999d").toDuration() }
+        assertFailsWith<EmtRangeException> { EmtDuration.parse("-999999999999999d").toDuration() }
+        assertEquals(1.days, EmtDuration.parse("1d").toDuration())
+    }
+
+    /** Review S3: the instant range reached week-year 1 000 022 504, whose stamps do not parse. */
+    @Test
+    fun everyAcceptedInstantFormatsAsAParseableStamp() {
+        val last = EmtInstant.of(EmtCalendar.MAX_WEEK_YEAR, EmtCalendar.yearLength(EmtCalendar.MAX_WEEK_YEAR) - 1, NS_PER_DAY - 1)
+        val first = EmtInstant.of(-EmtCalendar.MAX_WEEK_YEAR, 0)
+        assertEquals(last, EmtInstant.parse(last.formatStamp(14)))
+        assertEquals(first, EmtInstant.parse(first.formatStamp(14)))
+        assertEquals(last, EmtInstant.parse(last.toString()))
+        assertFailsWith<EmtRangeException> { last.plusNanos(1) }
+        assertFailsWith<EmtRangeException> { first.plusNanos(-1) }
+        assertFailsWith<EmtRangeException> { EmtInstant.ofUnixDay(365_250_000_000L) }
+        // java.time.Instant.MAX is in week-year 1 000 000 000, beyond what a stamp can carry
+        assertFailsWith<EmtRangeException> { Instant.MAX.toEmtInstant() }
+        assertFailsWith<EmtRangeException> { Instant.MIN.toEmtInstant() }
+    }
+
+    /** Review S4: toKotlinInstant clamped silently; now every EMT instant converts exactly. */
+    @Test
+    fun kotlinInstantConversionIsExactAtTheEnds() {
+        val last = EmtInstant.of(EmtCalendar.MAX_WEEK_YEAR, EmtCalendar.yearLength(EmtCalendar.MAX_WEEK_YEAR) - 1, NS_PER_DAY - 1)
+        val first = EmtInstant.of(-EmtCalendar.MAX_WEEK_YEAR, 0)
+        assertEquals(last, last.toKotlinInstant().toEmtInstant())
+        assertEquals(first, first.toKotlinInstant().toEmtInstant())
+        assertEquals(last, last.toJavaInstant().toEmtInstant())
+    }
+
+    /** Review S5: toString used 9 digits, which do not resolve a nanosecond. */
+    @Test
+    fun toStringIsLossless() {
+        val i = EmtInstant.ofUnixNanos(1_765_000_000_123_456_789)
+        assertEquals(i, EmtInstant.parse(i.toString()))
+        assertEquals(14, i.toString().substringAfter('.').length)
+    }
+
+    /** Review S7: java.time.Duration beyond 292 years threw ArithmeticException. */
+    @Test
+    fun javaDurationOfAnySizeFormats() {
+        assertEquals("200000.000d", java.time.Duration.ofDays(200_000).toEmtString())
+        assertEquals("-200000.000d", java.time.Duration.ofDays(-200_000).toEmtString())
+        assertEquals("-0.500d", java.time.Duration.ofHours(-12).toEmtString())
+        assertEquals("-0.000000011574d", java.time.Duration.ofNanos(-1_000_000).toEmtString(EmtUnit.DAY, 12))
+        assertEquals(java.time.Duration.ofSeconds(Long.MIN_VALUE).toEmtSpan().toNanosString(),
+            java.math.BigInteger.valueOf(Long.MIN_VALUE).multiply(java.math.BigInteger.valueOf(1_000_000_000L)).toString())
+        assertEquals(java.time.Duration.ofSeconds(Long.MAX_VALUE, 999_999_999).toEmtSpan().toNanosString(),
+            java.math.BigInteger.valueOf(Long.MAX_VALUE).multiply(java.math.BigInteger.valueOf(1_000_000_000L))
+                .add(java.math.BigInteger.valueOf(999_999_999L)).toString())
+        for (ns in longArrayOf(0, 1, -1, 86_399_999_999_999, -86_400_000_000_001, Long.MAX_VALUE, Long.MIN_VALUE)) {
+            assertEquals(EmtDuration.format(ns, EmtUnit.DAY, 14), java.time.Duration.ofNanos(ns).toEmtString(EmtUnit.DAY, 14), "$ns")
+        }
+    }
+
+    /** Nit 3: b - a is a Duration. */
+    @Test
+    fun instantMinusInstant() {
+        val a = EmtInstant.parse("2026@346.534")
+        assertEquals(7.days, a.plusDays(7) - a)
+        assertEquals(-(7.days), a - a.plusDays(7))
+        assertEquals(a.nanosUntil(a.plusMillidays(1)), (a.plusMillidays(1) - a).inWholeNanoseconds)
+    }
+
+    // ---------- SPEC §3a ----------
+
+    @Test
+    fun displayLabelsAreOneBased() {
+        assertEquals(50, t.isoWeek)
+        assertEquals(4, t.isoWeekday)
+        assertEquals(4, t.quarterNumber)
+        assertEquals(11, t.weekOfQuarter)
+        assertEquals("Thursday", t.weekdayName)
+        assertEquals("Thursday · week 50 · Q4", t.words(WordsStyle.DISPLAY))
+        assertEquals("the 11th Thursday of Q4 2026", t.words())
+        assertEquals("the 1st Thursday of Spring 2026", EmtInstant.of(2026, 94).words(WordsStyle.SEASON))
+        val leap = EmtInstant.parse("2026@367")
+        assertNull(leap.quarterNumber)
+        assertNull(leap.weekOfQuarter)
+        assertEquals("leap Thursday 2026", leap.words())
+        assertEquals("Thursday · leap week", leap.words(WordsStyle.DISPLAY))
+        assertEquals(listOf("1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "23rd", "53rd", "111th"),
+            listOf(1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 53, 111).map(EmtWords::ordinal))
+    }
+
+    @Test
+    fun recurrenceArgumentsAreChecked() {
+        assertEquals(listOf(14, 105, 196, 287), (1..4).map { EmtCalendar.nthWeekdayOfQuarter(2026, it, 3, 1) })
+        assertEquals(EmtCalendar.nthWeekdayOfQuarter(2026, 4, 13, 5), EmtCalendar.nthWeekdayOfQuarter(2026, 4, -1, 5))
+        assertFailsWith<EmtRangeException> { EmtCalendar.nthWeekdayOfQuarter(2026, 0, 1, 1) }
+        assertFailsWith<EmtRangeException> { EmtCalendar.nthWeekdayOfQuarter(2026, 1, 0, 1) }
+        assertFailsWith<EmtRangeException> { EmtCalendar.nthWeekdayOfQuarter(2026, 1, 14, 1) }
+        assertFailsWith<EmtRangeException> { EmtCalendar.nthWeekdayOfQuarter(2026, 1, 1, 8) }
+        assertEquals(366, EmtCalendar.nthWeekdayOfYear(2026, 53, 3))
+        assertFailsWith<EmtRangeException> { EmtCalendar.nthWeekdayOfYear(2025, 53, 1) }
+        assertFailsWith<EmtRangeException> { EmtCalendar.nthWeekdayOfYear(2025, -53, 1) }
+        // strictly after: from the start of an occurrence, the next one is a quarter later
+        val first = EmtInstant.of(2026, 14)
+        assertEquals(EmtInstant.of(2026, 105), first.nextQuarterly(3, 1))
+        assertEquals(first, first.minus(1.seconds).nextQuarterly(3, 1))
+        // across the year end, including a leap week
+        assertEquals(EmtInstant.of(2027, 14), EmtInstant.of(2026, 300).nextQuarterly(3, 1))
+        assertFailsWith<EmtRangeException> { first.nextQuarterly(0, 1) }
     }
 
     /** SPEC §4.1: a stamp must not be taken for an e-mail address, URL, host or mention by our own code. */
