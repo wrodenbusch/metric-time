@@ -6,9 +6,9 @@ Tested against specification 1.0 draft 5; not published. Nothing here has been u
 
 | Where | Command | Result |
 |---|---|---|
-| Local perl 5.38.2 (no DateTime, no Email::Valid) | `prove -r t` | 4 files, 124 top-level tests, all pass; the DateTime and Email::Valid subtests skip |
-| `perl:5.38` Docker image (5.38.5) + DateTime, Email::Valid, Net::Domain::TLD from CPAN | `perl Makefile.PL && make test`, `make disttest` | 4 files, 124 tests, all pass, nothing skipped; the built tarball passes its own tests |
-| `perl:5.26` Docker image (5.26.3), core modules only | `prove t` | 124 tests pass (DateTime and Email::Valid subtests skip) |
+| Local perl 5.38.2 (no DateTime, no Email::Valid) | `prove -r t` | 4 files, 128 top-level tests, all pass; the DateTime and Email::Valid subtests skip |
+| `perl:5.38` Docker image (5.38.5) + DateTime, Email::Valid, Net::Domain::TLD from CPAN | `perl Makefile.PL && make test`, `make disttest` | 4 files, 124 tests, all pass, nothing skipped (before the 2026-12-10 `epoch_ms` fix; not re-run in this image since); the built tarball passes its own tests |
+| `perl:5.26` Docker image (5.26.3), core modules only | `prove t` | 128 tests pass (DateTime and Email::Valid subtests skip) |
 
 `t/01-vectors.t` reads the shared `vectors/vectors.json` (repository root, or `$EMT_VECTORS`) and pins
 the size of every section, so a partial file cannot pass:

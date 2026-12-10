@@ -115,6 +115,16 @@ class LibraryTest {
     }
 
     @Test
+    fun epochMillisThrowsBeyond64Bits() {
+        // Regression: this wrapped silently to -9223372036794351616.
+        assertFailsWith<EmtRangeException> { EmtInstant.ofUnixDay(106751991168L).toEpochMillis() }
+        assertFailsWith<EmtRangeException> { EmtInstant.ofUnixDay(-106751991169L).toEpochMillis() }
+        assertEquals(Long.MAX_VALUE, EmtInstant.ofEpochMillis(Long.MAX_VALUE).toEpochMillis())
+        assertEquals(Long.MIN_VALUE, EmtInstant.ofEpochMillis(Long.MIN_VALUE).toEpochMillis())
+        assertEquals(-1L, EmtInstant.ofUnixNanos(-1).toEpochMillis())
+    }
+
+    @Test
     fun spanToNanosReachesLongMinValue() {
         // Regression: a negative span of magnitude 2^63 is Long.MIN_VALUE, not null.
         assertEquals(Long.MIN_VALUE, EmtDuration.parse("-106751.99116730064592592d").toNanosOrNull())

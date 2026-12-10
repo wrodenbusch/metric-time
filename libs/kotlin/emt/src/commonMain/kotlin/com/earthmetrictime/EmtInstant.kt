@@ -85,8 +85,17 @@ public class EmtInstant private constructor(
     public fun toUnixNanos(): Long =
         toUnixNanosOrNull() ?: throw EmtRangeException("instant does not fit in 64-bit nanoseconds")
 
-    /** Milliseconds since the Unix epoch, floored. */
-    public fun toEpochMillis(): Long = unixDay * 86_400_000L + nsOfDay / 1_000_000L
+    /** Milliseconds since the Unix epoch, floored. Throws [EmtRangeException] outside 64 bits. */
+    public fun toEpochMillis(): Long {
+        var days = unixDay
+        var ms = nsOfDay / 1_000_000L
+        // borrow a day before 1970 so the product overflows only when the whole value does
+        if (days < 0 && ms > 0) {
+            days += 1
+            ms -= 86_400_000L
+        }
+        return Math.addExact(Math.mulExact(days, 86_400_000L), ms)
+    }
 
     /** `unix_ns` as a decimal string, exact for every representable instant. */
     public fun toUnixNanosString(): String = Decimal.nanosToString(epochSeconds, nanoOfSecond.toLong())
