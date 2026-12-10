@@ -8,6 +8,10 @@ namespace EarthMetricTime;
  * Calendar arithmetic of SPEC section 2. Pure 64-bit integer arithmetic.
  *
  * PHP's intdiv() and % truncate toward zero; everything here goes through floorDiv()/floorMod().
+ *
+ * @internal Not part of the public API and not covered by semantic versioning: its helpers deal in
+ *           Gregorian years (civilYear()) as well as week-years, which is the confusion SPEC section 2
+ *           warns about. Use Emt (weekYear(), day(), isLongYear(), plusYears()) instead.
  */
 final class Calendar
 {
@@ -21,6 +25,26 @@ final class Calendar
 
     private function __construct()
     {
+    }
+
+    /** $a + $b, or EmtException when the sum leaves the 64-bit range (PHP would turn it into a float). */
+    public static function addExact(int $a, int $b): int
+    {
+        $r = $a + $b;
+        if (!\is_int($r)) {
+            throw new EmtException('arithmetic overflow: the result is outside the supported range');
+        }
+        return $r;
+    }
+
+    /** $a * $b, or EmtException when the product leaves the 64-bit range. */
+    public static function mulExact(int $a, int $b): int
+    {
+        $r = $a * $b;
+        if (!\is_int($r)) {
+            throw new EmtException('arithmetic overflow: the result is outside the supported range');
+        }
+        return $r;
     }
 
     /** Division rounding toward minus infinity. */
@@ -117,7 +141,7 @@ final class Calendar
      */
     public static function plusYears(int $weekYear, int $day, int $years, YearOverflow $overflow = YearOverflow::Clamp): array
     {
-        $y = $weekYear + $years;
+        $y = self::addExact($weekYear, $years);
         if ($day < 0 || $day >= self::yearLength($weekYear)) {
             throw new EmtException("day $day does not exist in week-year $weekYear");
         }
