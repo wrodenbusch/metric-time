@@ -26,7 +26,7 @@ behaviour, and report the issue in your final reply.
 ## Working conditions
 - Work only inside your assigned worktree directory and only in the paths you own. Commit there, on
   the branch already checked out, in small commits with clear messages ending with the line
-  `Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>`. Do **not** push, do not touch other branches,
+  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Do **not** push, do not touch other branches,
   do not publish to any package registry or app store, do not create remote repositories.
 - Toolchains: this Linux machine has python3, node 22, npm, bun, gcc/g++, cmake, perl and docker. Nothing
   else is installed. For any other toolchain use an official Docker image, e.g.
