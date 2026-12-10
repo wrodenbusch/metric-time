@@ -78,6 +78,19 @@ class Duration:
         """The length in nanoseconds."""
         return self._ns
 
+    def lossless(self) -> str:
+        """The shortest decimal-day text that parses back to exactly this duration (never more
+        than 14 digits).
+
+        >>> Duration.of(millidays=62, microdays=500).lossless(), Duration(1).lossless()
+        ('0.0625d', '0.00000000000001d')
+        """
+        for precision in range(0, 15):
+            text = c.format_duration(self._ns, "d", precision)
+            if c.parse_duration(text) == self._ns:
+                return text
+        raise AssertionError("14 digits always carry a nanosecond")  # pragma: no cover
+
     def format(self, unit: str = "d", precision: int = 3) -> str:
         """``'0.062d'``, ``'62.5md'`` or ``'62500ud'``. Truncated toward zero."""
         return c.format_duration(self._ns, unit, precision)

@@ -179,16 +179,68 @@ redact e-mail addresses will otherwise delete it.
 ```python
 import logging, earthmetrictime.logging as emt_logging
 handler = logging.StreamHandler()
-handler.addFilter(emt_logging.EMTFilter(precision=5))
-handler.setFormatter(logging.Formatter("%(utc)s emt=%(emt)s %(levelname)s %(message)s"))
-# 2026-12-10T12:48:57.600Z emt=2026@346.53400 INFO started
+handler.setFormatter(emt_logging.EMTFormatter())          # or EMTJsonFormatter()
+# 2026-12-10T12:48:57.600Z emt=2026@346.53400 INFO app started
+# {"time": "2026-12-10T12:48:57.600000Z", "emt": "2026@346.53400", "level": "INFO", ...}
 ```
+
+`EMTFilter` adds `%(emt)s` and `%(utc)s` to records for a formatter you already have.
+
+## Frameworks
+
+Optional extras, each in its own submodule; nothing here is imported unless you import it.
+
+| Framework | Extra | What you get |
+|---|---|---|
+| pydantic v2 | `[pydantic]` | `earthmetrictime.pydantic.EMTStamp`, `EMTDuration`: field types, lossless JSON, JSON Schema |
+| Django | `[django]` | `earthmetrictime.django.fields.EMTField` (UTC date-time column), `EMTStampField` (lossless text column), `forms.EMTFormField`, template filters via `{% load emt %}` |
+| Django REST framework | `[drf]` | `earthmetrictime.django.rest.EMTSerializerField` (also picked up by `ModelSerializer`) |
+| SQLAlchemy 2 | `[sqlalchemy]` | `earthmetrictime.sqlalchemy.EMTDateTime` (timestamptz), `EMTNanoseconds` (BIGINT, lossless) |
+| Jinja2 / Flask | `[jinja2]` | `earthmetrictime.jinja2.install(env)`: `emt`, `emt_time`, `emt_date`, `emt_short`, `emt_spoken`, `emt_html` |
+| `logging` | none | `earthmetrictime.logging.EMTFormatter`, `EMTJsonFormatter`, `EMTFilter` |
+
+```pycon
+>>> from pydantic import BaseModel
+>>> from earthmetrictime.pydantic import EMTStamp
+>>> class Event(BaseModel):
+...     at: EMTStamp
+>>> Event(at="2026@346.534").at.week_year, Event(at="2026@346.534").model_dump_json()
+(2026, '{"at":"2026@346.534"}')
+>>> Event.model_json_schema()["properties"]["at"]["format"]
+'emt-stamp'
+
+>>> from jinja2 import Environment
+>>> import earthmetrictime.jinja2
+>>> env = earthmetrictime.jinja2.install(Environment(autoescape=True))
+>>> env.from_string("{{ t|emt(3) }} is {{ t|emt_spoken }}").render(t=t)
+'2026@346.534 is five thirty-four E M T'
+```
+
+Django (add `"earthmetrictime.django"` to `INSTALLED_APPS` for the template filters):
+
+```python
+from earthmetrictime import EMT
+from earthmetrictime.django.fields import EMTField
+
+class Event(models.Model):
+    seen = EMTField()                       # an ordinary timestamptz column; the attribute is an EMT
+
+Event.objects.filter(seen__gte=EMT.parse("2026@346"))
+# template:  {% load emt %}  {{ event.seen|emt:3 }}  {{ event.seen|emt_time }}  {{ event.seen|emt_html }}
+```
+
+The database columns hold ordinary values (a UTC timestamp, an integer, or a fixed-width stamp),
+so other tools can read them; a naive `datetime` is always taken as UTC, whatever `TIME_ZONE` is.
+Django before 5.2 accepts a stamp in `EmailField` and `urlize` links it as `mailto:`; add
+`earthmetrictime.django.validators.validate_not_stamp` to such fields and render stamps with
+`|emt_html`. `EMTField` and `EMTDateTime` keep microseconds; use `EMTStampField` or `EMTNanoseconds` when you
+need the nanosecond back.
 
 ## A stamp is not an e-mail address
 
-`2026@346.534` has the shape of `user@host`. Strict validators (`email-validator`, Django,
-pydantic, `validators`) reject it, but the usual sign-up-form regex and `email.utils.parseaddr`
-accept it, so check first:
+`2026@346.534` has the shape of `user@host`. Strict validators (`email-validator`, pydantic,
+`validators`, Django from 5.2) reject it, but Django before 5.2, the usual sign-up-form regex
+and `email.utils.parseaddr` accept it, so check first:
 
 ```pycon
 >>> emt.is_stamp("2026@346.534"), emt.is_stamp("someone@example.org")

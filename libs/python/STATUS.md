@@ -7,12 +7,12 @@ draft 5. Nothing here is published; nothing was uploaded to PyPI.
 
 | Environment | Result |
 |---|---|
-| Python 3.12.3 (local venv), numpy 2.5.5, pandas 3.1.2, arrow 1.4.0, pendulum 3.3.0, dateutil, plus email-validator, validators, Django, pydantic | **99 passed, 0 skipped** |
-| Python 3.9.25 (`python:3.9-slim`), core only, no optional dependency installed | **56 passed**, 22 skipped (the adapter tests) |
-| Python 3.9.25, oldest claimed extras: numpy 1.21.6, pandas 1.5.3, arrow 1.0.3, dateutil 2.8.2, pendulum 3.2.0 | **93 passed**, 6 skipped (Django and pydantic not installed there) |
-| Python 3.14.11 (`python:3.14-slim`), core only | **56 passed**, 22 skipped |
-| Python 3.14.11, current extras (numpy 2.5.5, pandas 3.1.2) | **93 passed**, 6 skipped |
-| `mypy --strict` over `src/earthmetrictime` (11 files), Python 3.12 | no issues. pandas, arrow, pendulum and dateutil are treated as untyped (`ignore_missing_imports`); the adapters' array types are `Any` |
+| Python 3.12.3 (local venv): numpy 2.5.5, pandas 3.1.2, arrow 1.4.0, pendulum 3.3.0, dateutil, Django 6.1.4, DRF 3.18.3, pydantic 2.14.4, SQLAlchemy 2.1.10, Jinja2 3.1.6, email-validator, validators | **118 passed, 0 skipped** |
+| Python 3.9.25 (`python:3.9-slim`), oldest claimed versions of everything: numpy 1.21.6, pandas 1.5.3, arrow 1.0.3, dateutil 2.8.2, pendulum 3.2.0, Django 4.2.30, DRF 3.14.0, pydantic 2.4.2, SQLAlchemy 2.0.59, Jinja2 3.0.3 | **118 passed, 0 skipped** |
+| Python 3.12.16 (`python:3.12-slim`), frameworks only, Django 5.1.15 (the last line that accepts stamps as e-mail) | **87 passed**, 10 skipped (numpy, pandas, arrow, pendulum, dateutil not installed) |
+| Python 3.14.11 (`python:3.14-slim`), current versions of everything (Django 6.1.4) | **118 passed, 0 skipped** |
+| Python 3.9, 3.12 and 3.14, core only, no optional dependency installed | **59 passed**, 29 skipped on each |
+| `mypy --strict` over `src/earthmetrictime` (22 files), Python 3.12 | no issues. pandas, arrow, pendulum, dateutil, Django and DRF are treated as untyped; for `earthmetrictime.django.*` the rules against subclassing and decorating with untyped objects are switched off |
 
 The Docker runs install the package with `pip install .` (so the wheel build, the `py.typed`
 marker and the `emt-py` entry point are exercised) and run the suite against the installed copy.
@@ -32,6 +32,40 @@ marker and the `emt-py` entry point are exercised) and run the suite against the
     and `[s]`: all 6 576 rows at that resolution.
   - dateutil: every 7th in-range row from year 1000 on (its parser is slow and misreads
     three-digit years); more than 700 rows.
+
+## Framework integrations (each run with the framework installed, in the environments above)
+
+- **pydantic v2** (`EMTStamp`, `EMTDuration`): validation from text / EMT / datetime, rejection
+  of e-mail addresses and ISO text, JSON Schema (`format: emt-stamp`, a pattern checked against
+  `parse_ok` and `parse_bad`), and an exact JSON round trip of all 6 576 vector instants and
+  all 200 `duration_roundtrip` rows.
+- **Django** (`EMTField`, `EMTStampField`, `EMTFormField`, `{% load emt %}` filters) on in-memory
+  SQLite with `USE_TZ=True` and `TIME_ZONE="America/St_Johns"`: 6 208 vector rows stored and read
+  back through both column types, lookups and ordering with EMT values, `auto_now_add`,
+  `ModelForm`, fixtures (serialize / deserialize), `deconstruct()`.
+  **PostgreSQL and MySQL were not run**; nor were real migrations (`makemigrations`).
+- **Django REST framework** (`EMTSerializerField`, and its automatic use by `ModelSerializer`).
+- **SQLAlchemy 2** (`EMTDateTime`, `EMTNanoseconds`) on in-memory SQLite: 5 297 vector rows
+  through both types, comparisons and ordering in queries, literal rendering.
+  **PostgreSQL and other dialects were not run.** SQLAlchemy 1.4 is not supported.
+- **Jinja2** filters, with autoescape on. Flask itself was not run.
+- **`logging`**: `EMTFormatter` and `EMTJsonFormatter` keep ISO 8601 UTC as the primary timestamp
+  and add the stamp as its own field; a test shows a typical e-mail scrubber deleting the stamp
+  and leaving the ISO timestamp.
+
+"Not an e-mail" per framework, measured and pinned in the tests:
+
+| Validator | Stamp accepted as e-mail? |
+|---|---|
+| pydantic `EmailStr`, `email-validator`, `validators` | no |
+| Django `EmailValidator`, `forms.EmailField`, DRF `EmailField`: 5.2.20, 6.0.11, 6.1.4 | no |
+| the same on Django 4.2.30, 5.0.14, 5.1.15 | **yes** for `2026@346.534` and `2026@046.534` (not `2026@100.5`) |
+| Django `urlize`: 4.2, 5.0, 5.1 | **yes**, linked as `mailto:`; from 5.2 left alone |
+| Django `URLValidator`, DRF `URLField` (all versions) | no |
+| `email.utils.parseaddr`, the usual sign-up regex | **yes** |
+
+`earthmetrictime.django.validators.validate_not_stamp` (and `StampSafeEmailValidator`) reject a
+stamp on every version; `is_stamp()` is the framework-free guard.
 
 ## Beyond the vectors
 
