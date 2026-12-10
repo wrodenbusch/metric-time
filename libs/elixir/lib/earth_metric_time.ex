@@ -669,3 +669,10 @@ if Code.ensure_loaded?(JSON.Encoder) do
     def encode(t, encoder), do: encoder.(EarthMetricTime.stamp(t, 18), encoder)
   end
 end
+
+if Code.ensure_loaded?(Jason.Encoder) do
+  defimpl Jason.Encoder, for: EarthMetricTime do
+    # The 18-digit stamp carries the instant exactly; EarthMetricTime.parse/1 restores it.
+    def encode(t, opts), do: Jason.Encode.string(EarthMetricTime.stamp(t, 18), opts)
+  end
+end

@@ -3,7 +3,7 @@
 Earth Metric Time writes any instant as plain decimal numbers that read the same everywhere on
 Earth: `2026@346.534` is week-year 2026, day 346, 53.4 % of the UTC day elapsed. This library
 converts `DateTime`, `NaiveDateTime` and `Date` to and from EMT and formats and strictly parses every
-written form of the [specification](../../SPEC.md); it has no dependencies.
+written form of the [specification](../../SPEC.md); it has no required dependencies (Ecto and Jason support compile in only if your application uses them).
 
 ## Install
 
@@ -47,6 +47,9 @@ Monday, unlike `Date.day_of_week/1`) and quarters all count from 0.
 | `String.Chars` | `to_string(t)`, `"#{t}"` | — | the stamp with 5 fraction digits |
 | `Inspect` / `~E` sigil | `inspect(t)` → `~E[2026@346.534]` | `~E[…]` | the shortest stamp that parses back to exactly the same instant |
 | `JSON.Encoder` | `JSON.encode!(t)` | `parse/1` on the decoded string | the 18-digit stamp, which round-trips exactly |
+| `Ecto.Type` (optional dep) | `EarthMetricTime.Ecto.Instant` → `:utc_datetime_usec` (`timestamptz`) | same; `cast/1` also takes stamps typed into forms | microseconds, floored; years −9999…9999 |
+| `Ecto.Type` (optional dep) | `EarthMetricTime.Ecto.UnixNanos` → `bigint` | same | exact nanoseconds, 1677–2262 |
+| `Jason.Encoder` (optional dep) | `Jason.encode!(t)` | `parse/1` on the decoded string | the 18-digit stamp, exact |
 | `Enum.sort/2`, `Enum.max/2` | `compare/2` | — | `Enum.sort(list, EarthMetricTime)` |
 | durations | `format_duration(ns, :md, 1)` → `"62.5md"`, `diff/2` | `parse_duration/1`, `add(t, 250, :milliday)` | integer nanoseconds; units `:nanosecond … :second`, `:microday`, `:milliday`, `:day`, `:week` |
 
