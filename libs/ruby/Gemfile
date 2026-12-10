@@ -12,4 +12,8 @@ gem "rake"
 group :rails do
   gem "activemodel", ">= 6.1"
   gem "activesupport", ">= 6.1"
+  # for the :emt_instant attribute type tests (in-memory SQLite) and the Railtie boot test
+  gem "activerecord", ">= 6.1"
+  gem "railties", ">= 6.1"
+  gem "sqlite3"
 end

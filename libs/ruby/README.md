@@ -47,6 +47,7 @@ never affect the result: EMT has one clock for the whole Earth.
 | `Date` | `EarthMetricTime.at(d)`, `Instant.from_date(d)` | `instant.to_date` | A `Date` means that **UTC day**; the instant is its first nanosecond. `to_date` drops the time of day. |
 | `DateTime` | `EarthMetricTime.at(dt)`, `Instant.from_datetime(dt)` | `instant.to_datetime` | Offset is normalised to UTC; returns offset 0. |
 | `ActiveSupport::TimeWithZone` | `EarthMetricTime.at(twz)`, `twz.to_emt`¹ | `instant.in_time_zone`¹ | ¹ after `require "earthmetrictime/active_support"`. |
+| ActiveModel / ActiveRecord attribute | `attribute :at, :emt_instant`² | reads back an `Instant` | ² registered automatically in a Rails app; see "Rails" below. |
 | `ActiveSupport::Duration` | `Duration.from_active_support(90.minutes)`¹ | – | Months and years are refused: they have no fixed length. |
 | Unix time | `Instant.from_unix_ns`, `from_unix_us`, `from_unix_ms`, `from_unix_seconds(s, ns = 0)` | `unix_ns`, `unix_ms`, `unix_seconds` | Integers only. A `Float` raises `TypeError`. |
 | MJD | `Instant.from_mjd_day(day, ns_of_day = 0)`, `parse("mjd61384.534")` | `mjd_day`, `mjd(precision)` | |
@@ -69,7 +70,7 @@ Time.now.to_emt; Date.today.to_emt; DateTime.now.to_emt
 require "earthmetrictime/core_ext"
 Time.now.to_emt
 
-# Rails / ActiveSupport (opt-in; adds TimeWithZone#to_emt globally)
+# ActiveSupport (opt-in; adds TimeWithZone#to_emt globally). The Railtie does NOT load this.
 require "earthmetrictime/active_support"
 Time.current.to_emt.stamp(3)
 EarthMetricTime.current
@@ -108,9 +109,40 @@ t.plus_years(1)                       # same day number; leap-week days clamp to
 t.plus_years(1, overflow: :raise)     # ... or raise RangeError instead
 t + EarthMetricTime::Duration.millidays(62)
 (t2 - t).format(:md, 1)               # "62.5md"; units :d, :md, :ud
+EarthMetricTime.parse_duration("62.5md")       # => Duration of 5_400_000_000_000 ns
+EarthMetricTime::Duration.parse("-1.5d").ns    # => -129_600_000_000_000
 ```
 
-There is no year-length duration.
+There is no year-length duration. `parse_duration` reads `-?DIGITS[.DIGITS](d|md|ud|µd)` strictly
+(no whitespace, no `+`, no leading zeros, at most 18 fraction digits) and truncates toward zero to
+the nanosecond; formatting writes `ud`, never `µd`. Unlike a stamp, a written duration is always a
+reading: both directions truncate, so `parse_duration(d.format(:d, 18))` can be 1 ns short of `d`.
+Store `duration.ns` when a duration must be exact.
+
+## Rails
+
+In a Rails application the gem's Railtie registers one attribute type, `:emt_instant`, and does
+nothing else (no core extensions; outside Rails, `require "earthmetrictime/active_model_type"`).
+
+```ruby
+class Event < ApplicationRecord
+  attribute :happened_at, :emt_instant                        # datetime / timestamptz column
+  attribute :happened_stamp, :emt_instant, storage: :string   # string column, 27+ characters
+end
+
+event.happened_at = "2026@346.534"     # or a Time, Date, TimeWithZone, Instant
+event.happened_at.stamp(3)             # => "2026@346.534"
+Event.where(happened_at: EarthMetricTime.parse("2026@346.534"))
+```
+
+| `storage:` | Column holds | Precision that survives |
+|---|---|---|
+| `:time` (default) | an ordinary UTC timestamp | the column's, at most microseconds: the instant is **floored** to the microsecond on write |
+| `:string` | the 18-digit stamp, `2026@346.534000000000000000` | every nanosecond; sorts as text for week-years 0000–9999 |
+
+Assigned strings must be EMT (stamp, restricted form or `mjd…`) and are parsed strictly; any other
+string becomes `nil`, as Rails does with an unparseable date, so add `validates :happened_at,
+presence: true` where that matters. A bare number raises `ArgumentError` (its unit would be a guess).
 
 ## A stamp is not an e-mail address
 

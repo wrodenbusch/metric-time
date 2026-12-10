@@ -90,3 +90,6 @@ module EarthMetricTime
     string.is_a?(String) && string.valid_encoding? && Format::STAMP_LIKE.match?(string)
   end
 end
+
+# Inside a Rails application only: register the :emt_instant attribute type (see railtie.rb).
+require_relative "earthmetrictime/railtie" if defined?(::Rails::Railtie)
