@@ -2,3 +2,5 @@
 /deps/
 /emt
 erl_crash.dump
+/doc/
+/earth_metric_time-*.tar
