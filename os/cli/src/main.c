@@ -83,14 +83,10 @@ static int checked(int rc)
 
 static void print_unix(emt_wide_t t, int digits)
 {
-    /* floor seconds and a non-negative fraction, like a timespec */
-    char frac[16];
-    long long sec = (long long)(t.unix_day * 86400 + t.ns_of_day / 1000000000);
-    snprintf(frac, sizeof frac, "%09lld", (long long)(t.ns_of_day % 1000000000));
+    char b[48];
     if (digits > 9)
         die(EXIT_USAGE, "Unix time has at most 9 fraction digits");
-    frac[digits] = '\0';
-    printf(digits ? "%lld.%s\n" : "%lld%s\n", sec, frac);
+    puts(fmt_unix_seconds(b, sizeof b, t, digits));
 }
 
 static void print_instant(emt_wide_t t, enum out_form form, int precision, int local)

@@ -500,6 +500,25 @@ const char *fmt_seconds(char *buf, size_t size, int64_t ns)
     return buf;
 }
 
+/* Unix seconds as a signed decimal with `digits` (0..9) fraction digits, truncated toward
+ * the past like every EMT form: -0.25 s is "-0.250", not floored seconds plus a fraction. */
+const char *fmt_unix_seconds(char *buf, size_t size, emt_wide_t t, int digits)
+{
+    long long sec = (long long)(t.unix_day * 86400 + t.ns_of_day / 1000000000); /* floor */
+    long long sub = (long long)(t.ns_of_day % 1000000000), scale = 1, q;
+    int i;
+    for (i = digits; i < 9; i++)
+        scale *= 10;
+    q = sub / scale; /* the fraction in units of 10^-digits, floored */
+    if (digits == 0)
+        snprintf(buf, size, "%lld", sec);
+    else if (sec < 0 && q > 0)
+        snprintf(buf, size, "-%lld.%0*lld", -(sec + 1), digits, 1000000000 / scale - q);
+    else
+        snprintf(buf, size, "%lld.%0*lld", sec, digits, q);
+    return buf;
+}
+
 const char *exact_time(char *buf, size_t size, int64_t ns_of_day)
 {
     int p;

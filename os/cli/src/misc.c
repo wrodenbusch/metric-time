@@ -209,8 +209,7 @@ int cmd_explain(int argc, char **argv)
         if (format_iso_local(iso, sizeof iso, w.t, 0) > 0)
             printf("  local      %s %s  (this machine's zone; EMT itself has none)\n", iso, zone);
         (void)off;
-        printf("  Unix       %lld.%09lld s\n", (long long)(w.t.unix_day * 86400 + w.t.ns_of_day / 1000000000),
-               (long long)(w.t.ns_of_day % 1000000000));
+        printf("  Unix       %s s\n", fmt_unix_seconds(iso2, sizeof iso2, w.t, 9));
     } else {
         printf("  Unix       outside 64-bit nanoseconds (1677..2262)\n");
     }
