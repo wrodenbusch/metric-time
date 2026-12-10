@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Numerics;
+using System.Text.RegularExpressions;
 
 namespace EarthMetricTime
 {
@@ -18,7 +19,14 @@ namespace EarthMetricTime
     /// <summary>An exact length of time in nanoseconds, written in decimal days (<c>0.062d</c>, <c>62.5md</c>, <c>10ud</c>).
     /// There is no year-length unit.</summary>
     public readonly struct EmtDuration : IEquatable<EmtDuration>, IComparable<EmtDuration>, IFormattable
+#if NET8_0_OR_GREATER
+        , IParsable<EmtDuration>
+#endif
     {
+        // [0-9], never \d (which matches every Unicode digit); \z, never $ (which allows a trailing newline).
+        private static readonly Regex DurationRegex = new Regex(
+            @"\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|\u00B5d)\z", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
         private static readonly BigInteger BigD = new BigInteger(EmtCalendar.NanosecondsPerDay);
 
         /// <summary>Signed nanoseconds.</summary>
@@ -40,7 +48,80 @@ namespace EarthMetricTime
 
         /// <summary>To a <see cref="TimeSpan"/>, truncated toward zero to the 100 ns tick.</summary>
         /// <exception cref="OverflowException">Beyond the range of TimeSpan (about ±29 000 years).</exception>
-        public TimeSpan ToTimeSpan() => new TimeSpan(checked((long)(Nanoseconds / 100)));
+        public TimeSpan ToTimeSpan()
+        {
+            BigInteger ticks = Nanoseconds / 100;      // BigInteger division truncates toward zero
+            if (ticks < long.MinValue || ticks > long.MaxValue)
+                throw new OverflowException("The duration is beyond the range of TimeSpan.");
+            return new TimeSpan((long)ticks);
+        }
+
+        /// <summary>
+        /// Strict parser for a written duration, <c>-?DIGITS[.DIGITS](d|md|ud|µd)</c>: <c>0.0625d</c>, <c>62.5md</c>,
+        /// <c>10ud</c>, <c>-1.5d</c>. No whitespace, no <c>+</c>, no leading zeros beyond a single <c>0</c>, at most 18
+        /// fraction digits. The result is exact signed nanoseconds, truncated toward zero (the sign is applied after
+        /// truncation, so <c>-0d</c> is zero). Culture-independent.
+        /// </summary>
+        public static bool TryParse(string? s, out EmtDuration result)
+        {
+            result = default;
+            if (s is null) return false;
+            Match m = DurationRegex.Match(s);
+            if (!m.Success) return false;
+            string n = m.Groups[2].Value;
+            string f = m.Groups[3].Value;
+            if (n.Length > 1 && n[0] == '0') return false;                      // non-canonical integer part
+            string unit = m.Groups[4].Value;
+            long perDay = unit == "d" ? 1 : unit == "md" ? 1_000 : 1_000_000;   // ud and µd
+            BigInteger units = BigInteger.Parse(n + f, NumberStyles.None, CultureInfo.InvariantCulture);
+            BigInteger ns = units * BigD / (perDay * BigInteger.Pow(10, f.Length));   // non-negative: truncation = floor
+            result = new EmtDuration(m.Groups[1].Length > 0 ? -ns : ns);
+            return true;
+        }
+
+        /// <summary>See <see cref="TryParse(string, out EmtDuration)"/>.</summary>
+        /// <exception cref="FormatException">The string is not a duration.</exception>
+        public static EmtDuration Parse(string s)
+        {
+            if (s is null) throw new ArgumentNullException(nameof(s));
+            if (!TryParse(s, out EmtDuration result))
+                throw new FormatException("Not an Earth Metric Time duration: '" + s + "'.");
+            return result;
+        }
+
+        /// <summary>The parsed duration as exact signed nanoseconds. Never overflows: the value is a BigInteger.</summary>
+        public static BigInteger ParseNanoseconds(string s) => Parse(s).Nanoseconds;
+
+        /// <summary>See <see cref="ParseNanoseconds"/>.</summary>
+        public static bool TryParseNanoseconds(string? s, out BigInteger nanoseconds)
+        {
+            bool ok = TryParse(s, out EmtDuration d);
+            nanoseconds = d.Nanoseconds;
+            return ok;
+        }
+
+        /// <summary>Parses straight to a <see cref="TimeSpan"/>, truncated toward zero to the 100 ns tick.</summary>
+        /// <exception cref="FormatException">The string is not a duration.</exception>
+        /// <exception cref="OverflowException">A valid duration beyond the range of TimeSpan (about ±10 675 199 days).</exception>
+        public static TimeSpan ParseTimeSpan(string s) => Parse(s).ToTimeSpan();
+
+        /// <summary>False when the string is not a duration <b>or</b> does not fit a TimeSpan.</summary>
+        public static bool TryParseTimeSpan(string? s, out TimeSpan result)
+        {
+            result = default;
+            if (!TryParse(s, out EmtDuration d)) return false;
+            BigInteger ticks = d.Nanoseconds / 100;
+            if (ticks < long.MinValue || ticks > long.MaxValue) return false;
+            result = new TimeSpan((long)ticks);
+            return true;
+        }
+
+#if NET8_0_OR_GREATER
+        /// <summary><see cref="IParsable{TSelf}"/>: the provider is ignored, parsing is culture-independent and strict.</summary>
+        public static EmtDuration Parse(string s, IFormatProvider? provider) => Parse(s);
+        /// <summary><see cref="IParsable{TSelf}"/>: the provider is ignored, parsing is culture-independent and strict.</summary>
+        public static bool TryParse(string? s, IFormatProvider? provider, out EmtDuration result) => TryParse(s, out result);
+#endif
 
         /// <summary>
         /// Writes the duration with a fixed number of decimals, truncated toward zero:

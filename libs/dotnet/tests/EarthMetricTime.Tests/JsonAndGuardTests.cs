@@ -24,7 +24,7 @@ namespace EarthMetricTime.Tests
         {
             var e = new Event { Name = "x", At = EmtInstant.Parse("2026@346.53412") };
             string json = JsonSerializer.Serialize(e);
-            Assert.Equal("{\"Name\":\"x\",\"At\":\"2026@346.53412000000000\",\"Maybe\":null}", json.Replace("\\u0040", "@"));
+            Assert.Equal("{\"Name\":\"x\",\"At\":\"2026@346.534120000000000000\",\"Maybe\":null}", json.Replace("\\u0040", "@"));
             Event back = JsonSerializer.Deserialize<Event>(json)!;
             Assert.Equal(e.At, back.At);
             Assert.Null(back.Maybe);
@@ -48,6 +48,8 @@ namespace EarthMetricTime.Tests
             stamp18.Converters.Add(new EmtInstantJsonConverter(18));
             var stamp9 = new JsonSerializerOptions();
             stamp9.Converters.Add(new EmtInstantJsonConverter(9));
+            var stamp14 = new JsonSerializerOptions();
+            stamp14.Converters.Add(new EmtInstantJsonConverter(EmtInstantJsonConverter.LosslessPrecision));
             var exact = new JsonSerializerOptions();
             exact.Converters.Add(new EmtInstantUnixNanosecondsJsonConverter());
             int n = 0, early9 = 0;
@@ -57,8 +59,9 @@ namespace EarthMetricTime.Tests
                 Assert.Equal("\"" + r.Str("unix_ns") + "\"", JsonSerializer.Serialize(t, exact));
                 Assert.Equal(t, JsonSerializer.Deserialize<EmtInstant>(JsonSerializer.Serialize(t, exact), exact));
 
-                // default converter: 14 digits, exact
-                Assert.Equal(t.ToStamp(14), JsonSerializer.Deserialize<string>(JsonSerializer.Serialize(t)));
+                // default converter: 18 digits, exact
+                Assert.Equal(t.ToStamp(18), JsonSerializer.Deserialize<string>(JsonSerializer.Serialize(t)));
+                Assert.Equal(t, JsonSerializer.Deserialize<EmtInstant>(JsonSerializer.Serialize(t, stamp14)));
                 Assert.Equal(t, JsonSerializer.Deserialize<EmtInstant>(JsonSerializer.Serialize(t)));
                 Assert.Equal(t, JsonSerializer.Deserialize<EmtInstant>(JsonSerializer.Serialize(t, stamp18), stamp18));
 
@@ -73,7 +76,7 @@ namespace EarthMetricTime.Tests
             }
             Assert.Equal(6576, n);
             Assert.True(early9 > 0);
-            Output.WriteLine($"JSON: {n} rows exact through the default 14-digit stamp, an 18-digit stamp and the unix-ns converter; {early9} rows come back early through a 9-digit stamp");
+            Output.WriteLine($"JSON: {n} rows exact through the default 18-digit stamp, a 14-digit stamp and the unix-ns converter; {early9} rows come back early through a 9-digit stamp");
             Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<EmtInstant>("12", exact));
             Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<EmtInstant>("\"1e9\"", exact));
         }

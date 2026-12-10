@@ -50,7 +50,7 @@ nanosecond over week-years −999 999 999 … 999 999 999, far beyond `DateTimeO
 | Day count `mjd61384.53412` | `ToMjd(5)` | `M`, `M0` | `Parse` (also `MJD 61384.534`) |
 | Restricted `2026emt346.534` | `ToRestricted(5)` | `R` | `Parse` |
 | URL `2026%40346.534` | `ToUrl(5)` | `U` | `ParseUrl` |
-| Duration `0.062d`, `62.5md`, `62500ud` | `EmtDuration.ToString(unit, precision)` | `d6`, `md1`, `ud0` | not parsed |
+| Duration `0.062d`, `62.5md`, `62500ud` | `EmtDuration.ToString(unit, precision)` | `d6`, `md1`, `ud0` | `EmtDuration.Parse` / `TryParse`, `ParseNanoseconds`, `ParseTimeSpan` |
 
 Fractions are **truncated, never rounded**, up to 18 digits. Output and parsing ignore the current culture and
 any `IFormatProvider`: the decimal marker is always `.` and digits are ASCII. Parsing is strict: the whole
@@ -84,11 +84,20 @@ outside that range; converting **from** them is exact.
 Also implemented: `IFormattable`, `IEquatable<T>`, `IComparable<T>`, comparison operators, and on net8.0
 `ISpanFormattable` and `IParsable<EmtInstant>`.
 
+### Durations
+
+`EmtDuration.Parse("62.5md")` reads `-?DIGITS[.DIGITS](d|md|ud|µd)` strictly: no whitespace, no `+`, no leading
+zeros beyond a single `0`, at most 18 fraction digits, culture-independent. The result is exact signed
+nanoseconds (`EmtDuration.Nanoseconds`, a `BigInteger`; also `ParseNanoseconds`), truncated toward zero.
+`ParseTimeSpan` truncates further to the 100 ns tick and throws `OverflowException` beyond `TimeSpan`'s
+±10 675 199 days; `TryParseTimeSpan` returns false there. Formatting writes `ud`, never `µd`. Unlike a stamp, a
+formatted duration is a truncated reading: `Parse(d.ToString(...))` is never longer than `d` but may be shorter.
+
 ### JSON
 
-`EmtInstant` serialises as a JSON string holding a stamp with 14 fraction digits
-(`"2026@346.53412000000000"`) and reads a stamp, restricted form or day count of any length. **14 digits are
-lossless**: the value read back equals the value written, to the nanosecond. A stamp with fewer digits is a
+`EmtInstant` serialises as a JSON string holding a stamp with the full 18 fraction digits
+(`"2026@346.534120000000000000"`) and reads a stamp, restricted form or day count of any length. **14 or more
+digits are lossless** (`new EmtInstantJsonConverter(14)` is the shortest such form): the value read back equals the value written, to the nanosecond. A stamp with fewer digits is a
 *reading*, not an encoding: `new EmtInstantJsonConverter(9)` writes a shorter string and reads back the start of
 that 86.4 µs interval. `EmtInstantUnixNanosecondsJsonConverter` (a decimal string of Unix nanoseconds) is the
 alternative when the consumer wants an integer. For machine logs keep an ISO 8601 timestamp and carry the stamp

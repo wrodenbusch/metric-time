@@ -12,8 +12,9 @@ Verified on Linux x64 in the `mcr.microsoft.com/dotnet/sdk:8.0` container (SDK 8
 
 ## What was run
 
-`dotnet test` (Debug and Release): two xUnit projects, the same 34 tests each, **34 passed, 0 failed, 0 skipped** in both
-(re-run after the spec draft 2 change; `spec_version` `1.0-draft2` is asserted).
+`dotnet test` (Debug and Release): two xUnit projects, the same 38 tests each, **38 passed, 0 failed, 0 skipped** in both
+(re-run after the spec draft 3 change; `spec_version` `1.0-draft3` is asserted). `dotnet pack -c Release` was re-run
+and produced both packages.
 
 - `tests/EarthMetricTime.Tests` runs against the `net8.0` build of both libraries.
 - `tests/EarthMetricTime.NetStandard20.Tests` compiles the same test sources and runs them on the .NET 8 runtime
@@ -34,6 +35,8 @@ Both load the whole of `vectors/vectors.json` from the repository root. Counts, 
 | `years` | 863 | pass |
 | `plus_years` | 9 | pass in clamp mode; throw mode throws exactly on the clamped rows |
 | `durations` | 9 | pass (5 formats each) |
+| `duration_ok` (draft 3) | 17 of 17 | `Parse`, `TryParse`, `ParseNanoseconds`, `TryParseNanoseconds` equal `ns` exactly (BigInteger); 16 rows also through `ParseTimeSpan`/`TryParseTimeSpan`; the one row `TimeSpan` cannot hold, `123456789.123456789d`, is asserted to throw `OverflowException` |
+| `duration_bad` (draft 3) | 20 | all rejected by every `TryParse*` (false) and `Parse*` (`FormatException`), also under 5 cultures |
 | `roundtrip` (draft 2) | 407 of 407, **0 skipped** | at 12, 14 and 18 digits: `ToStamp`/`ToMjd` equal `stampN`/`mjdN`; `Parse` of the stamp, MJD, restricted and URL forms equals `parsedN`; `format(parse(s), p) == s`; `time18` formats and parses to the row's nanosecond of day |
 
 Draft 2 parse rule (earliest representable instant inside the written interval, else the floor of its start),
@@ -71,11 +74,11 @@ On the 6209 in-range rows `WeekYear`, `IsoWeek`, weekday and long-year also agre
 NodaTime (nanosecond resolution): 6384 rows round-trip exactly and agree with `WeekYearRules.Iso`; 192 rows are
 outside NodaTime's range and `OverflowException` is asserted.
 
-`System.Text.Json`: the default converter now writes a **14-digit stamp, which is lossless** (draft 2: 14 or
-more digits carry a nanosecond exactly); it and the 18-digit and Unix-nanosecond converters round-trip all 6576
+`System.Text.Json`: the default converter now writes the **18-digit stamp, which is lossless** (14 or more
+digits carry a nanosecond exactly); it and the 14-digit and Unix-nanosecond converters round-trip all 6576
 rows exactly. A converter explicitly constructed with 9 digits writes a reading: 3813 rows come back early (by
-less than 86 400 ns, never late), and its output is still read by the default converter. This default changed
-from 9 digits with draft 2; older, shorter stamps are still accepted on read.
+less than 86 400 ns, never late), and its output is still read by the default converter. The default was 9 digits
+under draft 1 and 14 under draft 2; stamps of every length are still accepted on read.
 
 ### SPEC §4 guards
 
@@ -90,7 +93,11 @@ Reflection tests assert that no public member is named `Year` and that no public
 
 ## Not done / not verified
 
-- No duration parser (the reference has none). `µd` is never written; microdays use the ASCII suffix `ud`.
+- Duration parsing (draft 3): `TimeSpan` holds at most ±10 675 199 days at 100 ns, so the `TimeSpan` variant
+  truncates toward zero to the tick and cannot hold one `duration_ok` row (above); the `BigInteger` API holds
+  all of them. A formatted duration does not in general parse back to the same value: format and parse both
+  truncate toward zero (1 ns writes as `0.000000000000011574d`, which parses to 0 ns). `µd` is read but never
+  written. There is no JSON converter for `EmtDuration`.
 - No `TypeConverter`, no Newtonsoft.Json converter, no EF Core value converter, no `ISpanParsable<T>`,
   no `IUtf8SpanFormattable`.
 - `ISpanFormattable.TryFormat` allocates a string internally; correctness tested, performance not measured.

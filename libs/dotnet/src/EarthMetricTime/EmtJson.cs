@@ -8,11 +8,11 @@ namespace EarthMetricTime
 {
     /// <summary>
     /// The default <c>System.Text.Json</c> converter for <see cref="EmtInstant"/>: a JSON string holding a stamp with
-    /// 14 fraction digits, <c>"2026@346.53412000000000"</c>. Reads a stamp, the restricted form or a day count, strictly.
+    /// 18 fraction digits, <c>"2026@346.534120000000000000"</c>. Reads a stamp, the restricted form or a day count, strictly.
     /// </summary>
     /// <remarks>
-    /// LOSSLESS by default: 14 or more fraction digits carry a nanosecond instant exactly (SPEC §3), so the value read
-    /// back equals the value written. A converter constructed with fewer than 14 digits writes a <i>reading</i>: the
+    /// LOSSLESS by default: 14 or more fraction digits carry a nanosecond instant exactly (SPEC §3) and the default
+    /// writes the full 18, so the value read back equals the value written. A converter constructed with fewer than 14 digits writes a <i>reading</i>: the
     /// value read back is the earliest nanosecond of the written interval, never later than the original. Stamps of
     /// any length (0–18 digits) are accepted on read. <see cref="EmtInstantUnixNanosecondsJsonConverter"/> is the
     /// alternative for consumers that want an integer.
@@ -24,7 +24,10 @@ namespace EarthMetricTime
         /// <summary>The smallest precision at which a stamp carries a nanosecond instant exactly.</summary>
         public const int LosslessPrecision = 14;
 
-        public EmtInstantJsonConverter() : this(LosslessPrecision) { }
+        /// <summary>The precision the parameterless converter writes: the maximum, 18 digits.</summary>
+        public const int DefaultPrecision = EmtCalendar.MaxFractionDigits;
+
+        public EmtInstantJsonConverter() : this(DefaultPrecision) { }
 
         /// <param name="precision">Fraction digits written, 0–18.</param>
         public EmtInstantJsonConverter(int precision)
