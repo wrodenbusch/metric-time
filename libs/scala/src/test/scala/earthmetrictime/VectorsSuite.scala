@@ -1,12 +1,12 @@
 package earthmetrictime
 
-import com.earthmetrictime.{EmtDuration, EmtInstant, EmtTime}
+import com.earthmetrictime.{EmtDuration, EmtInstant, EmtTime, EmtWords}
 import com.fasterxml.jackson.databind.{JsonNode, ObjectMapper}
 import earthmetrictime.EmtDurations.*
 
 import java.io.File
 import java.math.BigInteger
-import java.time.{Instant, OffsetDateTime, ZoneId, ZoneOffset, ZonedDateTime}
+import java.time.{DayOfWeek, Instant, OffsetDateTime, ZoneId, ZoneOffset, ZonedDateTime}
 import scala.concurrent.duration.*
 import scala.jdk.CollectionConverters.*
 
@@ -24,8 +24,8 @@ class VectorsSuite extends munit.FunSuite:
 
   private def big(n: JsonNode, field: String): BigInt = BigInt(n.get(field).asText)
 
-  test("the vectors are specification 1.0 draft 5"):
-    assertEquals(doc.get("spec_version").asText, "1.0-draft5")
+  test("the vectors are specification 1.0 draft 6"):
+    assertEquals(doc.get("spec_version").asText, "1.0-draft6")
 
   test("instants: all 6576 rows, fields, forms, conversions, extractor"):
     val rows = section("instants", 6576)
@@ -199,6 +199,56 @@ class VectorsSuite extends munit.FunSuite:
       assertEquals(t.spoken, r.get("text").asText)
       assertEquals(Emt(2026, 346, t.nsOfDay).spoken, r.get("text").asText)
 
+  private def optInt(n: JsonNode): Option[Int] = if n.isNull then None else Some(n.asInt)
+
+  test("words: 377 rows, labels, every style, strict reading"):
+    val styles = Seq("day" -> EmtWords.Style.DAY, "quarter" -> EmtWords.Style.QUARTER,
+      "season" -> EmtWords.Style.SEASON, "year" -> EmtWords.Style.YEAR, "week" -> EmtWords.Style.WEEK,
+      "display" -> EmtWords.Style.DISPLAY)
+    for r <- section("words", 377) do
+      val y = r.get("week_year").asInt
+      val d = (r.get("iso_week").asInt - 1) * 7 + r.get("iso_weekday").asInt - 1
+      val e = Emt(y, d)
+      val clue = s"$y day $d"
+      assertEquals(e.isoWeek, r.get("iso_week").asInt, clue)
+      assertEquals(e.isoWeekday, r.get("iso_weekday").asInt, clue)
+      assertEquals(e.dayOfWeek, DayOfWeek.of(r.get("iso_weekday").asInt), clue)
+      assertEquals(e.quarterNumber, optInt(r.get("quarter_number")), clue)
+      assertEquals(e.weekOfQuarter, optInt(r.get("week_of_quarter")), clue)
+      assertEquals(e.weekdayName, r.get("weekday_name").asText, clue)
+      assertEquals(e.leapWeek, r.get("leap_week").asBoolean, clue)
+      assertEquals(e.words(), r.get("quarter").asText, clue)
+      for (key, style) <- styles do
+        val want = r.get(key).asText
+        assertEquals(e.words(style), want, s"$clue $key")
+        if style != EmtWords.Style.DISPLAY then
+          assertEquals(want.parseEmtWords, Right(e), want)
+          want match
+            case EmtWordsDate(back) => assertEquals(back, e)
+            case _                  => fail(s"EmtWordsDate did not match $want")
+      val season = r.get("season").asText
+      if season.contains(" Fall ") then assertEquals(season.replace(" Fall ", " Autumn ").parseEmtWords, Right(e))
+
+  test("words_bad: 17 rejected without throwing"):
+    for r <- section("words_bad", 17) do
+      val s = r.asText
+      assert(s.parseEmtWords.isLeft, s)
+      assert(EmtWordsDate.unapply(s).isEmpty, s)
+
+  test("recur_quarter: 60, recur_year: 25"):
+    for r <- section("recur_quarter", 60) do
+      assertEquals(Emt.nthWeekdayOfQuarter(r.get("week_year").asInt, r.get("quarter_number").asInt, r.get("n").asInt,
+        DayOfWeek.of(r.get("iso_weekday").asInt)), r.get("day").asInt, r.toString)
+    for r <- section("recur_year", 25) do
+      assertEquals(Emt.nthWeekdayOfYear(r.get("week_year").asInt, r.get("n").asInt,
+        DayOfWeek.of(r.get("iso_weekday").asInt)), r.get("day").asInt, r.toString)
+
+  test("next_quarterly: 60"):
+    for r <- section("next_quarterly", 60) do
+      val after = Emt.ofUnixNanos(big(r, "after_unix_ns"))
+      assertEquals(after.nextQuarterly(r.get("n").asInt, DayOfWeek.of(r.get("iso_weekday").asInt)).unixNanos,
+        big(r, "next_unix_ns"), r.toString)
+
   test("syntax odds and ends"):
     val t = emt"2026@346.534"
     assertEquals(t.toString, "2026@346.53400")
@@ -220,3 +270,6 @@ class VectorsSuite extends munit.FunSuite:
       case Emt(wy, d, _) if d >= 364 => s"leap week of $wy"
       case Emt(wy, d, _)             => s"day $d of $wy"
     assertEquals(described, "day 346 of 2026")
+    assertEquals(t.words(EmtWords.Style.DISPLAY), "Thursday · week 50 · Q4")
+    assertEquals(Emt(2026, 370).quarterNumber, None)
+    assertEquals(Emt(2026, 370).words(EmtWords.Style.DISPLAY), "Sunday · leap week")

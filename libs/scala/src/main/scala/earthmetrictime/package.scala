@@ -6,6 +6,7 @@
   * java.time.Instant.now().toEmt.stamp(3)          // "2026@346.534"
   * "2026@346.534".parseEmt                         // Right(2026@346.53400)
   * val Emt(weekYear, day, nsOfDay) = emt"2026@346.534"
+  * emt"2026@346".words(EmtWords.Style.DISPLAY)     // "Thursday · week 50 · Q4"
   * }}}
   *
   * The value type is the Java class [[com.earthmetrictime.EmtInstant]]; nothing is re-implemented
@@ -14,9 +15,10 @@
   */
 package earthmetrictime
 
-import com.earthmetrictime.{EmtDuration, EmtInstant, EmtTime, YearOverflow}
+import com.earthmetrictime.{EmtCalendar, EmtDuration, EmtInstant, EmtTime, EmtWords, YearOverflow}
 
-import java.time.{DateTimeException, Instant, OffsetDateTime, ZonedDateTime}
+import java.time.{DateTimeException, DayOfWeek, Instant, OffsetDateTime, ZonedDateTime}
+import java.util.OptionalInt
 import scala.concurrent.duration.{FiniteDuration, NANOSECONDS}
 import scala.util.control.NonFatal
 
@@ -65,12 +67,25 @@ extension (e: EmtInstant)
   /** Day of the week-year, counted from 0. */
   def day: Int = e.getDay
   def nsOfDay: Long = e.getNsOfDay
-  /** 0 = Monday … 6 = Sunday. */
+  /** 0 = Monday … 6 = Sunday, for arithmetic. For display use `isoWeekday` or `dayOfWeek`. */
   def weekday: Int = e.getWeekday
-  /** Week of the week-year, counted from 0. */
+  /** Week of the week-year, counted from 0, for arithmetic. For display use `isoWeek`. */
   def week: Int = e.getWeek
-  /** 0–3; 4 means the leap week, which belongs to no quarter. */
+  /** 0–3; 4 means the leap week, which belongs to no quarter. For display use `quarterNumber`. */
   def quarter: Int = e.getQuarter
+  /** ISO 8601 week number, 1–53 (a display label). */
+  def isoWeek: Int = e.getIsoWeek
+  /** ISO weekday, 1 = Monday … 7 = Sunday. */
+  def isoWeekday: Int = e.getIsoWeekday
+  def dayOfWeek: DayOfWeek = e.getDayOfWeek
+  /** `"Thursday"` */
+  def weekdayName: String = e.getWeekdayName
+  /** Quarter label 1–4; `None` in the leap week. */
+  def quarterNumber: Option[Int] = toOption(e.getQuarterNumber)
+  /** Week of the quarter, 1–13; `None` in the leap week. */
+  def weekOfQuarter: Option[Int] = toOption(e.getWeekOfQuarter)
+  /** This day in words: `"the 11th Thursday of Q4 2026"` by default; see [[com.earthmetrictime.EmtWords.Style]]. */
+  def words(style: EmtWords.Style = EmtWords.Style.QUARTER): String = e.toWords(style)
   def leapWeek: Boolean = e.isLeapWeek
   def longYear: Boolean = e.isLongYear
   def mjdDay: Long = e.getMjdDay
@@ -114,6 +129,8 @@ extension (e: EmtInstant)
     try Right(e.plusYears(n, YearOverflow.ERROR))
     catch case ex: DateTimeException => Left(ex)
 
+private def toOption(o: OptionalInt): Option[Int] = if o.isPresent then Some(o.getAsInt) else None
+
 extension (t: EmtTime)
   def nsOfDay: Long = t.getNsOfDay
   /** 0–999, truncated. */
@@ -145,7 +162,9 @@ extension (s: String)
   def parseEmtUrl: Either[EmtParseError, EmtInstant] = attempt(s)(EmtInstant.parseUrl(_))
   /** `534emt`, `534.12emt`, `534 EMT`: a time of day alone. */
   def parseEmtTime: Either[EmtParseError, EmtTime] = attempt(s)(EmtTime.parse(_))
-  /** `0.0625d`, `62.5md`, `10ud`, `-1.5d` as signed nanoseconds (a `BigInt`: any written duration fits). */
+  /** Strict reading of a date in words (`"the 11th Thursday of Q4 2026"`, `"2026 day 346"`, …): the start of that day. */
+  def parseEmtWords: Either[EmtParseError, EmtInstant] = attempt(s)(EmtInstant.parseWords(_))
+  /** `0.0625d`, `62.5md`, `10ud`, `-1.5d` as signed nanoseconds (a `BigInt`; at most 30 integer digits). */
   def parseEmtDuration: Either[EmtParseError, BigInt] = attempt(s)(x => BigInt(EmtDuration.parseNanos(x)))
 
 extension (sc: StringContext)
@@ -163,6 +182,17 @@ object Emt:
   def now(): EmtInstant = EmtInstant.now()
   def ofUnixNanos(nanos: BigInt): EmtInstant = EmtInstant.ofUnixNanos(nanos.bigInteger)
   def unapply(e: EmtInstant): Some[(Int, Int, Long)] = Some((e.getWeekYear, e.getDay, e.getNsOfDay))
+
+  /** Day number of the `n`th `weekday` of a quarter (1–4); `n` = 1…13, or −1…−13 from the end. */
+  def nthWeekdayOfQuarter(weekYear: Int, quarterNumber: Int, n: Int, weekday: DayOfWeek): Int =
+    EmtCalendar.nthWeekdayOfQuarter(weekYear.toLong, quarterNumber, n, weekday)
+  /** Day number of the `n`th `weekday` of a week-year; `n` is the ISO week, or negative from the end. */
+  def nthWeekdayOfYear(weekYear: Int, n: Int, weekday: DayOfWeek): Int =
+    EmtCalendar.nthWeekdayOfYear(weekYear.toLong, n, weekday)
+
+/** Pattern matching on dates in words: `case EmtWordsDate(instant) => ...` matches exactly what `parseEmtWords` accepts. */
+object EmtWordsDate:
+  def unapply(s: String): Option[EmtInstant] = s.parseEmtWords.toOption
 
 /** Pattern matching on text: `case EmtStamp(instant) => ...` matches exactly the strings `parseEmt` accepts. */
 object EmtStamp:
