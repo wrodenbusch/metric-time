@@ -6,15 +6,24 @@ behaviour of Sheets itself in this directory comes from documentation and memory
 
 ## What was run
 
-`node --test libs/spreadsheets/google-sheets/test/emt.test.js` (Node 22.21.1, no npm dependencies): **15 tests,
-15 pass, 0 skipped.** The tests `require` the shipped `Code.gs` unchanged, so the file a user pastes is the
-file that was tested. They read the whole of `vectors/vectors.json` (specification 1.0 draft 5), with every
+`node --test libs/spreadsheets/google-sheets/test/emt.test.js` (Node 22.21.1, no npm dependencies): **20 tests,
+20 pass, 0 skipped.** The tests `require` the shipped `Code.gs` unchanged, so the file a user pastes is the
+file that was tested. They read the whole of `vectors/vectors.json` (specification 1.0 draft 6), with every
 section size pinned.
 
 - **Core logic (`EMT` object, BigInt nanoseconds):** all **6576** instants field-for-field and in all fourteen
   written forms, none skipped; `parse_ok` 29; `parse_bad` 41 rejected; `parse_url_ok` 3; `time_ok` 9; `time_bad`
   17 rejected; `years` 863; `plus_years` 9 (clamp and strict); `durations` 9; `roundtrip` 407 × 3 precisions;
   `duration_ok` 17; `duration_bad` 20 rejected; `duration_roundtrip` 200 × 5 forms; `spoken` 1000.
+- **Draft 6 (SPEC §3a), core logic:** `words` all **377** rows: the six 1-based labels, all six written styles,
+  the default style, and strict reading of the five readable forms back to the same day (1885 readings, plus
+  "Autumn" for every Q4 row); `words_bad` all **17** refused, plus 13 refusals of our own; `recur_quarter` **60**;
+  `recur_year` **25**; `next_quarterly` all **60** at nanosecond resolution; argument errors for every recurrence.
+- **Draft 6, custom functions:** the label functions, `EMT_WORDS` in every style and `EMT_PARSE_WORDS` on all
+  377 `words` rows (as `Date`s at 18:00 UTC; none is outside the range of a `Date`); `EMT_NTH_WEEKDAY_OF_QUARTER`
+  and `EMT_NTH_WEEKDAY_OF_YEAR` on all 85 recurrence rows; `EMT_NEXT_QUARTERLY` on all 60 `next_quarterly` rows
+  with the instant floored to the millisecond (0 rows skipped: the flooring never changes the answer), plus
+  "strictly after" on the day itself, the leap week, ranges and errors.
 - **Custom functions called with `Date` arguments** (what Apps Script passes for a date-time cell): all **6576**
   instants. A `Date` has millisecond resolution and a range of ±8.64 × 10^15 ms: **0 rows are outside the range**;
   **2767 rows are whole milliseconds**. For the other 3809 the test passes the instant floored to the millisecond
@@ -27,7 +36,7 @@ section size pinned.
 - **Wrappers:** single values, 2-D ranges in and out, blank cells, serial-number input, stamp-text input,
   result types, and 21 error cases (bad digits, invalid dates, non-stamps, out-of-range values, a bad cell in a
   range, wrong units).
-- **Naming and help:** no `EMT_YEAR`; each of the 25 public functions has a JSDoc block with `@customfunction`;
+- **Naming and help:** no `EMT_YEAR`; each of the 35 public functions has a JSDoc block with `@customfunction`;
   helper functions end in `_` (private to Apps Script); the source is pure ASCII.
 - **SPEC §4:** `EMT_IS_STAMP` recognises `2026@346.534`, `2026@046.534` and `2026@100.5` and does not claim
   ordinary addresses; the script has no mail, URL-fetch or hyperlink code.
@@ -71,6 +80,11 @@ section size pinned.
    | L2 | `=EMT_PARSE_DURATION("62.5md")` | `0.0625` |
    | M2 | `=EMT_DURATION(0.0625, "md", 1)` | `62.5md` |
    | N2 | `=EMT_PARSE("2025@364")` | `#ERROR!` (2025 is a short year) |
+   | O2 | `=EMT_WORDS(A2)` | `the 11th Thursday of Q4 2026` |
+   | P2 | `=EMT_WORDS(A2, "display")` | `Thursday · week 50 · Q4` |
+   | Q2 | `=EMT_DATE(EMT_PARSE_WORDS("the 1st Thursday of Spring 2026"))` | `2026@094` |
+   | R2 | `=EMT_DATE(EMT_NEXT_QUARTERLY(A2, 3, 1))` | `2027@014` |
+   | S2 | `=EMT_QUARTER_NUMBER(DATE(2026,12,28))` | empty (the leap week has no quarter) |
    | A3:A5 | three more date-times; B3: `=EMT_STAMP(A3:A5, 3)` | three stamps, spilling down |
 
 3. Change the spreadsheet time zone to `America/Chicago`: B2 should become `2026@346.784` and C2 `784emt`
@@ -84,6 +98,10 @@ section size pinned.
 - Week-years in parsed text are limited to nine digits; `EMT_PARSE` results must also fit a JavaScript `Date`.
 - Numbers of days passed to `EMT_DURATION`, and serial numbers, are taken to the nearest millisecond: this is a
   conversion from the sheet's floating-point number, not an EMT fraction, which is always truncated.
-- `package.json` exists only so that `npm test` works; it has no dependencies and no licence field. No
-  LICENSE file: the owner has not chosen a licence.
+- Licensed under MIT OR Apache-2.0; see LICENSE-MIT and LICENSE-APACHE (copies of the files in
+  `libs/spreadsheets/`). The notice and the project URL are in the header of `Code.gs`. `package.json` exists
+  only so that `npm test` works; it has no dependencies, is marked private, and carries the licence field.
+- `appsscript.json` no longer sets `exceptionLogging`, so errors are not sent to a Google Cloud project.
+- Nothing is published: the script is installed by pasting `Code.gs` (as of 2026-12-10 there is no
+  Marketplace add-on, and none is planned for 0.1).
 - Nothing here sets a clock; `EMT_NOW` only reads it.
