@@ -9,12 +9,21 @@ The core is standard-library only, fully typed, Python 3.9+. Specification: <htt
 
 ## Install
 
+**Not yet published to PyPI.** Once it is, this is the command:
+
 ```
 pip install earthmetrictime              # core, no dependencies
-pip install "earthmetrictime[pandas]"    # extras: numpy, pandas, arrow, pendulum, dateutil, all
+pip install "earthmetrictime[pandas]"    # one integration; or [all] for every one
 ```
 
-(Not yet published to PyPI; until then `pip install ./libs/python` from the repository.)
+Until then, install from a checkout of <https://github.com/wrodenbusch/metric-time>:
+
+```
+pip install ./libs/python
+```
+
+Extras: `numpy`, `pandas`, `arrow`, `pendulum`, `dateutil`, `pydantic`, `django`, `drf`,
+`sqlalchemy`, `jinja2`, and `all` (every one of them).
 
 ## Five lines
 
@@ -27,6 +36,8 @@ pip install "earthmetrictime[pandas]"    # extras: numpy, pandas, arrow, pendulu
 ('2026@346.534', '534emt', '2026@346', 2026, 346, 3)
 >>> emt.EMT.parse("2026@346.534").to_datetime()
 datetime.datetime(2026, 12, 10, 12, 48, 57, 600000, tzinfo=datetime.timezone.utc)
+>>> t.words(), t.words("display")                         # SPEC 3a: dates in words
+('the 11th Thursday of Q4 2026', 'Thursday · week 50 · Q4')
 ```
 
 ## `week_year` is not the calendar year
@@ -46,8 +57,61 @@ Convert through the instant, never by copying the number.
 False
 ```
 
-Days, weeks, weekdays and quarters count from **0** (`weekday` 0 is Monday). `quarter` 4 means the
-leap week (days 364–370 of a long year), which belongs to no quarter.
+## Weeks, quarters and dates in words
+
+A day number is a measurement (days elapsed), so it counts from 0. Weeks, weekdays and quarters
+are *labels*, and like every calendar's labels they are displayed counting from 1. The instant
+has both:
+
+| For arithmetic (from 0) | For display (from 1) |
+|---|---|
+| `weekday` 0–6, 0 = Monday | `iso_weekday` 1–7, 1 = Monday; `weekday_name` |
+| `week` 0–52 | `iso_week` 1–53 (the ISO 8601 week number) |
+| `quarter` 0–3, 4 = the leap week | `quarter_number` 1–4, `week_of_quarter` 1–13; both `None` in the leap week |
+
+The leap week (days 364–370 of a long year) belongs to no quarter; it is "the leap week".
+
+```pycon
+>>> t = emt.EMT.parse("2026@346.534")
+>>> t.weekday, t.week, t.quarter                       # arithmetic
+(3, 49, 3)
+>>> t.weekday_name, t.iso_week, t.quarter_number, t.week_of_quarter
+('Thursday', 50, 4, 11)
+>>> t.words("display")                                 # what a screen shows
+'Thursday · week 50 · Q4'
+>>> [t.words(style) for style in ("day", "quarter", "season", "year", "week")]
+['2026 day 346', 'the 11th Thursday of Q4 2026', 'the 11th Thursday of Fall 2026', 'the 50th Thursday of 2026', 'Thursday of week 50, 2026']
+>>> emt.EMT.parse("2026@367").words(), emt.EMT.parse("2026@367").quarter_number
+('leap Thursday 2026', None)
+```
+
+Reading them back is strict: exactly these forms, with the right casing, spacing and ordinal
+suffix ("Autumn" is accepted as well as "Fall"). Free-form text is out of scope.
+
+```pycon
+>>> emt.EMT.parse_words("the 1st Thursday of Spring 2026").date()
+'2026@094'
+>>> emt.parse_words("Thursday of week 50, 2026")       # -> (week_year, day)
+(2026, 346)
+>>> emt.parse_words("the 11st Thursday of Q4 2026")
+Traceback (most recent call last):
+    ...
+earthmetrictime.ParseError: wrong ordinal suffix: 'the 11st Thursday of Q4 2026'
+```
+
+Recurrences fall on the same day numbers every year: "every third Monday of the quarter" is days
+14, 105, 196 and 287.
+
+```pycon
+>>> [emt.nth_weekday_of_quarter(2026, q, 3, 1) for q in (1, 2, 3, 4)]   # (week_year, quarter, n, iso_weekday)
+[14, 105, 196, 287]
+>>> emt.nth_weekday_of_quarter(2026, 4, -1, 5)         # the last Friday of Q4
+361
+>>> emt.nth_weekday_of_year(2026, 50, 4)               # the 50th Thursday: n is the ISO week
+346
+>>> t.next_quarterly(3, 1).words()                     # the next one after t
+'the 3rd Monday of Q1 2027'
+```
 
 ## The instant
 
@@ -127,7 +191,7 @@ submodule; `import earthmetrictime` imports nothing outside the standard library
 | `numpy.datetime64` | `emt.numpy.from_datetime64(x)` | `emt.numpy.to_datetime64(t, unit)` | any unit |
 | NumPy arrays | `emt.numpy.format_stamp(a)`, `.fields(a)`, `.week_year(a)` … | `emt.numpy.parse(strings)`, `.from_fields(...)` | vectorised int64 |
 | `pandas.Timestamp` | `emt.pandas.from_timestamp(ts)` | `emt.pandas.to_timestamp(t)` | keeps nanoseconds |
-| `Series` / `DatetimeIndex` | `s.emt.stamp()`, `s.emt.week_year`, `s.emt.fields()` … | `s.emt.parse()`, `emt.pandas.from_fields(...)` | the `.emt` accessor |
+| `Series` / `DatetimeIndex` | `s.emt.stamp()`, `s.emt.week_year`, `s.emt.fields()`, `s.emt.iso_week`, `s.emt.words()` … | `s.emt.parse()`, `emt.pandas.from_fields(...)` | the `.emt` accessor |
 | `arrow.Arrow` | `emt.arrow.from_arrow(a)` | `emt.arrow.to_arrow(t)` | |
 | `pendulum.DateTime` | `emt.pendulum.from_pendulum(p)` | `emt.pendulum.to_pendulum(t)` | |
 | free-form text | `emt.dateutil.parse("10 Dec 2026 12:48 UTC")` | | via `dateutil.parser`; no zone = UTC |
@@ -196,7 +260,7 @@ Optional extras, each in its own submodule; nothing here is imported unless you 
 | Django | `[django]` | `earthmetrictime.django.fields.EMTField` (UTC date-time column), `EMTStampField` (lossless text column), `forms.EMTFormField`, template filters via `{% load emt %}` |
 | Django REST framework | `[drf]` | `earthmetrictime.django.rest.EMTSerializerField` (also picked up by `ModelSerializer`) |
 | SQLAlchemy 2 | `[sqlalchemy]` | `earthmetrictime.sqlalchemy.EMTDateTime` (timestamptz), `EMTNanoseconds` (BIGINT, lossless) |
-| Jinja2 / Flask | `[jinja2]` | `earthmetrictime.jinja2.install(env)`: `emt`, `emt_time`, `emt_date`, `emt_short`, `emt_spoken`, `emt_html` |
+| Jinja2 / Flask | `[jinja2]` | `earthmetrictime.jinja2.install(env)`: `emt`, `emt_time`, `emt_date`, `emt_short`, `emt_spoken`, `emt_words`, `emt_html` |
 | `logging` | none | `earthmetrictime.logging.EMTFormatter`, `EMTJsonFormatter`, `EMTFilter` |
 
 ```pycon
@@ -214,6 +278,8 @@ Optional extras, each in its own submodule; nothing here is imported unless you 
 >>> env = earthmetrictime.jinja2.install(Environment(autoescape=True))
 >>> env.from_string("{{ t|emt(3) }} is {{ t|emt_spoken }}").render(t=t)
 '2026@346.534 is five thirty-four E M T'
+>>> env.from_string("{{ t|emt_words }} ({{ t|emt_words('display') }})").render(t=t)
+'the 11th Thursday of Q4 2026 (Thursday · week 50 · Q4)'
 ```
 
 Django (add `"earthmetrictime.django"` to `INSTALLED_APPS` for the template filters):
@@ -227,6 +293,7 @@ class Event(models.Model):
 
 Event.objects.filter(seen__gte=EMT.parse("2026@346"))
 # template:  {% load emt %}  {{ event.seen|emt:3 }}  {{ event.seen|emt_time }}  {{ event.seen|emt_html }}
+#            {{ event.seen|emt_words }}  {{ event.seen|emt_words:"display" }}
 ```
 
 The database columns hold ordinary values (a UTC timestamp, an integer, or a fixed-width stamp),
@@ -267,11 +334,16 @@ $ emt-py explain 2026@346.534
 2026@346.534
   week-year   2026  (371 days: long, has a leap week)
   day         346  (days count from 0; last day is 370)
-  weekday     3 = Thursday  (0 = Monday)
+  weekday     Thursday  (ISO weekday 4; field weekday = 3, from 0)
+  week        50 · Q4, week 11 of the quarter  (fields week = 49, quarter = 3, from 0)
+  in words    the 11th Thursday of Q4 2026  /  the 50th Thursday of 2026
   ...
+$ emt-py convert "the 11th Thursday of Q4 2026"
+2026-12-10T00:00:00Z
 ```
 
-The tool reads the clock and never sets it.
+The tool reads the clock and never sets it. It is called `emt-py` so that it does not clash with
+the project's operating-system tool `emt`.
 
 ## Functional API
 
@@ -279,7 +351,13 @@ Everything is also available as plain functions on integer nanoseconds, mirrorin
 implementation: `from_unix_ns`, `to_unix_ns`, `year_start`, `year_length`, `is_long_year`,
 `plus_years`, `format_stamp`, `format_date`, `format_restricted`, `format_url`, `format_short`,
 `format_time`, `format_clock`, `format_mjd`, `format_duration`, `parse`, `parse_url`,
-`parse_time`, `parse_duration`, `spoken`, plus `format_iso` / `parse_iso`, `parse_datetime` and `is_stamp`.
+`parse_time`, `parse_duration`, `spoken`, `labels`, `ordinal`, `words`, `parse_words`,
+`nth_weekday_of_quarter`, `nth_weekday_of_year`, `next_quarterly`, plus `format_iso` /
+`parse_iso`, `parse_datetime` and `is_stamp`.
+
+`EMT.date()` and `EMT.time()` return the EMT *text* forms (`'2026@346'`, `'534emt'`), named after
+the forms in the specification; this is deliberate and will not change. For `datetime` objects use
+`to_date()` and `to_datetime()`.
 
 ## Limits worth knowing
 
@@ -296,9 +374,17 @@ implementation: `from_unix_ns`, `to_unix_ns`, `year_start`, `year_length`, `is_l
 
 ## Tests
 
+From a checkout of the repository (the suite reads `vectors/vectors.json` and
+`reference/emt_ref.py` from it, so the tests are not shipped in the package):
+
 ```
-pip install -e ".[all,test]" && pytest
+cd libs/python && pip install -e ".[all,test]" && pytest
 ```
 
 The suite loads the repository's `vectors/vectors.json` in full. See `STATUS.md` for exactly what
 has been run.
+
+## Licence
+
+MIT OR Apache-2.0, at your option (`LICENSE-MIT`, `LICENSE-APACHE`; both are included in the
+package). Source and issues: <https://github.com/wrodenbusch/metric-time>.

@@ -1,22 +1,32 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "earthmetrictime"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Earth Metric Time: one decimal clock and calendar for the whole Earth (2026@346.534)"
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "MIT OR Apache-2.0" }
+license = "MIT OR Apache-2.0"
+license-files = ["LICENSE-MIT", "LICENSE-APACHE"]
 authors = [{ name = "Earth Metric Time contributors" }]
 keywords = ["time", "calendar", "decimal time", "metric time", "iso week", "mjd"]
 classifiers = [
     "Development Status :: 3 - Alpha",
-    "License :: OSI Approved :: MIT License",
-    "License :: OSI Approved :: Apache Software License",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Framework :: Django",
+    "Framework :: Pydantic :: 2",
+    "Topic :: Software Development :: Libraries",
     "Typing :: Typed",
 ]
 dependencies = []
@@ -32,17 +42,29 @@ django = ["Django>=4.2"]
 drf = ["Django>=4.2", "djangorestframework>=3.14"]
 sqlalchemy = ["SQLAlchemy>=2.0"]
 jinja2 = ["Jinja2>=3.0"]
-all = ["numpy>=1.21", "pandas>=1.5", "arrow>=1.0", "pendulum>=3.0", "python-dateutil>=2.8"]
-test = ["pytest>=7"]
+# Every optional integration (date libraries and frameworks).
+all = [
+    "numpy>=1.21", "pandas>=1.5", "arrow>=1.0", "pendulum>=3.0", "python-dateutil>=2.8",
+    "pydantic>=2.4", "Django>=4.2", "djangorestframework>=3.14", "SQLAlchemy>=2.0", "Jinja2>=3.0",
+]
+# What the test suite needs beyond `all`: the "stamp is not an e-mail" checks use real validators.
+test = ["pytest>=7", "email-validator>=2.0", "validators>=0.20"]
 
 [project.urls]
 Homepage = "https://earthmetrictime.com"
+Documentation = "https://github.com/wrodenbusch/metric-time/tree/main/libs/python#readme"
+Source = "https://github.com/wrodenbusch/metric-time/tree/main/libs/python"
+Issues = "https://github.com/wrodenbusch/metric-time/issues"
+Specification = "https://github.com/wrodenbusch/metric-time/blob/main/SPEC.md"
 
 [project.scripts]
 emt-py = "earthmetrictime._cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.dynamic]
+version = { attr = "earthmetrictime.__version__" }
 
 [tool.setuptools.package-data]
 earthmetrictime = ["py.typed"]

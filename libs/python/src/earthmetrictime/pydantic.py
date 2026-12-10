@@ -1,10 +1,11 @@
 """pydantic v2 types: validate and serialise EMT values in models.
 
+    >>> from typing import Optional
     >>> from pydantic import BaseModel
     >>> from earthmetrictime.pydantic import EMTStamp, EMTDuration
     >>> class Event(BaseModel):
     ...     at: EMTStamp
-    ...     took: EMTDuration = None
+    ...     took: Optional[EMTDuration] = None
     >>> e = Event(at="2026@346.534", took="62.5md")
     >>> e.at.week_year, e.at.day, e.took.ns
     (2026, 346, 5400000000000)
@@ -22,18 +23,13 @@ address is not a stamp and a stamp is not an e-mail address: ``EmailStr`` reject
 from __future__ import annotations
 
 import datetime as _dt
-from typing import Any
+from typing import Annotated, Any
 
 from pydantic import GetCoreSchemaHandler, GetJsonSchemaHandler
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import core_schema
 
 from ._instant import EMT, Duration
-
-try:  # Annotated is in typing from 3.9
-    from typing import Annotated
-except ImportError:  # pragma: no cover
-    from typing_extensions import Annotated
 
 __all__ = ["EMTStamp", "EMTDuration", "STAMP_PATTERN", "DURATION_PATTERN"]
 

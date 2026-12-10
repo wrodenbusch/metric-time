@@ -1,0 +1,4 @@
+# The test suite reads ../../vectors/vectors.json and ../../reference/emt_ref.py from the
+# repository, so it cannot run from an unpacked sdist. Ship the library, not the tests; the
+# tests live in the repository (https://github.com/wrodenbusch/metric-time).
+prune tests
