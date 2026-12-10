@@ -119,19 +119,19 @@ namespace EarthMetricTime
         /// <summary>Day of the week-year, counting from 0 (0–363, or 0–370 in a long year).</summary>
         public int Day => (int)(_unixDay - EmtCalendar.YearStartUnchecked(WeekYear));
 
-        /// <summary>0 = Monday … 6 = Sunday.</summary>
+        /// <summary>0 = Monday … 6 = Sunday, for arithmetic. Displays use <see cref="WeekdayName"/> or <see cref="IsoWeekday"/>.</summary>
         public int Weekday => EmtCalendar.WeekdayOfUnixDay(_unixDay);
 
         /// <summary>ISO 8601 weekday, 1 = Monday … 7 = Sunday.</summary>
         public int IsoWeekday => Weekday + 1;
 
-        /// <summary>Week of the week-year, counting from 0 (0–51, or 0–52 in a long year).</summary>
+        /// <summary>Week of the week-year counting from 0 (0–51, or 0–52 in a long year), for arithmetic. Displays use <see cref="IsoWeek"/>.</summary>
         public int Week => Day / 7;
 
         /// <summary>ISO 8601 week number, 1–53.</summary>
         public int IsoWeek => Week + 1;
 
-        /// <summary>Quarter 0–3; the value 4 means the leap week (days 364–370), which belongs to no quarter.</summary>
+        /// <summary>Quarter 0–3 for arithmetic; the value 4 means the leap week (days 364–370), which belongs to no quarter. Displays use <see cref="QuarterNumber"/>.</summary>
         public int Quarter => Day / 91;
 
         /// <summary>True on days 364–370 of a long year.</summary>
