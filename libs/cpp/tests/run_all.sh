@@ -9,11 +9,14 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 work=${1:-$(mktemp -d)}
 jobs=${JOBS:-8}
 
-cmake -S "$here" -B "$work/build" -DCMAKE_BUILD_TYPE=RelWithDebInfo >/dev/null
+cmake -S "$here" -B "$work/build" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DEMT_WERROR=ON -DEMT_SANITIZE=ON >/dev/null
 cmake --build "$work/build" -j "$jobs"
 ctest --test-dir "$work/build" --output-on-failure
 
 cmake --install "$work/build" --prefix "$work/prefix" >/dev/null
+test -f "$work/prefix/share/doc/emt/LICENSE-MIT" && test -f "$work/prefix/share/doc/emt/LICENSE-APACHE"
+test ! -e "$work/prefix/bin/emt"
+echo "install: headers, CMake package and both licence files; no tool installed: ok"
 for how in find_package fetchcontent subdirectory; do
   cmake -S "$here/tests/consumer" -B "$work/consumer-$how" -DEMT_CONSUME=$how \
     -DCMAKE_PREFIX_PATH="$work/prefix" >/dev/null

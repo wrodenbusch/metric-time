@@ -22,15 +22,31 @@ else()
 endif()
 option(EMT_BUILD_TESTS "Build the emt test suite" ${emt_top_level})
 option(EMT_BUILD_TOOLS "Build the emt command-line tool" ${emt_top_level})
-option(EMT_SANITIZE "Build tests with AddressSanitizer and UndefinedBehaviorSanitizer" ON)
+# Packagers (vcpkg, Conan) build this as the top-level project: nothing below that could
+# break their build is on by default. tests/run_all.sh turns the strict settings on.
+option(EMT_INSTALL_TOOLS "Install the emt command-line tool (a header-only package normally does not)" OFF)
+option(EMT_SANITIZE "Build tests with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(EMT_WERROR "Treat compiler warnings as errors in this project's own targets" OFF)
 option(EMT_INSTALL "Generate install rules" ${emt_top_level})
 set(EMT_VECTORS "${CMAKE_CURRENT_SOURCE_DIR}/../../vectors/vectors.json"
   CACHE FILEPATH "The shared test vectors (read at test time, never copied)")
 
+# MSVC reports __cplusplus as 199711L without this; the header copes either way (it reads
+# _MSVC_LANG), but consumers' own code may not.
+target_compile_options(emt INTERFACE $<$<CXX_COMPILER_ID:MSVC>:/Zc:__cplusplus>)
+
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-  set(emt_warnings -Wall -Wextra -Werror -Wpedantic -Wshadow -Wconversion -Wsign-conversion)
+  set(emt_base_warnings -Wall -Wextra)
+  set(emt_warnings ${emt_base_warnings} -Wpedantic -Wshadow -Wconversion -Wsign-conversion)
+  set(emt_werror -Werror)
 elseif(MSVC)
-  set(emt_warnings /W4 /WX /permissive-)
+  set(emt_base_warnings /W4 /permissive-)
+  set(emt_warnings ${emt_base_warnings})
+  set(emt_werror /WX)
+endif()
+if(EMT_WERROR)
+  list(APPEND emt_base_warnings ${emt_werror})
+  list(APPEND emt_warnings ${emt_werror})
 endif()
 
 if(EMT_BUILD_TOOLS)
@@ -44,6 +60,12 @@ if(EMT_BUILD_TOOLS)
   target_compile_options(emt_bench PRIVATE ${emt_warnings})
 endif()
 
+if(EMT_BUILD_TESTS AND NOT EXISTS "${EMT_VECTORS}")
+  message(WARNING "emt: tests NOT built: the shared vectors were not found at ${EMT_VECTORS} "
+    "(they live in the repository, outside libs/cpp; set EMT_VECTORS or EMT_BUILD_TESTS=OFF)")
+  set(EMT_BUILD_TESTS OFF)
+endif()
+
 if(EMT_BUILD_TESTS)
   enable_testing()
   # The same suite under both language standards: C++17 is the baseline, C++20 adds
@@ -54,6 +76,7 @@ if(EMT_BUILD_TESTS)
       CXX_STANDARD ${std} CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
     target_link_libraries(emt_test_cxx${std} PRIVATE emt::emt)
     target_compile_options(emt_test_cxx${std} PRIVATE ${emt_warnings})
+    target_compile_definitions(emt_test_cxx${std} PRIVATE EMT_PROJECT_VERSION="${PROJECT_VERSION}")
     if(EMT_SANITIZE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
       target_compile_options(emt_test_cxx${std} PRIVATE
         -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
@@ -76,7 +99,7 @@ if(EMT_BUILD_ADAPTER_TESTS)
       CXX_STANDARD ${std} CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
     target_link_libraries(emt_adapter_${name} PRIVATE emt::emt ${ARGN})
     # The adapters' own headers are not held to -Wconversion; emt's are, through the main tests.
-    target_compile_options(emt_adapter_${name} PRIVATE -Wall -Wextra -Werror)
+    target_compile_options(emt_adapter_${name} PRIVATE ${emt_base_warnings})
     if(EMT_SANITIZE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
       target_compile_options(emt_adapter_${name} PRIVATE -fsanitize=undefined -fno-sanitize-recover=undefined)
       target_link_options(emt_adapter_${name} PRIVATE -fsanitize=undefined)
@@ -132,10 +155,11 @@ if(EMT_INSTALL)
   configure_package_config_file(cmake/emtConfig.cmake.in "${CMAKE_CURRENT_BINARY_DIR}/emtConfig.cmake"
     INSTALL_DESTINATION ${CMAKE_INSTALL_DATADIR}/cmake/emt)
   write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/emtConfigVersion.cmake"
-    COMPATIBILITY SameMajorVersion ARCH_INDEPENDENT)
+    COMPATIBILITY SameMinorVersion ARCH_INDEPENDENT)  # 0.x: a minor release may change the API
   install(FILES "${CMAKE_CURRENT_BINARY_DIR}/emtConfig.cmake" "${CMAKE_CURRENT_BINARY_DIR}/emtConfigVersion.cmake"
     DESTINATION ${CMAKE_INSTALL_DATADIR}/cmake/emt)
-  if(EMT_BUILD_TOOLS)
+  install(FILES LICENSE-MIT LICENSE-APACHE DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/emt)
+  if(EMT_BUILD_TOOLS AND EMT_INSTALL_TOOLS)
     install(TARGETS emt_cli RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
   endif()
 endif()

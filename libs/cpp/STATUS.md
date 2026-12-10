@@ -1,48 +1,61 @@
 # Status — C++ library (`libs/cpp`)
 
-Everything below was run on Linux x86-64 with g++ 13.3.0 (libstdc++) and CMake 3.28.3. No other
-compiler, standard library or platform has been tried.
+The C++ library implements specification draft 6 and passes every section of the shared vectors,
+including the draft-6 dates in words and recurrences, under C++17 and C++20 with g++ 13.3 on Linux
+x86-64 (about 8.3 million checks per standard, 0 failures) and under g++ 14.2 on 32-bit Debian i386;
+597,117 cross-checked answers are identical to the reference. Clang, MSVC, libc++ and the Microsoft
+STL have never compiled it. It is not yet published: there is no release tag and no vcpkg or Conan port.
+
+Main runs: Linux x86-64, g++ 13.3.0 (libstdc++), CMake 3.28.3. Extra runs in containers:
+g++ 14.2 on `debian:stable-slim` (adapter libraries) and on `i386/debian:stable-slim` (32-bit
+`time_t` and `size_t`).
 
 ## Verified
 
 | What | How | Result |
 |---|---|---|
-| Warnings | every target built with `-Wall -Wextra -Werror -Wpedantic -Wshadow -Wconversion -Wsign-conversion` | clean under `-std=c++17` and `-std=c++20` |
-| Sanitizers | tests built with `-fsanitize=address,undefined -fno-sanitize-recover=undefined` | no reports. (UBSan found two real overflows during development — in `floor_mod` near `INT64_MIN` and in `to_time_point<days>` — both fixed and now covered by tests.) |
-| Shared vectors, read at run time from `../../vectors/vectors.json` by a small JSON reader in `tests/json_min.hpp` (no converted copy is committed) | `tests/run_all.sh` → `ctest` | **6576 of 6576 instants pass field-for-field, 0 skipped**, under both C++17 and C++20. All 29 `parse_ok`, 41 `parse_bad`, 3 `parse_url_ok`, 9 `time_ok`, 17 `time_bad`, 863 `years`, 9 `plus_years`, 9 `durations` and 407 `roundtrip` rows (SPEC draft 2: parsing returns the earliest nanosecond in the named interval) pass. Draft 3 duration parsing: **16 of 17 `duration_ok` pass and 1 is skipped** (123456789.123456789d does not fit `std::chrono::nanoseconds`; it is checked to be `errc::range`); all 20 `duration_bad` are rejected. About 7.6 million individual checks per standard, 0 failures. Draft 4 spoken form (`emt::spoken(534)` / `t.spoken()`): all 1000 `spoken` rows pass. Draft 5 duration rule (parsing returns the smallest magnitude inside the named interval, so format(parse(s)) == s and 14 digits of a day are exact): all 200 `duration_roundtrip` rows pass; a final combined cross-check of all ten implementations gave 164,048 answers each identical to the reference. |
-| Independent calendar check (C++20 only) | same run | week-year, ISO week and weekday of all 6576 instants agree with libstdc++'s own `std::format("{:%G %V %u}")`. |
-| Properties | same run | 200,000 random instants × random precision 0–18: stamp, MJD, time, clock and duration output equal the reference formulas evaluated in `unsigned __int128` (test code only; the header does not use it). |
-| Compile-time evaluation | `static_assert`s in the test file | parsing, fields, arithmetic and `plus_years` are usable in constant expressions. |
-| Adapters | same run | `system_clock::time_point` (ns, ms, s, 16-bit days), `time_t`, `timespec`, `std::ostream`, `std::hash`; under C++20 `sys_time`, `sys_days` and the `std::formatter` (11 format strings, 6 rejected specifications). |
-| CMake package | `tests/run_all.sh` | install to a scratch prefix, then a downstream project builds and runs through `find_package(emt CONFIG)`, through `FetchContent` (local source directory) and through `add_subdirectory`. |
-| Optional adapter headers | `tests/run_adapters.sh` in a container built from `debian:stable-slim` with g++ 14.2 and Debian's `libhowardhinnant-date-dev` 3.0.3, `libabsl-dev` 20240722, `libboost-date-time-dev` 1.83 and `qt6-base-dev` 6.8.2; `-Wall -Wextra -Werror`, UBSan | All five test programs pass. **C++20 `<chrono>` calendar**: 6576 of 6576 vector instants convert both ways and agree with `std::format("{:%G %V %u}")`. **Howard Hinnant's `date`**: 6576 of 6576, agreeing with its own `iso_week` calendar on every row. **Abseil**: 6576 of 6576 exact to the nanosecond; 6214 rows (years 1–9999) also agree with `absl::FormatTime("%G %V %u")`. **Boost.DateTime**: 6079 of 6576, agreeing with `week_number()` and the Thursday rule; **497 skipped** (outside Boost's years 1400–9999, checked to throw). **Qt**: 6576 of 6576 to the millisecond; `QDate::weekNumber` agrees on the ISO week for all rows and on the ISO year for the 6401 rows with week-year ≥ 1 (Qt has no year 0). |
-| Command-line tool | built by CMake; run by hand and by the cross-check, also built with ASan+UBSan and cross-checked (231,688 answers, seed 5) | works |
-| Cross-language | `python3 tests/crosscheck.py` (seeds 1 and 2, 300,000 cases each) | 493,199 + 493,487 answers identical to `reference/emt_ref.py`, including about 107,000 strings per run that must be rejected; stamps formatted by the Rust tool parse identically in C++, and C++'s in Go. |
+| Warnings | `tests/run_all.sh` builds every target with `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion` and `EMT_WERROR=ON` | clean under `-std=c++17` and `-std=c++20`, on x86-64 and on i386 |
+| Sanitizers | tests built with `-fsanitize=address,undefined -fno-sanitize-recover=undefined` (`EMT_SANITIZE=ON`) | no reports. UBSan has found four real overflows over the library's life, all fixed and covered by tests: `floor_mod` near `INT64_MIN`, `to_time_point<days>`, `from_time_point` at `INT64_MIN` nanoseconds, and `instant + emt::days(n)` beyond 292 years (see below). |
+| Shared vectors, read at run time from `../../vectors/vectors.json` (spec_version `1.0-draft6`) by `tests/json_min.hpp`; no copy is committed | `tests/run_all.sh` → `ctest` | **6576 of 6576 instants pass field-for-field, 0 skipped**, under both standards. All 29 `parse_ok`, 41 `parse_bad`, 3 `parse_url_ok`, 9 `time_ok`, 17 `time_bad`, 863 `years`, 9 `plus_years`, 9 `durations`, 407 `roundtrip`, 20 `duration_bad`, 200 `duration_roundtrip` and 1000 `spoken` rows pass. **16 of 17 `duration_ok` pass and 1 is skipped** (123456789.123456789d does not fit `std::chrono::nanoseconds`; checked to be `errc::range`). C++17: 8,291,056 checks; C++20: 8,304,230; 0 failures. |
+| Draft 6 (SPEC §3a) | same run | **All 377 `words` rows**: the six labels and all six styles written exactly, and every style but `display` read back to the same day. **All 17 `words_bad` rejected.** **All 60 `recur_quarter`, 25 `recur_year` and 60 `next_quarterly` rows.** Also every day of week-years 2025, 2026, −1, 0, 12345 and both range ends round-trips through all five readable styles, and about 50 further malformed strings are rejected with the right error kind. |
+| Exact duration arithmetic (review B1) | same run | `instant ± d` and `format_duration(d)` for any integer `<chrono>` duration. 16 duration types (nanoseconds to Gregorian years, sub-nanosecond, 16/32/64-bit and unsigned counts) × 20,000 random counts, in both directions, agree with exact 128-bit arithmetic, including every out-of-range case throwing `errc::range`. `t + emt::days(200000)` is `2574@188.534` (it wrapped to `1989@352.551` before). |
+| 32-bit platform | main test file on `i386/debian:stable-slim`, g++ 14.2, `-Werror -Wconversion`, UBSan | passes under C++17 (335,566 checks) and C++20 (348,740). 4241 vector instants fit the 32-bit `time_t`; the other 2335 are checked to throw `errc::range` from `to_time_t`/`to_timespec`. The 128-bit property tests are skipped there (no `__int128`). |
+| Independent calendar check (C++20) | same run | week-year, ISO week and weekday of all 6576 instants agree with libstdc++'s `std::format("{:%G %V %u}")`. |
+| Properties | same run | 200,000 random instants × random precision 0–18: stamp, MJD, time, clock and duration output equal the reference formulas in `unsigned __int128` (test code only; the header does not use it). |
+| Compile-time evaluation | `static_assert`s in the test file | parsing, fields, labels, `parse_words`, recurrences, arithmetic and `plus_years` work in constant expressions. |
+| Adapters in `emt.hpp` | same run | `system_clock::time_point` (ns, ms, s, 16-bit days, unsigned and 32-bit millisecond reps, exact to the last nanosecond at both ends of int64), `time_t`, `timespec`, `std::ostream`, `std::hash`; under C++20 `sys_time`, `sys_days` and the `std::formatter` (11 format strings, 6 rejected specifications). |
+| CMake package | `tests/run_all.sh` | install to a scratch prefix (headers, CMake config, both licence files in `share/doc/emt`, no tool binary), then a downstream project builds and runs the README example through `find_package(emt CONFIG)`, `FetchContent` (local source directory) and `add_subdirectory`. A plain configure with the vectors absent skips the tests with a warning. |
+| Optional adapter headers | `tests/run_adapters.sh` in a throwaway `debian:stable-slim` container: g++ 14.2, Debian's `libhowardhinnant-date-dev` 3.0.3, `libabsl-dev` 20240722, `libboost-date-time-dev` 1.83, `qt6-base-dev` 6.8.2; `-Werror`, UBSan | All five pass. **C++20 `<chrono>` calendar**: 6576 of 6576 vector instants both ways, agreeing with `std::format("{:%G %V %u}")`. **Howard Hinnant's `date`**: 6576 of 6576, agreeing with its `iso_week`. **Abseil**: 6576 of 6576 exact to the nanosecond; 6214 rows (years 1–9999) also agree with `absl::FormatTime("%G %V %u")`. **Boost.DateTime**: 6079 of 6576; **497 skipped** (outside Boost's years 1400–9999, checked to throw). **Qt**: 6576 of 6576 to the millisecond; `QDate::weekNumber` agrees on all ISO weeks and on the ISO year for the 6401 rows with week-year ≥ 1. |
+| Command-line tool | built by CMake; `emt fields` now also prints the 1-based labels and the display line; `emt words` / `emt readwords` added | `python3 tests/crosscheck.py --n 300000 --seed 11 --native cpp:1:…` (every batch request, including `yearinfo`, `fromfields` and `native`, which the tool did not answer before): **597,117 of 597,117 answers identical to `reference/emt_ref.py`**; 30,000 of 30,000 stamps the tool formats parse back identically. |
 
-Timing (`tools/bench.cpp`, `-O2`, shared machine, indicative only): `fields` 12 ns, `stamp(5)` 60 ns,
-`try_parse` 35 ns.
+Timing (`tools/bench.cpp`, `-O2`, shared machine, indicative only, measured before draft 6):
+`fields` 12 ns, `stamp(5)` 60 ns, `try_parse` 35 ns.
 
 ## Not verified
 
-- Adapter headers: only the Debian package versions listed above; Qt 5, Boost built with nanosecond `ptime`, Abseil LTS releases other than 20240722 and MSVC/Clang are untried. Two library quirks met while testing, neither in this code: `absl::FormatTime("%G")` does not zero-pad years below 1000, and `QDateTime::toSecsSinceEpoch()` truncates toward zero before 1970 (the tests compare milliseconds instead).
-
-- **Clang, MSVC, libc++ and the Microsoft STL have never compiled this header.** It avoids `__int128`
-  and compiler builtins on purpose, and the CMake file has an MSVC warning set, but that is untested.
-  `instant::min()` / `max()` will collide with the `min`/`max` macros of `<windows.h>` unless
-  `NOMINMAX` is defined.
+- **Clang, MSVC, libc++ and the Microsoft STL have never compiled this header.** The MSVC-specific code
+  (`_MSVC_LANG` detection, `/Zc:__cplusplus`, `/W4` flags, parenthesised `(min)`/`(max)` for
+  `<windows.h>`) is written from the documentation and untested.
 - No coverage-guided fuzzing: libFuzzer needs clang, which is not installed. The mutation-based
   cross-check under ASan/UBSan is the substitute.
-- `FetchContent` was tested with a local source directory, not with a Git URL (the repository has no
-  public remote), so the `GIT_REPOSITORY … SOURCE_SUBDIR libs/cpp` snippet in the README is untested.
-- 32-bit platforms and platforms where `time_t` is 32 bits were not tested.
+- `FetchContent` was tested with a local source directory only. The README's
+  `GIT_REPOSITORY https://github.com/wrodenbusch/metric-time.git … SOURCE_SUBDIR libs/cpp` snippet
+  cannot be tested until a release tag exists; its tag name `cpp-v0.1.0` is a placeholder.
+- Adapter headers: only the Debian package versions listed above; Qt 5, Boost built with nanosecond
+  `ptime`, and other Abseil releases are untried. Two library quirks met while testing, neither in this
+  code: `absl::FormatTime("%G")` does not zero-pad years below 1000, and
+  `QDateTime::toSecsSinceEpoch()` truncates toward zero before 1970.
 - C++23 and later language modes were not tested.
 
 ## Deliberate limits (differences from the unbounded reference)
 
-- Week-years are limited to −999,999,999…999,999,999; beyond that parsing fails with `errc::range`.
+- Week-years are limited to −999,999,999…999,999,999; beyond that parsing (including `parse_words`)
+  fails with `errc::range`.
 - Formatting precision is limited to 0–18 fraction digits (the reference accepts any number).
+- Durations beyond 2^62 days are `errc::range` in arithmetic and `format_duration`.
 
 ## Licence
 
-The owner has not chosen a licence. There is no LICENSE file and the header carries no licence
-notice; treat it as all rights reserved until one is added.
+Licensed under MIT OR Apache-2.0 (see `LICENSE-MIT`, `LICENSE-APACHE`). Every header in
+`include/emt/` starts with `// SPDX-License-Identifier: MIT OR Apache-2.0`, and `cmake --install`
+installs both licence texts.

@@ -7,6 +7,6 @@ set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 work=${1:-$(mktemp -d)}
 cmake -S "$here" -B "$work/adapters" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DEMT_BUILD_TESTS=OFF -DEMT_BUILD_TOOLS=OFF \
-  -DEMT_BUILD_ADAPTER_TESTS=ON -DEMT_REQUIRE_ALL_ADAPTERS=ON >/dev/null
+  -DEMT_BUILD_ADAPTER_TESTS=ON -DEMT_REQUIRE_ALL_ADAPTERS=ON -DEMT_WERROR=ON -DEMT_SANITIZE=ON >/dev/null
 cmake --build "$work/adapters" -j "${JOBS:-8}"
 ctest --test-dir "$work/adapters" --output-on-failure -V | grep -E "vector instants|rows also|resolution|tests passed|Failed|FAIL|not run" 

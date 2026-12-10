@@ -4,7 +4,11 @@
 //   emt format [-p N] [-form F] UNIX_NS  format an instant (any size of integer)
 //   emt parse STRING                     stamp, restricted or MJD form -> Unix nanoseconds
 //   emt time STRING                      a time alone ("534emt") -> nanoseconds of the day
-//   emt fields UNIX_NS                   every field, one per line
+//   emt fields UNIX_NS                   every field, one per line (0-based fields, then
+//                                        the 1-based display labels)
+//   emt words [-style S] UNIX_NS         the day in words; S: day, quarter (default), season,
+//                                        year, week, display
+//   emt readwords STRING                 a date in words -> "WEEK_YEAR DAY" (day from 0)
 //   emt batch                            one tab-separated request per line on stdin
 //
 // Forms: stamp, date, restricted, url, short, time, clock, mjd.
@@ -30,6 +34,16 @@ emt::form form_named(std::string_view name) {
     if (name == "time") return emt::form::time;
     if (name == "clock") return emt::form::clock;
     if (name == "mjd") return emt::form::mjd;
+    throw usage_error{};
+}
+
+emt::words_style style_named(std::string_view name) {
+    if (name == "day") return emt::words_style::day;
+    if (name == "quarter") return emt::words_style::quarter;
+    if (name == "season") return emt::words_style::season;
+    if (name == "year") return emt::words_style::year;
+    if (name == "week") return emt::words_style::week;
+    if (name == "display") return emt::words_style::display;
     throw usage_error{};
 }
 
@@ -79,6 +93,19 @@ std::string request(std::string_view line) {
                                    : p[3] == "error" ? emt::overflow::error : throw usage_error{};
         return emt::instant::from_unix_ns_string(p[1]).plus_years(integer<std::int32_t>(p[2]), mode).unix_ns_string();
     }
+    if (p[0] == "yearinfo" && p.size() == 2) {
+        const std::int64_t y = integer<std::int64_t>(p[1]);
+        return std::to_string(emt::year_start(y)) + ' ' + std::to_string(emt::year_length(y));
+    }
+    if (p[0] == "fromfields" && p.size() == 4)
+        return emt::instant::from_week_year_day(integer<std::int64_t>(p[1]), integer<int>(p[2]),
+                                                integer<std::int64_t>(p[3]))
+            .unix_ns_string();
+    if (p[0] == "native" && p.size() == 2) {
+        // Round trip through the main platform adapter, std::chrono::system_clock::time_point.
+        const auto tp = emt::instant::from_unix_ns_string(p[1]).to_time_point();
+        return emt::instant::from_time_point(tp).stamp(18);
+    }
     throw usage_error{};
 }
 
@@ -86,6 +113,7 @@ int run(const std::vector<std::string>& args) {
     if (args.empty()) throw usage_error{};
     int precision = -1;
     std::string form_name = "stamp";
+    std::string style_name = "quarter";
     std::vector<std::string> rest;
     for (std::size_t k = 1; k < args.size(); ++k) {
         if ((args[k] == "-p" || args[k] == "--p") && k + 1 < args.size()) {
@@ -93,6 +121,8 @@ int run(const std::vector<std::string>& args) {
             if (precision < 0) throw usage_error{};
         } else if ((args[k] == "-form" || args[k] == "--form") && k + 1 < args.size()) {
             form_name = args[++k];
+        } else if ((args[k] == "-style" || args[k] == "--style") && k + 1 < args.size()) {
+            style_name = args[++k];
         } else {
             rest.push_back(args[k]);
         }
@@ -108,11 +138,22 @@ int run(const std::vector<std::string>& args) {
     } else if (cmd == "time" && rest.size() == 1) {
         std::cout << emt::parse_time(rest[0]) << '\n';
     } else if (cmd == "fields" && rest.size() == 1) {
-        const emt::fields f = emt::instant::from_unix_ns_string(rest[0]).fields();
+        const emt::instant i = emt::instant::from_unix_ns_string(rest[0]);
+        const emt::fields f = i.fields();
+        const emt::labels l = i.labels();
+        const auto opt = [](const std::optional<int>& v) { return v ? std::to_string(*v) : std::string("none"); };
         std::cout << "week_year=" << f.week_year << "\nday=" << f.day << "\nns_of_day=" << f.ns_of_day
                   << "\nweekday=" << f.weekday << "\nweek=" << f.week << "\nquarter=" << f.quarter
                   << "\nleap_week=" << (f.leap_week ? "true" : "false")
-                  << "\nlong_year=" << (f.long_year ? "true" : "false") << "\nmjd_day=" << f.mjd_day << '\n';
+                  << "\nlong_year=" << (f.long_year ? "true" : "false") << "\nmjd_day=" << f.mjd_day
+                  << "\niso_week=" << l.iso_week << "\niso_weekday=" << l.iso_weekday
+                  << "\nquarter_number=" << opt(l.quarter_number) << "\nweek_of_quarter=" << opt(l.week_of_quarter)
+                  << "\nweekday_name=" << l.weekday_name << "\ndisplay=" << i.words(emt::words_style::display) << '\n';
+    } else if (cmd == "words" && rest.size() == 1) {
+        std::cout << emt::instant::from_unix_ns_string(rest[0]).words(style_named(style_name)) << '\n';
+    } else if (cmd == "readwords" && rest.size() == 1) {
+        const emt::calendar_day d = emt::parse_words(rest[0]);
+        std::cout << d.week_year << ' ' << d.day << '\n';
     } else if (cmd == "batch" && rest.empty()) {
         std::ios::sync_with_stdio(false);
         std::string line;
@@ -137,7 +178,7 @@ int main(int argc, char** argv) {
     try {
         return run(std::vector<std::string>(argv + 1, argv + argc));
     } catch (const usage_error&) {
-        std::fputs("usage: emt now|format|parse|time|fields|batch [-p N] [-form F] [ARG]\n", stderr);
+        std::fputs("usage: emt now|format|parse|time|fields|words|readwords|batch [-p N] [-form F] [-style S] [ARG]\n", stderr);
         return 2;
     } catch (const emt::error& e) {
         std::fprintf(stderr, "%s\n", e.what());

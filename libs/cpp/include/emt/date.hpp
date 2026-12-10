@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // Earth Metric Time adapters for Howard Hinnant's date library (date/date.h and
 // date/iso_week.h), https://github.com/HowardHinnant/date. Optional: include this
 // header only if you use that library; emt.hpp itself does not need it.

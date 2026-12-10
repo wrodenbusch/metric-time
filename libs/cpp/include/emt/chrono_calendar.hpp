@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // Earth Metric Time adapters for the C++20 <chrono> calendar types. Optional; needs
 // C++20. emt.hpp already converts std::chrono::sys_time (instant::from_sys_time,
 // to_sys_time); this header adds the civil calendar:
@@ -13,7 +14,7 @@
 
 #include "emt.hpp"
 
-#if __cplusplus < 202002L
+#if EMT_CPLUSPLUS < 202002L
 #error "emt/chrono_calendar.hpp needs C++20"
 #endif
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // Earth Metric Time adapters for Boost.DateTime. Optional: include this header only if
 // you use Boost (header-only use of Boost.DateTime is enough).
 //

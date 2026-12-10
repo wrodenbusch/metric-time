@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // Earth Metric Time (https://earthmetrictime.com): one decimal clock and one calendar
 // for the whole Earth. Header-only, C++17, no dependencies beyond the standard library.
 //
@@ -12,7 +13,9 @@
 //
 // The year of an EMT date is the ISO 8601 week-numbering year, NOT the Gregorian year:
 // 1 January 2027 is 2026@368. The accessor is therefore week_year(); nothing here is
-// called plain "year". Days, weeks, weekdays and quarters count from 0.
+// called plain "year". Days count from 0; so do the week(), weekday() and quarter() fields
+// used for arithmetic. For display use the 1-based labels (iso_week, iso_weekday,
+// quarter_number, week_of_quarter) and words(): "Thursday · week 50 · Q4".
 //
 // With C++20 the header additionally provides instant::from_sys_time / to_sys_time and a
 // std::formatter<emt::instant> specialisation.
@@ -25,14 +28,24 @@
 #include <cstdint>
 #include <ctime>
 #include <functional>
+#include <limits>
 #include <optional>
 #include <ostream>
 #include <ratio>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 
-#if __cplusplus >= 202002L && defined(__has_include)
+// The language standard in use. MSVC reports __cplusplus as 199711L unless /Zc:__cplusplus is
+// given, but always sets _MSVC_LANG correctly.
+#if defined(_MSVC_LANG) && _MSVC_LANG > __cplusplus
+#define EMT_CPLUSPLUS _MSVC_LANG
+#else
+#define EMT_CPLUSPLUS __cplusplus
+#endif
+
+#if EMT_CPLUSPLUS >= 202002L && defined(__has_include)
 #if __has_include(<format>)
 #include <format>
 #endif
@@ -41,6 +54,7 @@
 #define EMT_VERSION_MAJOR 0
 #define EMT_VERSION_MINOR 1
 #define EMT_VERSION_PATCH 0
+#define EMT_VERSION "0.1.0"
 
 namespace emt {
 
@@ -252,6 +266,75 @@ inline void check_precision(int precision, int min) {
     if (precision < min || precision > max_precision) throw error(errc::precision);
 }
 
+
+/// Spans of days beyond this are out of range everywhere (the EMT range is about 7.3e11
+/// days); checking against it first keeps every later sum inside int64.
+inline constexpr std::int64_t max_span_days = std::int64_t{1} << 50;
+
+/// A duration as sign and magnitude, the magnitude as whole days and nanoseconds
+/// (0 <= ns < nanos_per_day), truncated toward zero; `inexact` if a sub-nanosecond part was
+/// dropped. `ok` is false if the day count does not fit in 62 bits.
+struct split_t {
+    bool ok;
+    bool neg;
+    std::uint64_t days;
+    std::int64_t ns;
+    bool inexact;
+};
+
+/// Splits any integer duration without multiplying its count by anything that could
+/// overflow. With days per tick a/b in lowest terms, b ticks are exactly a days: the count
+/// is first divided by b, and only the remainder (< b ticks) is converted.
+template <class Rep, class Period>
+constexpr split_t split(std::chrono::duration<Rep, Period> d) noexcept {
+    static_assert(!std::chrono::treat_as_floating_point_v<Rep>,
+                  "EMT instants are never moved by floating-point time (SPEC section 4.5)");
+    static_assert(std::is_integral_v<Rep> && sizeof(Rep) <= 8, "emt: the duration's count must be an integer of up to 64 bits");
+    using per_day = std::ratio_divide<Period, std::ratio<86'400>>;  // days per tick, a/b
+    constexpr std::uint64_t a = static_cast<std::uint64_t>(per_day::num);
+    constexpr std::uint64_t b = static_cast<std::uint64_t>(per_day::den);
+    static_assert(a == 1 || (b <= 10'000'000'000'000ULL && a <= 1'000'000'000'000'000'000ULL / b),
+                  "emt: this duration's period is not supported");
+    bool neg = false;
+    std::uint64_t mag = 0;  // the magnitude, correct for the most negative value too
+    if constexpr (std::is_signed_v<Rep>) {
+        const std::int64_t c = d.count();
+        neg = c < 0;
+        mag = neg ? std::uint64_t{0} - static_cast<std::uint64_t>(c) : static_cast<std::uint64_t>(c);
+    } else {
+        mag = d.count();
+    }
+    const std::uint64_t q = mag / b, r = mag % b;  // q blocks of a days, then r ticks
+    constexpr std::uint64_t limit = std::uint64_t{1} << 62;
+    if (q > limit / a) return {false, neg, 0, 0, false};
+    std::uint64_t days = q * a;
+    std::int64_t ns = 0;
+    bool inexact = false;
+    if constexpr (a == 1) {
+        // r ticks are less than one day, so their nanoseconds fit.
+        using tick = std::chrono::duration<std::int64_t, Period>;
+        const auto part = std::chrono::floor<std::chrono::nanoseconds>(tick(static_cast<std::int64_t>(r)));
+        ns = part.count();
+        inexact = part != tick(static_cast<std::int64_t>(r));
+    } else {
+        // r ticks are r*a/b days (r*a is small by the static_assert): whole days, then the
+        // remaining fraction of a day digit by digit, as in append_frac.
+        const std::uint64_t ra = r * a;
+        days += ra / b;
+        std::uint64_t rem = ra % b;
+        for (int k = 0; k < 11; ++k) {  // nanos_per_day = 864 x 10^11
+            rem *= 10;
+            ns = ns * 10 + static_cast<std::int64_t>(rem / b);
+            rem %= b;
+        }
+        rem *= 864;
+        ns = ns * 864 + static_cast<std::int64_t>(rem / b);
+        inexact = rem % b != 0;
+    }
+    if (days > limit) return {false, neg, 0, 0, false};
+    return {true, neg, days, ns, inexact};
+}
+
 }  // namespace detail
 
 // ---------- week-years ----------
@@ -319,6 +402,148 @@ constexpr bool operator==(const fields& a, const fields& b) noexcept {
            a.leap_week == b.leap_week && a.long_year == b.long_year && a.mjd_day == b.mjd_day;
 }
 constexpr bool operator!=(const fields& a, const fields& b) noexcept { return !(a == b); }
+
+// ---------- display labels and dates in words (SPEC section 3a) ----------
+// Days count from 0 because a day number is a measurement. Weeks, weekdays and quarters are
+// labels and, for display, count from 1. The 0-based week/weekday/quarter fields above stay
+// for arithmetic.
+
+/// English weekday names, index 0 = Monday (the 0-based weekday).
+inline constexpr std::string_view weekday_names[7] = {"Monday", "Tuesday", "Wednesday", "Thursday",
+                                                      "Friday", "Saturday", "Sunday"};
+/// Casual names for quarters 1-4 (not astronomical seasons; northern hemisphere).
+/// "Autumn" is accepted for Q4 when reading.
+inline constexpr std::string_view season_names[4] = {"Winter", "Spring", "Summer", "Fall"};
+
+/// The 1-based display labels of a day (SPEC section 3a).
+struct labels {
+    int iso_week;                         ///< 1-53, the ISO 8601 week number
+    int iso_weekday;                      ///< 1 = Monday ... 7 = Sunday
+    std::optional<int> quarter_number;    ///< 1-4; none in the leap week
+    std::optional<int> week_of_quarter;   ///< 1-13; none in the leap week
+    std::string_view weekday_name;        ///< "Monday" ... "Sunday"
+    bool leap_week;                       ///< days 364-370, "the leap week"
+};
+
+constexpr bool operator==(const labels& a, const labels& b) noexcept {
+    return a.iso_week == b.iso_week && a.iso_weekday == b.iso_weekday && a.quarter_number == b.quarter_number &&
+           a.week_of_quarter == b.week_of_quarter && a.weekday_name == b.weekday_name && a.leap_week == b.leap_week;
+}
+constexpr bool operator!=(const labels& a, const labels& b) noexcept { return !(a == b); }
+
+/// The display labels of day `day` (from 0) of a week-year. Throws error(errc::range) if
+/// that day does not exist.
+constexpr labels labels_of(std::int64_t week_year, int day) {
+    if (!detail::week_year_ok(week_year) || day < 0 || day >= detail::year_length(week_year))
+        throw error(errc::range);
+    const bool leap = day >= 364;
+    return {day / 7 + 1,
+            day % 7 + 1,
+            leap ? std::nullopt : std::optional<int>(day / 91 + 1),
+            leap ? std::nullopt : std::optional<int>(day % 91 / 7 + 1),
+            weekday_names[day % 7],
+            leap};
+}
+
+/// "1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", ... Throws errc::range if n < 0.
+inline std::string ordinal(int n) {
+    if (n < 0) throw error(errc::range);
+    const int h = n % 100, t = n % 10;
+    const char* suffix = (h >= 10 && h <= 20) ? "th" : t == 1 ? "st" : t == 2 ? "nd" : t == 3 ? "rd" : "th";
+    return std::to_string(n) + suffix;
+}
+
+/// The written-out forms of SPEC section 3a, shown for 2026@346.
+enum class words_style {
+    day,      ///< "2026 day 346"
+    quarter,  ///< "the 11th Thursday of Q4 2026"; in the leap week "leap Thursday 2026"
+    season,   ///< "the 11th Thursday of Fall 2026"; in the leap week "leap Thursday 2026"
+    year,     ///< "the 50th Thursday of 2026"
+    week,     ///< "Thursday of week 50, 2026"
+    display,  ///< "Thursday · week 50 · Q4" (U+00B7 middle dots, UTF-8); "Thursday · leap week"
+};
+
+namespace detail {
+
+inline void append_week_year(std::string& out, std::int64_t y) {
+    if (y < 0) out.push_back('-');
+    append_uint(out, static_cast<std::uint64_t>(y < 0 ? -y : y), 4);
+}
+
+}  // namespace detail
+
+/// Day `day` (from 0) of a week-year written out in English, with exactly the reference's
+/// wording. Throws error(errc::range) if that day does not exist.
+inline std::string words(std::int64_t week_year, int day, words_style style = words_style::quarter) {
+    const labels l = labels_of(week_year, day);
+    std::string out;
+    const auto the_nth = [&](int n) {
+        out += "the ";
+        out += ordinal(n);
+        out.push_back(' ');
+        out += l.weekday_name;
+        out += " of ";
+    };
+    switch (style) {
+    case words_style::day:
+        detail::append_week_year(out, week_year);
+        out += " day ";
+        detail::append_uint(out, static_cast<std::uint64_t>(day), 3);
+        return out;
+    case words_style::display:
+        out += l.weekday_name;
+        if (l.leap_week) {
+            out += " \xC2\xB7 leap week";
+        } else {
+            out += " \xC2\xB7 week ";
+            out += std::to_string(l.iso_week);
+            out += " \xC2\xB7 Q";
+            out += std::to_string(*l.quarter_number);
+        }
+        return out;
+    case words_style::quarter:
+    case words_style::season:
+        if (l.leap_week) {
+            out += "leap ";
+            out += l.weekday_name;
+            out.push_back(' ');
+        } else {
+            the_nth(*l.week_of_quarter);
+            if (style == words_style::quarter) {
+                out.push_back('Q');
+                out += std::to_string(*l.quarter_number);
+            } else {
+                out += season_names[*l.quarter_number - 1];
+            }
+            out.push_back(' ');
+        }
+        detail::append_week_year(out, week_year);
+        return out;
+    case words_style::year:
+        the_nth(l.iso_week);
+        detail::append_week_year(out, week_year);
+        return out;
+    case words_style::week:
+        out += l.weekday_name;
+        out += " of week ";
+        out += std::to_string(l.iso_week);
+        out += ", ";
+        detail::append_week_year(out, week_year);
+        return out;
+    }
+    throw error(errc::syntax);
+}
+
+/// A day of a week-year, as read by parse_words.
+struct calendar_day {
+    std::int64_t week_year;  ///< ISO week-numbering year (not the Gregorian year)
+    int day;                 ///< 0-based day of the week-year
+};
+
+constexpr bool operator==(const calendar_day& a, const calendar_day& b) noexcept {
+    return a.week_year == b.week_year && a.day == b.day;
+}
+constexpr bool operator!=(const calendar_day& a, const calendar_day& b) noexcept { return !(a == b); }
 
 /// The written forms of SPEC section 3.
 enum class form {
@@ -413,9 +638,11 @@ public:
         return r == 0 ? from_unix_day(-q, 0) : from_unix_day(-q - 1, nanos_per_day - r);
     }
 
-    /// The earliest and latest representable instants.
-    static constexpr instant min() noexcept { return instant(detail::min_unix_day, 0); }
-    static constexpr instant max() noexcept {
+    /// The earliest and latest representable instants. The parentheses around the names
+    /// keep <windows.h>'s min/max macros from expanding here; callers write instant::min()
+    /// when NOMINMAX is defined, or (instant::min)() always.
+    static constexpr instant(min)() noexcept { return instant(detail::min_unix_day, 0); }
+    static constexpr instant(max)() noexcept {
         return instant(detail::max_unix_day, nanos_per_day - 1);
     }
 
@@ -430,10 +657,9 @@ public:
         std::chrono::time_point<std::chrono::system_clock, Duration> tp) {
         static_assert(!std::chrono::treat_as_floating_point_v<typename Duration::rep>,
                       "EMT instants are never built from floating-point time (SPEC section 4.5)");
-        const auto since = tp.time_since_epoch();
-        const auto whole = std::chrono::floor<days>(since);
-        const auto rest = std::chrono::floor<std::chrono::nanoseconds>(since - whole);
-        return from_unix_day(whole.count(), rest.count());
+        // The same exact split as instant + duration: whole days first, so nothing overflows
+        // (since - floor<days>(since) used to, for the earliest int64-nanosecond instant).
+        return instant() + tp.time_since_epoch();
     }
 
     /// From a time_t holding POSIX seconds.
@@ -506,12 +732,23 @@ public:
         const std::int64_t sec = day_ * 86'400 + ns_ / 1'000'000'000;  // always fits
         if constexpr (std::ratio_less<typename Duration::period, std::ratio<1>>::value) {
             // Finer than seconds: converting the limits to seconds divides, so it is safe.
-            // Leave a second's margin at each end so that adding the sub-second part is too.
-            const auto hi = duration_cast<seconds>(Duration::max()).count();
-            const auto lo = duration_cast<seconds>(Duration::min()).count();
-            if (sec >= hi - 1 || sec <= lo + 1) throw error(errc::range);
-            const auto sub = std::chrono::nanoseconds(ns_ % 1'000'000'000);
-            return time_point(duration_cast<Duration>(seconds(sec)) + std::chrono::floor<Duration>(sub));
+            // duration_cast truncates toward zero, so hi and lo are the whole seconds that
+            // lie inside the type's range, and sec * ticks-per-second cannot overflow there.
+            const auto hi = static_cast<std::int64_t>(duration_cast<seconds>(Duration::max()).count());
+            const auto lo = static_cast<std::int64_t>(duration_cast<seconds>(Duration::min()).count());
+            const std::int64_t sub_ns = ns_ % 1'000'000'000;
+            if (sec > hi || sec < lo - (std::is_signed_v<rep> ? 1 : 0)) throw error(errc::range);
+            if (sec < lo) {
+                // One second below the lowest whole second the type holds: count back from lo.
+                const Duration whole = duration_cast<Duration>(seconds(lo));
+                const Duration back = std::chrono::floor<Duration>(std::chrono::nanoseconds(sub_ns - 1'000'000'000));
+                if (whole < Duration::min() - back) throw error(errc::range);  // back <= 0
+                return time_point(whole + back);
+            }
+            const Duration whole = duration_cast<Duration>(seconds(sec));
+            const Duration sub = std::chrono::floor<Duration>(std::chrono::nanoseconds(sub_ns));
+            if (whole > Duration::max() - sub) throw error(errc::range);  // sub >= 0
+            return time_point(whole + sub);
         } else {
             // Seconds or coarser: flooring the whole seconds divides, so it is safe; the
             // sub-second part cannot change the floor.
@@ -524,20 +761,27 @@ public:
         }
     }
 
-    /// POSIX seconds, floored.
-    constexpr std::time_t to_time_t() const noexcept {
-        return static_cast<std::time_t>(day_ * 86'400 + ns_ / 1'000'000'000);
+    /// POSIX seconds, floored. Where time_t is narrower than 64 bits (32-bit time_t ends
+    /// in 2038), throws error(errc::range) if it cannot hold the instant.
+    constexpr std::time_t to_time_t() const {
+        const std::int64_t sec = day_ * 86'400 + ns_ / 1'000'000'000;  // always fits
+        if constexpr (sizeof(std::time_t) < sizeof(std::int64_t)) {
+            if (sec > static_cast<std::int64_t>(std::numeric_limits<std::time_t>::max()) ||
+                sec < static_cast<std::int64_t>(std::numeric_limits<std::time_t>::min()))
+                throw error(errc::range);
+        }
+        return static_cast<std::time_t>(sec);
     }
 
-    /// POSIX seconds and nanoseconds. Exact.
-    constexpr std::timespec to_timespec() const noexcept {
+    /// POSIX seconds and nanoseconds. Exact; throws as to_time_t does.
+    constexpr std::timespec to_timespec() const {
         std::timespec ts{};
         ts.tv_sec = to_time_t();
         ts.tv_nsec = static_cast<decltype(ts.tv_nsec)>(ns_ % 1'000'000'000);
         return ts;
     }
 
-#if __cplusplus >= 202002L
+#if EMT_CPLUSPLUS >= 202002L
     /// C++20: from any std::chrono::sys_time.
     template <class Duration>
     static constexpr instant from_sys_time(std::chrono::sys_time<Duration> tp) {
@@ -587,6 +831,33 @@ public:
         const int d = static_cast<int>(day_ - detail::year_start(wy));
         return {wy, d, ns_, static_cast<int>(wd), d / 7, d / 91, d >= 364,
                 detail::year_length(wy) == 371, day_ + mjd_unix_epoch};
+    }
+
+    /// The ISO 8601 week number, 1-53 (= week() + 1). For display.
+    constexpr int iso_week() const noexcept { return week() + 1; }
+    /// 1 = Monday ... 7 = Sunday (= weekday() + 1). For display.
+    constexpr int iso_weekday() const noexcept { return weekday() + 1; }
+    /// The quarter for display, 1-4; nullopt in the leap week, which belongs to no quarter.
+    constexpr std::optional<int> quarter_number() const noexcept {
+        const int d = day();
+        return d >= 364 ? std::nullopt : std::optional<int>(d / 91 + 1);
+    }
+    /// The week of the quarter for display, 1-13; nullopt in the leap week.
+    constexpr std::optional<int> week_of_quarter() const noexcept {
+        const int d = day();
+        return d >= 364 ? std::nullopt : std::optional<int>(d % 91 / 7 + 1);
+    }
+    /// "Monday" ... "Sunday".
+    constexpr std::string_view weekday_name() const noexcept { return weekday_names[weekday()]; }
+    /// Every 1-based display label at once (SPEC section 3a).
+    constexpr emt::labels labels() const {
+        const emt::fields f = fields();
+        return labels_of(f.week_year, f.day);
+    }
+    /// The instant's day written out in English: "the 11th Thursday of Q4 2026", ...
+    std::string words(words_style style = words_style::quarter) const {
+        const emt::fields f = fields();
+        return emt::words(f.week_year, f.day, style);
     }
 
     /// The thousandths of the day elapsed, 0-999, truncated: the digits of the time alone.
@@ -666,28 +937,28 @@ public:
     /// The instant at which this day began (fraction .000).
     constexpr instant start_of_day() const noexcept { return instant(day_, 0); }
 
-    /// i + duration. Any <chrono> duration that converts to nanoseconds works, including
-    /// emt::days and emt::millidays. Throws error(errc::range) beyond the EMT range.
-    friend constexpr instant operator+(const instant& i, std::chrono::nanoseconds d) {
-        const std::int64_t q = detail::floor_div(d.count(), nanos_per_day);
-        std::int64_t ns = i.ns_ + detail::floor_mod(d.count(), nanos_per_day);
-        std::int64_t day = i.day_ + q;  // |q| <= 106752: cannot overflow
-        if (ns >= nanos_per_day) {
-            ns -= nanos_per_day;
-            ++day;
-        }
-        return from_unix_day(day, ns);
+    /// i + d for any integer <chrono> duration: std::chrono::nanoseconds, seconds, hours,
+    /// emt::days, weeks, millidays, microdays, ... The duration is split into whole days and
+    /// nanoseconds in its own unit before anything is multiplied, so a large count in a coarse
+    /// unit (emt::days(200000)) is exact instead of overflowing on the way to nanoseconds.
+    /// Units finer than a nanosecond are floored. Throws error(errc::range) beyond the EMT
+    /// range; it never wraps.
+    template <class Rep, class Period>
+    friend constexpr instant operator+(const instant& i, std::chrono::duration<Rep, Period> d) {
+        return i.shifted(d, false);
     }
-    friend constexpr instant operator+(std::chrono::nanoseconds d, const instant& i) { return i + d; }
-    friend constexpr instant operator-(const instant& i, std::chrono::nanoseconds d) {
-        // Negating INT64_MIN would overflow, so step back by one day first.
-        if (d == std::chrono::nanoseconds::min())
-            return (i + std::chrono::nanoseconds(nanos_per_day)) +
-                   std::chrono::nanoseconds(-(d.count() + nanos_per_day));
-        return i + std::chrono::nanoseconds(-d.count());
+    template <class Rep, class Period>
+    friend constexpr instant operator+(std::chrono::duration<Rep, Period> d, const instant& i) {
+        return i.shifted(d, false);
     }
-    constexpr instant& operator+=(std::chrono::nanoseconds d) { return *this = *this + d; }
-    constexpr instant& operator-=(std::chrono::nanoseconds d) { return *this = *this - d; }
+    template <class Rep, class Period>
+    friend constexpr instant operator-(const instant& i, std::chrono::duration<Rep, Period> d) {
+        return i.shifted(d, true);
+    }
+    template <class Rep, class Period>
+    constexpr instant& operator+=(std::chrono::duration<Rep, Period> d) { return *this = shifted(d, false); }
+    template <class Rep, class Period>
+    constexpr instant& operator-=(std::chrono::duration<Rep, Period> d) { return *this = shifted(d, true); }
 
     /// a - b in nanoseconds. Throws error(errc::range) if the difference does not fit in
     /// int64 nanoseconds (about 292 years); use days_between for larger spans.
@@ -726,6 +997,31 @@ public:
 
 private:
     constexpr instant(std::int64_t day, std::int64_t ns) noexcept : day_(day), ns_(ns) {}
+
+    template <class Rep, class Period>
+    constexpr instant shifted(std::chrono::duration<Rep, Period> d, bool subtract) const {
+        const detail::split_t s = detail::split(d);
+        if (!s.ok || s.days > static_cast<std::uint64_t>(detail::max_span_days)) throw error(errc::range);
+        std::int64_t dd = static_cast<std::int64_t>(s.days), ns = s.ns;
+        if (s.neg != subtract) {
+            // Moving back: floor, so a sub-nanosecond remainder takes one more nanosecond.
+            if (s.inexact && ++ns == nanos_per_day) {
+                ns = 0;
+                ++dd;
+            }
+            dd = -dd;
+            ns = -ns;
+        }
+        std::int64_t day = day_ + dd, n = ns_ + ns;
+        if (n >= nanos_per_day) {
+            n -= nanos_per_day;
+            ++day;
+        } else if (n < 0) {
+            n += nanos_per_day;
+            --day;
+        }
+        return from_unix_day(day, n);
+    }
 
     void append_stamp(std::string& out, std::string_view sep, int precision, bool with_year) const {
         detail::check_precision(precision, 0);
@@ -931,6 +1227,179 @@ constexpr bool is_stamp(std::string_view s) noexcept {
     return s.find('@') != std::string_view::npos && detail::parse_stamp(s, false).ok;
 }
 
+// ---------- reading dates in words, and recurrences (SPEC section 3a) ----------
+
+namespace detail {
+
+struct words_parsed {
+    bool ok;
+    errc code;
+    calendar_day value;
+};
+
+constexpr words_parsed words_failed(errc c) noexcept { return {false, c, {0, 0}}; }
+
+constexpr bool eat(std::string_view& s, std::string_view literal) noexcept {
+    if (!starts_with(s, literal)) return false;
+    s.remove_prefix(literal.size());
+    return true;
+}
+
+/// A weekday name -> 0-6, or -1.
+constexpr int eat_weekday(std::string_view& s) noexcept {
+    for (int k = 0; k < 7; ++k)
+        if (eat(s, weekday_names[k])) return k;
+    return -1;
+}
+
+/// [1-9][0-9]? -> 1-99, or -1.
+constexpr int eat_small(std::string_view& s) noexcept {
+    if (s.empty() || s[0] < '1' || s[0] > '9') return -1;
+    int v = s[0] - '0';
+    s.remove_prefix(1);
+    if (!s.empty() && is_digit(s[0])) {
+        v = v * 10 + (s[0] - '0');
+        s.remove_prefix(1);
+    }
+    return v;
+}
+
+/// -?[0-9]{4,} -> the text of the year, or empty.
+constexpr std::string_view eat_year(std::string_view& s) noexcept {
+    const std::size_t sign = starts_with(s, "-") ? 1 : 0;
+    const std::size_t n = digit_run(s.substr(sign));
+    if (n < 4) return {};
+    const std::string_view y = s.substr(0, sign + n);
+    s.remove_prefix(sign + n);
+    return y;
+}
+
+/// The ordinal suffix that belongs to n.
+constexpr std::string_view ordinal_suffix(int n) noexcept {
+    const int h = n % 100, t = n % 10;
+    return (h >= 10 && h <= 20) ? "th" : t == 1 ? "st" : t == 2 ? "nd" : t == 3 ? "rd" : "th";
+}
+
+constexpr words_parsed parse_words(std::string_view s) noexcept {
+    std::string_view year;
+    std::int64_t day = 0;
+    if (eat(s, "the ")) {
+        // the N(st|nd|rd|th) Weekday of (Q[1-4] YEAR | Season YEAR | YEAR)
+        const int n = eat_small(s);
+        if (n < 0 || s.size() < 2) return words_failed(errc::syntax);
+        const std::string_view suffix = s.substr(0, 2);
+        if (suffix != "st" && suffix != "nd" && suffix != "rd" && suffix != "th") return words_failed(errc::syntax);
+        s.remove_prefix(2);
+        if (!eat(s, " ")) return words_failed(errc::syntax);
+        const int w = eat_weekday(s);
+        if (w < 0 || !eat(s, " of ")) return words_failed(errc::syntax);
+        int q = -1;
+        if (eat(s, "Q")) {
+            if (s.empty() || s[0] < '1' || s[0] > '4') return words_failed(errc::syntax);
+            q = s[0] - '1';
+            s.remove_prefix(1);
+            if (!eat(s, " ")) return words_failed(errc::syntax);
+        } else {
+            for (int k = 0; k < 4 && q < 0; ++k)
+                if (eat(s, season_names[k])) q = k;
+            if (q < 0 && eat(s, "Autumn")) q = 3;
+            if (q >= 0 && !eat(s, " ")) return words_failed(errc::syntax);
+        }
+        year = eat_year(s);
+        if (year.empty() || !s.empty() || suffix != ordinal_suffix(n)) return words_failed(errc::syntax);
+        if (q < 0) {
+            day = (n - 1) * 7 + w;
+        } else {
+            if (n > 13) return words_failed(errc::range);  // a quarter has 13 weeks
+            day = q * 91 + (n - 1) * 7 + w;
+        }
+    } else if (eat(s, "leap ")) {
+        // leap Weekday YEAR
+        const int w = eat_weekday(s);
+        if (w < 0 || !eat(s, " ")) return words_failed(errc::syntax);
+        year = eat_year(s);
+        if (year.empty() || !s.empty()) return words_failed(errc::syntax);
+        day = 364 + w;
+    } else if (const int w = eat_weekday(s); w >= 0) {
+        // Weekday of week N, YEAR
+        if (!eat(s, " of week ")) return words_failed(errc::syntax);
+        const int n = eat_small(s);
+        if (n < 0 || !eat(s, ", ")) return words_failed(errc::syntax);
+        year = eat_year(s);
+        if (year.empty() || !s.empty()) return words_failed(errc::syntax);
+        day = (n - 1) * 7 + w;
+    } else {
+        // YEAR day DDD
+        year = eat_year(s);
+        if (year.empty() || !eat(s, " day ") || s.size() != 3 || digit_run(s) != 3) return words_failed(errc::syntax);
+        day = static_cast<std::int64_t>(small_int(s));
+    }
+    const bool neg = year[0] == '-';
+    const std::string_view digits = year.substr(neg ? 1 : 0);
+    if ((neg && all_zero(digits)) || (digits.size() > 4 && digits[0] == '0'))
+        return words_failed(errc::syntax);  // non-canonical year
+    if (digits.size() > 9) return words_failed(errc::range);
+    const std::int64_t y = neg ? -static_cast<std::int64_t>(small_int(digits)) : static_cast<std::int64_t>(small_int(digits));
+    if (day >= year_length(y)) return words_failed(errc::range);  // no such day in that week-year
+    return {true, errc::syntax, {y, static_cast<int>(day)}};
+}
+
+}  // namespace detail
+
+/// Reads exactly the forms that words() writes, except the display line: "2026 day 346",
+/// "the 11th Thursday of Q4 2026", "the 11th Thursday of Fall 2026" (or "Autumn"),
+/// "the 50th Thursday of 2026", "Thursday of week 50, 2026", "leap Thursday 2026".
+/// Strict: exact casing and single spaces, the ordinal suffix that belongs to the number,
+/// no surrounding white space, and the day must exist in that week-year. Free-form
+/// natural language is out of scope. Returns nullopt on any error.
+constexpr std::optional<calendar_day> try_parse_words(std::string_view s) noexcept {
+    const detail::words_parsed p = detail::parse_words(s);
+    return p.ok ? std::optional<calendar_day>(p.value) : std::nullopt;
+}
+
+/// As try_parse_words, but throws error(errc::syntax), or error(errc::range) for a day
+/// that does not exist ("leap Thursday 2025") or a year beyond the supported range.
+constexpr calendar_day parse_words(std::string_view s) {
+    const detail::words_parsed p = detail::parse_words(s);
+    if (!p.ok) throw error(p.code);
+    return p.value;
+}
+
+/// The day number (from 0) of the nth given weekday (iso_weekday 1 = Monday ... 7 = Sunday)
+/// of a quarter (1-4). n is 1-13, or -1...-13 counting from the end: the last Friday of a
+/// quarter is its 13th. The answer is the same in every week-year ("every third Monday of
+/// the quarter" is days 014, 105, 196, 287). Throws error(errc::range).
+constexpr int nth_weekday_of_quarter(std::int64_t week_year, int quarter_number, int n, int iso_weekday) {
+    if (!detail::week_year_ok(week_year) || quarter_number < 1 || quarter_number > 4 || iso_weekday < 1 ||
+        iso_weekday > 7 || n == 0 || n < -13 || n > 13)
+        throw error(errc::range);
+    const int week = n > 0 ? n - 1 : 13 + n;
+    return (quarter_number - 1) * 91 + week * 7 + iso_weekday - 1;
+}
+
+/// The day number (from 0) of the nth given weekday of a week-year: n is 1-52 (1-53 in a
+/// long year), or negative counting from the end. Throws error(errc::range).
+constexpr int nth_weekday_of_year(std::int64_t week_year, int n, int iso_weekday) {
+    if (!detail::week_year_ok(week_year)) throw error(errc::range);
+    const int count = static_cast<int>(detail::year_length(week_year) / 7);  // 52 or 53 weeks
+    if (iso_weekday < 1 || iso_weekday > 7 || n == 0 || n < -count || n > count) throw error(errc::range);
+    const int week = n > 0 ? n - 1 : count + n;
+    return week * 7 + iso_weekday - 1;
+}
+
+/// The start (00:00 UTC) of the next nth-weekday-of-the-quarter strictly after `after`:
+/// next_quarterly(t, 3, 1) is the next "third Monday of the quarter". Throws
+/// error(errc::range) for bad arguments or beyond the EMT range.
+constexpr instant next_quarterly(const instant& after, int n, int iso_weekday) {
+    const std::int64_t y = after.week_year();
+    for (std::int64_t yy = y; yy <= y + 1; ++yy)
+        for (int q = 1; q <= 4; ++q) {
+            const instant t = instant::from_week_year_day(yy, nth_weekday_of_quarter(yy, q, n, iso_weekday));
+            if (t > after) return t;
+        }
+    throw error(errc::range);  // unreachable: the first one of the next year is always later
+}
+
 // ---------- durations ----------
 
 /// Units for writing durations. Decidays and centidays are always written as words.
@@ -941,22 +1410,22 @@ enum class unit {
 };
 
 /// Writes a duration as decimal days ("0.062d"), millidays ("62.5md") or microdays
-/// ("62500ud") with `precision` fraction digits (0-18), truncated toward zero.
-inline std::string format_duration(std::chrono::nanoseconds d, unit u = unit::d, int precision = 3) {
+/// ("62500ud") with `precision` fraction digits (0-18), truncated toward zero. Takes any
+/// integer <chrono> duration and is exact for all of them (emt::days(200000) is
+/// "200000.000d"; nothing is first squeezed into int64 nanoseconds). Throws
+/// error(errc::precision), or error(errc::range) for a magnitude beyond 2^62 days.
+template <class Rep, class Period>
+std::string format_duration(std::chrono::duration<Rep, Period> d, unit u = unit::d, int precision = 3) {
     detail::check_precision(precision, 0);
-    const std::int64_t per = u == unit::d ? nanos_per_day
-                             : u == unit::md ? nanos_per_day / 1'000 : nanos_per_day / 1'000'000;
-    const std::int64_t ns = d.count();
-    // Two's complement magnitude; correct for INT64_MIN too.
-    const std::uint64_t a = ns < 0 ? std::uint64_t{0} - static_cast<std::uint64_t>(ns)
-                                   : static_cast<std::uint64_t>(ns);
-    const std::uint64_t whole = a / static_cast<std::uint64_t>(per);
+    const detail::split_t s = detail::split(d);
+    const std::uint64_t k = u == unit::d ? 1 : u == unit::md ? 1'000 : 1'000'000;
+    if (!s.ok || s.days > (UINT64_MAX - k) / k) throw error(errc::range);
+    const std::int64_t per = nanos_per_day / static_cast<std::int64_t>(k);
+    const std::uint64_t whole = s.days * k + static_cast<std::uint64_t>(s.ns / per);
     std::string frac;
-    const bool nonzero =
-        detail::append_frac(frac, static_cast<std::int64_t>(a % static_cast<std::uint64_t>(per)), per, precision) ||
-        whole != 0;
+    const bool nonzero = detail::append_frac(frac, s.ns % per, per, precision) || whole != 0;
     std::string out;
-    if (ns < 0 && nonzero) out.push_back('-');
+    if (s.neg && nonzero) out.push_back('-');
     detail::append_uint(out, whole, 1);
     if (precision > 0) {
         out.push_back('.');
@@ -1063,11 +1532,11 @@ struct std::hash<emt::instant> {
     std::size_t operator()(const emt::instant& i) const noexcept {
         const std::size_t a = std::hash<std::int64_t>{}(i.unix_day());
         const std::size_t b = std::hash<std::int64_t>{}(i.ns_of_day());
-        return a ^ (b + 0x9e3779b97f4a7c15ULL + (a << 6) + (a >> 2));
+        return a ^ (b + static_cast<std::size_t>(0x9e3779b97f4a7c15ULL) + (a << 6) + (a >> 2));
     }
 };
 
-#if defined(__cpp_lib_format) && __cplusplus >= 202002L
+#if defined(__cpp_lib_format) && EMT_CPLUSPLUS >= 202002L
 /// std::format support. The format specification is  [.precision][form]  where form is
 ///   s stamp (default)   d date   r restricted   u URL   h short ("@346.534")
 ///   t time alone        c clock  m MJD
