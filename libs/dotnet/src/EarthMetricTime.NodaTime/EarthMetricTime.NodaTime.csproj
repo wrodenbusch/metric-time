@@ -1,15 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- Version, authors, licence and repository metadata: ../../Directory.Build.props -->
   <PropertyGroup>
     <TargetFrameworks>netstandard2.0;net8.0</TargetFrameworks>
-    <LangVersion>12.0</LangVersion>
-    <Nullable>enable</Nullable>
     <RootNamespace>EarthMetricTime.NodaTime</RootNamespace>
     <AssemblyName>EarthMetricTime.NodaTime</AssemblyName>
     <PackageId>EarthMetricTime.NodaTime</PackageId>
-    <Version>0.1.0</Version>
-    <Authors>Earth Metric Time contributors</Authors>
-    <Description>NodaTime adapters for Earth Metric Time (EarthMetricTime).</Description>
-    <PackageProjectUrl>https://earthmetrictime.com</PackageProjectUrl>
+    <Description>NodaTime adapters for Earth Metric Time (the EarthMetricTime package): Instant, ZonedDateTime, OffsetDateTime, LocalDate and Duration to and from EMT, exact to the nanosecond.</Description>
+    <PackageTags>time;date;calendar;decimal;emt;iso-week;nodatime</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
@@ -17,6 +14,6 @@
   <ItemGroup>
     <PackageReference Include="NodaTime" Version="3.2.0" />
     <ProjectReference Include="../EarthMetricTime/EarthMetricTime.csproj" />
-    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>
