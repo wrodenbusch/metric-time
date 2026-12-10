@@ -68,6 +68,17 @@ final class CoreTest extends TestCase
         self::assertSame(-1, $e->unixSeconds());
         self::assertSame(-1, $e->unixMillis());
         self::assertSame(-1, $e->unixMicros());
+        // beyond 64 bits these threw a PHP TypeError; they throw the library's own exception
+        foreach ([Emt::fromUnixDay(106_751_991_168), Emt::fromUnixDay(-106_751_991_169)] as $far) {
+            self::assertTrue(self::throwsEmt(fn () => $far->unixMillis()), 'unixMillis beyond 64 bits');
+        }
+        foreach ([Emt::fromUnixDay(106_751_992), Emt::fromUnixDay(-106_751_993)] as $far) {
+            self::assertTrue(self::throwsEmt(fn () => $far->unixMicros()), 'unixMicros beyond 64 bits');
+        }
+        self::assertSame(PHP_INT_MIN, Emt::fromUnixMillis(PHP_INT_MIN)->unixMillis());
+        self::assertSame(PHP_INT_MAX, Emt::fromUnixMillis(PHP_INT_MAX)->unixMillis());
+        self::assertSame(PHP_INT_MIN, Emt::fromUnixMicros(PHP_INT_MIN)->unixMicros());
+        self::assertSame(PHP_INT_MAX, Emt::fromUnixMicros(PHP_INT_MAX)->unixMicros());
         self::assertTrue(Emt::fromUnixSeconds(-1, 999_999_999)->equals($e));
         self::assertSame('-1000000', Emt::fromUnixMillis(-1)->unixNs());
         self::assertSame('-1000', Emt::fromUnixMicros(-1)->unixNs());
@@ -296,5 +307,15 @@ final class CoreTest extends TestCase
         foreach (["1d\n", '1 d', '1µ', "1\u{3bc}d", '١d', '1.d', '00d', '1.0000000000000000001d', 'd', ''] as $bad) {
             self::assertNull(Duration::tryParse($bad), json_encode($bad));
         }
+    }
+
+    private static function throwsEmt(callable $f): bool
+    {
+        try {
+            $f();
+        } catch (EmtException $e) {
+            return true;
+        }
+        return false;
     }
 }

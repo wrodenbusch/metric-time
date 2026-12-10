@@ -200,16 +200,32 @@ final class Emt implements \Stringable
         return $this->unixDay * 86_400 + intdiv($this->nsOfDay, 1_000_000_000);
     }
 
-    /** Unix milliseconds (floored). */
+    /** Unix milliseconds (floored); throws EmtException outside the 64-bit range. */
     public function unixMillis(): int
     {
-        return $this->unixDay * 86_400_000 + intdiv($this->nsOfDay, 1_000_000);
+        return self::scaledInt($this->unixDay, 86_400_000, intdiv($this->nsOfDay, 1_000_000), 'milliseconds');
     }
 
-    /** Unix microseconds (floored). */
+    /** Unix microseconds (floored); throws EmtException outside the 64-bit range. */
     public function unixMicros(): int
     {
-        return $this->unixDay * 86_400_000_000 + intdiv($this->nsOfDay, 1_000);
+        return self::scaledInt($this->unixDay, 86_400_000_000, intdiv($this->nsOfDay, 1_000), 'microseconds');
+    }
+
+    /** $day * $perDay + $sub as an int, or EmtException when it does not fit in 64 bits. */
+    private static function scaledInt(int $day, int $perDay, int $sub, string $what): int
+    {
+        // borrow a day before 1970 so the product overflows only when the whole value does
+        if ($day < 0 && $sub > 0) {
+            $day++;
+            $sub -= $perDay;
+        }
+        $product = $day * $perDay; // a float when it overflows
+        $sum = is_int($product) ? $product + $sub : null;
+        if (!is_int($sum)) {
+            throw new EmtException("this instant is outside the 64-bit range of Unix $what");
+        }
+        return $sum;
     }
 
     // ------------------------------------------------------------------ formatting (truncated, never rounded)
