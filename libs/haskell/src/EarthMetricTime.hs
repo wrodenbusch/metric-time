@@ -15,9 +15,16 @@
 --
 -- The year of an EMT date is the ISO 8601 week-numbering year, __not__ the Gregorian
 -- year: 1 January 2027 is @2026\@368@. The field is therefore 'weekYear' and nothing
--- here is called plain @year@. Days, weeks, weekdays and quarters count from 0.
+-- here is called plain @year@. Days count from 0 because a day number is a measurement;
+-- the t'Fields' week, weekday and quarter also count from 0, for arithmetic. For display,
+-- 'labels' gives the 1-based labels every calendar uses (ISO week 1-53, weekday 1 =
+-- Monday, Q1-Q4), and 'dateInWords' writes dates out in English
+-- (@\"the 11th Thursday of Q4 2026\"@).
 --
--- An 'Instant' wraps an 'Integer' count of nanoseconds since the Unix epoch (POSIX
+-- The names @addDays@ and @parseTime@ also exist in the @time@ package; import this
+-- module qualified (@import qualified EarthMetricTime as Emt@) next to "Data.Time".
+--
+-- An t'Instant' wraps an 'Integer' count of nanoseconds since the Unix epoch (POSIX
 -- time). 'Integer' is unbounded, so the arithmetic is exact with no special cases; the
 -- supported range is week-years -999,999,999 to 999,999,999. There is no floating point
 -- in this module. Fractions are truncated, never rounded, and every division is a floor
@@ -57,6 +64,22 @@ module EarthMetricTime
   , mjd
   , spoken
   , spokenInstant
+    -- * Weeks, quarters and dates in words (SPEC section 3a)
+    -- $labels
+  , Labels (..)
+  , labels
+  , instantLabels
+  , weekdayNames
+  , seasonNames
+  , ordinal
+  , WordStyle (..)
+  , dateInWords
+  , instantInWords
+  , parseWords
+    -- * Recurrences
+  , nthWeekdayOfQuarter
+  , nthWeekdayOfYear
+  , nextQuarterly
     -- * Parsing
   , parseInstant
   , parseUrl
@@ -193,6 +216,8 @@ plusYearsFields overflow n wy d
 
 -- | A point on the POSIX time scale with nanosecond resolution, read as Earth Metric
 -- Time. 'show' gives the shortest stamp that parses back to exactly the same instant.
+-- That is a stamp, not Haskell syntax: there is no 'Read' instance, parse with
+-- 'parseInstant'.
 newtype Instant = Instant Integer
   deriving (Eq, Ord)
 
@@ -432,7 +457,271 @@ spoken md
 
 -- | The spoken English form of an instant's time of day.
 spokenInstant :: Instant -> String
-spokenInstant = either (const "") id . spoken . millidays
+spokenInstant = either (const "") id . spoken . millidays -- millidays is always 0-999, so never ""
+
+-- ---------- weeks, quarters and dates in words (SPEC section 3a) ----------
+
+-- $labels
+-- Weeks, weekdays and quarters are labels, and like every calendar's labels they count
+-- from 1. The leap week (days 364-370 of a long year) belongs to no quarter: it is
+-- \"the leap week\".
+--
+-- >>> dateInWords Quarter 2026 346
+-- Right "the 11th Thursday of Q4 2026"
+-- >>> dateInWords Display 2026 346
+-- Right "Thursday \183 week 50 \183 Q4"
+-- >>> parseWords "the first Thursday of Spring 2026"
+-- Left SyntaxError
+-- >>> parseWords "the 1st Thursday of Spring 2026"
+-- Right (2026,94)
+
+-- | The 1-based display labels of a day.
+data Labels = Labels
+  { isoWeek :: Int              -- ^ 1-53, the ISO 8601 week number
+  , isoWeekday :: Int           -- ^ 1 = Monday ... 7 = Sunday
+  , quarterNumber :: Maybe Int  -- ^ 1-4; 'Nothing' in the leap week
+  , weekOfQuarter :: Maybe Int  -- ^ 1-13; 'Nothing' in the leap week
+  , weekdayName :: String       -- ^ @\"Monday\"@ ... @\"Sunday\"@
+  , isLeapWeek :: Bool          -- ^ days 364-370
+  }
+  deriving (Eq, Show)
+
+-- | English weekday names, Monday first.
+weekdayNames :: [String]
+weekdayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+-- | Casual names for Q1-Q4 (northern hemisphere; names for quarters, not astronomical
+-- seasons). 'parseWords' also accepts @\"Autumn\"@ for Q4.
+seasonNames :: [String]
+seasonNames = ["Winter", "Spring", "Summer", "Fall"]
+
+-- | The labels of a day (counting from 0) of a week-year; 'OutOfRange' if that day does
+-- not exist.
+--
+-- >>> labels 2026 346
+-- Right (Labels {isoWeek = 50, isoWeekday = 4, quarterNumber = Just 4, weekOfQuarter = Just 11, weekdayName = "Thursday", isLeapWeek = False})
+labels :: Integer -> Int -> Either EmtError Labels
+labels wy d
+  | not (weekYearOk wy) || d < 0 || toInteger d >= yearLengthRaw wy = Left OutOfRange
+  | otherwise = Right (labelsOfDay d)
+
+labelsOfDay :: Int -> Labels
+labelsOfDay d =
+  Labels
+    { isoWeek = d `div` 7 + 1
+    , isoWeekday = d `mod` 7 + 1
+    , quarterNumber = if leap then Nothing else Just (d `div` 91 + 1)
+    , weekOfQuarter = if leap then Nothing else Just (d `mod` 91 `div` 7 + 1)
+    , weekdayName = weekdayNames !! (d `mod` 7) -- d is 0-370, so the index is 0-6
+    , isLeapWeek = leap
+    }
+  where leap = d >= 364
+
+-- | The labels of an instant's day.
+instantLabels :: Instant -> Labels
+instantLabels = labelsOfDay . day . fields
+
+-- | An English ordinal: @ordinal 1@ is @\"1st\"@, @ordinal 11@ is @\"11th\"@, @ordinal 22@ is
+-- @\"22nd\"@.
+ordinal :: Int -> String
+ordinal n = show n ++ suffix
+  where
+    suffix
+      | n `mod` 100 >= 10 && n `mod` 100 <= 20 = "th"
+      | otherwise = case n `mod` 10 of
+          1 -> "st"
+          2 -> "nd"
+          3 -> "rd"
+          _ -> "th"
+
+-- | The written-out forms, shown for 2026\@346 (the reference's styles @day@, @quarter@,
+-- @season@, @year@, @week@ and @display@).
+data WordStyle
+  = DayNumber  -- ^ @\"2026 day 346\"@
+  | Quarter    -- ^ @\"the 11th Thursday of Q4 2026\"@; in the leap week @\"leap Thursday 2026\"@
+  | Season     -- ^ @\"the 11th Thursday of Fall 2026\"@ (casual); leap week as 'Quarter'
+  | OfYear     -- ^ @\"the 50th Thursday of 2026\"@ (N is the ISO week)
+  | OfWeek     -- ^ @\"Thursday of week 50, 2026\"@
+  | Display    -- ^ @\"Thursday · week 50 · Q4\"@, or @\"Monday · leap week\"@; not parsed
+  deriving (Eq, Show, Enum, Bounded)
+
+fmtYear :: Integer -> String
+fmtYear y = (if y < 0 then "-" else "") ++ padLeft 4 (show (abs y))
+
+-- | A day (counting from 0) of a week-year written out in English, exactly as SPEC
+-- section 3a and the reference write it; 'OutOfRange' if that day does not exist.
+dateInWords :: WordStyle -> Integer -> Int -> Either EmtError String
+dateInWords style wy d = do
+  l <- labels wy d
+  let wd = weekdayName l
+      y = fmtYear wy
+      q = maybe "" show (quarterNumber l)
+      woq = maybe "" ordinal (weekOfQuarter l)
+      season = maybe "" (\n -> seasonNames !! (n - 1)) (quarterNumber l)
+  Right $ case style of
+    DayNumber -> y ++ " day " ++ padLeft 3 (show d)
+    Display
+      | isLeapWeek l -> wd ++ " \183 leap week"
+      | otherwise -> wd ++ " \183 week " ++ show (isoWeek l) ++ " \183 Q" ++ q
+    _ | isLeapWeek l && style `elem` [Quarter, Season] -> "leap " ++ wd ++ " " ++ y
+    Quarter -> "the " ++ woq ++ " " ++ wd ++ " of Q" ++ q ++ " " ++ y
+    Season -> "the " ++ woq ++ " " ++ wd ++ " of " ++ season ++ " " ++ y
+    OfYear -> "the " ++ ordinal (isoWeek l) ++ " " ++ wd ++ " of " ++ y
+    OfWeek -> wd ++ " of week " ++ show (isoWeek l) ++ ", " ++ y
+
+-- | An instant's day written out in English.
+instantInWords :: WordStyle -> Instant -> String
+instantInWords style t =
+  either (const "") id (dateInWords style (weekYear f) (day f)) -- the instant's own day always exists
+  where f = fields t
+
+-- | The strict inverse of 'dateInWords' (every style except 'Display'): the week-year and
+-- the day, counting from 0. Exact casing and single spaces are required, the ordinal
+-- suffix must be the right one for the number, a quarter has 13 weeks, and the day must
+-- exist in that week-year (@\"leap Thursday 2025\"@ is 'OutOfRange'). @\"Autumn\"@ is
+-- accepted as well as @\"Fall\"@. Free-form English is out of scope.
+--
+-- >>> parseWords "leap Thursday 2026"
+-- Right (2026,367)
+-- >>> parseWords "the 11st Thursday of Q4 2026"
+-- Left SyntaxError
+parseWords :: String -> Either EmtError (Integer, Int)
+parseWords s = case [r | Just r <- map ($ s) [wordsDay, wordsOrdinal, wordsWeek, wordsLeap]] of
+  (r : _) -> r
+  [] -> Left SyntaxError
+
+-- Each of these returns Nothing when the string does not have its shape.
+
+-- "2026 day 346"
+wordsDay :: String -> Maybe (Either EmtError (Integer, Int))
+wordsDay s = do
+  let (neg, s1) = splitSign s
+      (ds, s2) = span isDigit s1
+  ddd <- stripPrefix " day " s2
+  if length ds >= 4 && length ddd == 3 && all isDigit ddd then Just () else Nothing
+  Just (wordsYear ((if neg then "-" else "") ++ ds) >>= \y -> inYear y (digitValue ddd))
+
+-- "the 11th Thursday of Q4 2026", "... of Fall 2026", "the 50th Thursday of 2026"
+wordsOrdinal :: String -> Maybe (Either EmtError (Integer, Int))
+wordsOrdinal s = do
+  s1 <- stripPrefix "the " s
+  let (ds, s2) = span isDigit s1
+  if length ds `elem` [1, 2] && take 1 ds /= "0" then Just () else Nothing
+  let (suf, s3) = splitAt 2 s2
+  if suf `elem` ["st", "nd", "rd", "th"] then Just () else Nothing
+  (w, s4) <- weekdayToken =<< stripPrefix " " s3
+  rest <- stripPrefix " of " s4
+  let n = digitValue ds
+      quarterly q yr
+        | ordinal n /= ds ++ suf = Left SyntaxError
+        | otherwise = do
+            y <- wordsYear yr
+            if n > 13 then Left OutOfRange else Right ()
+            inYear y ((q - 1) * 91 + (n - 1) * 7 + w)
+  case rest of
+    'Q' : q : ' ' : yr | q >= '1' && q <= '4', isYearToken yr -> Just (quarterly (digitValue [q]) yr)
+    _ | ((q, yr) : _) <- [(q, yr) | (q, name) <- seasons, Just (' ' : yr) <- [stripPrefix name rest]], isYearToken yr ->
+          Just (quarterly q yr)
+      | isYearToken rest ->
+          Just $
+            if ordinal n /= ds ++ suf
+              then Left SyntaxError
+              else wordsYear rest >>= \y -> inYear y ((n - 1) * 7 + w)
+      | otherwise -> Nothing
+  where seasons = zip [1 ..] seasonNames ++ [(4, "Autumn")]
+
+-- "Thursday of week 50, 2026"
+wordsWeek :: String -> Maybe (Either EmtError (Integer, Int))
+wordsWeek s = do
+  (w, s1) <- weekdayToken s
+  s2 <- stripPrefix " of week " s1
+  let (ds, s3) = span isDigit s2
+  if length ds `elem` [1, 2] && take 1 ds /= "0" then Just () else Nothing
+  yr <- stripPrefix ", " s3
+  if isYearToken yr then Just () else Nothing
+  Just (wordsYear yr >>= \y -> inYear y ((digitValue ds - 1) * 7 + w))
+
+-- "leap Thursday 2026"
+wordsLeap :: String -> Maybe (Either EmtError (Integer, Int))
+wordsLeap s = do
+  (w, s1) <- weekdayToken =<< stripPrefix "leap " s
+  yr <- stripPrefix " " s1
+  if isYearToken yr then Just () else Nothing
+  Just (wordsYear yr >>= \y -> inYear y (364 + w))
+
+-- A weekday name at the front: (0 = Monday, the rest).
+weekdayToken :: String -> Maybe (Int, String)
+weekdayToken s = case [(i, r) | (i, name) <- zip [0 ..] weekdayNames, Just r <- [stripPrefix name s]] of
+  (x : _) -> Just x
+  [] -> Nothing
+
+-- The whole string is an optional '-' and at least four ASCII digits.
+isYearToken :: String -> Bool
+isYearToken s = length ds >= 4 && all isDigit ds
+  where ds = snd (splitSign s)
+
+-- A year token as a week-year: no "-0000", no leading zero beyond four digits.
+wordsYear :: String -> Either EmtError Integer
+wordsYear s
+  | (neg && all (== '0') ds) || (length ds > 4 && take 1 ds == "0") = Left SyntaxError
+  | length ds > 9 = Left OutOfRange -- checked before conversion
+  | otherwise = Right ((if neg then negate else id) (digitsToInteger ds))
+  where (neg, ds) = splitSign s
+
+inYear :: Integer -> Int -> Either EmtError (Integer, Int)
+inYear y d
+  | weekYearOk y && d >= 0 && toInteger d < yearLengthRaw y = Right (y, d)
+  | otherwise = Left OutOfRange
+
+digitValue :: String -> Int
+digitValue = fromInteger . digitsToInteger
+
+-- ---------- recurrences ----------
+
+-- | The day number (counting from 0) of the nth given weekday (1 = Monday ... 7 = Sunday)
+-- of a quarter (1-4). @n@ is 1-13, or -1 to -13 counting from the end: the last Friday
+-- of a quarter is its 13th. Every quarter has exactly 13 weeks, so the answer is the
+-- same every year (\"every third Monday of the quarter\" is days 14, 105, 196, 287).
+--
+-- >>> nthWeekdayOfQuarter 2026 4 11 4
+-- Right 346
+-- >>> nthWeekdayOfQuarter 2026 2 1 4
+-- Right 94
+nthWeekdayOfQuarter :: Integer -> Int -> Int -> Int -> Either EmtError Int
+nthWeekdayOfQuarter wy q n wd
+  | not (weekYearOk wy) || q < 1 || q > 4 || wd < 1 || wd > 7 || n == 0 || n < -13 || n > 13 = Left OutOfRange
+  | otherwise = Right ((q - 1) * 91 + wk * 7 + wd - 1)
+  where wk = if n > 0 then n - 1 else 13 + n
+
+-- | The day number of the nth given weekday of a week-year: @n@ is 1-52 (1-53 in a long
+-- year, where it equals the ISO week), or negative counting from the end.
+--
+-- >>> nthWeekdayOfYear 2026 50 4
+-- Right 346
+-- >>> nthWeekdayOfYear 2025 53 4
+-- Left OutOfRange
+nthWeekdayOfYear :: Integer -> Int -> Int -> Either EmtError Int
+nthWeekdayOfYear wy n wd = do
+  len <- yearLength wy
+  let weeks = len `div` 7
+      wk = if n > 0 then n - 1 else weeks + n
+  if wd < 1 || wd > 7 || n == 0 || n < -weeks || n > weeks then Left OutOfRange else Right (wk * 7 + wd - 1)
+
+-- | The start (00:00 UTC) of the next nth weekday of a quarter strictly after an instant.
+--
+-- >>> fmap dateStamp (nextQuarterly 3 1 =<< parseInstant "2026@346.534")
+-- Right "2027@014"
+nextQuarterly :: Int -> Int -> Instant -> Either EmtError Instant
+nextQuarterly n wd t = go [(yy, q) | yy <- [y, y + 1], q <- [1 .. 4]]
+  where
+    y = weekYear (fields t)
+    go [] = Left OutOfRange -- only past the end of the supported range
+    go ((yy, q) : more) = do
+      d <- nthWeekdayOfQuarter yy q n wd
+      case fromWeekYearDay yy d 0 of
+        Right c | c > t -> Right c
+        Right _ -> go more
+        Left e -> Left e
 
 -- ---------- parsing (strict) ----------
 
@@ -490,9 +779,10 @@ parseMjd s0 = do
   if null whole then Left SyntaxError else Right ()
   frac <- maybe (Left SyntaxError) Right (optionalFraction maxPrecision s3)
   if length whole > 1 && take 1 whole == "0" then Left SyntaxError else Right ()
+  -- the length check comes first, so a long digit string is rejected before it is converted
+  if length whole > 15 then Left OutOfRange else Right ()
   let units = digitsToInteger (whole ++ frac)
   if neg && units == 0 then Left SyntaxError else Right ()
-  if length whole > 15 then Left OutOfRange else Right ()
   fromUnixNanos (earliest (if neg then negate units else units) (10 ^ length frac) - mjdUnixEpoch * nanosPerDay)
 
 parseAny :: Bool -> String -> Either EmtError Instant
@@ -556,6 +846,10 @@ data DurationUnit
   | Microdays  -- ^ @ud@ (86.4 ms); the micro sign is never written
   deriving (Eq, Show, Enum, Bounded)
 
+-- | The largest number of integer digits 'parseDuration' accepts.
+maxDurationDigits :: Int
+maxDurationDigits = 40
+
 unitScale :: DurationUnit -> (Integer, String)
 unitScale Days = (1, "d")
 unitScale Millidays = (1000, "md")
@@ -584,7 +878,8 @@ formatDuration unit p ns
 -- is the smallest one inside the interval the digits name (else truncated toward zero),
 -- so a formatted duration parses back to a value that formats identically, and 14
 -- fraction digits of a day carry a nanosecond duration exactly. Strict: an optional @-@, digits with no leading zeros beyond a single
--- @0@, an optional @.@ with 1 to 18 digits, then the unit; no white space.
+-- @0@, an optional @.@ with 1 to 18 digits, then the unit; no white space. More than 40
+-- integer digits is 'OutOfRange'.
 --
 -- >>> parseDuration "62.5md"
 -- Right 5400000000000
@@ -600,18 +895,21 @@ parseDuration s = do
       (whole, s2) = span isDigit s1
   if null whole || (length whole > 1 && take 1 whole == "0") then Left SyntaxError else Right ()
   frac <- maybe (Left SyntaxError) Right (optionalFraction maxPrecision s2)
+  -- No real duration needs more than 40 integer digits (10^40 days is far beyond any
+  -- instant). The bound keeps a long untrusted string from costing quadratic time.
+  if length (take (maxDurationDigits + 1) whole) > maxDurationDigits then Left OutOfRange else Right ()
   -- the same rule as for instants, applied to the magnitude
   let ns = earliest (digitsToInteger (whole ++ frac)) (scale * 10 ^ length frac)
   Right (if neg then negate ns else ns)
 
 -- ---------- adapters: everything goes through the instant ----------
 
--- | From a 'UTCTime', floored to the nanosecond (a 'UTCTime' has picosecond
+-- | From a t'UTCTime', floored to the nanosecond (a t'UTCTime' has picosecond
 -- resolution). Fails only beyond the EMT range.
 fromUTCTime :: UTCTime -> Either EmtError Instant
 fromUTCTime = fromUnixNanos . fromNominalDiffTime . utcTimeToPOSIXSeconds
 
--- | As a 'UTCTime'. Exact.
+-- | As a t'UTCTime'. Exact.
 toUTCTime :: Instant -> UTCTime
 toUTCTime (Instant ns) = posixSecondsToUTCTime (toNominalDiffTime ns)
 

@@ -1,9 +1,10 @@
 -- | emt: converts between Unix nanoseconds and Earth Metric Time.
 --
--- > emt now|format|parse|time|batch [-p N] [-form F] [ARG]
+-- > emt now|format|parse|time|words|batch [-p N] [-form F] [-style S] [ARG]
 --
--- Forms: stamp, date, restricted, url, short, time, clock, mjd. @batch@ answers the
--- tab-separated protocol shared by every language's tool, one request per line.
+-- Forms: stamp, date, restricted, url, short, time, clock, mjd. Styles for @words@:
+-- day, quarter, season, year, week, display (Unix nanoseconds, or now). @batch@ answers
+-- the tab-separated protocol shared by every language's tool, one request per line.
 module Main (main) where
 
 import Data.Char (isDigit)
@@ -23,6 +24,10 @@ formNamed :: String -> Maybe Form
 formNamed name = lookup name
   [ ("stamp", Stamp), ("date", DateOnly), ("restricted", Restricted), ("url", Url), ("short", Short)
   , ("time", TimeAlone), ("clock", Clock), ("mjd", Mjd) ]
+
+styleNamed :: String -> Maybe WordStyle
+styleNamed name = lookup name
+  [ ("day", DayNumber), ("quarter", Quarter), ("season", Season), ("year", OfYear), ("week", OfWeek), ("display", Display) ]
 
 hush :: Either e a -> Maybe a
 hush = either (const Nothing) Just
@@ -65,25 +70,52 @@ request ["plusyears", ns, n, mode] = do
   t <- instant ns
   years <- integer n
   show . unixNanos <$> hush (plusYears overflow years t)
+request ["yearinfo", y] = do
+  wy <- integer y
+  start <- hush (yearStart wy)
+  len <- hush (yearLength wy)
+  Just (show start ++ " " ++ show len)
+request ["fromfields", y, d, t] = do
+  wy <- integer y
+  n <- integer d
+  ns <- integer t
+  if abs n > 1000 then Nothing else show . unixNanos <$> hush (fromWeekYearDay wy (fromInteger n) ns)
+request ["words", style, y, d] = do
+  st <- styleNamed style
+  wy <- integer y
+  n <- integer d
+  if n < 0 || n > 370 then Nothing else hush (dateInWords st wy (fromInteger n))
+request ["parsewords", s] = (\(y, d) -> show y ++ " " ++ show d) <$> hush (parseWords s)
+request ["nextquarterly", ns, n, w] = do
+  t <- instant ns
+  k <- integer n
+  wd <- integer w
+  if abs k > 13 || abs wd > 7 then Nothing else show . unixNanos <$> hush (nextQuarterly (fromInteger k) (fromInteger wd) t)
 request _ = Nothing
 
-options :: [String] -> (Maybe Int, String, [String])
-options = go (Nothing, "stamp", [])
+data Options = Options {optP :: Maybe Int, optForm :: String, optStyle :: String, optRest :: [String]}
+
+options :: [String] -> Options
+options = go (Options Nothing "stamp" "quarter" [])
   where
-    go (p, f, rest) (flag : val : more)
-      | flag `elem` ["-p", "--p"], Just n <- integer val = go (Just (fromInteger n), f, rest) more
-      | flag `elem` ["-form", "--form"] = go (p, val, rest) more
-    go (p, f, rest) (x : more) = go (p, f, rest ++ [x]) more
-    go acc [] = acc
+    go o (flag : val : more)
+      -- bounded before the conversion to Int, so a huge number cannot wrap to a valid one
+      | flag `elem` ["-p", "--p"], Just n <- integer val, abs n <= 1000 = go o {optP = Just (fromInteger n)} more
+      | flag `elem` ["-p", "--p"], Just _ <- integer val = go o {optP = Just (-1)} more
+      | flag `elem` ["-form", "--form"] = go o {optForm = val} more
+      | flag `elem` ["-style", "--style"] = go o {optStyle = val} more
+    go o (x : more) = go o {optRest = optRest o ++ [x]} more
+    go o [] = o
 
 main :: IO ()
 main = do
   enc <- mkTextEncoding "UTF-8//ROUNDTRIP"
   mapM_ (`hSetEncoding` enc) [stdin, stdout]
   args <- getArgs
-  let (cmd, (pOpt, formName, rest)) = case args of
+  let (cmd, Options pOpt formName styleName rest) = case args of
         (c : more) -> (c, options more)
-        [] -> ("", (Nothing, "stamp", []))
+        [] -> ("", options [])
+      inWords t = (\st -> instantInWords st t) <$> styleNamed styleName
       p = maybe (if formName `elem` ["time", "clock", "short"] then 3 else 5) id pOpt
       out = maybe (hPutStrLn stderr "emt: invalid input" >> exitWith (ExitFailure 1)) putStrLn
       fmt t = formNamed formName >>= \f -> hush (formatInstant f p t)
@@ -92,8 +124,10 @@ main = do
     ("format", [ns]) -> out (instant ns >>= fmt)
     ("parse", [s]) -> out (show . unixNanos <$> hush (parseInstant s))
     ("time", [s]) -> out (show <$> hush (parseTime s))
+    ("words", []) -> getCurrentInstant >>= out . inWords
+    ("words", [ns]) -> out (instant ns >>= inWords)
     ("batch", []) -> do
       hSetBuffering stdout (BlockBuffering Nothing)
       input <- getContents
       mapM_ (putStrLn . maybe "ERR" id . request . splitTabs) (lines input)
-    _ -> hPutStrLn stderr "usage: emt now|format|parse|time|batch [-p N] [-form F] [ARG]" >> exitWith (ExitFailure 2)
+    _ -> hPutStrLn stderr "usage: emt now|format|parse|time|words|batch [-p N] [-form F] [-style S] [ARG]" >> exitWith (ExitFailure 2)

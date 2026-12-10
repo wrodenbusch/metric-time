@@ -6,30 +6,50 @@ description:
   Converts between ordinary UTC instants and Earth Metric Time, which writes an instant
   as a week-year, a day number and the decimal fraction of the day elapsed
   (@2026\@346.534@). Formats and strictly parses every written form of the
-  specification, with adapters for the @time@ package.
+  specification, writes and reads dates in words (\"the 11th Thursday of Q4 2026\"),
+  computes quarterly recurrences, and has adapters for the @time@ package.
 homepage:           https://earthmetrictime.com
+bug-reports:        https://github.com/wrodenbusch/metric-time/issues
 license:            (MIT OR Apache-2.0)
+license-files:      LICENSE-MIT
+                    LICENSE-APACHE
 author:             Earth Metric Time contributors
+-- TODO(owner): Hackage expects a reachable maintainer address here, e.g. "Name <email>".
 maintainer:         Earth Metric Time contributors
 category:           Time
 build-type:         Simple
+tested-with:        GHC == 8.10.7 || == 9.14.1
 extra-doc-files:    README.md
+extra-source-files: test/vectors.json
+
+source-repository head
+  type:     git
+  location: https://github.com/wrodenbusch/metric-time
+  subdir:   libs/haskell
+
+flag cli
+  description: Build the emt command-line tool (used by the cross-language check).
+  default:     False
+  manual:      True
 
 common shared
   default-language: Haskell2010
   ghc-options:      -Wall -Wcompat
+  build-depends:    base >=4.14 && <5
 
 library
   import:           shared
   hs-source-dirs:   src
   exposed-modules:  EarthMetricTime
-  build-depends:    base >=4.14 && <5, time >=1.9 && <2
+  build-depends:    time >=1.9 && <2
 
 executable emt
   import:           shared
   hs-source-dirs:   app
   main-is:          Main.hs
-  build-depends:    base, earthmetrictime
+  build-depends:    earthmetrictime
+  if !flag(cli)
+    buildable: False
 
 test-suite vectors
   import:           shared
@@ -37,4 +57,8 @@ test-suite vectors
   hs-source-dirs:   test
   main-is:          Main.hs
   other-modules:    JsonMin
-  build-depends:    base, containers, time, earthmetrictime
+  build-depends:    earthmetrictime
+                  , bytestring >=0.10 && <0.13
+                  , containers >=0.6 && <0.9
+                  , directory >=1.3 && <1.4
+                  , time >=1.9 && <2
