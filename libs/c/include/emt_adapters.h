@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /*
  * libemt adapters for the C/POSIX time types.  Every conversion goes through the
  * instant (Unix nanoseconds); nothing copies a year number between calendars.

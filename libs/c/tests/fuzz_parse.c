@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /*
  * A short, deterministic, dependency-free fuzz of the libemt parsers, meant to be
  * run under AddressSanitizer and UndefinedBehaviorSanitizer.

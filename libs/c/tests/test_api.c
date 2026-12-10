@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /* Edge cases of the libemt API that the shared vectors do not reach:
  * int64 limits, buffer handling, argument validation, templates, ISO 8601,
  * duration parsing (an extension), checked arithmetic and the adapters. */

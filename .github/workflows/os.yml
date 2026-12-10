@@ -154,7 +154,7 @@ jobs:
       - name: "Step 2: the C library - make check (Darwin branch of the Makefile)"
         run: |
           make -C libs/c && make -C libs/c check; echo "exit $?"
-          ls -l libs/c/build/libemt.a libs/c/build/libemt.0.dylib libs/c/build/emt.pc
+          ls -l libs/c/build/libemt.a libs/c/build/libemt.0.1.dylib libs/c/build/emt.pc
           otool -L libs/c/build/test_shared | sed 's/^/   /'
       - name: "Step 3: the tool - build with Apple clang, exact outputs"
         if: ${{ !cancelled() }}
@@ -200,7 +200,7 @@ jobs:
           make -C os/cli install PREFIX=/tmp/emt-prefix && make -C libs/c install PREFIX=/tmp/emt-prefix
           find /tmp/emt-prefix \( -type f -o -type l \) | sort
           MANPATH=/tmp/emt-prefix/share/man man emt | head -5
-          otool -L /tmp/emt-prefix/lib/libemt.0.dylib | sed -n 2p
+          otool -L /tmp/emt-prefix/lib/libemt.0.1.dylib | sed -n 2p
           # a program linked against the installed dylib, through pkg-config-style flags
           printf '#include <emt.h>\n#include <stdio.h>\nint main(void){char b[EMT_BUFSIZE];emt_format_stamp(b,sizeof b,1796906937600000000LL,3);puts(b);return 0;}\n' > /tmp/t.c
           cc /tmp/t.c -I/tmp/emt-prefix/include -L/tmp/emt-prefix/lib -lemt -o /tmp/t

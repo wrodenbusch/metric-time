@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
 prefix=@PREFIX@
 libdir=@LIBDIR@
 includedir=@INCLUDEDIR@
@@ -6,5 +7,6 @@ Name: emt
 Description: Earth Metric Time - a decimal clock and calendar (libemt)
 URL: https://earthmetrictime.com
 Version: @VERSION@
+License: MIT OR Apache-2.0
 Libs: -L${libdir} -lemt
 Cflags: -I${includedir}

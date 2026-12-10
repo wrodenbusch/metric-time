@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /*
  * Runs libemt against the FULL shared vector file (vectors/vectors.json), flattened
  * to text by tests/vectors_to_txt.py at test time.

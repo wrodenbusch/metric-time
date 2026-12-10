@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Flatten vectors/vectors.json into a tab-separated text file for the C test harness.
 
 Usage: vectors_to_txt.py VECTORS_JSON REFERENCE_DIR OUT_TXT [FUZZ_CASES [SEED]]

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /*
  * libemt core.  Portable C99; no allocation, no floating point, no libc beyond <string.h>.
  * A port of reference/emt_ref.py.  All divisions on possibly-negative values go

@@ -91,7 +91,7 @@ above and of `sw_vers` and `uname -m` in the report.
 `fuzz_parse: 3000000 inputs, ... 0 failures`; exit status 0.
 
     make -C libs/c && make -C libs/c check; echo "exit $?"
-    ls -l libs/c/build/libemt.a libs/c/build/libemt.0.dylib libs/c/build/emt.pc
+    ls -l libs/c/build/libemt.a libs/c/build/libemt.0.1.dylib libs/c/build/emt.pc
 
 (`make check` alone builds only what the tests need, not `libemt.a` or `emt.pc`.)
 If `make check` stops at `test_shared` with "Library not loaded", report the message, then run
@@ -140,8 +140,8 @@ checked too).
 **6. Install and uninstall into a scratch prefix** (no sudo).
 
     make -C os/cli install PREFIX=/tmp/emt-prefix && make -C libs/c install PREFIX=/tmp/emt-prefix
-    find /tmp/emt-prefix -type f | sort          # bin/emt, share/man/man1/emt.1, 3 completions, 2 headers, libemt.a, libemt.0.dylib, emt.pc
-    otool -D /tmp/emt-prefix/lib/libemt.0.dylib  # its install name: /tmp/emt-prefix/lib/libemt.0.dylib
+    find /tmp/emt-prefix -type f | sort          # bin/emt, share/man/man1/emt.1, 3 completions, 2 headers, libemt.a, libemt.0.1.dylib, emt.pc
+    otool -D /tmp/emt-prefix/lib/libemt.0.1.dylib  # its install name: /tmp/emt-prefix/lib/libemt.0.1.dylib
     MANPATH=/tmp/emt-prefix/share/man man emt | head -5
     make -C os/cli uninstall PREFIX=/tmp/emt-prefix && make -C libs/c uninstall PREFIX=/tmp/emt-prefix
     find /tmp/emt-prefix -type f                  # nothing
