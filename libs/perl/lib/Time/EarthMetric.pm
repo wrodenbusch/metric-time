@@ -9,7 +9,7 @@ use Exporter qw(import);
 our $VERSION = '0.1.0';
 
 our @EXPORT_OK = qw(
-    parse_time format_time_of_day format_duration parse_duration
+    parse_time format_time_of_day format_duration parse_duration spoken
     year_start year_length is_long_year
     looks_like_stamp
 );
@@ -542,10 +542,13 @@ sub format_duration {
     return ($negative && $nonzero ? '-' : '') . $whole . ($precision ? ".$frac" : '') . $suffix;
 }
 
-# '0.0625d', '62.5md', '10ud', '-1.5d' -> signed nanoseconds, truncated toward zero. Strict: no
-# whitespace, no leading zeros beyond a single 0, at most 18 fraction digits. The micro sign is
-# accepted as the character U+00B5 or as its UTF-8 bytes. Returns a native integer when the
-# result has at most 18 digits, otherwise a Math::BigInt.
+# '0.0625d', '62.5md', '10ud', '-1.5d' -> signed nanoseconds. The same rule as for instants,
+# applied to the magnitude: the smallest magnitude inside the written interval, else truncated
+# toward zero; so format_duration(parse_duration($s)) eq $s, and 14 fraction digits of a day
+# carry a nanosecond duration exactly. Strict: no whitespace, no leading zeros beyond a single
+# 0, at most 18 fraction digits. The micro sign is accepted as the character U+00B5 or as its
+# UTF-8 bytes. Returns a native integer when the result has at most 18 digits, otherwise a
+# Math::BigInt.
 sub parse_duration {
     my $s = @_ > 1 ? $_[1] : $_[0];    # function or class method
     croak 'not an Earth Metric Time duration: undef' unless defined $s;
@@ -554,10 +557,31 @@ sub parse_duration {
     my ($sign, $n, $f, $unit) = ($1, $2, $3 // '', $4);
     croak "non-canonical duration: '$s'" if length($n) > 1 && substr($n, 0, 1) eq '0';
     require Math::BigInt;
-    my $ns = Math::BigInt->new($n . $f)->bmul(NS_PER_DAY)
-        ->bdiv(Math::BigInt->new('1' . ('0' x ($UNIT_DIGITS{$unit} + length $f))));    # magnitude: floor = truncation
+    my $units = Math::BigInt->new($n . $f);
+    my $scale = Math::BigInt->new('1' . ('0' x ($UNIT_DIGITS{$unit} + length $f)));
+    my ($ns, $rem) = $units->copy->bmul(NS_PER_DAY)->bdiv($scale);    # floor of the interval start
+    # the ceiling is inside the interval exactly when scale - rem < one day's worth of nanoseconds
+    $ns->binc if !$rem->is_zero && $rem->copy->badd(NS_PER_DAY)->bcmp($scale) > 0;
     $ns->bneg if $sign && !$ns->is_zero;
     return $ns->length <= 18 ? 0 + $ns->bstr : $ns;
+}
+
+my @ONES = qw(zero one two three four five six seven eight nine ten eleven twelve thirteen
+              fourteen fifteen sixteen seventeen eighteen nineteen);
+my @TENS = qw(_ _ twenty thirty forty fifty sixty seventy eighty ninety);
+
+# English spoken form of a three-digit time: 534 -> 'five thirty-four E M T'. As a function it
+# takes millidays (0-999); as a method on an instant it speaks that instant's time.
+sub spoken {
+    my ($m) = @_;
+    $m = _fdiv($m->[_NS_OF_DAY], 86_400_000_000) if ref $m && eval { $m->isa(__PACKAGE__) };
+    croak 'millidays must be an integer from 0 to 999' unless _is_int($m) && $m >= 0 && $m <= 999;
+    my ($h, $r) = _fdivmod(0 + $m, 100);
+    my $tail = $r == 0 ? 'hundred'
+             : $r < 10 ? "oh $ONES[$r]"
+             : $r < 20 ? $ONES[$r]
+             :           $TENS[ _fdiv($r, 10) ] . ($r % 10 ? "-$ONES[$r % 10]" : '');
+    return "$ONES[$h] $tail E M T";
 }
 
 1;
@@ -666,7 +690,9 @@ day landing in a short year clamps to day 363 by default.
 Exported on request: C<parse_time($string)> (C<534emt>, C<534.12emt>, C<534 EMT> to nanoseconds
 of day), C<format_time_of_day($ns_of_day, $p = 3)>, C<format_duration($ns, $unit = 'd', $p = 3)>
 with units C<d>, C<md>, C<ud>; C<parse_duration($string)> (C<0.0625d>, C<62.5md>, C<10ud>, C<-1.5d> to signed
-nanoseconds truncated toward zero; a L<Math::BigInt> when the result needs more than 18 digits); C<year_start($week_year)> (a Unix day), C<year_length($week_year)>,
+nanoseconds: the smallest magnitude inside the written interval, so that formatting it again gives
+the same string; a L<Math::BigInt> when the result needs more than 18 digits); C<spoken($millidays)>,
+also a method C<< $t->spoken >> (C<five thirty-four E M T>); C<year_start($week_year)> (a Unix day), C<year_length($week_year)>,
 C<is_long_year($week_year)>, C<looks_like_stamp($string)>.
 
 =head1 A STAMP IS NOT AN E-MAIL ADDRESS

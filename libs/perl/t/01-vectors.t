@@ -13,8 +13,8 @@ my $v = load_vectors();
 # Section sizes are pinned so that a truncated or partly loaded file cannot pass.
 my %expect = (instants => 6576, parse_ok => 29, parse_bad => 41, parse_url_ok => 3, time_ok => 9,
               time_bad => 17, years => 863, plus_years => 9, durations => 9, roundtrip => 407,
-              duration_ok => 17, duration_bad => 20);
-is($v->{spec_version}, '1.0-draft3', 'the vectors are specification 1.0 draft 3');
+              duration_ok => 17, duration_bad => 20, duration_roundtrip => 200, spoken => 1000);
+is($v->{spec_version}, '1.0-draft5', 'the vectors are specification 1.0 draft 5');
 is(scalar @{ $v->{$_} }, $expect{$_}, "$_ has $expect{$_} cases") for sort keys %expect;
 
 subtest 'instants: every row, field for field' => sub {
@@ -202,18 +202,45 @@ subtest 'duration_bad' => sub {
     ok(!defined eval { parse_duration("1d\n") }, 'parse_duration rejects a trailing newline');
 };
 
-subtest 'durations: what parse_duration(format_duration) gives back' => sub {
-    for my $c (@{ $v->{durations} }) {
-        # Both directions truncate toward zero, so the round trip never overshoots and is exact
-        # whenever the written form is.
-        for my $form (format_duration($c->{ns}, 'd', 18), format_duration($c->{ns}, 'md', 15), format_duration($c->{ns}, 'ud', 12)) {
-            my $back = parse_duration($form);
-            my $d = Math::BigInt->new($c->{ns})->bsub($back);
-            $d->bneg if $c->{ns} < 0;
-            ok($d >= 0 && $d <= 1, "$c->{ns} ns -> $form -> $back (never past the original, at most 1 ns short)");
+subtest 'duration_roundtrip (draft 5: the earliest rule on the magnitude)' => sub {
+    my ($bad, $n) = (0, 0);
+    my %form = (d18 => ['d', 18], d14 => ['d', 14], md15 => ['md', 15], ud12 => ['ud', 12], d6 => ['d', 6]);
+    for my $r (@{ $v->{duration_roundtrip} }) {
+        $n++;
+        for my $k (sort keys %form) {
+            my ($unit, $p) = @{ $form{$k} };
+            my %got = (
+                "format $k"        => format_duration($r->{ns}, $unit, $p),
+                "parse $k"         => '' . parse_duration($r->{$k}),
+                "format(parse) $k" => format_duration(parse_duration($r->{$k}), $unit, $p),
+            );
+            my %want = ("format $k" => $r->{$k}, "parse $k" => $r->{"parsed_$k"}, "format(parse) $k" => $r->{$k});
+            for my $c (sort keys %got) {
+                next if $got{$c} eq $want{$c};
+                $bad++;
+                diag("ns $r->{ns}: $c is '$got{$c}', expected '$want{$c}'") if $bad <= 20;
+            }
+        }
+        for my $k (qw(d18 d14 md15 ud12)) {
+            $bad++, diag("parsed_$k of $r->{ns} is not the original") unless $r->{"parsed_$k"} eq $r->{ns};
         }
     }
-    is(parse_duration('0.0625d'), 5_400_000_000_000, 'the README example');
+    is($n, 200, 'all 200 rows visited');
+    is($bad, 0, 'no mismatches');
+    for my $c (@{ $v->{durations} }) {
+        is('' . parse_duration(format_duration($c->{ns}, 'd', 14)), $c->{ns}, "$c->{ns} ns survives 14 digits of a day");
+    }
+};
+
+subtest 'spoken' => sub {
+    my $bad = 0;
+    for my $r (@{ $v->{spoken} }) {
+        my $got = Time::EarthMetric::spoken($r->{millidays});
+        $bad++, diag("spoken($r->{millidays}) is '$got', expected '$r->{text}'") unless $got eq $r->{text};
+    }
+    is($bad, 0, 'all 1000 spoken forms');
+    is(Time::EarthMetric->parse('2026@346.534999')->spoken, 'five thirty-four E M T', 'as a method: truncated, never rounded');
+    ok(!defined eval { Time::EarthMetric::spoken($_) }, "spoken refuses '$_'") for -1, 1000, '5.5', 'abc';
 };
 
 done_testing;

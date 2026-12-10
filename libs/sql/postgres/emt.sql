@@ -15,7 +15,7 @@
 -- There is deliberately no emt.year(). Days, weeks, weekdays and quarters count from 0.
 --
 -- The script is idempotent (CREATE OR REPLACE) and runs in one transaction.
--- Implements specification 1.0 draft 3.
+-- Implements specification 1.0 draft 5.
 
 BEGIN;
 
@@ -335,27 +335,6 @@ $$;
 -- parsing (strict)
 -- ---------------------------------------------------------------------------
 
--- '0.0625d', '62.5md', '10ud', '-1.5d' -> signed integer nanoseconds, truncated toward zero.
--- No whitespace, no leading zeros beyond a single 0, at most 18 fraction digits.
-CREATE OR REPLACE FUNCTION emt.parse_duration_ns(s text) RETURNS numeric
-LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
-DECLARE
-    m  text[];
-    f  text;
-    ns numeric;
-BEGIN
-    m := regexp_match(s, U&'^(-?)([0-9]+)(?:\\.([0-9]{1,18}))?(d|md|ud|\00B5d)$');
-    IF m IS NULL OR (length(m[2]) > 1 AND left(m[2], 1) = '0') THEN
-        RAISE EXCEPTION 'emt: not an Earth Metric Time duration: "%"', s USING ERRCODE = 'invalid_datetime_format';
-    END IF;
-    f  := coalesce(m[3], '');
-    ns := div((m[2] || f)::numeric * 86400000000000,
-              emt._pow10(length(f) + CASE m[4] WHEN 'd' THEN 0 WHEN 'md' THEN 3 ELSE 6 END));
-    RETURN CASE WHEN m[1] = '-' THEN -ns ELSE ns END;
-END
-$$;
-
-
 -- The earliest whole unit inside the interval [units/scale, (units+1)/scale) days, where a day
 -- holds per_day units (86400000000000 for nanoseconds, 86400000000 for microseconds). If the
 -- interval is narrower than one unit and contains none, the floor of its start. This gives
@@ -591,15 +570,56 @@ BEGIN
 END
 $$;
 
+-- Written durations. The parser proper: the magnitude in units of which a day holds per_day,
+-- by the same rule as for instants (smallest magnitude inside the written interval, else
+-- truncated toward zero), then the sign. NULL when the string is not a valid duration.
+CREATE OR REPLACE FUNCTION emt._try_parse_duration(s text, per_day numeric) RETURNS numeric
+LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
+DECLARE
+    m text[];
+    f text;
+    r numeric;
+BEGIN
+    m := regexp_match(s, U&'^(-?)([0-9]+)(?:\\.([0-9]{1,18}))?(d|md|ud|\00B5d)$');
+    IF m IS NULL OR (length(m[2]) > 1 AND left(m[2], 1) = '0') THEN
+        RETURN NULL;
+    END IF;
+    f := coalesce(m[3], '');
+    r := emt._earliest((m[2] || f)::numeric,
+                       emt._pow10(length(f) + CASE m[4] WHEN 'd' THEN 0 WHEN 'md' THEN 3 ELSE 6 END), per_day);
+    RETURN CASE WHEN m[1] = '-' THEN -r ELSE r END;
+END
+$$;
+
+-- '0.0625d', '62.5md', '10ud', '-1.5d' -> signed integer nanoseconds. Strict: no whitespace, no
+-- leading zeros beyond a single 0, at most 18 fraction digits. emt.duration_ns(emt.parse_duration_ns(s))
+-- gives s back, and 14 fraction digits of a day carry a nanosecond duration exactly.
+CREATE OR REPLACE FUNCTION emt.parse_duration_ns(s text) RETURNS numeric
+LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
+DECLARE
+    r numeric := emt._try_parse_duration(s, 86400000000000);
+BEGIN
+    IF r IS NULL THEN
+        RAISE EXCEPTION 'emt: not an Earth Metric Time duration: "%"', s USING ERRCODE = 'invalid_datetime_format';
+    END IF;
+    RETURN r;
+END
+$$;
+
 -- A written duration as an interval of hours, minutes and seconds only (no days or months, so
--- adding it to a timestamptz never depends on the time zone), truncated toward zero to the
--- microsecond. Use emt.parse_duration_ns for the exact nanoseconds.
+-- adding it to a timestamptz never depends on the time zone). The same rule at the type's own
+-- resolution: the smallest MICROSECOND magnitude inside the written interval, else truncated
+-- toward zero. Use emt.parse_duration_ns for the exact nanoseconds.
 CREATE OR REPLACE FUNCTION emt.parse_duration(s text) RETURNS interval
 LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
 DECLARE
-    us numeric := trunc(emt.parse_duration_ns(s) / 1000);
-    h  numeric := trunc(us / 3600000000);
+    us numeric := emt._try_parse_duration(s, 86400000000);
+    h  numeric;
 BEGIN
+    IF us IS NULL THEN
+        RAISE EXCEPTION 'emt: not an Earth Metric Time duration: "%"', s USING ERRCODE = 'invalid_datetime_format';
+    END IF;
+    h := trunc(us / 3600000000);
     IF abs(h) > 2147483647 THEN
         RAISE EXCEPTION 'emt: duration out of range for interval: "%"', s USING ERRCODE = 'datetime_field_overflow';
     END IF;
@@ -610,10 +630,40 @@ BEGIN
 END
 $$;
 
+-- English spoken form of a three-digit time: 534 -> 'five thirty-four E M T' (optional in the
+-- specification). emt.spoken takes millidays 0-999; emt.spoken_time speaks a timestamptz.
+CREATE OR REPLACE FUNCTION emt.spoken(millidays integer) RETURNS text
+LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
+DECLARE
+    ones constant text[] := ARRAY['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven',
+                                  'twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen'];
+    tens constant text[] := ARRAY['', '', 'twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'];
+    h integer;
+    r integer;
+BEGIN
+    IF millidays < 0 OR millidays > 999 THEN
+        RAISE EXCEPTION 'emt: millidays out of range: %', millidays USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    h := millidays / 100;
+    r := millidays % 100;
+    RETURN ones[h + 1] || ' ' ||
+        CASE WHEN r = 0  THEN 'hundred'
+             WHEN r < 10 THEN 'oh ' || ones[r + 1]
+             WHEN r < 20 THEN ones[r + 1]
+             ELSE tens[r / 10 + 1] || CASE WHEN r % 10 > 0 THEN '-' || ones[r % 10 + 1] ELSE '' END
+        END || ' E M T';
+END
+$$;
+
+CREATE OR REPLACE FUNCTION emt.spoken_time(ts timestamptz) RETURNS text
+LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
+    SELECT emt.spoken(((emt._split(emt.unix_ns(ts))).ns_of_day / 86400000000)::integer)
+$$;
+
 -- The current transaction time as a stamp. STABLE, not immutable: it reads the clock.
 CREATE OR REPLACE FUNCTION emt.now(digits integer DEFAULT 5) RETURNS text
 LANGUAGE sql STABLE STRICT PARALLEL SAFE AS $$ SELECT emt.stamp(transaction_timestamp(), digits) $$;
 
-COMMENT ON SCHEMA emt IS 'Earth Metric Time 1.0-draft3: https://earthmetrictime.com';
+COMMENT ON SCHEMA emt IS 'Earth Metric Time 1.0-draft5: https://earthmetrictime.com';
 
 COMMIT;

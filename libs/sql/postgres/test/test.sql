@@ -38,8 +38,8 @@ END $$;
 -- section sizes are pinned so that a partly loaded file cannot pass
 SELECT emt_test.check('vectors: ' || k, jsonb_array_length(j->k)::bigint, n)
 FROM emt_test.doc, (VALUES ('instants', 6576), ('parse_ok', 29), ('parse_bad', 41), ('parse_url_ok', 3), ('time_ok', 9),
-                           ('time_bad', 17), ('years', 863), ('plus_years', 9), ('durations', 9), ('roundtrip', 407), ('duration_ok', 17), ('duration_bad', 20)) v(k, n);
-SELECT emt_test.check('vectors: spec_version is 1.0-draft3', (j->>'spec_version' = '1.0-draft3')::int, 1) FROM emt_test.doc;
+                           ('time_bad', 17), ('years', 863), ('plus_years', 9), ('durations', 9), ('roundtrip', 407), ('duration_ok', 17), ('duration_bad', 20), ('duration_roundtrip', 200), ('spoken', 1000)) v(k, n);
+SELECT emt_test.check('vectors: spec_version is 1.0-draft5', (j->>'spec_version' = '1.0-draft5')::int, 1) FROM emt_test.doc;
 
 -- 1. every instants row, field for field, through the exact (numeric nanosecond) functions
 SELECT emt_test.check('instants via *_ns: rows matching on all 23 values', count(*), 6576)
@@ -219,16 +219,36 @@ SELECT emt_test.check('duration_bad: rejected by parse_duration_ns and parse_dur
        count(*) FILTER (WHERE emt_test.raises(format('SELECT emt.parse_duration_ns(%L)', s)) AND emt_test.raises(format('SELECT emt.parse_duration(%L)', s))), 20)
 FROM emt_test.doc, jsonb_array_elements_text(j->'duration_bad') s;
 -- An interval made of hours only tops out at 2^31 hours (about 245 000 years): one row is beyond it and must raise.
-SELECT emt_test.check('duration_ok as interval: equals the nanoseconds truncated toward zero to the microsecond (16 rows fit)',
+SELECT emt_test.check('duration_ok as interval: equals the nanoseconds to the microsecond (16 rows fit; all are whole microseconds or below one)',
        count(*) FILTER (WHERE trunc(extract(epoch FROM emt.parse_duration(c->>'input')) * 1000000) = trunc((c->>'ns')::numeric / 1000)
                           AND extract(day FROM emt.parse_duration(c->>'input')) = 0 AND extract(month FROM emt.parse_duration(c->>'input')) = 0), 16)
 FROM emt_test.doc, jsonb_array_elements(j->'duration_ok') c WHERE c->>'input' <> '123456789.123456789d';
 SELECT emt_test.check('duration_ok as interval: 123456789.123456789d is out of range and raises', emt_test.raises($q$SELECT emt.parse_duration('123456789.123456789d')$q$)::int, 1);
-SELECT emt_test.check('durations: parse(format) never passes the original and is at most 1 ns short (d at 18, md at 15, ud at 12 digits)',
-       count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM (VALUES ('d', 18), ('md', 15), ('ud', 12)) u(unit, p)
-            WHERE abs((c->>'ns')::numeric) - abs(emt.parse_duration_ns(emt.duration_ns((c->>'ns')::numeric, u.unit, u.p))) NOT BETWEEN 0 AND 1
-               OR sign(emt.parse_duration_ns(emt.duration_ns((c->>'ns')::numeric, u.unit, u.p))) NOT IN (0, sign((c->>'ns')::numeric)))), 9)
+-- draft 5: the earliest rule on the magnitude; draft 4: spoken
+CREATE TABLE emt_test.dur_rt AS
+SELECT (r->>'ns')::numeric AS ns, f.k, f.unit, f.p, r->>f.k AS str, (r->>('parsed_' || f.k))::numeric AS parsed
+FROM emt_test.doc, jsonb_array_elements(j->'duration_roundtrip') r,
+     (VALUES ('d18', 'd', 18), ('d14', 'd', 14), ('md15', 'md', 15), ('ud12', 'ud', 12), ('d6', 'd', 6)) f(k, unit, p);
+SELECT emt_test.check('duration_roundtrip: format, parse and format(parse) on 200 rows x 5 forms', count(*), 1000)
+FROM emt_test.dur_rt t
+WHERE emt.duration_ns(t.ns, t.unit, t.p) = t.str AND emt.parse_duration_ns(t.str) = t.parsed
+  AND emt.duration_ns(emt.parse_duration_ns(t.str), t.unit, t.p) = t.str AND (t.k = 'd6' OR t.parsed = t.ns);
+-- at interval (microsecond) resolution: the smallest microsecond magnitude inside the written interval, else
+-- truncation toward zero. Expected value derived here from the digits; a = |value| in ns * scale.
+SELECT emt_test.check('duration_roundtrip as interval: the rule at microsecond resolution (200 rows x 5 forms)', count(*), 1000)
+FROM emt_test.dur_rt t,
+     LATERAL (SELECT ltrim(split_part(regexp_replace(t.str, '[a-z]+$', ''), '.', 1), '-') AS w, split_part(regexp_replace(t.str, '[a-z]+$', ''), '.', 2) AS fr) d,
+     LATERAL (SELECT (d.w || d.fr)::numeric * 86400000000000 AS a,
+                     ('1' || repeat('0', length(d.fr) + CASE t.unit WHEN 'd' THEN 0 WHEN 'md' THEN 3 ELSE 6 END))::numeric AS sc) y,
+     LATERAL (SELECT div(y.a + y.sc * 1000 - 1, y.sc * 1000) * 1000 AS c) x
+WHERE abs(trunc(extract(epoch FROM emt.parse_duration(t.str)) * 1000000)) * 1000
+      = CASE WHEN x.c * y.sc < y.a + 86400000000000::numeric THEN x.c ELSE x.c - 1000 END
+  AND sign(extract(epoch FROM emt.parse_duration(t.str))) IN (0, CASE WHEN left(t.str, 1) = '-' THEN -1 ELSE 1 END);
+SELECT emt_test.check('durations: 14 fraction digits of a day carry the nanoseconds exactly', count(*) FILTER (WHERE
+        emt.parse_duration_ns(emt.duration_ns((c->>'ns')::numeric, 'd', 14)) = (c->>'ns')::numeric), 9)
 FROM emt_test.doc, jsonb_array_elements(j->'durations') c;
+SELECT emt_test.check('spoken', count(*) FILTER (WHERE emt.spoken((c->>'millidays')::int) = c->>'text'), 1000)
+FROM emt_test.doc, jsonb_array_elements(j->'spoken') c;
 
 -- 5. spot checks, error paths, NULLs
 DO $$
@@ -251,6 +271,7 @@ BEGIN
     ASSERT emt.duration(interval '-1 day -12 hours', 'd', 1) = '-1.5d';
     ASSERT emt.duration_ns(-1) = '0.000d', 'no negative zero';
     ASSERT emt.parse_duration('0.0625d') = interval '1 hour 30 minutes' AND emt.parse_duration('-1.5d') = interval '-36 hours';
+    ASSERT emt.spoken_time('2026-12-10 12:48:57.6+00') = 'five thirty-four E M T' AND emt_test.raises($q$SELECT emt.spoken(1000)$q$) AND emt_test.raises($q$SELECT emt.spoken(-1)$q$);
     ASSERT emt.parse_duration_ns('-0.000000000000000001d') = 0 AND emt.parse_duration_ns(E'10\u00B5d') = 864000000;
     ASSERT timestamptz '2026-12-10 00:00+00' + emt.parse_duration('500md') = timestamptz '2026-12-10 12:00+00';
     ASSERT emt.is_stamp('2026@346.534') AND NOT emt.is_stamp('someone@example.com') AND NOT emt.is_stamp(E'2026@346\n');

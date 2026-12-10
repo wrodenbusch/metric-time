@@ -83,7 +83,9 @@ CALL emt_check('vectors: durations', JSON_LENGTH(@doc, '$.durations'), 9);
 CALL emt_check('vectors: roundtrip', JSON_LENGTH(@doc, '$.roundtrip'), 407);
 CALL emt_check('vectors: duration_ok', JSON_LENGTH(@doc, '$.duration_ok'), 17);
 CALL emt_check('vectors: duration_bad', JSON_LENGTH(@doc, '$.duration_bad'), 20);
-CALL emt_check('vectors: spec_version is 1.0-draft3', JSON_UNQUOTE(JSON_EXTRACT(@doc, '$.spec_version')) = '1.0-draft3', 1);
+CALL emt_check('vectors: duration_roundtrip', JSON_LENGTH(@doc, '$.duration_roundtrip'), 200);
+CALL emt_check('vectors: spoken', JSON_LENGTH(@doc, '$.spoken'), 1000);
+CALL emt_check('vectors: spec_version is 1.0-draft5', JSON_UNQUOTE(JSON_EXTRACT(@doc, '$.spec_version')) = '1.0-draft5', 1);
 
 CALL emt_check('instants: rows matching on all nine fields', (SELECT COUNT(*) FROM emt_test_instants i WHERE
     emt_week_year(unix_ns) = week_year AND emt_day(unix_ns) = day AND emt_ns_of_day(unix_ns) = ns_of_day
@@ -185,10 +187,18 @@ CALL emt_check('duration_ok', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.duration
     WHERE emt_parse_duration(input) = ns), 17);
 CALL emt_check('duration_bad: rejected', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.duration_bad[*]' COLUMNS (s VARCHAR(100) CHARACTER SET utf8mb4 PATH '$')) c
     WHERE emt_duration_raises(s) = 1), 20);
-CALL emt_check('durations: parse(format) never passes the original and is at most 1 ns short', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.durations[*]' COLUMNS (ns DECIMAL(40,0) PATH '$.ns')) c
-    WHERE ABS(ns) - ABS(emt_parse_duration(emt_duration(ns, 'd', 18))) BETWEEN 0 AND 1
-      AND ABS(ns) - ABS(emt_parse_duration(emt_duration(ns, 'md', 15))) BETWEEN 0 AND 1
-      AND ABS(ns) - ABS(emt_parse_duration(emt_duration(ns, 'ud', 12))) BETWEEN 0 AND 1), 9);
+CALL emt_check('duration_roundtrip: format, parse and format(parse) on 200 rows x 5 forms', (SELECT SUM(
+      (BINARY emt_duration(ns, 'd', 18) = d18 AND emt_parse_duration(d18) = p18 AND p18 = ns AND BINARY emt_duration(emt_parse_duration(d18), 'd', 18) = d18)
+    + (BINARY emt_duration(ns, 'd', 14) = d14 AND emt_parse_duration(d14) = p14 AND p14 = ns AND BINARY emt_duration(emt_parse_duration(d14), 'd', 14) = d14)
+    + (BINARY emt_duration(ns, 'md', 15) = md15 AND emt_parse_duration(md15) = pm15 AND pm15 = ns AND BINARY emt_duration(emt_parse_duration(md15), 'md', 15) = md15)
+    + (BINARY emt_duration(ns, 'ud', 12) = ud12 AND emt_parse_duration(ud12) = pu12 AND pu12 = ns AND BINARY emt_duration(emt_parse_duration(ud12), 'ud', 12) = ud12)
+    + (BINARY emt_duration(ns, 'd', 6) = d6 AND emt_parse_duration(d6) = p6 AND BINARY emt_duration(emt_parse_duration(d6), 'd', 6) = d6))
+    FROM JSON_TABLE(@doc, '$.duration_roundtrip[*]' COLUMNS (ns DECIMAL(40,0) PATH '$.ns',
+        d18 VARCHAR(80) PATH '$.d18', p18 DECIMAL(40,0) PATH '$.parsed_d18', d14 VARCHAR(80) PATH '$.d14', p14 DECIMAL(40,0) PATH '$.parsed_d14',
+        md15 VARCHAR(80) PATH '$.md15', pm15 DECIMAL(40,0) PATH '$.parsed_md15', ud12 VARCHAR(80) PATH '$.ud12', pu12 DECIMAL(40,0) PATH '$.parsed_ud12',
+        d6 VARCHAR(80) PATH '$.d6', p6 DECIMAL(40,0) PATH '$.parsed_d6')) c), 1000);
+CALL emt_check('spoken', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.spoken[*]' COLUMNS (m INT PATH '$.millidays', txt VARCHAR(80) PATH '$.text')) c
+    WHERE BINARY emt_spoken(m) = txt), 1000);
 
 CALL emt_check('spot checks', (SELECT
       (emt_stamp(emt_from_utc('2026-12-10 12:48:57.600000'), 3) = '2026@346.534')

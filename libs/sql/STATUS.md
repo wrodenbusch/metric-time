@@ -1,6 +1,6 @@
 # Status — libs/sql
 
-All three were run here against the whole of `vectors/vectors.json` (specification 1.0 draft 3). Nothing is published anywhere.
+All three were run here against the whole of `vectors/vectors.json` (specification 1.0 draft 5). Nothing is published anywhere.
 
 ## PostgreSQL (`postgres/emt.sql`) — tested on 17.12 and 14.25
 
@@ -20,11 +20,14 @@ itself and tests again. All checks pass on both versions:
   `parse_ns(format(t, p)) = t` at 14 and 18 digits, and `format(parse(s), p) = s` at 11, 12 and 13.
 - `roundtrip` through `timestamptz` (microseconds): `emt.parse` applies the same rule at microsecond resolution —
   earliest microsecond inside the written interval, else the floor of its start. All 1221 are checked against an
-  expected value the test derives from the written digits (not from `parsedN` by truncation); on the 524 whose
-  `parsedN` is a whole microsecond the result equals `parsedN`; in 690 the interval holds no microsecond and the
+  expected value the test derives from the written digits (not from `parsedN` by truncation); on the 488 whose
+  `parsedN` is a whole microsecond the result equals `parsedN`; in 720 the interval holds no microsecond and the
   floor applies. `emt.parse(emt.stamp(ts, 11)) = ts` on all 6572 representable instants.
-- Durations (draft 3): `duration_ok` 17 through `emt.parse_duration_ns`, `duration_bad` 20 rejected. `emt.parse_duration`
-  (returning `interval`, hours/minutes/seconds only, truncated toward zero to the microsecond) matches on 16 rows; the
+- Durations (drafts 3 and 5): `duration_ok` 17 through `emt.parse_duration_ns`, `duration_bad` 20 rejected;
+  `duration_roundtrip` **200 rows × 5 forms (1000)** — format, parse to `parsed_*`, `format(parse(s)) = s` — and the same
+  1000 through `emt.parse_duration` (returning `interval`), which applies the rule at microsecond resolution (smallest
+  microsecond magnitude inside the written interval, else truncation toward zero; expected value derived in the test
+  from the digits). `spoken` (draft 4): all 1000 rows. `emt.parse_duration` (hours/minutes/seconds only) matches on 16 of the `duration_ok` rows; the
   17th, `123456789.123456789d`, exceeds an hours-only interval (2^31 hours) and is asserted to raise.
 - `parse_ok` 29, `parse_bad` 41 rejected (by `parse_ns`, `parse` and `is_valid`), `parse_url_ok` 3, `time_ok` 9,
   `time_bad` 17 rejected, `years` 863, `plus_years` 9 (clamp, strict, and via `timestamptz`), `durations` 9.
@@ -43,9 +46,9 @@ Command: `mysql/test/run.sh` (the `mysql:8.0` image; throwaway container, no pub
 `instants` **6576 of 6576** on nine fields and fourteen forms and the interval property; `DATETIME(6)`
 adapters on the **6081 rows** inside 1000-01-01…9999-12-31 (the other 495 are outside MySQL's supported
 `DATETIME` range and are not tested through it), cross-checked against `YEARWEEK(utc, 3)`/`WEEKDAY`, and
-unchanged under session `time_zone = '+14:00'`; `duration_ok` 17 and `duration_bad` 20 (`emt_parse_duration`, exact `DECIMAL` nanoseconds); `roundtrip` **407 rows × 3 precisions** at nanosecond resolution, plus `parse(format(t, 14)) = t` on all 6576;
-`emt_parse_utc` (the rule at microsecond resolution, expected value derived from the written digits) on the 954
-roundtrip cases with `unix_ns >= 0` — the 267 negative ones are not tested through `DATETIME(6)`; `parse_ok` 29, `parse_bad` 41, `parse_url_ok` 3, `time_ok` 9,
+unchanged under session `time_zone = '+14:00'`; `duration_ok` 17, `duration_bad` 20 and `duration_roundtrip` 200 × 5 forms (`emt_parse_duration`, exact `DECIMAL` nanoseconds; there is no MySQL-native duration type worth adapting to — `TIME` stops at 838 hours); `spoken` 1000 (`emt_spoken`); `roundtrip` **407 rows × 3 precisions** at nanosecond resolution, plus `parse(format(t, 14)) = t` on all 6576;
+`emt_parse_utc` (the rule at microsecond resolution, expected value derived from the written digits) on the 957
+roundtrip cases with `unix_ns >= 0` inside the `DATETIME` range — the other 264 (234 before 1970, 30 after year 9999) are not tested through `DATETIME(6)`; `parse_ok` 29, `parse_bad` 41, `parse_url_ok` 3, `time_ok` 9,
 `time_bad` 17, `years` 863, `plus_years` 9, `durations` 9; 15 spot checks; a trigger-maintained indexed column.
 
 Limits: stored functions cannot be used in MySQL generated columns or functional indexes (error 3763,
@@ -56,14 +59,12 @@ changes to be needed), replication with binary logging.
 
 Command: `python3 sqlite/test/test_sqlite.py` (Python's bundled SQLite, in memory): **5297 rows × 23 columns,
 0 mismatches; 1279 rows skipped** because their `unix_ns` does not fit a 64-bit integer, which is all SQLite
-has. Formatting and fields only, so the draft 2 parse rule and the draft 3 duration grammar do not touch it: there is **no parser of any kind, no duration formatting and no year arithmetic** for
+has. Formatting and fields only, so the parse rules of drafts 2, 3 and 5 do not touch it, and it has no spoken form: there is **no parser of any kind, no duration formatting and no year arithmetic** for
 SQLite. Older SQLite versions were not tested.
 
 ## Notes
 
 - SPEC §4: these databases ship no e-mail/URL/host validator, so there is no guard test to run; `is_stamp`
   is provided and the README says where the hazard lies.
-- A written duration is not a lossless encoding (format and parse both truncate toward zero); the tests pin
-  `parse(format(ns))` as never past the original and at most 1 ns short.
 - No licence file: the owner has not chosen a licence.
 - Nothing here reads or sets the system clock except `emt.now()`, which reads the transaction timestamp.

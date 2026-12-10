@@ -42,7 +42,8 @@ Days, weeks, weekdays and quarters all count from 0.
 | Back to POSIX | `epoch` + `nanosecond`, `epoch_ms`, `unix_ns` (decimal string), `unix_ns_bigint` |
 | Format | `stamp($p)`, `date`, `restricted($p)`, `url($p)`, `short($p)`, `time($p)`, `clock($p)`, `mjd($p)` |
 | Arithmetic | `plus_ns`, `plus_days`, `plus_weeks`, `plus_years($n, overflow => 'clamp'\|'error')`, `diff_ns`, `<=>`, `==` |
-| Durations | `format_duration($ns, 'd'\|'md'\|'ud', $p)`, `parse_duration('62.5md')` → signed nanoseconds |
+| Durations | `format_duration($ns, 'd'\|'md'\|'ud', $p)`, `parse_duration('62.5md')` → signed nanoseconds (14+ fraction digits of a day are lossless) |
+| Spoken English | `Time::EarthMetric::spoken(534)` or `$t->spoken` → `five thirty-four E M T` |
 | Year table | `year_start($week_year)`, `year_length`, `is_long_year` |
 
 Fractions are truncated, never rounded, and no floating point is used. `parse` returns the earliest

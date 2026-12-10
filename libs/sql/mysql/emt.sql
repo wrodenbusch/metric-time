@@ -367,7 +367,8 @@ BEGIN
     RETURN emt_frac_to_units(REGEXP_REPLACE(s, pat, '$1$2', 1, 0, 'c'), 86400000000000);
 END //
 
--- '0.0625d', '62.5md', '10ud', '-1.5d' -> signed nanoseconds, truncated toward zero. Strict.
+-- '0.0625d', '62.5md', '10ud', '-1.5d' -> signed nanoseconds. Strict. The same rule as for instants on the
+-- magnitude (smallest magnitude inside the written interval, else truncated toward zero), then the sign.
 DROP FUNCTION IF EXISTS emt_parse_duration //
 CREATE FUNCTION emt_parse_duration(s VARCHAR(1024) CHARACTER SET utf8mb4) RETURNS DECIMAL(40,0) DETERMINISTIC NO SQL
 BEGIN
@@ -389,9 +390,30 @@ BEGIN
     IF CHAR_LENGTH(n) > 30 THEN
         SIGNAL SQLSTATE '22008' SET MESSAGE_TEXT = 'emt: duration out of range';
     END IF;
-    SET ns = emt_nfdiv(CAST(CONCAT(n, f) AS DECIMAL(65,0)) * 86400000000000,
-                       emt_pow10(CHAR_LENGTH(f) + CASE CAST(unit AS BINARY) WHEN 'd' THEN 0 WHEN 'md' THEN 3 ELSE 6 END));
+    SET ns = emt_earliest(CAST(CONCAT(n, f) AS DECIMAL(65,0)),
+                          emt_pow10(CHAR_LENGTH(f) + CASE CAST(unit AS BINARY) WHEN 'd' THEN 0 WHEN 'md' THEN 3 ELSE 6 END), 86400000000000);
     RETURN IF(LEFT(s, 1) = '-', -ns, ns);
+END //
+
+-- English spoken form of a three-digit time: 534 -> 'five thirty-four E M T' (millidays 0-999).
+DROP FUNCTION IF EXISTS emt_spoken //
+CREATE FUNCTION emt_spoken(millidays INT) RETURNS VARCHAR(40) CHARACTER SET ascii DETERMINISTIC NO SQL
+BEGIN
+    DECLARE h INT;
+    DECLARE r INT;
+    IF millidays IS NULL THEN RETURN NULL; END IF;
+    IF millidays < 0 OR millidays > 999 THEN
+        SIGNAL SQLSTATE '22023' SET MESSAGE_TEXT = 'emt: millidays out of range';
+    END IF;
+    SET h = millidays DIV 100, r = millidays % 100;
+    RETURN CONCAT(
+        ELT(h + 1, 'zero','one','two','three','four','five','six','seven','eight','nine'), ' ',
+        CASE WHEN r = 0 THEN 'hundred'
+             WHEN r < 10 THEN CONCAT('oh ', ELT(r, 'one','two','three','four','five','six','seven','eight','nine'))
+             WHEN r < 20 THEN ELT(r - 9, 'ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen')
+             ELSE CONCAT(ELT(r DIV 10 - 1, 'twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'),
+                         IF(r % 10 > 0, CONCAT('-', ELT(r % 10, 'one','two','three','four','five','six','seven','eight','nine')), ''))
+        END, ' E M T');
 END //
 
 -- ---------- native types ----------
