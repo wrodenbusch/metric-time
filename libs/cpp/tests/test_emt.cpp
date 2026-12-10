@@ -4,6 +4,7 @@
 
 #include "json_min.hpp"
 
+#include <array>
 #include <cinttypes>
 #include <cstdio>
 #include <fstream>
@@ -151,7 +152,7 @@ void test_instants(const json_min::value& v) {
         CHECK(instant::from_time_t(i.to_time_t()) + ns(ts.tv_nsec) == i);
         const auto seconds = i.to_time_point<std::chrono::seconds>();  // covers the whole range
         CHECK(instant::from_time_point(seconds) + ns(ts.tv_nsec) == i);
-#if defined(__cpp_lib_format) && __cplusplus >= 202002L
+#if defined(__cpp_lib_format) && EMT_CPLUSPLUS >= 202002L
         // libstdc++'s own ISO 8601 week calendar (%G, %V, %u) is an independent check.
         const std::string iso = std::format("{:%G %V %u}", std::chrono::floor<std::chrono::days>(seconds));
         // Compared as numbers: standard libraries disagree on how %G pads a negative year
@@ -371,6 +372,76 @@ u128 pow10(int n) {
     return p;
 }
 
+__extension__ typedef __int128 i128;
+
+i128 floor_div128(i128 a, i128 b) { return a / b - ((a % b != 0 && ((a < 0) != (b < 0))) ? 1 : 0); }
+
+/// instant + d and instant - d for random counts of one duration type, against exact
+/// 128-bit arithmetic: the result is t + floor(d in ns), or errc::range outside the EMT range.
+template <class Duration>
+void check_shifts(std::mt19937_64& rng, const char* name) {
+    using rep = typename Duration::rep;
+    using period = typename Duration::period;
+    const i128 lo = static_cast<i128>(instant::min().unix_day()) * emt::nanos_per_day;
+    const i128 hi = static_cast<i128>(instant::max().unix_day() + 1) * emt::nanos_per_day - 1;
+    long failures_before = failures;
+    for (int k = 0; k < 20'000; ++k) {
+        rep c{};
+        const std::uint64_t raw = rng();
+        switch (k % 4) {
+        case 0: c = static_cast<rep>(raw); break;                                 // anything
+        case 1: c = static_cast<rep>(static_cast<std::int64_t>(raw % 2'000'001) - 1'000'000); break;  // small
+        case 2: c = static_cast<rep>(static_cast<std::int64_t>(raw >> (raw % 64))); break;  // every magnitude
+        default: c = (raw & 1) ? std::numeric_limits<rep>::max() : std::numeric_limits<rep>::min(); break;
+        }
+        const Duration d(c);
+        const instant t = instant::from_unix_day(
+            static_cast<std::int64_t>(rng() % 2'000'000) - 1'000'000 + ((k % 7 == 0) ? 365'000'000 : 0),
+            static_cast<std::int64_t>(rng() % static_cast<std::uint64_t>(emt::nanos_per_day)));
+        const i128 base = static_cast<i128>(t.unix_day()) * emt::nanos_per_day + t.ns_of_day();
+        const i128 delta = floor_div128(static_cast<i128>(c) * period::num * 1'000'000'000, period::den);
+        for (int sub = 0; sub < 2; ++sub) {
+            // t - d is t + (-d) with -d floored, i.e. minus the ceiling of d.
+            const i128 want = sub == 0 ? base + delta
+                                       : base - (-floor_div128(-static_cast<i128>(c) * period::num * 1'000'000'000, period::den));
+            if (want < lo || want > hi) {
+                CHECK_NOTE(throws(emt::errc::range, [&] { (void)(sub == 0 ? t + d : t - d); }), name);
+            } else {
+                instant got;
+                try {
+                    got = sub == 0 ? t + d : t - d;
+                } catch (const emt::error&) {
+                    std::fprintf(stderr, "%s: count %lld sub %d threw\n", name, static_cast<long long>(c), sub);
+                }
+                const i128 got_ns = static_cast<i128>(got.unix_day()) * emt::nanos_per_day + got.ns_of_day();
+                CHECK_NOTE(got_ns == want, name);
+            }
+        }
+        if (failures - failures_before > 5) break;
+    }
+}
+
+void test_shift_properties() {
+    std::mt19937_64 rng(9);
+    check_shifts<std::chrono::nanoseconds>(rng, "nanoseconds");
+    check_shifts<std::chrono::microseconds>(rng, "microseconds");
+    check_shifts<std::chrono::seconds>(rng, "seconds");
+    check_shifts<std::chrono::hours>(rng, "hours");
+    check_shifts<emt::days>(rng, "days");
+    check_shifts<emt::weeks>(rng, "weeks");
+    check_shifts<emt::millidays>(rng, "millidays");
+    check_shifts<emt::microdays>(rng, "microdays");
+    check_shifts<std::chrono::duration<std::int64_t, std::ratio<31'556'952>>>(rng, "Gregorian years");
+    check_shifts<std::chrono::duration<std::int64_t, std::ratio<100'000>>>(rng, "100000 s");
+    check_shifts<std::chrono::duration<std::int64_t, std::ratio<1, 3'000'000'000>>>(rng, "third-nanoseconds");
+    check_shifts<std::chrono::duration<std::int64_t, std::pico>>(rng, "picoseconds");
+    check_shifts<std::chrono::duration<std::int32_t, std::ratio<86'400>>>(rng, "int32 days");
+    check_shifts<std::chrono::duration<std::int16_t, std::ratio<3'600>>>(rng, "int16 hours");
+    check_shifts<std::chrono::duration<std::uint64_t, std::nano>>(rng, "uint64 nanoseconds");
+    check_shifts<std::chrono::duration<std::uint32_t, std::ratio<604'800>>>(rng, "uint32 weeks");
+    std::printf("shift properties: instant +/- 16 duration types x 20000 random counts against 128-bit arithmetic\n");
+}
+
 void test_properties() {
     std::mt19937_64 rng(20261210);
     const auto below = [&](std::int64_t n) {
@@ -489,7 +560,164 @@ void test_properties() {
 }
 #else
 void test_properties() { std::printf("properties: SKIPPED (no 128-bit integer type on this compiler)\n"); }
+void test_shift_properties() { std::printf("shift properties: SKIPPED (no 128-bit integer type)\n"); }
 #endif
+
+
+// ---------- draft 6: labels, dates in words, recurrences (SPEC section 3a) ----------
+
+static_assert(sample.iso_week() == 50 && sample.iso_weekday() == 4 && *sample.quarter_number() == 4 &&
+              *sample.week_of_quarter() == 11 && sample.weekday_name() == "Thursday");
+static_assert(emt::parse_words("the 11th Thursday of Q4 2026") == emt::calendar_day{2026, 346});
+static_assert(!emt::try_parse_words("the 11st Thursday of Q4 2026"));
+static_assert(emt::nth_weekday_of_quarter(2026, 2, 1, 4) == 94 && emt::nth_weekday_of_year(2026, -1, 7) == 370);
+static_assert(emt::next_quarterly(sample, 3, 1) == emt::parse("2027@014"));
+
+const emt::words_style all_styles[] = {emt::words_style::day, emt::words_style::quarter, emt::words_style::season,
+                                       emt::words_style::year, emt::words_style::week, emt::words_style::display};
+const char* const style_keys[] = {"day", "quarter", "season", "year", "week", "display"};
+
+std::optional<int> optional_int(const json_min::value& v) {
+    if (v.type == json_min::value::kind::null) return std::nullopt;
+    return static_cast<int>(v.integer());
+}
+
+void test_words(const json_min::value& v) {
+    const auto& rows = v["words"].array();
+    CHECK_EQ(rows.size(), std::size_t{377});
+    for (const auto& r : rows) {
+        const std::string& day_text = r["day"].str();
+        const std::optional<emt::calendar_day> cd = emt::try_parse_words(day_text);
+        CHECK_NOTE(cd && cd->week_year == r["week_year"].integer(), day_text);
+        if (!cd) continue;
+        const emt::labels want{static_cast<int>(r["iso_week"].integer()), static_cast<int>(r["iso_weekday"].integer()),
+                               optional_int(r["quarter_number"]), optional_int(r["week_of_quarter"]),
+                               r["weekday_name"].str(), r["leap_week"].flag()};
+        CHECK_NOTE(emt::labels_of(cd->week_year, cd->day) == want, day_text);
+        const instant i = instant::from_week_year_day(cd->week_year, cd->day, 12'345);
+        CHECK_NOTE(i.labels() == want, day_text);
+        CHECK_NOTE(i.iso_week() == want.iso_week && i.iso_weekday() == want.iso_weekday &&
+                       i.quarter_number() == want.quarter_number && i.week_of_quarter() == want.week_of_quarter &&
+                       i.weekday_name() == want.weekday_name && i.leap_week() == want.leap_week,
+                   day_text);
+        for (int k = 0; k < 6; ++k) {
+            const std::string& text = r[style_keys[k]].str();
+            CHECK_EQ(emt::words(cd->week_year, cd->day, all_styles[k]), text);
+            CHECK_EQ(i.words(all_styles[k]), text);
+            if (all_styles[k] != emt::words_style::display) CHECK_NOTE(emt::try_parse_words(text) == cd, text);
+        }
+    }
+    const auto& bad = v["words_bad"].array();
+    CHECK_EQ(bad.size(), std::size_t{17});
+    for (const auto& b : bad) {
+        CHECK_NOTE(!emt::try_parse_words(b.str()), b.str());
+        bool threw = false;
+        try {
+            (void)emt::parse_words(b.str());
+        } catch (const emt::error&) {
+            threw = true;
+        }
+        CHECK_NOTE(threw, b.str());
+    }
+
+    // Every day of a short and a long year, and of the far ends, round-trips in every style.
+    for (std::int64_t y : {std::int64_t{2025}, std::int64_t{2026}, std::int64_t{-1}, std::int64_t{0},
+                           std::int64_t{12345}, emt::min_week_year, emt::max_week_year}) {
+        for (int d = 0; d < emt::year_length(y); ++d)
+            for (int k = 0; k < 5; ++k) {
+                const std::string text = emt::words(y, d, all_styles[k]);
+                CHECK_NOTE((emt::try_parse_words(text) == emt::calendar_day{y, d}), text);
+            }
+    }
+    CHECK_EQ(emt::words(-1, 0, emt::words_style::day), std::string("-0001 day 000"));
+    CHECK_EQ(emt::words(2026, 368), std::string("leap Friday 2026"));
+    CHECK_EQ(emt::words(2026, 368, emt::words_style::display), std::string("Friday \xC2\xB7 leap week"));
+    CHECK_EQ(emt::words(2026, 94, emt::words_style::season), std::string("the 1st Thursday of Spring 2026"));
+    CHECK(emt::parse_words("the 11th Thursday of Autumn 2026") == (emt::calendar_day{2026, 346}));
+    CHECK(emt::parse_words("the 11th Thursday of Fall 2026") == (emt::calendar_day{2026, 346}));
+    CHECK(throws(emt::errc::range, [] { (void)emt::words(2025, 364); }));
+    CHECK(throws(emt::errc::range, [] { (void)emt::words(2026, -1); }));
+    CHECK(throws(emt::errc::range, [] { (void)emt::labels_of(emt::max_week_year + 1, 0); }));
+
+    // Ordinals: 1st 2nd 3rd 4th ... 11th 12th 13th ... 21st 22nd 23rd ... 111th.
+    const struct { int n; const char* text; } ordinals[] = {{0, "0th"}, {1, "1st"}, {2, "2nd"}, {3, "3rd"}, {4, "4th"},
+        {10, "10th"}, {11, "11th"}, {12, "12th"}, {13, "13th"}, {20, "20th"}, {21, "21st"}, {22, "22nd"}, {23, "23rd"},
+        {53, "53rd"}, {101, "101st"}, {111, "111th"}, {112, "112th"}};
+    for (const auto& o : ordinals) CHECK_EQ(emt::ordinal(o.n), std::string(o.text));
+    CHECK(throws(emt::errc::range, [] { (void)emt::ordinal(-1); }));
+
+    // More strings that must be rejected, with the error kind where it is meaningful.
+    for (const char* s : {"", "the", "the 1st", "the 1st Monday", "the 1st Monday of", "the 1st Monday of Q1",
+                          "the 1st Monday of Q1 ", "the 1st Monday of Q 2026", "the 1st Monday of Q12026",
+                          "the 1st Monday of q1 2026", "the 1st  Monday of Q1 2026", "the 01st Monday of Q1 2026",
+                          "the 1th Monday of Q1 2026", "the 2st Monday of Q1 2026", "the 3nd Monday of Q1 2026",
+                          "the 12nd Monday of 2026", "the 13rd Monday of 2026", "the 100th Monday of 2026",
+                          "the 1ST Monday of Q1 2026", "the 1st Monday of Winter2026", "the 1st Monday of +2026",
+                          "the 1st Monday of 026", " the 1st Monday of Q1 2026", "the 1st Monday of Q1 2026\n",
+                          "Monday of week 1 2026", "Monday of week 01, 2026", "Monday of week 100, 2026",
+                          "Monday of week 1,2026", "monday of week 1, 2026", "Leap Monday 2026", "leap monday 2026",
+                          "leap Monday  2026", "2026 day 0460", "2026 Day 046", "2026  day 046", "2026 day -46",
+                          "026 day 046", "-0000 day 000", "02026 day 000", "2026@346", "Thursday \xC2\xB7 week 50 \xC2\xB7 Q4"})
+        CHECK_NOTE(throws(emt::errc::syntax, [&] { (void)emt::parse_words(s); }), s);
+    for (const char* s : {"the 14th Monday of Q1 2026", "the 99th Monday of Spring 2026", "the 53rd Monday of 2025",
+                          "Monday of week 54, 2026", "leap Sunday 2025", "2025 day 364", "2026 day 999",
+                          "1000000000 day 000", "-1000000000 day 000", "99999999999999999999 day 000"})
+        CHECK_NOTE(throws(emt::errc::range, [&] { (void)emt::parse_words(s); }), s);
+    CHECK(emt::parse_words("999999999 day 363") == (emt::calendar_day{999'999'999, 363}));
+    CHECK(emt::parse_words("-999999999 day 000") == (emt::calendar_day{-999'999'999, 0}));
+    std::printf("words: %zu rows x 6 styles written and read back; %zu words_bad rejected\n", rows.size(), bad.size());
+}
+
+void test_recurrences(const json_min::value& v) {
+    const auto& quarter = v["recur_quarter"].array();
+    CHECK_EQ(quarter.size(), std::size_t{60});
+    for (const auto& r : quarter)
+        CHECK_EQ(emt::nth_weekday_of_quarter(r["week_year"].integer(), static_cast<int>(r["quarter_number"].integer()),
+                                             static_cast<int>(r["n"].integer()), static_cast<int>(r["iso_weekday"].integer())),
+                 static_cast<int>(r["day"].integer()));
+    const auto& year = v["recur_year"].array();
+    CHECK_EQ(year.size(), std::size_t{25});
+    for (const auto& r : year)
+        CHECK_EQ(emt::nth_weekday_of_year(r["week_year"].integer(), static_cast<int>(r["n"].integer()),
+                                          static_cast<int>(r["iso_weekday"].integer())),
+                 static_cast<int>(r["day"].integer()));
+    const auto& next = v["next_quarterly"].array();
+    CHECK_EQ(next.size(), std::size_t{60});
+    for (const auto& r : next) {
+        const instant after = instant::from_unix_ns_string(r["after_unix_ns"].str());
+        CHECK_EQ(emt::next_quarterly(after, static_cast<int>(r["n"].integer()), static_cast<int>(r["iso_weekday"].integer()))
+                     .unix_ns_string(),
+                 r["next_unix_ns"].str());
+    }
+
+    // "Every third Monday of the quarter" falls on days 014, 105, 196, 287 in every year.
+    for (std::int64_t y = 1990; y < 2100; ++y)
+        for (int q = 1; q <= 4; ++q) CHECK_EQ(emt::nth_weekday_of_quarter(y, q, 3, 1), 14 + (q - 1) * 91);
+    // The 13th is the last; -13 is the first.
+    for (int q = 1; q <= 4; ++q)
+        for (int w = 1; w <= 7; ++w) {
+            CHECK_EQ(emt::nth_weekday_of_quarter(2026, q, 13, w), emt::nth_weekday_of_quarter(2026, q, -1, w));
+            CHECK_EQ(emt::nth_weekday_of_quarter(2026, q, 1, w), emt::nth_weekday_of_quarter(2026, q, -13, w));
+        }
+    CHECK_EQ(emt::nth_weekday_of_year(2026, 53, 7), 370);
+    CHECK_EQ(emt::nth_weekday_of_year(2025, -52, 1), 0);
+    CHECK_EQ(emt::nth_weekday_of_year(2026, -53, 1), 0);
+    for (auto bad : {std::array<int, 3>{0, 1, 1}, {5, 1, 1}, {1, 0, 1}, {1, 14, 1}, {1, -14, 1}, {1, 1, 0}, {1, 1, 8}})
+        CHECK(throws(emt::errc::range, [&] { (void)emt::nth_weekday_of_quarter(2026, bad[0], bad[1], bad[2]); }));
+    CHECK(throws(emt::errc::range, [] { (void)emt::nth_weekday_of_quarter(emt::max_week_year + 1, 1, 1, 1); }));
+    for (auto bad : {std::array<int, 2>{53, 1}, {-53, 1}, {0, 1}, {1, 0}, {1, 8}})
+        CHECK(throws(emt::errc::range, [&] { (void)emt::nth_weekday_of_year(2025, bad[0], bad[1]); }));
+    CHECK(throws(emt::errc::range, [] { (void)emt::nth_weekday_of_year(2026, 54, 1); }));
+    // Strictly after: from the start of the day itself, the next one is a quarter later.
+    const instant third_monday = emt::parse("2026@014");
+    CHECK(emt::next_quarterly(third_monday, 3, 1) == emt::parse("2026@105"));
+    CHECK(emt::next_quarterly(instant::from_unix_ns(third_monday.unix_ns().value() - 1), 3, 1) == third_monday);
+    CHECK(emt::next_quarterly(emt::parse("2026@370.9"), -1, 7) == emt::parse("2027@090"));
+    CHECK(throws(emt::errc::range, [] { (void)emt::next_quarterly(emt::parse("2026@000"), 0, 1); }));
+    CHECK(throws(emt::errc::range, [] { (void)emt::next_quarterly(instant::max(), 1, 1); }));
+    std::printf("recurrences: %zu recur_quarter, %zu recur_year, %zu next_quarterly rows\n", quarter.size(), year.size(),
+                next.size());
+}
 
 // ---------- everything else ----------
 
@@ -508,6 +736,46 @@ void test_arithmetic() {
     CHECK(u > t && u >= t && t < u && t <= u && t != u);
     u -= emt::microdays(1);
     CHECK(u == t);
+
+    // Review B1: a coarse duration used to be converted to int64 nanoseconds before the
+    // addition, which overflowed past ~292 years (t + days(200000) gave 1989@352.551).
+    CHECK_EQ((t + emt::days(200'000)).stamp(3), std::string("2574@188.534"));
+    CHECK_EQ((t - emt::weeks(100'000)).stamp(3), std::string("0110@150.534"));
+    CHECK_EQ((emt::days(200'000) + t).stamp(3), std::string("2574@188.534"));
+    CHECK_EQ((t + emt::weeks(1'000'000)).stamp(3), std::string("21192@108.534"));
+    CHECK_EQ((t - emt::weeks(1'000'000)).stamp(3), std::string("-17139@213.534"));
+    CHECK((t + emt::weeks(1'000'000)) - emt::weeks(1'000'000) == t);
+    CHECK(days_between(t + std::chrono::hours(24 * (INT64_MAX / 240'000'000)), t) == emt::days(INT64_MAX / 240'000'000));
+    CHECK(throws(emt::errc::range, [&] { (void)(t + std::chrono::hours(INT64_MAX / 4)); }));
+    CHECK(throws(emt::errc::range, [&] { (void)(t + std::chrono::hours(INT64_MAX)); }));
+    CHECK(throws(emt::errc::range, [&] { (void)(t - std::chrono::hours(INT64_MIN)); }));
+    CHECK(throws(emt::errc::range, [&] { (void)(t + emt::days(INT64_MIN)); }));
+    CHECK(throws(emt::errc::range, [&] { (void)(t + emt::weeks(INT64_MAX)); }));
+    CHECK(throws(emt::errc::range, [&] { (void)(t + std::chrono::seconds(INT64_MAX / 2)); }));
+    CHECK((t + std::chrono::seconds(1'000'000'000'000'000)).week_year() == 31'690'765);
+    {
+        instant w = t;
+        w += emt::days(200'000);
+        CHECK_EQ(w.stamp(3), std::string("2574@188.534"));
+        w -= emt::days(200'000);
+        CHECK(w == t);
+    }
+    // Finer than a nanosecond: floored in both directions.
+    using third_ns = std::chrono::duration<std::int64_t, std::ratio<1, 3'000'000'000>>;
+    CHECK((t + third_ns(1)) == t && (t - third_ns(1)) == t - ns(1) && (t + third_ns(-1)) == t - ns(1));
+    CHECK((t + third_ns(3)) == t + ns(1));
+    // format_duration had the same trap; it is now exact for any integer duration.
+    CHECK_EQ(emt::format_duration(emt::days(200'000)), std::string("200000.000d"));
+    CHECK_EQ(emt::format_duration(emt::weeks(-1'000'000), emt::unit::md, 0), std::string("-7000000000md"));
+    CHECK_EQ(emt::format_duration(emt::days(INT64_MAX / 1'000'000), emt::unit::ud, 1),
+             std::string("9223372036854000000.0ud"));
+    CHECK_EQ(emt::format_duration(std::chrono::hours(-25), emt::unit::d, 5), std::string("-1.04166d"));
+    CHECK_EQ(emt::format_duration(third_ns(-1), emt::unit::ud, 18), std::string("0.000000000000000000ud"));
+    CHECK_EQ(emt::format_duration(ns::min(), emt::unit::d, 18), std::string("-106751.991167300645925925d"));
+    CHECK(throws(emt::errc::range, [] { (void)emt::format_duration(emt::weeks(INT64_MAX)); }));
+    CHECK(throws(emt::errc::range, [] { (void)emt::format_duration(emt::days(INT64_MAX / 100'000), emt::unit::ud); }));
+    // Review S2: the names can be parenthesised against <windows.h>'s min/max macros.
+    CHECK((instant::min)() == instant::min() && (instant::max)() == instant::max());
     // Subtracting the most negative duration must not overflow (UBSan would trap): the
     // result is 2^63 ns later, a difference that no longer fits in nanoseconds.
     CHECK_EQ((t - ns::min()).unix_ns_string(), std::string("11020278974454775808"));
@@ -623,7 +891,7 @@ void test_adapters() {
     std::unordered_set<instant> set{t, t, t.plus_days(1)};
     CHECK_EQ(set.size(), std::size_t{2});
 
-#if __cplusplus >= 202002L
+#if EMT_CPLUSPLUS >= 202002L
     const std::chrono::sys_time<ns> st = t.to_sys_time();
     CHECK(st.time_since_epoch().count() == 1'796'906'937'600'000'000);
     CHECK(instant::from_sys_time(st) == t);
@@ -635,7 +903,7 @@ void test_adapters() {
     const std::chrono::sys_days jan1 = std::chrono::year{2027} / 1 / 1;
     CHECK(instant::from_sys_time(jan1).week_year() == 2026 && instant::from_sys_time(jan1).day() == 368);
 #endif
-#if defined(__cpp_lib_format) && __cplusplus >= 202002L
+#if defined(__cpp_lib_format) && EMT_CPLUSPLUS >= 202002L
     CHECK_EQ(std::format("{}", t), std::string("2026@346.53400"));
     CHECK_EQ(std::format("{:.3}", t), std::string("2026@346.534"));
     CHECK_EQ(std::format("{:.0}", t), std::string("2026@346"));
@@ -657,7 +925,7 @@ void test_adapters() {
         CHECK_NOTE(threw, spec);
     }
     std::printf("C++20: std::format formatter and sys_time adapters checked\n");
-#elif __cplusplus >= 202002L
+#elif EMT_CPLUSPLUS >= 202002L
     std::printf("C++20: sys_time adapters checked; std::format NOT available in this standard library\n");
 #endif
 }
@@ -672,6 +940,19 @@ void test_guards() {
     CHECK_EQ(t.url(3), std::string("2026%40046.534"));
     CHECK(t.url(18).find('@') == std::string::npos && t.restricted(18).find('@') == std::string::npos);
     CHECK(emt::parse_url(t.url(3)) == t);
+}
+
+
+/// Review nit: the header's version macros must agree with project(VERSION) in CMakeLists.txt.
+void test_version() {
+#ifdef EMT_PROJECT_VERSION
+    CHECK_EQ(std::string(EMT_VERSION), std::string(EMT_PROJECT_VERSION));
+    CHECK_EQ(std::to_string(EMT_VERSION_MAJOR) + '.' + std::to_string(EMT_VERSION_MINOR) + '.' +
+                 std::to_string(EMT_VERSION_PATCH),
+             std::string(EMT_PROJECT_VERSION));
+#else
+    std::printf("version: NOT checked (EMT_PROJECT_VERSION not defined by the build)\n");
+#endif
 }
 
 }  // namespace
@@ -691,15 +972,19 @@ int main(int argc, char** argv) {
         test_duration_parsing(v);
         test_duration_roundtrip(v);
         test_spoken(v);
+        test_words(v);
+        test_recurrences(v);
         test_properties();
+        test_shift_properties();
         test_arithmetic();
         test_precision_and_ranges();
         test_adapters();
         test_guards();
+        test_version();
     } catch (const std::exception& e) {
         std::fprintf(stderr, "unexpected exception: %s\n", e.what());
         return 1;
     }
-    std::printf("C++%ld: %ld checks, %ld failures\n", static_cast<long>(__cplusplus / 100 % 100), checks, failures);
+    std::printf("C++%ld: %ld checks, %ld failures\n", static_cast<long>(EMT_CPLUSPLUS / 100 % 100), checks, failures);
     return failures == 0 ? 0 : 1;
 }

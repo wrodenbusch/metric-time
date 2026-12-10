@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // Earth Metric Time adapters for Abseil's time library (absl/time/time.h). Optional:
 // include this header only if you use Abseil; link absl::time.
 //

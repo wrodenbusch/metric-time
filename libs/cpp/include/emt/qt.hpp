@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // Earth Metric Time adapters for Qt (QtCore). Optional: include this header only in a
 // Qt project (Qt 6; Qt 5.15 should also work, untested).
 //
