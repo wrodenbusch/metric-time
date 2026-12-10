@@ -65,7 +65,7 @@ Every conversion goes through the instant; the time zone of an input object neve
 | From / to | In | Out | Notes |
 |---|---|---|---|
 | Unix nanoseconds | `Emt::fromUnixNs(int\|string)` | `unixNs(): string`, `unixNsInt(): int` | A PHP int holds nanoseconds only for 1677–2262. The string form covers everything; `unixNsInt()` throws outside the range, `fitsUnixNsInt()` tells you first. |
-| Unix seconds / ms / µs | `fromUnixSeconds($s, $nanos = 0)`, `fromUnixMillis()`, `fromUnixMicros()` | `unixSeconds()`, `unixMillis()`, `unixMicros()` | Floored. |
+| Unix seconds / ms / µs | `fromUnixSeconds($s, $nanos = 0)`, `fromUnixMillis()`, `fromUnixMicros()` | `unixSeconds()`, `unixMillis()`, `unixMicros()` | Floored; `unixMillis()`/`unixMicros()` throw `EmtException` outside 64 bits. |
 | `DateTimeImmutable`, `DateTime`, any `DateTimeInterface` | `Emt::fromDateTime()` | `toDateTimeImmutable()`, `toDateTime()` | UTC out. `DateTime` holds microseconds: output is floored to the microsecond. |
 | Carbon / CarbonImmutable | `CarbonAdapter::fromCarbon()` (or `Emt::fromDateTime()`) | `CarbonAdapter::toCarbonImmutable()`, `toCarbon()` | Needs `nesbot/carbon` 3.x (suggested, not required). `CarbonAdapter::now()` honours `Carbon::setTestNow()`. |
 | Carbon macros (opt-in) | `CarbonAdapter::registerMacros()` | `$carbon->toEmt()`, `$carbon->emtStamp(5)` | Nothing is added to Carbon unless you call this. |

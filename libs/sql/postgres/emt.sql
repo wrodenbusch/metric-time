@@ -461,8 +461,11 @@ $$;
 -- 'infinity' and '-infinity' are not instants and give NULL.
 CREATE OR REPLACE FUNCTION emt.unix_ns(ts timestamptz) RETURNS numeric
 LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
+    -- whole days by date subtraction plus the time of day: subtracting timestamps would build a
+    -- 64-bit-microsecond interval, which overflows for instants after 294247-01-10
     SELECT CASE WHEN isfinite(ts) THEN
-        trunc(extract(epoch FROM ((ts AT TIME ZONE 'UTC') - timestamp '1970-01-01 00:00:00')) * 1000000) * 1000
+        ((ts AT TIME ZONE 'UTC')::date - date '1970-01-01')::numeric * 86400000000000
+        + trunc(extract(epoch FROM (ts AT TIME ZONE 'UTC')::time) * 1000000) * 1000
     END
 $$;
 

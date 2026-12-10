@@ -14,6 +14,11 @@ internal object Decimal {
     /** `floor(nsOfDay * 10^precision / NS_PER_DAY)`, zero-padded to [precision] digits. */
     fun fracDigits(nsOfDay: Long, precision: Int): String {
         require(precision in 0..MAX_FRACTION_DIGITS) { "precision must be 0..$MAX_FRACTION_DIGITS" }
+        return digitsOfDay(nsOfDay, precision)
+    }
+
+    /** As [fracDigits] without the 18-digit cap: durations shift up to 6 more digits into the unit. */
+    fun digitsOfDay(nsOfDay: Long, precision: Int): String {
         val sb = StringBuilder(precision)
         var rem = nsOfDay // 0 <= rem < NS_PER_DAY, so rem * 10 cannot overflow
         repeat(precision) {

@@ -103,6 +103,41 @@ class LibraryTest {
     }
 
     @Test
+    fun durationPrecisionUpTo18DigitsInEveryUnit() {
+        // The spec allows 18 fraction digits in every unit (regression: md stopped at 15, ud at 12).
+        assertEquals("0.0000000000115740md", EmtDuration.format(1, EmtUnit.MILLIDAY, 16))
+        assertEquals("0.000000011574074074ud", EmtDuration.format(1, EmtUnit.MICRODAY, 18))
+        assertEquals("-0.000000000011574074md", EmtDuration.format(-1, EmtUnit.MILLIDAY, 18))
+        assertEquals("106751991167.300645914351851851ud", EmtDuration.format(Long.MAX_VALUE, EmtUnit.MICRODAY, 18))
+        assertEquals("0.0000000000115740md", EmtSpan.ofNanos(1).format(EmtUnit.MILLIDAY, 16))
+        assertFailsWith<EmtRangeException> { EmtDuration.format(1, EmtUnit.MILLIDAY, 19) }
+        assertFailsWith<EmtRangeException> { EmtDuration.format(1, EmtUnit.DAY, 19) }
+    }
+
+    @Test
+    fun epochMillisThrowsBeyond64Bits() {
+        // Regression: this wrapped silently to -9223372036794351616.
+        assertFailsWith<EmtRangeException> { EmtInstant.ofUnixDay(106751991168L).toEpochMillis() }
+        assertFailsWith<EmtRangeException> { EmtInstant.ofUnixDay(-106751991169L).toEpochMillis() }
+        assertEquals(Long.MAX_VALUE, EmtInstant.ofEpochMillis(Long.MAX_VALUE).toEpochMillis())
+        assertEquals(Long.MIN_VALUE, EmtInstant.ofEpochMillis(Long.MIN_VALUE).toEpochMillis())
+        assertEquals(-1L, EmtInstant.ofUnixNanos(-1).toEpochMillis())
+    }
+
+    @Test
+    fun spanToNanosReachesLongMinValue() {
+        // Regression: a negative span of magnitude 2^63 is Long.MIN_VALUE, not null.
+        assertEquals(Long.MIN_VALUE, EmtDuration.parse("-106751.99116730064592592d").toNanosOrNull())
+        assertEquals(Long.MIN_VALUE, EmtDuration.parse("-106751.99116730064592592d").toNanos())
+        assertEquals(Long.MIN_VALUE, EmtSpan.ofNanos(Long.MIN_VALUE).toNanosOrNull())
+        assertEquals(Long.MAX_VALUE, EmtSpan.ofNanos(Long.MAX_VALUE).toNanosOrNull())
+        assertEquals(Long.MIN_VALUE + 1, EmtSpan.ofNanos(Long.MIN_VALUE + 1).toNanosOrNull())
+        assertNull(EmtDuration.parse("106751.99116730064592592d").toNanosOrNull())
+        assertNull(EmtSpan.of(true, 106751L, 86_400_000_000_000L - 1).toNanosOrNull())
+        assertNull(EmtSpan.of(true, 106752L, 0L).toNanosOrNull())
+    }
+
+    @Test
     fun limitsAndErrors() {
         assertFailsWith<EmtRangeException> { t.formatTime(2) }
         assertFailsWith<EmtRangeException> { t.formatClock(0) }

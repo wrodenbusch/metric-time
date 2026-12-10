@@ -209,8 +209,7 @@ int cmd_explain(int argc, char **argv)
         if (format_iso_local(iso, sizeof iso, w.t, 0) > 0)
             printf("  local      %s %s  (this machine's zone; EMT itself has none)\n", iso, zone);
         (void)off;
-        printf("  Unix       %lld.%09lld s\n", (long long)(w.t.unix_day * 86400 + w.t.ns_of_day / 1000000000),
-               (long long)(w.t.ns_of_day % 1000000000));
+        printf("  Unix       %s s\n", fmt_unix_seconds(iso2, sizeof iso2, w.t, 9));
     } else {
         printf("  Unix       outside 64-bit nanoseconds (1677..2262)\n");
     }
@@ -492,9 +491,18 @@ int cmd_diff(int argc, char **argv)
     /* through (days, ns) so that instants outside int64 nanoseconds still subtract */
     x = b.t.unix_day - a.t.unix_day;
     y = b.t.ns_of_day - a.t.ns_of_day;
-    if (x > 106750 || x < -106750)
-        die(EXIT_FAIL, "the two instants are more than 292 years apart: %lld days", (long long)x);
-    d = x * EMT_NS_PER_DAY + y;
+    /* give days and nanoseconds the same sign, so that x * ns-per-day overflows only when the
+       whole difference does: the limit is int64 nanoseconds (about 106 751.99 days) */
+    if (x < 0 && y > 0) {
+        x++;
+        y -= EMT_NS_PER_DAY;
+    } else if (x > 0 && y < 0) {
+        x--;
+        y += EMT_NS_PER_DAY;
+    }
+    if (emt_add_days(y, x, &d) != EMT_OK)
+        die(EXIT_FAIL, "the two instants are more than about 292 years apart (beyond 64-bit nanoseconds): %lld days",
+            (long long)x);
     if (emt_format_duration(out, sizeof out, d, unit, precision) < 0)
         die(EXIT_FAIL, "cannot format the duration");
     puts(out);

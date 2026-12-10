@@ -55,6 +55,11 @@ defmodule EarthMetricTime.CLI do
   defp format(_, form, _), do: raise(ArgumentError, "unknown form #{form}")
 
   defp batch do
+    # Raw bytes in and out: in the default unicode mode a character above U+00FF on standard
+    # input raises IO.StreamError (:no_translation) and ends the whole batch; that line must
+    # answer ERR instead.
+    :ok = :io.setopts(:standard_io, encoding: :latin1)
+
     IO.binstream(:stdio, :line)
     |> Stream.map(fn line ->
       answer =

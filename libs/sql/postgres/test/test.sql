@@ -277,6 +277,13 @@ BEGIN
     ASSERT emt.is_stamp('2026@346.534') AND NOT emt.is_stamp('someone@example.com') AND NOT emt.is_stamp(E'2026@346\n');
     ASSERT emt.stamp(NULL) IS NULL AND emt.parse(NULL) IS NULL AND emt.week_year(NULL) IS NULL, 'NULL in, NULL out';
     ASSERT emt.stamp('infinity') IS NULL AND emt.unix_ns('-infinity') IS NULL, 'infinity is not an instant';
+    -- instants after 294247-01-10 overflowed the 64-bit interval (ts - timestamp '1970-01-01')
+    ASSERT emt.unix_ns('294276-12-31 23:59:59.999999+00') = 9224318015999999999000, 'unix_ns at the top of timestamptz';
+    ASSERT emt.stamp('294276-12-31 23:59:59.999999+00') = '294276@363.99999', 'stamp at the top of timestamptz';
+    ASSERT emt.stamp('294247-01-10 04:00:00+00', 9) = '294247@006.166666666' AND emt.stamp('294247-01-11 00:00:00+00', 9) = '294247@007.000000000';
+    ASSERT emt.week_year('294276-12-31 23:59:59.999999+00') = 294276 AND emt.day('294276-12-31 23:59:59.999999+00') = 363;
+    ASSERT emt.to_timestamptz(emt.unix_ns('294276-12-31 23:59:59.999999+00')) = timestamptz '294276-12-31 23:59:59.999999+00';
+    ASSERT emt.unix_ns('4713-11-24 00:00:00+00 BC') = -210835180800000000000, 'BC dates through date subtraction';
     ASSERT emt.now() ~ '^[0-9]{4}@[0-9]{3}\.[0-9]{5}$' AND emt.now(3) = emt.stamp(transaction_timestamp(), 3);
     ASSERT emt_test.raises($q$SELECT emt.stamp(now(), 19)$q$) AND emt_test.raises($q$SELECT emt.stamp(now(), -1)$q$), 'precision 0..18';
     ASSERT emt_test.raises($q$SELECT emt.time(now(), 2)$q$), 'a time alone has at least three digits';

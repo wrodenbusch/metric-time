@@ -21,7 +21,7 @@ Command (from `apps/android`): `tools/dgradle -p ../../libs/kotlin build`
 | · `duration_bad` 20 | all rejected |
 | · `spoken` 1 000 | all pass |
 | · on every instant row, for p = 0, 1, 3, 5, 9, 11, 12, 13, 14, 18: `parse(format(t,p)) ≤ t`, `format(parse(s),p) = s`, exact for p ≥ 14, and `nextReadingChange` | pass |
-| `LibraryTest` — java.time and kotlin.time adapters, arithmetic, limits, SPEC §4 guard | 9 tests, all pass |
+| `LibraryTest` — java.time and kotlin.time adapters, arithmetic, limits (including 18-digit duration formatting in every unit and spans reaching Long.MIN_VALUE, toEpochMillis throwing beyond 64 bits), SPEC §4 guard | 12 tests, all pass |
 | `emt-kotlinx-datetime` `KotlinxDatetimeTest` (kotlinx-datetime 0.8.0) | 2 tests, all pass |
 
 | `CommonVectorsTest` (in `commonTest`: every section of the vectors through the common API only) on the **JVM** | 7 tests, all pass |
