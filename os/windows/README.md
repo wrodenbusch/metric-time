@@ -5,12 +5,13 @@ Earth: a week-year, a day number and the fraction of the UTC day elapsed, as in 
 This directory holds a PowerShell module, `EarthMetricTime`, and a small notification-area clock,
 `EmtTray`, that let you read, convert, schedule by and set the Windows clock in EMT.
 
-Read `STATUS.md` first: the module's logic is tested against the full vector suite, but nothing in
-this directory has ever been run on Windows.
+Both ran on Windows Server 2025 (GitHub's hosted runner): the module passes the full vector suite
+under PowerShell 7 and Windows PowerShell 5.1, `Set-EmtDate` really set the clock, and the tray app
+starts. What has not been tried is in `STATUS.md`.
 
 ## The PowerShell module
 
-Works in PowerShell 7 and is written to load in Windows PowerShell 5.1 (5.1 is untested).
+Works in PowerShell 7 and in Windows PowerShell 5.1 (both tested on Windows Server 2025).
 
 ### Install
 
@@ -54,7 +55,7 @@ weekdays (0 = Monday) and quarters count from 0; quarter 4 means the leap week (
 | `Set-EmtDate` | Sets the system clock from a stamp or a time alone. `-WhatIf`, `-Confirm`. |
 | `Get-EmtPromptString`, `Enable-EmtPrompt`, `Disable-EmtPrompt` | An EMT clock in the prompt: `[@346.534] PS C:\src> `. |
 | `ConvertTo-EmtTriggerTime` | An EMT time of day (optionally an EMT weekday) as UTC/local times for any scheduler. |
-| `New-EmtScheduledTaskTrigger` | The same as a Task Scheduler trigger pinned to UTC (Windows only). |
+| `New-EmtScheduledTaskTrigger` | The same as a Task Scheduler trigger pinned to UTC (Windows only). With `-Weekday` it names the local day of week, which is how Task Scheduler reads it. |
 
 ### Adapters
 

@@ -2,12 +2,13 @@
 
 Implements specification **draft 5** (`vectors.json` `spec_version` `1.0-draft5`).
 
-Verified on Linux x86-64, gcc 13.3.0, glibc 2.39, on 2026-12-10. `make test` (not the sanitizer
-or fuzz targets) was also run in an alpine:3.20 container with gcc 13.2 and with clang 17.0.6,
-both on musl: same counts, 0 failures. Nothing has been built on any other architecture or
-operating system; in particular **macOS, Windows/MSVC, 32-bit targets and big-endian targets
-are UNTESTED** (the code avoids anything known to be specific to this one, but that is a claim,
-not a result).
+Verified on Linux x86-64, gcc 13.3.0, glibc 2.39, on 2026-12-10, and on GitHub's hosted runners:
+**macOS 26.7 on arm64 and macOS 15.7 on Intel** (Apple clang 21 and 17, the Darwin branch of the Makefile: `make check` with
+the same counts as Linux, 0 failures, sanitizers and fuzzing included, `.dylib` built, installed
+and linked against), **Windows Server 2025 with MSVC 19.52** (Visual Studio 2026, CMake, `ctest`
+3/3) and **with MinGW-w64 gcc 15.2** (CMake, `ctest` 3/3), and under MSYS2 gcc 16.2 (`make test`
+counts as on Linux). `make test` also ran in an alpine:3.20 container with gcc 13.2 and clang
+17.0.6 on musl. **32-bit and big-endian targets are UNTESTED.**
 
 Licence: none chosen by the project owner. No LICENSE file; `emt.pc` has no licence field.
 
@@ -24,6 +25,21 @@ Licence: none chosen by the project owner. No LICENSE file; `emt.pc` has no lice
 | CMake: configure, build with `-DEMT_SANITIZE=ON`, `ctest` | 3/3 tests passed; `cmake --install` layout inspected |
 | `make install DESTDIR=… PREFIX=/usr`, then `pkg-config --cflags --libs emt` | works |
 | Headers parsed as C++11 (`g++ -pedantic -Werror -fsyntax-only`) | OK |
+
+### On GitHub's hosted runners (`.github/workflows/os.yml`)
+
+| Runner image | Toolchain | What ran | Result |
+|---|---|---|---|
+| `ubuntu-24.04` 20261129.29 | gcc 13.3.0 | `make check`; CMake with `-DEMT_SANITIZE=ON` and `ctest` | as above, 0 failures; 3/3 |
+| `macos-26-arm64` 20261130.0538 (macOS 26.7.2) and `macos-15` Intel 20260824.0482 (macOS 15.7.9) | Apple clang 21.0.0 and 17.0.0, GNU make 3.81 | `make && make check` (Darwin branch: `libemt.0.dylib` with `-install_name`, `install_name_tool` for `test_shared`); `make install PREFIX=/tmp/...`, then a program compiled against the installed header and dylib | 831 111 checks, 216 twice, the same under ASan + UBSan, fuzz 3 000 000, 0 failures, no compiler diagnostics |
+| `windows-2025-vs2026` 20261129.326 | MSVC 19.52.37029 (Visual Studio 18 2026), CMake | `emt.dll` + `emt.lib` + tests; `ctest -C Release` | 3/3 (vectors, api, fuzz 1 000 000) |
+| same | MinGW-w64 gcc 15.2.0, CMake, MinGW Makefiles | `libemt.dll`, `libemt.a`, tests; `ctest` | 3/3 |
+| same | MSYS2 gcc 16.2.0 | `make` test targets | 831 111 checks and 216, 0 failures |
+
+Found on the Mac and fixed: `make install` with a different `PREFIX` from the earlier build
+installed a dylib whose install name still pointed at `/usr/local/lib`, so programs linked
+against it failed to load; `install` now resets the install name, and `emt.pc` is always
+regenerated.
 
 ### The vectors, by section
 
@@ -74,7 +90,8 @@ The adapter checks compare `emt_to_tm_utc` with glibc's `gmtime_r` on all 5 297 
 
 ## Not done / not verified
 
-- No build on any platform but the one above.
-- `emt_now` on Windows uses `timespec_get`; never compiled there.
+- No 32-bit or big-endian build.
+- MSVC builds warn (C4996, `strcpy`/`sscanf`/`fopen` in the tests only); `-Werror`-style
+  flags are applied to gcc and clang only.
 - No performance measurements.
 - Weekday names in templates are English only.

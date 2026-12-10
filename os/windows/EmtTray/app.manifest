@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- asInvoker: the tray clock itself never runs elevated. Only the short-lived
-     "EmtTray.exe --set <stamp>" child is started with the runas verb (UAC prompt). -->
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+  <!-- asInvoker: the tray clock itself never runs elevated. Only the short-lived child that
+       sets the clock (EmtTray.exe with the set option) is started with the runas verb (UAC).
+       No double hyphen may appear inside an XML comment: Windows refused to load an earlier
+       version of this manifest that had one ("side-by-side configuration is incorrect"). -->
   <assemblyIdentity version="0.1.0.0" name="EarthMetricTime.EmtTray" />
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>

@@ -1,0 +1,308 @@
+# Earth Metric Time: the C library and the operating-system integrations, run for real on
+# GitHub's hosted Linux, macOS and Windows virtual machines.
+#
+# These machines are thrown away after each job.  That is what makes it acceptable for the
+# "real clock set" steps below to CHANGE THE SYSTEM CLOCK, which nothing in this repository
+# ever does anywhere else.  Those steps run scripts that refuse to start unless
+# GITHUB_ACTIONS=true and EMT_ALLOW_CLOCK_SET=throwaway-vm.
+#
+# Each job follows the numbered "to build and test" script of the corresponding STATUS.md,
+# so a green job means those instructions work as written on that image.
+name: os
+
+on:
+  push:
+    branches: [ci-os, main]
+    paths:
+      - 'libs/c/**'
+      - 'os/**'
+      - 'SPEC.md'
+      - 'reference/**'
+      - 'vectors/**'
+      - '.github/workflows/os.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: os-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  linux:
+    name: Linux (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools and versions
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tmux gawk zsh fish fakeroot busybox-static >/dev/null
+          lsb_release -ds; uname -r; gcc --version | head -1; ldd --version | head -1
+          systemctl --version | head -1; bash --version | head -1; zsh --version; fish --version
+          tmux -V; node --version; python3 --version; cat /etc/timezone
+      - name: libemt - make check (vectors, sanitizers, fuzz)
+        run: make -C libs/c check
+      - name: libemt - CMake build and ctest
+        if: ${{ !cancelled() }}
+        run: |
+          cmake -S libs/c -B /tmp/emt-cmake -DEMT_SANITIZE=ON
+          cmake --build /tmp/emt-cmake -j4
+          ctest --test-dir /tmp/emt-cmake --output-on-failure
+      - name: emt - build and test suite
+        if: ${{ !cancelled() }}
+        run: make -C os/cli test
+      - name: LD_PRELOAD shim - real programs
+        if: ${{ !cancelled() }}
+        run: make -C os/linux/preload test
+      - name: Shell helpers, status bars, desktop static checks, install/uninstall
+        if: ${{ !cancelled() }}
+        run: |
+          make -C os/linux all
+          os/linux/tests/run-tests.sh
+      - name: Build the .deb and install it
+        if: ${{ !cancelled() }}
+        run: |
+          make -C os/linux deb
+          sudo dpkg -i os/linux/build/emt_0.1.0_amd64.deb
+          command -v emt; emt --version; emt; man -w emt
+          [ "$(emt -d 2026-12-10T12:48:57.6Z)" = "2026@346.534" ]
+      - name: Generated crontab lines under this machine's cron
+        if: ${{ !cancelled() }}
+        run: SETUP=runner sh os/linux/packaging/cron-in-container.sh
+      - name: Generated systemd timers as system units
+        if: ${{ !cancelled() }}
+        run: os/linux/ci/timer.sh
+      - name: REAL clock set (throw-away VM only) - sudo emt --set, read back, restore
+        if: ${{ !cancelled() }}
+        env:
+          EMT_ALLOW_CLOCK_SET: throwaway-vm
+        run: os/ci/clock-set.sh /usr/bin/emt
+      - name: Remove the package
+        if: ${{ !cancelled() }}
+        run: |
+          sudo dpkg -r emt
+          ! command -v emt
+
+  gnome:
+    name: GNOME Shell extension (headless shell, ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GNOME Shell
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq gnome-shell gnome-shell-extension-prefs dbus-user-session libglib2.0-bin >/dev/null
+          gnome-shell --version
+      - name: Build emt (to compare the panel reading with)
+        run: make -C os/cli && sudo make -C os/cli install PREFIX=/usr/local
+      - name: Load the extension in a headless GNOME Shell
+        run: dbus-run-session -- os/linux/ci/gnome.sh
+      - name: Shell log
+        if: ${{ always() }}
+        run: tail -60 /tmp/gnome-shell.log || true
+
+  plasma:
+    name: KDE Plasma 6 applet (Fedora container)
+    runs-on: ubuntu-24.04
+    container: fedora:42
+    timeout-minutes: 20
+    steps:
+      - name: Install Plasma 6 pieces
+        run: |
+          dnf install -y -q git plasma-workspace plasma-sdk kf6-kpackage qt6-qtdeclarative-devel dbus-daemon >/dev/null
+          cat /etc/fedora-release; rpm -q plasma-workspace qt6-qtbase
+      - uses: actions/checkout@v4
+      - name: Lint, install and load the applet
+        run: os/linux/ci/plasma.sh
+      - name: plasmoidviewer log
+        if: ${{ always() }}
+        run: cat /tmp/plasmoid.log || true
+
+  macos:
+    # Apple silicon is the main target; the Intel image adds x86_64 coverage and, on days when the
+    # arm64 pool is short of machines (twice on 2026-12-10), still gets the script run on a Mac.
+    name: macOS (${{ matrix.image }})
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prerequisites (os/macos/STATUS.md)
+        run: |
+          sw_vers; uname -m
+          cc --version && make --version | head -1 && python3 --version && bash --version | head -1
+          /bin/sh --version | head -1 || true; zsh --version
+      - name: "Step 2: the C library - make check (Darwin branch of the Makefile)"
+        run: |
+          make -C libs/c && make -C libs/c check; echo "exit $?"
+          ls -l libs/c/build/libemt.a libs/c/build/libemt.0.dylib libs/c/build/emt.pc
+          otool -L libs/c/build/test_shared | sed 's/^/   /'
+      - name: "Step 3: the tool - build with Apple clang, exact outputs"
+        if: ${{ !cancelled() }}
+        run: |
+          set -e
+          make -C os/cli; echo "exit $?"
+          E=os/cli/build/emt
+          $E --version; $E
+          t() { got=$("${@:2}"); if [ "$got" = "$1" ]; then echo "ok   $1"; else echo "FAIL got '$got' want '$1'"; exit 1; fi; }
+          t "emt 0.1.0 (libemt 0.1.0, specification 1.0-draft5)" $E --version
+          t "2026@346.534" $E -d 2026-12-10T12:48:57.6Z
+          t "2026-12-10T12:48:57Z" $E -I -d 2026@346.534
+          t "2026@368" $E -d 2027-01-01 -f date
+          t "five thirty-four E M T" $E -d 534emt --say
+          t "2026@346.596" $E add 2026@346.534 62.5md
+          t "2026-12-10T06:48:57-06:00" env TZ=America/Chicago $E -l -I -d 2026@346.534
+          $E cal | head -8
+          $E explain
+      - name: "Step 4: the tool's test suite"
+        if: ${{ !cancelled() }}
+        run: |
+          cd os/cli
+          EMT=build/emt tests/run-tests.sh 2>&1 | tee /tmp/emt-cli-test.txt | tail -40
+          echo "--- FAIL and SKIP lines"; grep -E '^(FAIL|SKIP)' /tmp/emt-cli-test.txt || true
+          tail -1 /tmp/emt-cli-test.txt | grep -q ' 0 failed'
+      - name: "Step 5: static tests with the real /bin/sh, plutil, the menu-bar plugin"
+        if: ${{ !cancelled() }}
+        run: |
+          set -e
+          sh os/macos/tests/run-tests.sh
+          plutil -lint os/macos/launchd/com.earthmetrictime.example-daily.plist
+          sh os/macos/xbar/emt.30s.sh
+          [ "$(sh os/macos/xbar/emt.30s.sh --stamp 1796906937)" = 2026@346.533 ] && echo plugin-ok
+          # the plugin's title agrees with the tool (allow one tick). Capture the whole output
+          # first: piping the plugin into head makes its later echo lines die of SIGPIPE.
+          title() { out=$(sh os/macos/xbar/emt.30s.sh); printf '%s\n' "$out" | sed -n '1s/ .*//p'; }
+          a=$(title); b=$(os/cli/build/emt -p 3); echo "plugin $a, emt $b"
+          [ "$a" = "$b" ] || [ "$(title)" = "$(os/cli/build/emt -p 3)" ]
+      - name: "Step 6: install and uninstall into a scratch prefix"
+        if: ${{ !cancelled() }}
+        run: |
+          set -e
+          make -C os/cli install PREFIX=/tmp/emt-prefix && make -C libs/c install PREFIX=/tmp/emt-prefix
+          find /tmp/emt-prefix \( -type f -o -type l \) | sort
+          MANPATH=/tmp/emt-prefix/share/man man emt | head -5
+          otool -L /tmp/emt-prefix/lib/libemt.0.dylib | sed -n 2p
+          # a program linked against the installed dylib, through pkg-config-style flags
+          printf '#include <emt.h>\n#include <stdio.h>\nint main(void){char b[EMT_BUFSIZE];emt_format_stamp(b,sizeof b,1796906937600000000LL,3);puts(b);return 0;}\n' > /tmp/t.c
+          cc /tmp/t.c -I/tmp/emt-prefix/include -L/tmp/emt-prefix/lib -lemt -o /tmp/t
+          otool -L /tmp/t | sed 's/^/   /'
+          got=$(/tmp/t); echo "program linked against the installed libemt prints: $got"; [ "$got" = "2026@346.534" ]
+          make -C os/cli uninstall PREFIX=/tmp/emt-prefix && make -C libs/c uninstall PREFIX=/tmp/emt-prefix
+          left=$(find /tmp/emt-prefix \( -type f -o -type l \)); echo "left after uninstall: '${left}'"; [ -z "$left" ]
+      - name: "Step 10: zsh prompt helper"
+        if: ${{ !cancelled() }}
+        run: |
+          zsh -fc 'source os/linux/shell/emt.zsh; a=$(emt_stamp 3); b=$(os/cli/build/emt -p 3); c=$(emt_stamp 3); echo $a $b; [[ $a == $b || $c == $b ]]'
+          zsh -fc 'source os/linux/shell/emt.zsh; emt_prompt_install; __emt_precmd; [[ $psvar[9] == *@* ]] && echo prompt-ok'
+          /bin/bash -c 'source os/linux/shell/emt.bash; echo "bash $BASH_VERSION: $(emt_stamp 3) vs $(os/cli/build/emt -p 3)"'
+      - name: "Step 8: launchd agent"
+        if: ${{ !cancelled() }}
+        run: os/macos/ci/launchd.sh "$PWD/os/cli/build/emt"
+      - name: "Step 9: Homebrew formula from a local tap"
+        if: ${{ !cancelled() }}
+        run: os/macos/ci/brew.sh
+      - name: "Step 7: REAL clock set (throw-away VM only) - sudo emt --set, read back, restore"
+        if: ${{ !cancelled() }}
+        env:
+          EMT_ALLOW_CLOCK_SET: throwaway-vm
+        run: os/ci/clock-set.sh "$PWD/os/cli/build/emt"
+
+  windows:
+    name: Windows (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prerequisites (os/windows/STATUS.md)
+        run: |
+          (Get-CimInstance Win32_OperatingSystem) | Select-Object Caption, Version, BuildNumber | Format-List
+          pwsh -v; powershell -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'; dotnet --version
+          Get-Module -ListAvailable Pester | Select-Object Name, Version, Path | Format-Table -AutoSize
+          powershell -NoProfile -Command 'Get-Module -ListAvailable Pester | Select-Object Name, Version | Format-Table -AutoSize'
+          (Get-TimeZone).Id
+      - name: "Step 2: module tests, PowerShell 7"
+        run: pwsh -NoProfile -File os\windows\tests\Invoke-Tests.ps1; exit $LASTEXITCODE
+      - name: "Step 3: module tests, Windows PowerShell 5.1"
+        if: ${{ !cancelled() }}
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File os\windows\tests\Invoke-Tests.ps1
+      - name: "Step 4: C# core tests"
+        if: ${{ !cancelled() }}
+        run: dotnet run --project os\windows\EmtCoreTest -- vectors\vectors.json; exit $LASTEXITCODE
+      - name: "Steps 5 and 6: build the tray app, command-line paths, start it"
+        if: ${{ !cancelled() }}
+        run: os\windows\ci\tray.ps1
+      - name: "Step 6: module by hand"
+        if: ${{ !cancelled() }}
+        run: |
+          Import-Module .\os\windows\EarthMetricTime -Force
+          Get-EmtDate | Format-List
+          ConvertTo-EmtStamp (Get-Date) -Precision 3
+          ConvertFrom-EmtDuration 62.5md
+          Get-EmtSpokenTime -Millidays 534
+          $r = Set-EmtDate 2026@346.534 -WhatIf; $r | Format-List
+          if ($r.Applied) { exit 1 }
+          if ("$(ConvertFrom-EmtDuration 62.5md)" -ne '01:30:00') { exit 1 }
+          if ((Get-EmtSpokenTime -Millidays 534) -ne 'five thirty-four E M T') { exit 1 }
+      - name: "Step 10: prompt"
+        if: ${{ !cancelled() }}
+        run: |
+          Import-Module .\os\windows\EarthMetricTime -Force
+          $before = (prompt)
+          Enable-EmtPrompt; $with = (prompt); Disable-EmtPrompt; $after = (prompt)
+          "before: $before"; "with:   $with"; "after:  $after"
+          if ($with -notmatch '^\[@\d{3}\.\d{3}\] ') { exit 1 }
+          if ($after -ne $before) { exit 1 }
+      - name: "Step 9: Task Scheduler"
+        if: ${{ !cancelled() }}
+        run: os\windows\ci\tasks.ps1
+      - name: "Step 9 again under Windows PowerShell 5.1 (trigger only)"
+        if: ${{ !cancelled() }}
+        shell: powershell
+        run: |
+          Import-Module .\os\windows\EarthMetricTime -Force
+          $t = New-EmtScheduledTaskTrigger 250emt
+          $t.StartBoundary
+          ConvertTo-EmtStamp (Get-Date) -Precision 3
+          if ("$($t.StartBoundary)" -notmatch 'T06:00:00(\.0+)?Z$') { exit 1 }
+      - name: libemt with MSVC (CMake, ctest)
+        if: ${{ !cancelled() }}
+        run: |
+          cmake -S libs/c -B build-msvc
+          cmake --build build-msvc --config Release
+          ctest --test-dir build-msvc -C Release --output-on-failure
+          Get-ChildItem build-msvc\Release\emt.* | Select-Object Name, Length
+      - name: libemt with MinGW gcc (CMake, ctest)
+        if: ${{ !cancelled() }}
+        run: |
+          gcc --version | Select-Object -First 1
+          cmake -S libs/c -B build-mingw -G "MinGW Makefiles" -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-mingw
+          ctest --test-dir build-mingw --output-on-failure
+      - name: emt (the POSIX tool) under MSYS2, exploratory
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        shell: cmd
+        env:
+          MSYSTEM: MSYS
+          CHERE_INVOKING: 1
+        run: C:\msys64\usr\bin\bash.exe -lc "pacman -S --noconfirm --needed gcc make python >/dev/null 2>&1; gcc --version | head -1; uname -a; make -C libs/c build/test_vectors build/test_api build/vectors.txt && libs/c/build/test_vectors libs/c/build/vectors.txt | tail -3 && libs/c/build/test_api && make -C os/cli && os/cli/build/emt --version && os/cli/build/emt && (cd os/cli && EMT=build/emt EMT_SKIP_SLOW=1 tests/run-tests.sh | tail -15)"
+      - name: "Steps 7 and 8: REAL clock set (throw-away VM only) - Set-EmtDate, read back, restore"
+        if: ${{ !cancelled() }}
+        env:
+          EMT_ALLOW_CLOCK_SET: throwaway-vm
+        run: os\windows\ci\clock-set.ps1 -TrayExe $env:TRAY_EXE

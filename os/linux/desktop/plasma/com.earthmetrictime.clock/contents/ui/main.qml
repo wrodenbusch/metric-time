@@ -1,7 +1,7 @@
 // Earth Metric Time - KDE Plasma 6 applet.
 //
-// UNTESTED: written against the documented Plasma 6 applet API (PlasmoidItem) on a
-// machine without Plasma.  See ../../../../STATUS.md.
+// Written against the documented Plasma 6 applet API (PlasmoidItem). qmllint-clean of errors and
+// loaded in plasmoidviewer (Plasma 6.6) on CI; never placed on a real panel. See ../../../../STATUS.md.
 //
 // On a panel it shows the stamp (or the short stamp, or the time alone); clicking it
 // opens a small popup with the fields.  Put it next to the Digital Clock, or remove the

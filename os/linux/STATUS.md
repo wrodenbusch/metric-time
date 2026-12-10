@@ -1,15 +1,20 @@
 # STATUS: os/linux
 
-Verified on Linux x86-64 (Ubuntu 24.04, gcc 13.3.0, glibc 2.39, systemd 255, bash 5.2,
-tmux 3.4, node 22, GNU coreutils 9.4) on 2026-12-10. zsh 5.9 and fish 3.7.0 pieces were run in an
-`ubuntu:24.04` container. **The GNOME Shell extension and the KDE Plasma applet are UNTESTED**:
-neither desktop exists on the build machine and neither has ever loaded this code.
+Verified on Linux x86-64 (Ubuntu 24.04, gcc 13.3.0, glibc 2.39, systemd 255) both on the
+development machine and on GitHub's hosted `ubuntu-24.04` runner (image 20261129.29, kernel
+7.0.0-aws), where everything below also ran, plus what the development machine could not do:
+**the system clock was really set from a stamp** with `sudo emt --set`, read back with `emt` and
+`date -u`, and restored (see "On GitHub's runners"). **The GNOME Shell extension loaded and ran
+in a real GNOME Shell 46** (headless, ubuntu-24.04) and **the Plasma applet loaded in Plasma 6.6**
+(`plasmoidviewer`, Fedora 42 container); neither has been seen on a physical screen by a person.
+The waybar/polybar/i3 snippets remain untested in the bars themselves.
 
 Licence: none chosen by the project owner. No LICENSE file. The Plasma `metadata.json` needs a
 licence field and says `LicenseRef-Proprietary`; the `.deb` has no copyright file and its
 description says no licence has been chosen.
 
-Nothing here has ever set a system clock (see `../cli/STATUS.md`).
+Nothing has set the development machine's clock; the real clock set ran only on throw-away CI
+virtual machines (`../ci/clock-set.sh`, which refuses to run anywhere else).
 
 ## `make test` (exit 0)
 
@@ -39,15 +44,30 @@ Nothing here has ever set a system clock (see `../cli/STATUS.md`).
 | `emt-bar` | verified | output of every mode; waybar lines are valid JSON; ticks on the 0.864 s grid; exits when its reader leaves; i3status wrapper on recorded input in both formats |
 | tmux status line | verified | a real tmux client on a pseudo-terminal drew the stamp via `statusbar/tmux.conf` |
 | waybar, polybar, i3blocks, i3bar | **UNTESTED in the bars themselves** | none installed; `waybar.jsonc` parses as JSON once comments are stripped |
-| GNOME Shell extension | **UNTESTED** | static only: `metadata.json` valid; schema compiles with `glib-compile-schemas --strict`; schema keys match the code; `extension.js`/`prefs.js`/`emt.js` parse as ES modules (`node --check`); imports from `./emt.js` exist. It was written from memory of the GNOME 45–48 extension API (ES modules, `Extension`/`ExtensionPreferences`, `Adw.SpinRow`), not against installed headers or current documentation. It uses the private `dateMenu._clockDisplay`, with a fallback. GNOME 49 and later are not listed in `shell-version`. |
-| KDE Plasma applet | **UNTESTED** | static only: `metadata.json` valid; config XML well-formed and consistent with the QML; every `Emt.*` function the QML calls exists. **The QML itself was not parsed by any tool** (no `qmllint` here). Written from memory of the Plasma 6 `PlasmoidItem` API. |
+| GNOME Shell extension | **ran in GNOME Shell 46.0** (headless, ubuntu-24.04 runner) | `ci/gnome.sh`: schema compiles; `gnome-shell --headless` started; the extension reached state ACTIVE; in augment mode a label in the panel's clock box showed the present stamp and ticked; replace mode hid the stock clock text; a settings change altered the reading live; disable restored the clock and removed the label; re-enable worked; no JS error from the extension in the shell log (12/12). Not seen on a real display by a person; the preferences window (`prefs.js`, `Adw.SpinRow`) was not opened; GNOME 47-49 not tried. It uses the private `dateMenu._clockDisplay`, with a fallback. |
+| KDE Plasma applet | **loaded in Plasma 6.6.4** (Qt 6.10.2, Fedora 42 container on the ubuntu-24.04 runner) | `ci/plasma.sh`: `qmllint` on all three QML files: no errors (warnings: unqualified access to `root`/`cfg_form`, one unused import); `kpackagetool6` installs, lists and removes it; `plasmoidviewer -a com.earthmetrictime.clock` (offscreen) kept running with the applet for 20 s and logged no QML error naming the applet's files. Not placed on a real panel; the configuration page and the clock's visual output were not inspected. |
 | desktop JS core | verified | `desktop/js/emt-core.js` in node on all 6 576 vector instants (floored to the millisecond) and 863 years, 120 103 checks; both packaged copies are byte-identical to it (GNOME's plus an export line) |
 | `make install` / `uninstall` | verified | into a `DESTDIR`: 16 expected files present, binary runs, uninstall leaves no file |
 | `.deb` | verified | built with `dpkg-deb`; in an `ubuntu:24.04` container: `dpkg -i`, tool, man page, shim, completions, `dpkg -r` leaves nothing. Not lintian-clean and not a Debian source package. **arm64:** `make deb-arm64` cross-compiles the package in a container (gcc-aarch64-linux-gnu); the binaries are verified to be AArch64 ELF files needing at most GLIBC_2.38, and the package metadata is right, but it has **never been installed or run** (no arm64 machine or emulation here). To check it on an arm64 Debian/Ubuntu 24.04 machine: `sudo dpkg -i emt_0.1.0_arm64.deb && emt -d 2026-12-10T12:48:57.6Z` (expect `2026@346.534`), then `make -C os/cli test` from a checkout. |
 
-## Commands to check the untested desktop pieces
+## On GitHub's runners (workflow `.github/workflows/os.yml`, job "Linux (ubuntu-24.04)")
 
-GNOME (45–48), as a user in a GNOME session:
+Image `ubuntu-24.04` 20261129.29: Ubuntu 24.04.5, kernel 7.0.0-1018-aws, gcc 13.3.0, glibc 2.39,
+systemd 255.4, bash 5.2.21, zsh 5.9, fish 3.7.0, tmux 3.4, chrony as the time service. Every
+suite in the table above ran there with the same counts (libemt 831 111 + 216 + 216, `emt` 497,
+preload 400 082 + 49, `tests/run-tests.sh` 59 with 0 skipped). In addition:
+
+| What | Result |
+|---|---|
+| `.deb` | built, `dpkg -i` on the runner itself, tool and man page found, `dpkg -r` removes it |
+| `emt cron` lines in the runner's own crontab | Ubuntu cron 3.0pl1-184ubuntu2, zone UTC: daily sub-minute job fired 2 ms after its instant, the `emt is`-guarded week-year job 1 ms after, the other-day job did not fire, `%` survived (4/4) |
+| `emt timer` units as **system** units | `systemd-analyze verify` passes; a daily timer and a day-of-week-year timer fired 10 and 13 ms after the instant; the timer for another day did not fire (`ci/timer.sh`) |
+| **real clock set** (`../ci/clock-set.sh`) | chrony stopped and `timedatectl set-ntp false`; unprivileged `emt --set` fails with EPERM and changes nothing; `--dry-run` changes nothing; `sudo emt --set <stamp 3 md ahead>` stepped the clock by +259.02 s (measured against the monotonic clock), `emt` read the target back 1 ms after, `date -u` agreed; the step held for 5 s; `sudo emt -s <time alone>` kept the date and stepped again; restored from the monotonic clock to within 17 ms (1 ms since the restore became a relative `emt --set=-<offset>d`); chrony restarted |
+| GNOME Shell extension, Plasma applet | see the table above |
+
+## Commands to check the desktop pieces on a real desktop
+
+GNOME (45–48; 46 is what CI loaded), as a user in a GNOME session:
 
     cp -r desktop/gnome-shell/emt-clock@earthmetrictime.com ~/.local/share/gnome-shell/extensions/
     glib-compile-schemas ~/.local/share/gnome-shell/extensions/emt-clock@earthmetrictime.com/schemas

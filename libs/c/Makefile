@@ -117,6 +117,11 @@ install: all
 	install -m 755 $(B)/$(SHLIB) $(DESTDIR)$(LIBDIR)/
 ifneq ($(UNAME_S),Darwin)
 	ln -sf $(SHLIB) $(DESTDIR)$(LIBDIR)/$(SHSONAME)
+else
+	# the install name is baked in at link time from the PREFIX of that build; set it to where
+	# the library is being installed now (found on a real Mac: make check, then make install
+	# PREFIX=elsewhere, gave a dylib that programs looked for in /usr/local/lib)
+	install_name_tool -id $(LIBDIR)/$(SHLIB) $(DESTDIR)$(LIBDIR)/$(SHLIB)
 endif
 	ln -sf $(SHLIB) $(DESTDIR)$(LIBDIR)/$(SHLINK)
 	install -m 644 $(B)/emt.pc $(DESTDIR)$(LIBDIR)/pkgconfig/
@@ -129,4 +134,5 @@ uninstall:
 clean:
 	rm -rf $(B)
 
-.PHONY: all test test-asan fuzz check install uninstall clean
+# emt.pc is always regenerated: it records PREFIX, which may differ between make and make install
+.PHONY: all test test-asan fuzz check install uninstall clean $(B)/emt.pc

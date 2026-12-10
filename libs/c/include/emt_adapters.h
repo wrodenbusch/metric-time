@@ -44,7 +44,7 @@ int emt_from_tm_utc(const struct tm *tm, int64_t *unix_ns);
 /* Like gmtime_r(): fills every standard field; tm_isdst = 0. */
 int emt_to_tm_utc(int64_t unix_ns, struct tm *tm);
 
-/* The current instant from CLOCK_REALTIME (timespec_get/time() where that is missing). */
+/* The current instant: CLOCK_REALTIME, or GetSystemTimeAsFileTime on Windows (100 ns). */
 int emt_now(int64_t *unix_ns);
 
 #ifdef __cplusplus

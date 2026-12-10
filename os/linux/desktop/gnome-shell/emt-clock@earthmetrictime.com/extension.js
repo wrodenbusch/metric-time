@@ -1,7 +1,7 @@
 // Earth Metric Time Clock - GNOME Shell extension (GNOME 45+, ES modules).
 //
-// UNTESTED: written against the documented extension API (gjs.guide, GNOME 45-48)
-// on a machine without GNOME Shell.  See ../../STATUS.md.
+// Written against the documented extension API (gjs.guide, GNOME 45-48). Loaded, enabled,
+// switched between modes and disabled in a headless GNOME Shell 46 on CI; see ../../STATUS.md.
 //
 // It adds one St.Label to the top bar, beside the stock clock label ("augment") or
 // in place of it ("replace"), and redraws it exactly when its last digit changes.

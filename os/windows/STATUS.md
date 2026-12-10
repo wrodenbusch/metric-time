@@ -1,16 +1,59 @@
 # STATUS: os/windows
 
-**UNTESTED ON WINDOWS.** No Windows machine was available. Everything below marked "verified" was
-run on Linux in official Docker images on 2026-12-10, against specification draft 5
-(`vectors/vectors.json` `spec_version` `1.0-draft5`); everything marked UNTESTED has never executed.
-The section "To build and test on Windows" is the script for whoever (or whichever agent) gets a
-Windows machine: it has itself never been followed, so treat a step that does not behave as
-written as a finding, not as your mistake.
+**Ran on Windows** (GitHub's hosted `windows-2025-vs2026` runner, Windows Server 2025 build
+26100, image 20261129.326, on 2026-12-10). The PowerShell module passed its Pester suite under
+PowerShell 7.6 and under Windows PowerShell 5.1 (39 passed, 1 skipped by design, each), the tray
+app's C# core passed 212 686 checks, the tray app started and created its notification icon,
+**`Set-EmtDate` really set the system clock** from a stamp, as did the tray app's own
+elevated `--set` path, and both were read back with `Get-EmtDate` and `Get-Date` and restored.
+Weekly Task Scheduler triggers were wrong (Task Scheduler takes the day of week in local time)
+and are fixed. Never done: the tray app's menu, dialog, icon rendering and UAC prompt by a person
+at a screen, and anything on Windows 10/11 desktop editions or on ARM64.
 
 Licence: none chosen by the project owner. No LICENSE file; the module manifest has no `LicenseUri`
 and its `Copyright` says so; the `.csproj` has no licence expression.
 
-## Verified here
+## Ran on Windows (GitHub-hosted runner, workflow `.github/workflows/os.yml`, job "Windows")
+
+Machine: `windows-2025-vs2026` image 20261129.326: Windows Server 2025 Datacenter 10.0.26100,
+PowerShell 7.6.10, Windows PowerShell 5.1.26100, .NET SDK 11.0.100 (Desktop Runtime 8.0.34
+present), Pester 5.9.0 and 3.4.0 preinstalled, time zone UTC, elevated. The steps of "To build
+and test on Windows" below, as automated by the workflow and `ci/*.ps1`:
+
+| Step | Result |
+|---|---|
+| 2. Pester, PowerShell 7.6 | **passed 39, failed 0, skipped 1** (the off-Windows refusal test), all `vectors:` counts as listed, 78 s |
+| 3. Pester, Windows PowerShell 5.1 | **passed 39, failed 0, skipped 1**; the `JavaScriptSerializer` loading branch works; 583 s (5.1 is about 7 times slower) |
+| 4. C# core | **212 686 checks, 0 failures** |
+| 5. tray app build | `dotnet publish` (SDK 11, `net8.0-windows`) succeeded with warnings as errors |
+| 6. tray command line | `--dry-run` exit 0 and the documented SYSTEMTIME text (readable through `-RedirectStandardOutput`); bad stamp exit 3; unknown option exit 2. Exit 4 (not elevated) not tried: the runner is always elevated |
+| 6. tray started | still running after 8 s, 46 MB, responding; its diagnostic line (`EMT_TRAY_DIAG`): notification icon visible, tooltip `2026@346.672  (week 49, weekday 3)`, 11 menu items |
+| 6. module by hand | `Get-EmtDate`, `ConvertTo-EmtStamp`, `ConvertFrom-EmtDuration 62.5md` = `01:30:00`, `Get-EmtSpokenTime`, `Set-EmtDate -WhatIf` (Applied False) |
+| 7-8. **real clock set** (`ci/clock-set.ps1`) | `w32time` stopped; `-WhatIf` moved nothing; `Set-EmtDate <stamp one milliday ahead>` returned Applied True, `Get-EmtDate` read the target back 5 ms after it, the step measured against a monotonic stopwatch was 86.03 s; it held for 5 s; a time alone stepped another 85.66 s; `EmtTray.exe --set <stamp> --quiet` (`SetSystemTime`) exit 0, stepped 86.25 s; restored with `Set-Date` from the stopwatch to within 2 ms; `w32time` restarted |
+| 9. Task Scheduler | daily trigger: `StartBoundary` `...T06:00:00Z`, `NextRunTime` = 250emt; weekly EMT weekday 0 from the Pacific zone (100emt) and from Tokyo (900emt): both run on EMT weekday 0 at the right time **after the fix below**; a real task fired 0.7 s from its requested instant (Task Scheduler works in whole seconds). The same trigger built under 5.1 |
+| 10. prompt | `Enable-EmtPrompt` gives `[@346.nnn] PS ...>`, `Disable-EmtPrompt` restores the previous prompt exactly |
+| libemt | MSVC 19.52 and MinGW gcc 15.2 via CMake, `ctest` 3/3 each (see `libs/c/STATUS.md`) |
+| `emt` (the POSIX tool) | built and its suite ran under MSYS2 (139 passed, 0 failed, 3 skipped); it is not built with MSVC: it uses `getopt_long`, `fork`/`exec`, `poll` and `clock_settime`, and on Windows the module and tray app are the native tools |
+
+Found by running, and fixed:
+
+- **The tray app did not start at all**: "the application has failed to start because its
+  side-by-side configuration is incorrect". `app.manifest` had `--` inside an XML comment, which
+  is not well-formed XML; the compiler embedded it without complaint and Windows refused it.
+- **Weekly triggers ran on the wrong day** away from UTC: Task Scheduler applies `DaysOfWeek` to
+  the LOCAL date of the trigger instant even when `StartBoundary` is in UTC. EMT weekday 0 at
+  100emt from the Pacific zone ran on EMT weekday 1. `New-EmtScheduledTaskTrigger -Weekday` now
+  passes the local weekday of the next run. If daylight saving later moves that instant across
+  local midnight, re-create the trigger.
+
+Observed on both runs: right after the restore, restarting Windows Time let its Hyper-V
+provider ("VM IC Time Synchronization Provider") move the clock back by exactly the size of the
+test's first step (about 86 s), apparently from a stale sample, while `w32tm /resync /force`
+answered "no time data was available". Thirty seconds later the provider had put the clock back
+to within 1 ms of true time. A physical machine syncing from the internet does not use this
+provider.
+
+## Verified on Linux before any Windows machine was available
 
 ### PowerShell module logic (PowerShell 7.4.2 on Linux, Pester 6.3.0)
 
@@ -76,24 +119,20 @@ against the real WinForms and Win32 interop surface. It proves nothing about beh
 Docker note: run as an arbitrary uid, the SDK dies on a named mutex (`NuGet-Migrations`);
 `dotnet-in-docker.sh` works around that by creating the first-run sentinel files itself.
 
-## UNTESTED (never executed anywhere)
+## Never executed
 
-- The module under **Windows PowerShell 5.1** and under PowerShell 7 **on Windows**, including the
-  new `ConvertFrom-EmtDuration` and `Get-EmtSpokenTime`.
-- `Set-EmtDate` without `-WhatIf`: the call to `Set-Date`, the elevation requirement, the
-  interaction with the Windows Time service.
-- `New-EmtScheduledTaskTrigger`: the `New-ScheduledTaskTrigger` call and the assignment of a UTC
-  (`Z`) `StartBoundary` to the returned CIM object. In particular, for `-Weekday` it is **not
-  confirmed** that Task Scheduler evaluates `DaysOfWeek` in UTC when the boundary is UTC; near
-  midnight UTC a weekly task could land on the neighbouring day. Daily triggers have no such doubt.
-- `Enable-EmtPrompt` together with other prompt customisers (oh-my-posh, posh-git).
-- `EmtTray.exe` at run time, all of it: icon rendering and DPI, tooltip, menu, clipboard, the
-  "Set clock..." dialog, the `runas`/UAC relaunch, `SetSystemTime`, the exit codes, console
-  output via `AttachConsole`, the HKCU autostart toggle.
+- The tray app driven by a person: icon legibility and DPI scaling, the right-click menu, the
+  clipboard items, the "Set clock..." dialog, the UAC prompt and its "No" path, the balloons,
+  the "Start with Windows" registry toggle.
+- `Set-EmtDate` without elevation (the runner is always elevated), and the tray's exit code 4.
+- `Enable-EmtPrompt` together with oh-my-posh or posh-git.
+- Windows 10/11 desktop editions, ARM64, and a machine that syncs time from the internet rather
+  than from a Hyper-V host.
 
 ## To build and test on Windows
 
-Never followed on a real machine. Expected outputs are what the code should do, not what was seen.
+Followed, automated, on GitHub's Windows Server 2025 runner (results above); the steps that need a
+person at a screen (the tray menu and dialog, UAC) have still never been followed.
 Run everything from the repository root unless a step says otherwise. Steps 1-6 change nothing on
 the machine. Steps 7-9 change the system clock or register a scheduled task and say how to undo it.
 
@@ -129,10 +168,9 @@ not exist", which only applies off Windows. Lines beginning `vectors:` must show
 
     powershell -NoProfile -ExecutionPolicy Bypass -File os\windows\tests\Invoke-Tests.ps1; $LASTEXITCODE
 
-Same expected line. This is the least certain step: 5.1 has never run this module or these tests.
-Known in advance: 5.1's `ConvertFrom-Json` refuses input over 2 MB and the vector file is about
+Same expected line (seen on Windows Server 2025; it takes about ten minutes under 5.1). Background: 5.1's `ConvertFrom-Json` refuses input over 2 MB and the vector file is about
 4 MB, so under 5.1 the tests load it with `JavaScriptSerializer` instead (a branch in `BeforeAll`
-that has never executed). If the failures are all in loading or reading the vectors, that branch is
+that ran fine on the runner). If the failures are all in loading or reading the vectors, that branch is
 the suspect, not the module: check the module by hand with
 `Import-Module .\os\windows\EarthMetricTime; ConvertFrom-EmtStamp 2026@346.534 -AsUnixNanoseconds`
 (expected `1796906937600000000`). Other possible trouble: `[bigint]` comparisons and the tests' use
@@ -253,7 +291,8 @@ Any PowerShell on Windows; registering a task for the current user needs no elev
     (Get-ScheduledTask 'EMT test daily').Triggers[0].StartBoundary     # still ends in Z?
     Unregister-ScheduledTask -TaskName 'EMT test daily' -Confirm:$false
 
-**The open question: is a weekly trigger's day of week evaluated in UTC?** Pick an EMT time whose
+**Weekly triggers.** Task Scheduler evaluates `DaysOfWeek` on the LOCAL date (answered on the
+runner; the helper now passes the local weekday). To see it, pick an EMT time whose
 UTC date differs from the local date: west of Greenwich (the Americas) use `100emt` (02:24 UTC, the
 previous evening locally); east of Greenwich use `900emt` (21:36 UTC, the next morning locally for
 UTC+3 and beyond). If the machine is on UTC, change its time zone for this test or the test shows
@@ -264,13 +303,12 @@ nothing. Then:
     Register-ScheduledTask -TaskName 'EMT test weekly' -Trigger $t -Action $a | Out-Null
     $next = (Get-ScheduledTaskInfo -TaskName 'EMT test weekly').NextRunTime
     $next; $next.ToUniversalTime()
-    (Get-EmtDate $next).Weekday                                  # 0 if Task Scheduler used UTC
+    (Get-EmtDate $next).Weekday                                  # 0
     ConvertTo-EmtStamp $next -Form Time                          # 100emt
     Unregister-ScheduledTask -TaskName 'EMT test weekly' -Confirm:$false
 
-If `Weekday` is 0, the helper is right. If it is 6 or 1, Task Scheduler applied `DaysOfWeek` to the
-local date and `New-EmtScheduledTaskTrigger -Weekday` must pass the local day of week instead:
-report which. To see a task actually fire, register a daily one for two millidays ahead
+`$t.DaysOfWeek` names the local weekday (Sunday for this example in the Americas). If `Weekday`
+is not 0, report it with the time zone. To see a task actually fire, register a daily one for two millidays ahead
 (`New-EmtScheduledTaskTrigger (ConvertTo-EmtStamp -UnixNanoseconds ((Get-EmtDate).UnixNanoseconds + 172800000000) -Form Time)`),
 wait three minutes, and look at `%TEMP%\emt-task.txt`.
 

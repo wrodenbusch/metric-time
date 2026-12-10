@@ -10,7 +10,7 @@ BeforeAll {
     } else {
         # Windows PowerShell 5.1: ConvertFrom-Json refuses input over 2 MB (the file is about 4 MB).
         # Use the serializer underneath it with the limit lifted. It yields dictionaries and arrays,
-        # whose keys PowerShell reads with the same dot syntax. UNTESTED: 5.1 exists only on Windows.
+        # whose keys PowerShell reads with the same dot syntax. Ran under 5.1.26100 on Windows Server 2025.
         Add-Type -AssemblyName System.Web.Extensions
         $js = New-Object System.Web.Script.Serialization.JavaScriptSerializer
         $js.MaxJsonLength = [int]::MaxValue

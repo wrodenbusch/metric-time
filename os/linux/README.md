@@ -8,7 +8,7 @@ Everything needed to live on the decimal clock on a Linux machine, from one `mak
 | Schedulers | systemd timers and crontab lines from "every day at 250emt"; `emt at` | `emt timer`, `emt cron`, [`systemd/`](systemd) |
 | Shell | the stamp in your prompt (pure bash/zsh arithmetic), `els`, `emtrun` | [`shell/`](shell) |
 | Status bars | waybar, polybar, i3blocks, i3status, tmux | [`statusbar/`](statusbar) |
-| Desktops | GNOME Shell extension, KDE Plasma applet (**both untested**) | [`desktop/`](desktop) |
+| Desktops | GNOME Shell extension, KDE Plasma applet (loaded in GNOME Shell 46 and Plasma 6.6 on CI, not yet used on a real desktop) | [`desktop/`](desktop) |
 | LD_PRELOAD shim | unmodified programs print stamps | [`preload/`](preload) |
 | Packaging | `make install`/`uninstall` with `PREFIX`/`DESTDIR`; a `.deb` | this directory |
 
@@ -90,7 +90,7 @@ changes (every 86.4 s at three digits), so nothing polls. Snippets to paste are 
 [`statusbar/`](statusbar): `waybar.jsonc`, `polybar.ini`, `i3blocks.conf`, `i3status.md`,
 `tmux.conf`. Remove the snippet to undo.
 
-## 6. Desktop clocks (untested)
+## 6. Desktop clocks (loaded on CI, not yet used on a real desktop)
 
     # GNOME 45-48, for your user
     cp -r desktop/gnome-shell/emt-clock@earthmetrictime.com ~/.local/share/gnome-shell/extensions/
