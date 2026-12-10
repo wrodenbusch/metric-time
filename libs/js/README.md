@@ -5,7 +5,7 @@ Earth: `2026@346.534` is week-year 2026, day 346, 53.4 % of the UTC day elapsed.
 converts between that and `Date`, `Temporal`, Luxon, date-fns, Day.js and Moment, and ships a
 ticking `<emt-clock>` element.
 
-Written in TypeScript, zero runtime dependencies, ESM + CommonJS + a 17 kB single-file browser
+Written in TypeScript, zero runtime dependencies, ESM + CommonJS + an 18 kB single-file browser
 build. Specification: <https://earthmetrictime.com>.
 
 ## Install
