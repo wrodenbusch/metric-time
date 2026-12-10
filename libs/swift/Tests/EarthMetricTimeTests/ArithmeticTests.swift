@@ -114,7 +114,7 @@ final class ArithmeticTests: XCTestCase {
         XCTAssertEqual(try EMTDuration(nanosecondsString: "0"), .zero)
     }
 
-    func testDurations() {
+    func testDurations() throws {
         XCTAssertEqual(EMTDuration.millidays(62).formatted(.millidays, precision: 1), "62.0md")
         XCTAssertEqual(EMTDuration(nanoseconds: 5_400_000_000_000).formatted(.days, precision: 4), "0.0625d")
         XCTAssertEqual(EMTDuration(nanoseconds: 5_400_000_000_000).formatted(.millidays, precision: 1), "62.5md")
@@ -124,12 +124,27 @@ final class ArithmeticTests: XCTestCase {
         XCTAssertEqual(EMTDuration.days(-3).formatted(.days, precision: 0), "-3d")
         XCTAssertEqual(EMTDuration.days(1).formatted(.days, precision: 18), "1.000000000000000000d")
         XCTAssertEqual(EMTDuration.days(4_000_000_000_000).formatted(.microdays, precision: 12), "4000000000000000000.000000000000ud")
+        // 18 fraction digits in every unit, like the reference (regression: md stopped at 15, ud at 12).
+        XCTAssertEqual(EMTDuration.Unit.allCases.map(\.maxPrecision), [18, 18, 18])
+        XCTAssertEqual(EMTDuration(nanoseconds: 1).formatted(.millidays, precision: 16), "0.0000000000115740md")
+        XCTAssertEqual(EMTDuration(nanoseconds: 1).formatted(.microdays, precision: 18), "0.000000011574074074ud")
+        XCTAssertEqual(EMTDuration(nanoseconds: -1).formatted(.millidays, precision: 18), "-0.000000000011574074md")
+        XCTAssertEqual(EMTDuration(nanoseconds: Int64.max).formatted(.microdays, precision: 18), "106751991167.300645914351851851ud")
+        XCTAssertEqual(EMTDuration(nanoseconds: Int64.min).formatted(.days, precision: 18), "-106751.991167300645925925d")
+        XCTAssertEqual(EMTDuration.days(4_000_000_000_000).formatted(.microdays, precision: 18), "4000000000000000000.000000000000000000ud")
         XCTAssertEqual(EMTDuration.millidays(-1500), .days(-1) - .millidays(500))
         XCTAssertEqual(EMTDuration.millidays(-1500).magnitude, .millidays(1500))
         XCTAssertEqual(-EMTDuration.microdays(1), .microdays(-1))
         XCTAssertEqual(EMTDuration.weeks(1), .days(7))
         XCTAssertEqual(EMTDuration.millidays(1).nanoseconds, 86_400_000_000)
         XCTAssertNil(EMTDuration.days(200_000).nanoseconds)
+        // Negative durations within a day of Int64.min still fit (regression: they gave nil).
+        XCTAssertEqual(try EMTDuration(parsing: "-106751.991d").nanoseconds, -9_223_372_022_400_000_000)
+        XCTAssertEqual(EMTDuration(nanoseconds: Int64.min).nanoseconds, Int64.min)
+        XCTAssertEqual(EMTDuration(nanoseconds: Int64.min + 1).nanoseconds, Int64.min + 1)
+        XCTAssertEqual(EMTDuration(nanoseconds: Int64.max).nanoseconds, Int64.max)
+        XCTAssertNil((EMTDuration(nanoseconds: Int64.min) - EMTDuration(nanoseconds: 1)).nanoseconds)
+        XCTAssertNil((EMTDuration(nanoseconds: Int64.max) + EMTDuration(nanoseconds: 1)).nanoseconds)
         XCTAssertEqual(EMTDuration.days(200_000).nanosecondsString, "17280000000000000000")
         XCTAssertTrue(EMTDuration.microdays(-1) < .zero && .zero < EMTDuration.microdays(1))
         XCTAssertEqual([EMTDuration.days(1), .millidays(1), .zero].sorted(), [.zero, .millidays(1), .days(1)])

@@ -27,10 +27,10 @@ public object EmtDuration {
     }
 
     internal fun formatParts(negative: Boolean, days: Long, remAbs: Long, unit: EmtUnit, precision: Int): String {
-        if (precision < 0 || precision > MAX_FRACTION_DIGITS - unit.zeros) {
-            throw EmtRangeException("precision must be 0..${MAX_FRACTION_DIGITS - unit.zeros}")
+        if (precision < 0 || precision > MAX_FRACTION_DIGITS) {
+            throw EmtRangeException("precision must be 0..$MAX_FRACTION_DIGITS")
         }
-        val all = days.toString() + Decimal.fracDigits(remAbs, unit.zeros + precision)
+        val all = days.toString() + Decimal.digitsOfDay(remAbs, unit.zeros + precision)
         val whole = all.substring(0, all.length - precision).trimStart('0').ifEmpty { "0" }
         val frac = all.substring(all.length - precision)
         val isZero = all.all { it == '0' }
@@ -85,8 +85,13 @@ public class EmtSpan private constructor(
     public fun toNanosOrNull(): Long? {
         if (days > Long.MAX_VALUE / NS_PER_DAY) return null
         val base = days * NS_PER_DAY
+        // A negative magnitude may reach 2^63 (Long.MIN_VALUE), one more than the positive limit.
+        if (isNegative) {
+            if (nanosOfDay - 1 > Long.MAX_VALUE - base) return null
+            return -base - nanosOfDay
+        }
         if (nanosOfDay > Long.MAX_VALUE - base) return null
-        return if (isNegative) -(base + nanosOfDay) else base + nanosOfDay
+        return base + nanosOfDay
     }
 
     /** Signed nanoseconds. Throws [EmtRangeException] beyond the 64-bit span. */

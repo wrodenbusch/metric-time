@@ -61,6 +61,7 @@ void put_shell_quoted(FILE *fp, const char *s);
 
 /* "+12.345 s" from nanoseconds, by integer arithmetic (truncated to the millisecond) */
 const char *fmt_seconds(char *buf, size_t size, int64_t ns);
+const char *fmt_unix_seconds(char *buf, size_t size, emt_wide_t t, int digits);
 
 /* The shortest time alone / stamp that parses back to exactly this value (3..18 digits). */
 const char *exact_time(char *buf, size_t size, int64_t ns_of_day);

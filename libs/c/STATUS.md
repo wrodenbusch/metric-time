@@ -18,7 +18,7 @@ Licence: none chosen by the project owner. No LICENSE file; `emt.pc` has no lice
 | Step | Result |
 |---|---|
 | `make test`: full `vectors/vectors.json`, `-O2` | 831 111 checks, 0 failures |
-| `make test`: API edge cases (`tests/test_api.c`), static and again linked to `libemt.so` | 216 checks, 0 failures, twice |
+| `make test`: API edge cases (`tests/test_api.c`), static and again linked to `libemt.so` | 223 checks, 0 failures, twice |
 | `make test-asan`: both of the above under ASan + UBSan (`-fno-sanitize-recover=all`) | same counts, 0 failures, no sanitizer reports |
 | `make fuzz`: 3 000 000 generated inputs under ASan + UBSan, each in an exactly sized heap block | 0 failures (805 255 accepted as instants, 145 198 as times, 219 712 as durations; round-trip properties hold) |
 | CMake: configure, build with `-DEMT_SANITIZE=ON`, `ctest` | 3/3 tests passed; `cmake --install` layout inspected |
