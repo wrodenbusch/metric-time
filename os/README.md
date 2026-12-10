@@ -16,7 +16,7 @@ It is not always the Gregorian year: 1 January 2027 is `2026@368`.
 
 | | Linux | Windows | macOS |
 |---|---|---|---|
-| State | **tested** on Ubuntu 24.04, clock set for real on a CI machine | **tested** on Windows Server 2025 (CI), clock set for real | **tested** on macOS 26 arm64 and 15 Intel (CI), clock set for real |
+| State | **tested** on Ubuntu 24.04 x86-64 and arm64, clock set for real on CI machines | **tested** on Windows Server 2025 (CI), clock set for real | **tested** on macOS 26 arm64 and 15 Intel (CI), clock set for real |
 | Tool | `emt` | PowerShell module `EarthMetricTime` | `emt` (same sources) |
 | Details | [`linux/`](linux), [`cli/`](cli) | [`windows/`](windows) | [`macos/`](macos) |
 

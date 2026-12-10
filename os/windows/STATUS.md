@@ -1,11 +1,12 @@
 # STATUS: os/windows
 
 **Ran on Windows** (GitHub's hosted `windows-2025-vs2026` runner, Windows Server 2025 build
-26100, image 20261129.326, on 2026-12-10). The PowerShell module passed its Pester suite under
+26100, images 20261129.326 and 20261207.335, on 2026-12-10). The PowerShell module passed its Pester suite under
 PowerShell 7.6 and under Windows PowerShell 5.1 (39 passed, 1 skipped by design, each), the tray
 app's C# core passed 212 686 checks, the tray app started and created its notification icon,
 **`Set-EmtDate` really set the system clock** from a stamp, as did the tray app's own
-elevated `--set` path, and both were read back with `Get-EmtDate` and `Get-Date` and restored.
+elevated `--set` path, and both were read back with `Get-EmtDate` and `Get-Date` and restored;
+from a non-administrator token both refuse cleanly and change nothing.
 Weekly Task Scheduler triggers were wrong (Task Scheduler takes the day of week in local time)
 and are fixed. Never done: the tray app's menu, dialog, icon rendering and UAC prompt by a person
 at a screen, and anything on Windows 10/11 desktop editions or on ARM64.
@@ -26,7 +27,8 @@ and test on Windows" below, as automated by the workflow and `ci/*.ps1`:
 | 3. Pester, Windows PowerShell 5.1 | **passed 39, failed 0, skipped 1**; the `JavaScriptSerializer` loading branch works; 583 s (5.1 is about 7 times slower) |
 | 4. C# core | **212 686 checks, 0 failures** |
 | 5. tray app build | `dotnet publish` (SDK 11, `net8.0-windows`) succeeded with warnings as errors |
-| 6. tray command line | `--dry-run` exit 0 and the documented SYSTEMTIME text (readable through `-RedirectStandardOutput`); bad stamp exit 3; unknown option exit 2. Exit 4 (not elevated) not tried: the runner is always elevated |
+| 6. tray command line | `--dry-run` exit 0 and the documented SYSTEMTIME text (readable through `-RedirectStandardOutput`); bad stamp exit 3; unknown option exit 2. exit 4 without privilege: see the next row |
+| 6. without privilege (`ci/unprivileged.ps1`) | a child started with a Basic User token (`runas /trustlevel:0x20000`: not an administrator, no `SeSystemtimePrivilege`): `Set-EmtDate` fails with "A required privilege is not held by the client.", `EmtTray.exe --set <stamp> --quiet` exits 4, and the clock did not move (0.002 s against a stopwatch) |
 | 6. tray started | still running after 8 s, 46 MB, responding; its diagnostic line (`EMT_TRAY_DIAG`): notification icon visible, tooltip `2026@346.672  (week 49, weekday 3)`, 11 menu items |
 | 6. module by hand | `Get-EmtDate`, `ConvertTo-EmtStamp`, `ConvertFrom-EmtDuration 62.5md` = `01:30:00`, `Get-EmtSpokenTime`, `Set-EmtDate -WhatIf` (Applied False) |
 | 7-8. **real clock set** (`ci/clock-set.ps1`) | `w32time` stopped; `-WhatIf` moved nothing; `Set-EmtDate <stamp one milliday ahead>` returned Applied True, `Get-EmtDate` read the target back 5 ms after it, the step measured against a monotonic stopwatch was 86.03 s; it held for 5 s; a time alone stepped another 85.66 s; `EmtTray.exe --set <stamp> --quiet` (`SetSystemTime`) exit 0, stepped 86.25 s; restored with `Set-Date` from the stopwatch to within 2 ms; `w32time` restarted |
@@ -122,9 +124,8 @@ Docker note: run as an arbitrary uid, the SDK dies on a named mutex (`NuGet-Migr
 ## Never executed
 
 - The tray app driven by a person: icon legibility and DPI scaling, the right-click menu, the
-  clipboard items, the "Set clock..." dialog, the UAC prompt and its "No" path, the balloons,
+  clipboard items, the "Set clock..." dialog, the UAC prompt and its "No" path (exit 4 itself was seen from a Basic User token), the balloons,
   the "Start with Windows" registry toggle.
-- `Set-EmtDate` without elevation (the runner is always elevated), and the tray's exit code 4.
 - `Enable-EmtPrompt` together with oh-my-posh or posh-git.
 - Windows 10/11 desktop editions, ARM64, and a machine that syncs time from the internet rather
   than from a Hyper-V host.
@@ -143,8 +144,8 @@ the machine. Steps 7-9 change the system clock or register a scheduled task and 
 | Windows | 10 or 11, x64 | |
 | PowerShell 7 | 7.4 or later | `winget install Microsoft.PowerShell`; check `pwsh -v` |
 | Windows PowerShell | 5.1 (built in) | check `powershell -c $PSVersionTable.PSVersion` |
-| Pester | 5.5.0 or later (6.3.0 was used on Linux) | `Invoke-Tests.ps1` downloads it to `%TEMP%\emt-psmodules` by itself if no Pester 5+ is installed. Windows ships Pester 3.4, which does not count. To install it properly instead: `Install-Module Pester -MinimumVersion 5.5.0 -Force -SkipPublisherCheck -Scope CurrentUser` (once in `pwsh`, once in `powershell`) |
-| .NET SDK | 8.0.x | `winget install Microsoft.DotNet.SDK.8`; check `dotnet --version` |
+| Pester | 5.5.0 or later (5.9.0 on the Windows runner, 6.3.0 on Linux) | `Invoke-Tests.ps1` downloads it to `%TEMP%\emt-psmodules` by itself if no Pester 5+ is installed. Windows ships Pester 3.4, which does not count. To install it properly instead: `Install-Module Pester -MinimumVersion 5.5.0 -Force -SkipPublisherCheck -Scope CurrentUser` (once in `pwsh`, once in `powershell`) |
+| .NET SDK | 8.0 or later (the CI runner built with 11.0.100) | `winget install Microsoft.DotNet.SDK.8`; check `dotnet --version`. Running the tray needs the .NET 8 Desktop Runtime |
 | git | any | `winget install Git.Git` |
 
 If scripts are blocked: `Set-ExecutionPolicy -Scope Process Bypass` in that window.

@@ -1,10 +1,10 @@
 # STATUS: os/macos
 
 **Ran on macOS** (GitHub's hosted runners on 2026-12-10: macOS 26.7.2 on Apple silicon with
-Apple clang 21, and macOS 15.7.9 on Intel with Apple clang 17). The C library and `emt` built with no diagnostics and passed their
-suites (libemt 831 111 checks, `emt` 147 passed with 3 BSD/systemd skips), **`sudo emt --set`
+Apple clang 21, and macOS 15.7.9 on Intel with Apple clang 17). The C library and `emt` built
+with no diagnostics and passed their suites (libemt 831 111 checks, `emt` 147 passed with 3 BSD/systemd skips), **`sudo emt --set`
 really set the system clock** from a stamp, read back with `emt` and `date -u` and restored, the
-launchd agent fired its job 59 ms after the EMT instant, the xbar plugin's output agrees with
+launchd agent fired its job within 0.2 s after the EMT instant (never early), the xbar plugin's output agrees with
 `emt`, and the Homebrew formula installed, tested and uninstalled from a local tap. Never
 done: the plugin inside xbar or SwiftBar, behaviour across sleep, and macOS before 15.
 
@@ -18,7 +18,7 @@ why; Homebrew core would not accept it as is.
 | What | Result |
 |---|---|
 | `libs/c` and `os/cli` built with **clang 17.0.6** and with gcc 13.2, both on **musl**, `-std=c99 -Wall -Wextra -Werror -pedantic` | no warnings; `libs/c` vectors 831 111 checks, 0 failures per compiler; `os/cli` suite 144 passed, 3 skipped per compiler |
-| `-DEMT_USE_SETTIMEOFDAY` variant | compiles with both; `--dry-run` works; the `settimeofday` call itself never executed |
+| `-DEMT_USE_SETTIMEOFDAY` variant | compiles with both; `--dry-run` works (the `settimeofday` call itself later ran on the CI Macs, below) |
 | xbar/SwiftBar plugin arithmetic | 5 359 vector instants (1970 on) under dash, bash, `bash --posix`, busybox sh and zsh in sh emulation: 0 failures each |
 | plugin output | title line, two separators, `--stamp` |
 | launchd plist | parses with Python `plistlib`; arguments as intended |
@@ -45,13 +45,13 @@ are from the arm64 Mac unless an Intel figure is given, and both passed every st
 | 5. static tests with the real `/bin/sh` | plugin stamp for 5 359 instants: 0 failures each under dash, bash, `bash --posix`, zsh (busybox absent); `plutil -lint` OK; the plugin's title equals `emt -p 3` (after the SIGPIPE fix to the check, both Macs) |
 | 6. install/uninstall in a scratch prefix | files as listed; man page renders; uninstall leaves nothing. **Found and fixed:** the installed dylib kept the install name of the earlier build (`/usr/local/lib/...`), so a program linked against `/tmp/emt-prefix/lib` failed with "Library not loaded"; `make install` now resets the install name, and after the fix the program prints `2026@346.534` (seen on both Macs) |
 | 7. **real clock set** (`../ci/clock-set.sh`), both Macs | unprivileged `emt --set` fails with EPERM, changes nothing; `--dry-run` changes nothing; `sudo emt --set <stamp 3 md ahead>` stepped the clock +258.56 s (against the monotonic clock), `emt` read the target back 90 ms after, `date -u` agreed; held 5 s; `sudo emt -s <time alone>` kept the date; restored from the monotonic clock to within 93 ms. Intel: +258.79 s, read back 41 ms after, restored within 121 ms. A later arm64 run (image 20261207.0551) set and read back the same way but restored 206 ms short, past the script's 200 ms bound: the restore target was computed before `sudo` started; the script now restores with a relative `emt --set=-<offset>d`, which emt computes at the moment it sets the clock. With that, run 48608219329 passed on both Macs: restore within 54 ms (arm64) and 7 ms (Intel) of true time. `sntp -sS time.apple.com` timed out on the runner (no NTP egress), so the restore above is what put the time back |
+| 7. again, `-DEMT_USE_SETTIMEOFDAY` variant | the same real clock set passed on both Macs: read back 80 ms (arm64) and 44 ms (Intel) after the target, restored within 11 and 6 ms. Found: its dry run printed `clock_settime(...)` instead of the `settimeofday` call it makes; fixed |
 | 8. launchd (`ci/launchd.sh`) | `plutil -lint` OK; `launchctl bootstrap gui/501` works; the job ran exactly once, **59 ms after** its EMT instant (Intel: 195 ms) (never early); KeepAlive started the next day's wait; `bootout` removes it. Right after bootstrap `launchctl print` can say `state = xpcproxy` for a moment before `running` |
 | 9. Homebrew (`ci/brew.sh`) | from a local tap with a tarball of the checkout: `brew install --build-from-source` (20 files), the brewed `emt` works, `brew test` (CLI checks and a C program linked against the brewed libemt) passes, `brew style` no offenses, `brew uninstall` clean. `brew audit --strict` complains as expected (no licence, placeholder `url`) |
 | 10. zsh prompt helper | `emt_stamp` equals `emt -p 3`; `emt_prompt_install` sets the prompt; bash 3.2 helper too |
 
 ## Never executed
 
-- The `-DEMT_USE_SETTIMEOFDAY` variant of `emt --set` (the default `clock_settime` path ran).
 - How long a step survives with "Set time and date automatically" ON (the runner had it off,
   and its `sntp` cannot reach a server).
 - The plugin inside xbar or SwiftBar (only its output was checked).
