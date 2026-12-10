@@ -1,0 +1,6 @@
+# The tests read ../../vectors/vectors.json from the repository, outside this package, so
+# they cannot run from the published archive; they live in the repository instead.
+test/
+tool/
+.dart_tool/
+pubspec.lock
