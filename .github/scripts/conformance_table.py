@@ -44,11 +44,12 @@ DETAIL = {
     "lua": lambda m: "5.4, 5.3, 5.1, LuaJIT" if m["os"].startswith("ubuntu") else "Homebrew's Lua and LuaJIT",
     "go": lambda m: "Go " + m["go"] + (" (with PostgreSQL adapter tests)" if m["os"].startswith("ubuntu") else ""),
     "elixir": lambda m: "1.18 / OTP 27" + (" (with Ecto/PostgreSQL tests)" if m["os"].startswith("ubuntu") else "") if not m["os"].startswith("macos") else "Homebrew's Elixir",
-    "rust": lambda m: "stable" + (" (with sqlx/diesel database tests)" if m["os"].startswith("ubuntu") else ""),
+    "rust": lambda m: "stable" + (" (all features, with sqlx/diesel database tests)" if m["os"].startswith("ubuntu") else " (default and no-default features)"),
+    "perl": lambda m: "Strawberry Perl (adapter tests allowed to fail)" if m["os"].startswith("windows") else "system perl",
 }
 FIXED = {  # jobs without a matrix dimension worth naming: what runs there
     "extension": "Chromium (tests), Firefox (lint and install only)", "dotnet": ".NET 8",
-    "dotnet-framework": ".NET Framework 4.8", "perl": "runner's perl", "dart": "stable",
+    "dotnet-framework": ".NET Framework 4.8 (vectors only, through the netstandard2.0 build)", "dart": "stable",
     "r": "release", "swift": "6.x", "kotlin": "JDK 21", "haskell": "GHC 9.14", "zig": "0.17.1", "sql": "PostgreSQL 17 and 14, MySQL 8.0, SQLite",
 }
 

@@ -34,13 +34,13 @@ combination here. `apps/apple` is not built by this workflow at all.
 | JavaScript / TypeScript (`libs/js`) | Node 18; Node 20; Node 22 | Node 22 | Node 22 |
 | Browser extension (`apps/browser-extension`) | Chromium (tests), Firefox (lint and install only) | not run | not run |
 | Go (`libs/go`) | Go 1.22 (with PostgreSQL adapter tests); Go stable (with PostgreSQL adapter tests) | Go stable | Go stable |
-| Rust (`libs/rust`) | stable (with sqlx/diesel database tests) | stable | stable |
+| Rust (`libs/rust`) | stable (all features, with sqlx/diesel database tests) | stable (default and no-default features) | stable (default and no-default features) |
 | C++ (`libs/cpp`) | GCC | MSVC | Apple Clang |
-| .NET (`libs/dotnet`) | .NET 8 | .NET 8; .NET Framework 4.8 (experimental: allowed to fail) | .NET 8 |
+| .NET (`libs/dotnet`) | .NET 8 | .NET 8; .NET Framework 4.8 (vectors only, through the netstandard2.0 build) | .NET 8 |
 | Java (`libs/java`) | JDK 8; JDK 17; JDK 21 | JDK 17 | JDK 17 |
 | Ruby (`libs/ruby`) | Ruby 3.3 | Ruby 3.3 | Ruby 3.3 |
 | PHP (`libs/php`) | PHP 8.1; PHP 8.4 | PHP 8.4 | PHP 8.4 |
-| Perl (`libs/perl`) | runner's perl | runner's perl | runner's perl |
+| Perl (`libs/perl`) | system perl | Strawberry Perl (adapter tests allowed to fail) | system perl |
 | Dart (`libs/dart`) | stable | stable | stable |
 | R (`libs/r`) | release | release | release |
 | Julia (`libs/julia`) | Julia 1 | Julia 1 | Julia 1 |
