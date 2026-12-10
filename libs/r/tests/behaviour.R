@@ -69,10 +69,79 @@ stopifnot(
   !grepl("@", emt_url(t, 18), fixed = TRUE), !grepl("@", emt_restricted(t, 18), fixed = TRUE)
 )
 
+# Regressions from the 2026-12-10 pre-release review.
+same_day <- emt_parse(c("2026@346.100", "2026@346.900", "2026@346.100"))
+close <- emt_add_ns(emt_parse("2026@346.534"), c(0, 1)) # 1 ns apart: identical 5-digit stamps
+stopifnot(
+  identical(duplicated(same_day), c(FALSE, FALSE, TRUE)),
+  identical(duplicated(close), c(FALSE, FALSE)),
+  anyDuplicated(close) == 0L, anyDuplicated(same_day) == 3L,
+  identical(match(close[2], close), 2L), identical(close %in% close[1], c(TRUE, FALSE)),
+  length(unique(close)) == 2L
+)
+mm <- emt_parse(c("2026@346.900", NA, "2026@346.100", "2027@000"))
+stopifnot(
+  inherits(min(mm, na.rm = TRUE), "emt"), identical(emt_stamp(min(mm, na.rm = TRUE), 3), "2026@346.100"),
+  identical(emt_stamp(max(mm, na.rm = TRUE), 3), "2027@000.000"),
+  identical(emt_stamp(range(mm, na.rm = TRUE), 3), c("2026@346.100", "2027@000.000")),
+  identical(emt_stamp(min(mm[1], mm[3]), 3), "2026@346.100"),
+  is.na(min(mm)), length(range(mm)) == 2L, all(is.na(range(mm))),
+  fails(sum(mm)), fails(prod(mm)),
+  identical(unname(unclass(summary(mm))), c("2026@346.10000", "2027@000.00000", "1"))
+)
+stopifnot(
+  fails(emt_from_fields("2026", "x")), fails(emt_from_fields(2026, "1")), fails(emt_stamp(t, "3")),
+  length(emt_from_fields(numeric(0), 1:3)) == 0L, length(emt_from_unix_day(numeric(0))) == 0L,
+  identical(is.na(c(t, NA)), c(FALSE, TRUE)), length(as_emt(c(NA, NA))) == 2L, fails(as_emt(TRUE)),
+  inherits(as.list(x)[[1]], "emt"), length(as.list(x)) == length(x)
+)
+# Duration parsing refuses absurdly long integer parts at once, and errors never echo
+# a huge input back.
+huge <- paste0(strrep("1", 1e6), "d")
+took <- system.time(r1 <- emt_parse_duration(huge, strict = FALSE))[["elapsed"]]
+msg <- tryCatch(emt_parse_duration(huge), error = conditionMessage)
+stopifnot(
+  is.na(r1), took < 5, nchar(msg) < 200,
+  is.na(emt_parse_duration(paste0(strrep("9", 31), "d"), strict = FALSE))
+)
+stopifnot(identical(emt_parse_duration("100000000000000000000000000000d"), "8640000000000000000000000000000000000000000"))
+
+# Draft 6 behaviour beyond the vectors.
+stopifnot(
+  identical(emt_words(t), "the 11th Thursday of Q4 2026"),
+  identical(emt_words(t, "display"), "Thursday \u00b7 week 50 \u00b7 Q4"),
+  identical(emt_words(emt_parse("2026@367"), "display"), "Thursday \u00b7 leap week"),
+  identical(emt_words(emt_parse(c("2026@094", NA)), "season"), c("the 1st Thursday of Spring 2026", NA)),
+  identical(emt_words("2026@346.5", "week"), "Thursday of week 50, 2026"),
+  identical(emt_words(emt_parse("-0001@000"), "day"), "-0001 day 000"),
+  identical(emt_ordinal(c(1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101, 111, 112, 113)),
+    c("1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "23rd", "101st", "111th", "112th", "113th")),
+  identical(emt_parse_words(c("2026 day 346", NA)) == emt_parse("2026@346"), c(TRUE, NA)),
+  fails(emt_parse_words("the 1st Thursday of Q1 1000000000")),
+  is.na(emt_parse_words("1000000000 day 000", strict = FALSE)),
+  fails(emt_parse_words("the 13th Monday of 2026 ")),
+  identical(emt_nth_weekday_of_quarter(2026, 1:4, 3, 1), c(14, 105, 196, 287)),
+  identical(emt_nth_weekday_of_quarter(2026, 4, -1, 5), emt_nth_weekday_of_quarter(2026, 4, 13, 5)),
+  fails(emt_nth_weekday_of_quarter(2026, 5, 1, 1)), fails(emt_nth_weekday_of_quarter(2026, 1, 0, 1)),
+  fails(emt_nth_weekday_of_quarter(2026, 1, 14, 1)), fails(emt_nth_weekday_of_quarter(2026, 1, 1, 8)),
+  fails(emt_nth_weekday_of_year(2025, 53, 1)), emt_nth_weekday_of_year(2026, 53, 1) == 364,
+  emt_nth_weekday_of_year(2025, -1, 7) == 363, fails(emt_nth_weekday_of_year(2026, 0, 1)),
+  identical(emt_stamp(emt_next_quarterly(emt_parse(c("2026@287", "2026@286.999", "2026@370.5")), 3, 1), 0),
+    c("2027@014", "2026@287", "2027@014")),
+  length(emt_next_quarterly(emt_parse(character(0)), 3, 1)) == 0L,
+  identical(emt_iso_week(t), 50), identical(emt_iso_weekday(t), 4), identical(emt_quarter_number(t), 4),
+  identical(emt_week_of_quarter(t), 11), identical(emt_weekday_name(t), "Thursday"),
+  is.na(emt_quarter_number(emt_parse("2026@364"))), is.na(emt_week_of_quarter(emt_parse("2026@364"))),
+  fails(emt_labels(2025, 364))
+)
+
 # Properties on random instants: parse(format) lands in the interval, exactly from 14
 # digits, and format(parse(s)) == s.
+# The full property run takes over a minute; CRAN asks for short checks, so it runs
+# 1000 instants unless NOT_CRAN is set (our own runs and CI set it).
 set.seed(20261210)
-n <- 20000
+n <- if (nzchar(Sys.getenv("NOT_CRAN"))) 20000 else 1000
+cat("property tests on", n, "random instants\n")
 lo <- emt_unix_day(emt_parse("-999999999@000"))
 hi <- emt_unix_day(emt_parse("999999999@363"))
 day <- c(20000 + floor(runif(n / 4) * 2000), -2600000 + floor(runif(n / 4) * 9200000), -40587 + floor(runif(n / 4) * 7) - 3, lo + floor(runif(n / 4) * (hi - lo)))
