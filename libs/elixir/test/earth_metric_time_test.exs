@@ -47,7 +47,7 @@ defmodule EarthMetricTimeTest do
     assert E.date(E.from_datetime(~N[2027-01-01 00:00:00])) == "2026@368"
     {:ok, clamped} = E.plus_years(ny, 1)
     assert E.date(clamped) == "2027@363"
-    assert E.plus_years(ny, 1, :error) == {:error, :no_such_day}
+    assert E.plus_years(ny, 1, overflow: :error) == {:error, :no_such_day}
     assert E.plus_years(ny, 2_000_000_000) == {:error, :out_of_range}
 
     t = ~E[2026@346.534]
@@ -74,7 +74,10 @@ defmodule EarthMetricTimeTest do
     t = ~E[2026@346.534]
     assert inspect(t) == "~E[2026@346.534]"
     assert inspect(~E[2026@346]) == "~E[2026@346]"
-    assert inspect(E.add(t, 1)) == "~E[2026@346.534000000000011574]"
+    # Regression: inspect printed all 18 digits (~E[2026@346.534000000000011574]); the
+    # shortest stamp that parses back to the same nanosecond has 14.
+    assert inspect(E.add(t, 1)) == "~E[2026@346.53400000000001]"
+    assert E.parse!("2026@346.53400000000001") == E.add(t, 1)
     assert inspect(~E[-0044@100.25]) == "~E[-0044@100.25]"
     assert "#{t}" == "2026@346.53400"
     assert JSON.encode!(%{at: t}) == ~s({"at":"2026@346.534000000000000000"})
@@ -161,5 +164,54 @@ defmodule EarthMetricTimeTest do
 
     assert E.parse_url(E.url(t, 3)) == {:ok, t}
     assert E.parse(<<"2026@346.5", 0xFF>>) == {:error, :invalid_format}
+  end
+
+  # Regressions for the pre-release review (research/reviews/elixir.md).
+
+  test "plus_years: instants and {week_year, day} dates are separate, options are checked" do
+    t = E.parse!("2026@368.5")
+    # The old 4-argument form silently ignored its last argument on an instant.
+    assert_raise ArgumentError, fn -> E.plus_years(t, 1, overflow: :whatever) end
+    assert_raise ArgumentError, fn -> E.plus_years(t, 1, overfow: :error) end
+    assert_raise ArgumentError, fn -> E.plus_years(t, 1, :error) end
+    assert_raise UndefinedFunctionError, fn -> apply(E, :plus_years, [t, 1, :error, :whatever]) end
+    assert E.plus_years({2026, 368}, 1, overflow: :error) == {:error, :no_such_day}
+    # Out-of-range week-years raised FunctionClauseError; they are now an error tuple.
+    assert E.plus_years({2_000_000_000, 0}, 1) == {:error, :out_of_range}
+    assert E.plus_years({999_999_999, 0}, 1) == {:error, :out_of_range}
+    assert E.plus_years({2025, 364}, 1) == {:error, :out_of_range}
+  end
+
+  test "year functions raise ArgumentError, not FunctionClauseError, outside the range" do
+    for f <- [&E.year_start/1, &E.year_length/1, &E.long_year?/1], y <- [1_000_000_000, -1_000_000_000, 2026.0] do
+      assert_raise ArgumentError, ~r/week-year must be an integer/, fn -> f.(y) end
+    end
+  end
+
+  test "min and max are both documented" do
+    {:docs_v1, _, _, _, _, _, docs} = Code.fetch_docs(EarthMetricTime)
+
+    for name <- [:min, :max] do
+      assert [{_, _, _, %{"en" => doc}, _}] = for({{:function, ^name, 0}, _, _, _, _} = d <- docs, do: d)
+      assert doc =~ "representable"
+    end
+  end
+
+  test "labels count from 1; the leap week has no quarter" do
+    t = E.parse!("2026@346.534")
+
+    assert {E.iso_week(t), E.iso_weekday(t), E.quarter_number(t), E.week_of_quarter(t), E.weekday_name(t)} ==
+             {50, 4, 4, 11, "Thursday"}
+
+    assert {E.week(t), E.weekday(t), E.quarter(t)} == {49, 3, 3}
+    leap = E.parse!("2026@367")
+    assert {E.quarter_number(leap), E.week_of_quarter(leap), E.labels(leap).leap_week} == {nil, nil, true}
+    assert_raise ArgumentError, fn -> E.labels({2025, 364}) end
+    assert_raise ArgumentError, fn -> apply(E, :words, [{2026, 346}, :fortnight]) end
+    assert E.words(E.parse!("2026@094"), :season) == "the 1st Thursday of Spring 2026"
+    assert E.parse_words("the 11th Thursday of Autumn 2026") == {:ok, {2026, 346}}
+    assert_raise ArgumentError, fn -> E.parse_words!("the 11st Thursday of Q4 2026") end
+    assert E.next_quarterly(t, 0, 1) == {:error, :out_of_range}
+    assert E.next_quarterly(E.max(), 1, 1) == {:error, :out_of_range}
   end
 end

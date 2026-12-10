@@ -152,13 +152,13 @@ defmodule EarthMetricTime.VectorsTest do
 
     for c <- rows("plus_years", 9) do
       {y, d, n} = {c["week_year"], c["day"], c["years"]}
-      assert E.plus_years(y, d, n) == {:ok, {c["result_week_year"], c["result_day"], c["clamped"]}}
+      assert E.plus_years({y, d}, n) == {:ok, {c["result_week_year"], c["result_day"], c["clamped"]}}
 
       if c["clamped"] do
-        assert E.plus_years(y, d, n, :error) == {:error, :no_such_day}
-        assert E.plus_years(E.new!(y, d), n, :error) == {:error, :no_such_day}
+        assert E.plus_years({y, d}, n, overflow: :error) == {:error, :no_such_day}
+        assert E.plus_years(E.new!(y, d), n, overflow: :error) == {:error, :no_such_day}
       else
-        assert E.plus_years(y, d, n, :error) == {:ok, {c["result_week_year"], c["result_day"], false}}
+        assert E.plus_years({y, d}, n, overflow: :error) == {:ok, {c["result_week_year"], c["result_day"], false}}
       end
 
       {:ok, to} = E.plus_years(E.new!(y, d, 46_137_600_000_000), n)
@@ -230,5 +230,93 @@ defmodule EarthMetricTime.VectorsTest do
 
     assert_raise ArgumentError, fn -> E.spoken(1000) end
     assert_raise ArgumentError, fn -> E.spoken(-1) end
+  end
+
+  # ---------- draft 6: labels, dates in words, recurrences ----------
+
+  @styles [day: "day", quarter: "quarter", season: "season", year: "year", week: "week", display: "display"]
+
+  test "words: labels, every style, and reading every style back" do
+    for r <- rows("words", 377) do
+      {:ok, {y, d}} = E.parse_words(r["day"])
+      assert y == r["week_year"], r["day"]
+
+      want_labels =
+        Map.new(
+          ~w(iso_week iso_weekday quarter_number week_of_quarter weekday_name leap_week)a,
+          &{&1, r[Atom.to_string(&1)]}
+        )
+
+      assert E.labels({y, d}) == want_labels, r["day"]
+      t = E.new!(y, d, 46_137_600_000_000)
+      assert E.labels(t) == want_labels
+
+      assert {E.iso_week(t), E.iso_weekday(t), E.quarter_number(t), E.week_of_quarter(t), E.weekday_name(t),
+              E.leap_week?(t)} ==
+               {r["iso_week"], r["iso_weekday"], r["quarter_number"], r["week_of_quarter"], r["weekday_name"],
+                r["leap_week"]}
+
+      for {style, key} <- @styles do
+        assert E.words({y, d}, style) == r[key], "#{key} of #{r["day"]}"
+        assert E.words(t, style) == r[key]
+        if style != :display, do: assert(E.parse_words(r[key]) == {:ok, {y, d}}, r[key])
+      end
+
+      assert E.words(t) == r["quarter"]
+
+      if String.contains?(r["season"], "Fall") do
+        assert E.parse_words(String.replace(r["season"], "Fall", "Autumn")) == {:ok, {y, d}}
+      end
+    end
+  end
+
+  test "words_bad: strict reading rejects every one" do
+    for s <- rows("words_bad", 17) do
+      assert {:error, reason} = E.parse_words(s)
+      assert reason in [:invalid_format, :out_of_range], inspect(s)
+      assert_raise ArgumentError, fn -> E.parse_words!(s) end
+    end
+  end
+
+  test "recur_quarter and recur_year" do
+    for c <- rows("recur_quarter", 60) do
+      args = [c["week_year"], c["quarter_number"], c["n"], c["iso_weekday"]]
+      assert apply(E, :nth_weekday_of_quarter, args) == {:ok, c["day"]}, inspect(c)
+      assert apply(E, :nth_weekday_of_quarter!, args) == c["day"]
+    end
+
+    for c <- rows("recur_year", 25) do
+      args = [c["week_year"], c["n"], c["iso_weekday"]]
+      assert apply(E, :nth_weekday_of_year, args) == {:ok, c["day"]}, inspect(c)
+      assert apply(E, :nth_weekday_of_year!, args) == c["day"]
+    end
+
+    # Outside the domain (the reference raises ValueError).
+    for args <- [
+          [2026, 0, 1, 1],
+          [2026, 5, 1, 1],
+          [2026, 1, 0, 1],
+          [2026, 1, 14, 1],
+          [2026, 1, -14, 1],
+          [2026, 1, 1, 0],
+          [2026, 1, 1, 8]
+        ] do
+      assert apply(E, :nth_weekday_of_quarter, args) == {:error, :out_of_range}, inspect(args)
+    end
+
+    for args <- [[2025, 53, 4], [2025, -53, 4], [2026, 54, 4], [2026, 0, 4], [2026, 1, 8]] do
+      assert apply(E, :nth_weekday_of_year, args) == {:error, :out_of_range}, inspect(args)
+    end
+
+    assert E.nth_weekday_of_year(2026, -53, 1) == {:ok, 0}
+  end
+
+  test "next_quarterly" do
+    for c <- rows("next_quarterly", 60) do
+      after_t = E.from_unix_ns!(int(c["after_unix_ns"]))
+      want = E.from_unix_ns!(int(c["next_unix_ns"]))
+      assert E.next_quarterly(after_t, c["n"], c["iso_weekday"]) == {:ok, want}, inspect(c)
+      assert E.next_quarterly!(after_t, c["n"], c["iso_weekday"]) == want
+    end
   end
 end

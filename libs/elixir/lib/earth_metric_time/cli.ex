@@ -6,15 +6,18 @@ defmodule EarthMetricTime.CLI do
 
   Forms: stamp, date, restricted, url, short, time, clock, mjd. `batch` answers the
   tab-separated protocol shared by every language's tool, one request per line.
+
+  This module exists for the escript only: `main/1` ends the virtual machine with
+  `System.halt/1` on errors, so an application should never call it.
   """
   alias EarthMetricTime, as: E
 
   @doc false
   def main(args) do
-    {opts, rest} = options(args, %{p: nil, form: "stamp"}, [])
-    p = opts.p || if opts.form in ["time", "clock", "short"], do: 3, else: 5
-
     try do
+      {opts, rest} = options(args, %{p: nil, form: "stamp"}, [])
+      p = opts.p || if opts.form in ["time", "clock", "short"], do: 3, else: 5
+
       case rest do
         ["now"] -> IO.puts(format(E.now(), opts.form, p))
         ["format", ns] -> IO.puts(format(E.from_unix_ns!(integer(ns)), opts.form, p))
@@ -29,7 +32,7 @@ defmodule EarthMetricTime.CLI do
   end
 
   defp options([flag, value | rest], opts, acc) when flag in ["-p", "--p"],
-    do: options(rest, %{opts | p: String.to_integer(value)}, acc)
+    do: options(rest, %{opts | p: integer(value)}, acc)
 
   defp options([flag, value | rest], opts, acc) when flag in ["-form", "--form"],
     do: options(rest, %{opts | form: value}, acc)
@@ -103,7 +106,7 @@ defmodule EarthMetricTime.CLI do
 
   defp request(["plusyears", ns, n, mode]) when mode in ["clamp", "error"] do
     Integer.to_string(
-      ok!(E.plus_years(E.from_unix_ns!(integer(ns)), integer(n), String.to_existing_atom(mode))).unix_ns
+      ok!(E.plus_years(E.from_unix_ns!(integer(ns)), integer(n), overflow: String.to_existing_atom(mode))).unix_ns
     )
   end
 end
