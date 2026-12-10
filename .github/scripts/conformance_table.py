@@ -57,6 +57,12 @@ FIXED = {  # jobs without a matrix dimension worth naming: what runs there
 }
 
 
+# combinations another workflow runs instead of this one: (job, os) -> what to say
+ELSEWHERE = {
+    ("c", "windows-latest"): "MSVC and MinGW, in `os.yml`",
+}
+
+
 def legs(job_id, job):
     """-> list of (os, detail, experimental)"""
     experimental = bool(job.get("continue-on-error"))
@@ -99,7 +105,9 @@ def table():
         row = []
         for os, _ in OSES:
             seen = list(dict.fromkeys(cells[os]))
-            row.append("; ".join(seen) if seen else "not run")
+            job_id = next((j for j, lab in LABELS.items() if lab == label and WHERE[j] == where), None)
+            fallback = ELSEWHERE.get((job_id, os), "not run")
+            row.append("; ".join(seen) if seen else fallback)
         lines.append(f"| {label} (`{where}`) | " + " | ".join(row) + " |")
     return "\n".join(lines)
 
@@ -115,9 +123,11 @@ runners, and regenerates the vectors from the reference implementation to check 
 committed file is what the reference produces. A change inside one library runs that library; a
 change to `SPEC.md`, `reference/` or `vectors/` runs all of them.
 
-This table is generated from `.github/workflows/conformance.yml` and says what is **run**, not
-what passes: the badge shows the latest result. "not run" means nobody has tried that
-combination here. `apps/apple` is not built by this workflow at all.
+This table is generated from `.github/workflows/conformance.yml`. Each entry is a combination
+the workflow runs on every push, and every one of them must pass for the badge to be green,
+except those marked "allowed to fail", which run but do not count. So the badge, not the table,
+tells you whether they pass today. "not run" means nobody has tried that combination here.
+`apps/apple`, `apps/android` and `os/` have their own workflows.
 
 {table()}
 {END}"""

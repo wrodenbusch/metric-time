@@ -24,9 +24,11 @@ runners, and regenerates the vectors from the reference implementation to check 
 committed file is what the reference produces. A change inside one library runs that library; a
 change to `SPEC.md`, `reference/` or `vectors/` runs all of them.
 
-This table is generated from `.github/workflows/conformance.yml` and says what is **run**, not
-what passes: the badge shows the latest result. "not run" means nobody has tried that
-combination here. `apps/apple` is not built by this workflow at all.
+This table is generated from `.github/workflows/conformance.yml`. Each entry is a combination
+the workflow runs on every push, and every one of them must pass for the badge to be green,
+except those marked "allowed to fail", which run but do not count. So the badge, not the table,
+tells you whether they pass today. "not run" means nobody has tried that combination here.
+`apps/apple`, `apps/android` and `os/` have their own workflows.
 
 | Library | Linux | Windows | macOS |
 |---|---|---|---|
@@ -35,7 +37,7 @@ combination here. `apps/apple` is not built by this workflow at all.
 | Browser extension (`apps/browser-extension`) | Chromium (tests), Firefox (lint and install only) | not run | not run |
 | Go (`libs/go`) | Go 1.22 (with PostgreSQL adapter tests); Go stable (with PostgreSQL adapter tests) | Go stable | Go stable |
 | Rust (`libs/rust`) | stable (all features, sqlx/diesel database tests, WebAssembly build) | stable (default and no-default features) | stable (default and no-default features) |
-| C++ (`libs/cpp`) | GCC (with the date, Abseil, Boost and Qt adapters) | MSVC | Apple Clang |
+| C++ (`libs/cpp`) | GCC (with the date, Abseil, Boost and Qt adapters) | not run | Apple Clang |
 | .NET (`libs/dotnet`) | .NET 8 | .NET 8; .NET Framework 4.8 (vectors only, through the netstandard2.0 build) | .NET 8 |
 | Java (`libs/java`) | JDK 8; JDK 17; JDK 21 | JDK 17 | JDK 17 |
 | Ruby (`libs/ruby`) | Ruby 3.3 | Ruby 3.3 | Ruby 3.3 |
@@ -47,7 +49,7 @@ combination here. `apps/apple` is not built by this workflow at all.
 | Elixir (`libs/elixir`) | 1.18 / OTP 27 (with Ecto/PostgreSQL tests) | 1.18 / OTP 27 | Homebrew's Elixir |
 | Swift (`libs/swift`) | 6.x | not run | 6.x |
 | SQL (`libs/sql`) | PostgreSQL 17 and 14, MySQL 8.0, MariaDB 11.4, SQL Server 2022, SQLite | not run | not run |
-| C (`libs/c`) | GCC | MSVC (CMake build only) | Apple Clang |
+| C (`libs/c`) | GCC | MSVC and MinGW, in `os.yml` | Apple Clang |
 | Kotlin (`libs/kotlin`) | JDK 21 | JDK 21 | JDK 21 |
 | Lua (`libs/lua`) | 5.4, 5.3, 5.1, LuaJIT | not run | Homebrew's Lua and LuaJIT |
 | Haskell (`libs/haskell`) | GHC 9.14 | GHC 9.14 | GHC 9.14 |

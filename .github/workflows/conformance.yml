@@ -321,7 +321,8 @@ jobs:
         include:
           - { os: ubuntu-latest, compiler: gcc }
           - { os: macos-latest, compiler: apple-clang }
-          - { os: windows-latest, compiler: msvc }
+          # Windows (MSVC and MinGW) is covered by .github/workflows/os.yml, which owns the C
+          # library's Windows fixes; it is not duplicated here.
     defaults:
       run:
         shell: bash
@@ -651,7 +652,8 @@ jobs:
         include:
           - { os: ubuntu-latest, compiler: gcc }
           - { os: macos-latest, compiler: apple-clang }
-          - { os: windows-latest, compiler: msvc }
+          # Windows (MSVC and MinGW) is covered by .github/workflows/os.yml, which owns the C
+          # library's Windows fixes; it is not duplicated here.
     defaults:
       run:
         shell: bash
@@ -659,18 +661,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: make check (vectors, API tests, sanitizers, fuzz)
-        if: runner.os != 'Windows'
         run: make check
       - name: The documented CMake build and ctest
-        if: runner.os != 'Windows'
         run: cmake -S . -B build-cmake && cmake --build build-cmake && ctest --test-dir build-cmake --output-on-failure
-      # The Makefile is for Unix compilers; on Windows only the CMake build is attempted.
-      - name: The documented CMake build and ctest, with MSVC
-        if: runner.os == 'Windows'
-        run: |
-          cmake -S . -B build-cmake
-          cmake --build build-cmake --config RelWithDebInfo
-          ctest --test-dir build-cmake -C RelWithDebInfo --output-on-failure
 
   kotlin:
     name: kotlin (${{ matrix.os }}, JVM)
