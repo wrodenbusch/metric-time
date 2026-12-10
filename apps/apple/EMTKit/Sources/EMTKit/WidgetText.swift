@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 import EarthMetricTime
 
 /// The words a widget shows, by how much its timeline entry may claim (see

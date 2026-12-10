@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /// The short explainer shown in the apps. Kept here so every platform says the same thing.
 ///
 /// Stamps inside this text must be shown verbatim (in SwiftUI, `Text(verbatim:)`) and in a
@@ -28,7 +29,7 @@ public enum EMTExplainer {
             example: "534emt", spokenExample: "five thirty-four E M T"),
         Section(
             id: "date", title: "The date is a year and a day number",
-            body: "Days are counted from 0 through the year. There are no months. Every year starts on a Monday, so the day number alone tells you the weekday, the week and the quarter.",
+            body: "Days are counted from 0 through the year. There are no months. Every year starts on a Monday, so the day number alone tells you the weekday, the week and the quarter. Weeks and quarters are labels and count from 1, like any calendar\u{2019}s: day 346 of 2026 is a Thursday in week 50, the 11th Thursday of Q4.",
             example: "2026@346.534", spokenExample: "2026 at day 346, five thirty-four E M T"),
         Section(
             id: "weekyear", title: "The year number can differ for a few days",

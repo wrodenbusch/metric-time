@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // Generated with Python's exact rational arithmetic:
 //   floor((Fraction(t) + 978307200) * 10**9)   for a double t of seconds since 2001-01-01.
 // Each pair is (timeIntervalSinceReferenceDate, expected Unix nanoseconds as a decimal string).

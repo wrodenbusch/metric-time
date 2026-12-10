@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // Durations in decimal days.
 
 /// A signed length of time, exact to the nanosecond.
@@ -9,8 +10,14 @@ public struct EMTDuration: Sendable, Hashable {
     let wholeDays: Int64  // floor
     let nanos: Int64  // 0 ..< 1 day
 
-    /// The largest magnitude, in days, a duration can have (four trillion days).
+    /// The largest magnitude, in days, a duration can have (four trillion days). The range is
+    /// symmetric — `-dayLimit` days through `+dayLimit` days exactly — so negation never traps.
     public static let dayLimit: Int64 = 4_000_000_000_000
+
+    /// Whether (floor days, nanoseconds) lies within ±`dayLimit` days.
+    static func inRange(wholeDays: Int64, nanos: Int64) -> Bool {
+        wholeDays >= -dayLimit && (wholeDays < dayLimit || (wholeDays == dayLimit && nanos == 0))
+    }
 
     init(uncheckedWholeDays wholeDays: Int64, nanos: Int64) {
         self.wholeDays = wholeDays
@@ -18,9 +25,7 @@ public struct EMTDuration: Sendable, Hashable {
     }
 
     init(checkedWholeDays wholeDays: Int64, nanos: Int64) {
-        precondition(
-            wholeDays >= -EMTDuration.dayLimit && wholeDays <= EMTDuration.dayLimit,
-            "EMTDuration overflow")
+        precondition(EMTDuration.inRange(wholeDays: wholeDays, nanos: nanos), "EMTDuration overflow")
         self.init(uncheckedWholeDays: wholeDays, nanos: nanos)
     }
 
@@ -33,7 +38,8 @@ public struct EMTDuration: Sendable, Hashable {
 
     public static let zero = EMTDuration(uncheckedWholeDays: 0, nanos: 0)
 
-    /// Whole days. Traps beyond `dayLimit`, as integer overflow does.
+    /// Whole days. Traps beyond `dayLimit`, as integer overflow does. (Parsing and decoding
+    /// never trap: they throw `EMTError.outOfSupportedRange`.)
     public static func days(_ count: Int64) -> EMTDuration {
         EMTDuration(checkedWholeDays: count, nanos: 0)
     }
@@ -81,9 +87,7 @@ public struct EMTDuration: Sendable, Hashable {
         guard let (days, nanos) = Wide.parseDecimal(string, dayLimit: EMTDuration.dayLimit) else {
             throw EMTError.invalidFormat(string)
         }
-        guard days >= -EMTDuration.dayLimit && days <= EMTDuration.dayLimit else {
-            throw EMTError.outOfSupportedRange
-        }
+        guard EMTDuration.inRange(wholeDays: days, nanos: nanos) else { throw EMTError.outOfSupportedRange }
         self.init(uncheckedWholeDays: days, nanos: nanos)
     }
 

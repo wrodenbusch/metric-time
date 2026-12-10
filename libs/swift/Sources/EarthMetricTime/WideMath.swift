@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // Exact wide-integer helpers. The instant range of the specification (week-years −5000…20000
 // at nanosecond resolution) does not fit in 64 bits, and `Int128` needs iOS 18 / macOS 15,
 // so the few places that need more than 64 bits use the standard library's full-width

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // Earth Metric Time — calendar arithmetic. Pure integer code, standard library only.
 //
 // This file is a port of `reference/emt_ref.py`. Every division is a FLOOR division
@@ -124,8 +125,8 @@ public enum EMT {
     public static func plusYears(
         weekYear: Int, day: Int, years: Int, overflow: YearOverflow = .clamp
     ) throws -> (weekYear: Int, day: Int) {
-        let target = Int64(weekYear) + Int64(years)
-        guard isSupported(weekYear: target) else { throw EMTError.outOfSupportedRange }
+        let (target, wrapped) = Int64(weekYear).addingReportingOverflow(Int64(years))
+        guard !wrapped, isSupported(weekYear: target) else { throw EMTError.outOfSupportedRange }
         if Int64(day) >= yearLength(target) {
             guard overflow == .clamp else { throw EMTError.noSuchDay(weekYear: Int(target), day: day) }
             return (Int(target), 363)

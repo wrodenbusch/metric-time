@@ -1,6 +1,6 @@
 # Status — apps/apple
 
-The iPhone, Apple Watch and Mac apps and their widgets compile, and the three apps run in Apple's simulators and on a hosted Mac; nothing has yet run on a real iPhone or Apple Watch. On GitHub's hosted Mac runner (macOS 15.8.3, Xcode 16.4, Swift 6.1.2) the Swift package passes its 77 tests natively; the iPhone app with its widget extension and embedded watch app builds for the iOS 18.5 simulator, the watch app with its complications for watchOS 11.5, and the Mac menu-bar app with its widgets for macOS. The iPhone app (iPhone 16 Pro simulator), the watch app (Series 10, 46 mm and 42 mm) and the Mac menu-bar app have been launched and screenshotted, and UI tests confirm that the iPhone and watch faces show the same reading as one computed independently from the simulator's clock, and that they advance on their own. Widgets placed on a real Home Screen, Lock Screen, watch face or StandBy, their refresh budget, and actually setting the Mac's clock still need a physical device.
+The iPhone, Apple Watch and Mac apps and their widgets compile, and the three apps run in Apple's simulators and on a hosted Mac; nothing has yet run on a real iPhone or Apple Watch. On GitHub's hosted Mac runner (macOS 15.8.3, Xcode 16.4, Swift 6.1.2) the Swift library passes its 54 tests natively (specification draft 6), the apps' `EMTKit` package passes 39 on Linux; the iPhone app with its widget extension and embedded watch app builds for the iOS 18.5 simulator, the watch app with its complications for watchOS 11.5, and the Mac menu-bar app with its widgets for macOS. The iPhone app (iPhone 16 Pro simulator), the watch app (Series 10, 46 mm and 42 mm) and the Mac menu-bar app have been launched and screenshotted, and UI tests confirm that the iPhone and watch faces show the same reading as one computed independently from the simulator's clock, and that they advance on their own. Widgets placed on a real Home Screen, Lock Screen, watch face or StandBy, their refresh budget, and actually setting the Mac's clock still need a physical device.
 
 The CI workflow is `.github/workflows/apple.yml`; push to the `ci-apple` branch to run it.
 
@@ -16,6 +16,23 @@ The CI workflow is `.github/workflows/apple.yml`; push to the `ci-apple` branch 
 | Colour assets and app icons | `Shared/Assets.xcassets`, `tools/make_assets.py` | accepted by Xcode's asset compiler for all three platforms; the watch app ignores the catalog's colours (see below) |
 | `#Preview` blocks for every view and every widget family | `*Previews.swift` in each directory | compile (they are part of every Debug build); never opened in Xcode's canvas |
 | Design description | `DESIGN.md` | checked against the simulator screenshots; not on a device |
+
+## Draft 6 (run 48648483445, 10 December 2026, all steps green)
+
+https://github.com/wrodenbusch/metric-time/actions/runs/48648483445
+
+- Every display now uses the 1-based labels of SPEC §3a: `Thursday · week 50 · Q4` on the
+  face, `Thu · W50 · Q4` on the watch and small widget, `week 50` / `Q4` on the medium widget,
+  `Friday · leap week` in the leap week. The iPhone and Mac face adds the day in words,
+  `the 11th Thursday of Q4 2026`. The converter shows and reads dates in words.
+- VoiceOver reads the face as e.g. "nine oh four E M T. Thursday, day 346 of 2026, week 50:
+  the 11th Thursday of the fourth quarter." The iPhone and watch UI tests matched exactly this
+  label against the clock in that run.
+- `EMTKit` moved from `libs/swift` to its own unpublished local package, `apps/apple/EMTKit`,
+  so the published library no longer ships app plumbing. Its 39 tests pass on Linux
+  (`cd apps/apple/EMTKit && swift test`); the CI workflow does not yet run them on macOS
+  (it compiles them only through the app builds).
+- The screenshots in `screenshots/` predate draft 6 and still show 0-based labels.
 
 ## What CI verified (run 48586557757, 10 December 2026)
 
@@ -63,8 +80,7 @@ Clock and cancelling the administrator prompt.
    That catches unbalanced braces and malformed declarations. It does not resolve a single
    import, type or method, so it says nothing about whether the SwiftUI/WidgetKit calls exist.
 2. **The logic underneath the views.** Everything that is not layout was moved into the
-   `EMTKit` library in `libs/swift` and is tested there on Linux (77 tests passing; see
-   `libs/swift/STATUS.md`): the strings on the face, accessibility wording, when the app
+   `EMTKit` package (now `apps/apple/EMTKit`) and is tested there on Linux (39 tests passing): the strings on the face, accessibility wording, when the app
    redraws, which widget timeline entries are created and what each may show, the converter,
    the "My Day" mapping, the explainer text, and the clock-setting command. The views are
    thin on purpose.

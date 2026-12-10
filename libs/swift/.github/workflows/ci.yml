@@ -1,0 +1,33 @@
+# CI for the stand-alone EarthMetricTime repository (made by tools/split-repository.sh).
+# Inert inside the monorepo, where GitHub only reads the root .github directory.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift --version && xcodebuild -version
+      - name: swift test (macOS)
+        run: swift test 2>&1 | tee test.log | grep -E "EMT-|Executed|error" ; grep -q "with 0 failures" test.log
+      # The package on device platforms, including watchOS's 32-bit-Int arm64_32.
+      - name: Build for iOS, watchOS, tvOS and visionOS
+        run: |
+          for dest in 'generic/platform=iOS' 'generic/platform=watchOS' 'generic/platform=tvOS' 'generic/platform=visionOS'; do
+            xcodebuild -scheme EarthMetricTime -destination "$dest" -quiet build || exit 1
+          done
+
+  linux:
+    runs-on: ubuntu-latest
+    container: swift:6.0
+    steps:
+      - uses: actions/checkout@v4
+      - name: swift test (Linux, Swift 6.0 — the manifest's minimum)
+        run: swift test 2>&1 | tee test.log | grep -E "EMT-|Executed|error" ; grep -q "with 0 failures" test.log

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // The Earth Metric Time instant: an exact count of nanoseconds of POSIX time.
 
 /// An instant, to the nanosecond, as Earth Metric Time sees it.

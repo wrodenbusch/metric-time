@@ -1,21 +1,25 @@
 # Status — libs/swift
 
-**Built and tested on Linux only.** Never built with Xcode or run on any Apple platform.
+**Passes the full specification draft 6 test suite on Linux (Swift 6.1.3 and 6.0.3) and on macOS 15 (Xcode 16.4, Swift 6.1.2); not yet published.** 53 tests, 0 failures on Linux and 54 on macOS, including every case in `vectors/vectors.json` (6 576 instants, the five new draft-6 sections for weeks, quarters, dates in words and recurrences, and all parse, format, duration and round-trip sections). The four blockers of the 2026-12-10 pre-release review are fixed or prepared up to the owner's step: the package's own repository has to be created by the owner before it can be fetched by URL or listed on the Swift Package Index.
 
 ## What was run
 
-Toolchain: the official `swift:6.1` Docker image (Swift 6.1.3, x86_64 Linux), as an
-unprivileged user:
+Linux, the official Docker images, as an unprivileged user:
 
 ```sh
 docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/w -w /w/libs/swift swift:6.1 swift test
 ```
 
-Result on the last run before this file was written (2026-12-10): `swift build` completed
-with no warnings; **77 tests, 0 failures**, against specification draft 5 (re-run 2026-12-10 after the duration fixes: 77 tests, 0 failures). The package is in Swift 6 language mode, so
-complete strict-concurrency checking is on and its violations are errors.
+- `swift:6.1` (Swift 6.1.3, x86_64): `swift build` with no warnings; **53 tests, 0 failures** (2026-12-10).
+- `swift:6.0` (Swift 6.0.3, the manifest's minimum): the same 53 tests, 0 failures, run in the
+  stand-alone repository produced by `tools/split-repository.sh` (2026-12-10).
+- macOS 15.8.2, Xcode 16.4, Swift 6.1.2 on GitHub's hosted runner (https://github.com/wrodenbusch/metric-time/actions/runs/48648483445, 2026-12-10): `swift test`
+  natively, **54 tests, 0 failures** (the 53 above plus the Darwin-only `NSDataDetector` test). The same
+  run compiled the package for the iOS 18.5 and watchOS 11.5 simulators and macOS as part of the apps.
 
-### The shared vectors (`vectors/vectors.json`, read from the repository root, in full)
+Swift 6 language mode: complete strict-concurrency checking, violations are errors.
+
+### The shared vectors (`vectors/vectors.json`, spec `1.0-draft6`, read in full)
 
 | Section | Cases | Result |
 |---|---|---|
@@ -28,58 +32,66 @@ complete strict-concurrency checking is on and its violations are errors.
 | `years` | 863 | pass (start day, length, long-year flag) |
 | `plus_years` | 9 | pass, in both clamp and reject modes |
 | `durations` | 9 | pass (5 formats each) |
-| `roundtrip` | 407 | pass: stamps and day counts at 12, 14 and 18 digits parse to the stated instant and format back identically; `time18` parses to the exact nanosecond of the day |
+| `roundtrip` | 407 | pass at 12, 14 and 18 digits |
 | `duration_ok` | 17 | pass |
 | `duration_bad` | 20 | all rejected |
-| `duration_roundtrip` | 200 | pass: d18, d14, md15 and ud12 return the nanoseconds exactly; d6 returns `parsed_d6`; every string formats back identically |
-| `spoken` (optional for libraries) | 1 000 | pass, in `EMTKit` |
+| `duration_roundtrip` | 200 | pass |
+| `words` (draft 6) | 377 | pass: all six labels, all six written styles, each style read back to the same day (and "Autumn" for "Fall"), through `EMT`, `EMTInstant` and `EMTFields` |
+| `words_bad` (draft 6) | 17 | all rejected |
+| `recur_quarter` (draft 6) | 60 | pass |
+| `recur_year` (draft 6) | 25 | pass |
+| `next_quarterly` (draft 6) | 60 | pass |
+
+The `spoken` vectors (optional for libraries) are checked by the apps' package,
+`apps/apple/EMTKit` (1 000 pass).
 
 ### Beyond the vectors
 
-- The draft-2 parse rule (earliest instant in the named interval) is additionally checked on all 6 576 instants at every precision from 1 to 18: `format(parse(s), p) == s`, `parse(format(t, p)) ≤ t`, equality from 14 digits, and stamp and day-count forms agreeing.
+- The earliest-instant parse rule on all 6 576 instants at every precision 1–18.
+- The hand-written wide arithmetic against native `Int128` on every vector instant.
+- `Date` → `EMTInstant` against 73 values computed with exact rational arithmetic.
+- Week-year, week and weekday against Foundation's ISO 8601 calendar on 5 893 instants.
+- `Codable` lossless on all instants and all `duration_roundtrip` rows.
+- `FormatStyle`, `ParseStrategy`, `Duration`, `InstantProtocol`, `EMTClock` (a real 50 ms sleep).
+- A source scan: no public declaration named plain `year`, none exposing a floating-point value.
+- Regression tests for every bug in the review (`ReviewRegressionTests.swift`): `±4000000000000.5d`
+  and its JSON form throw instead of crashing; the duration range is symmetric and negation never
+  traps; `Date(s, strategy: .emt)` formats back to `s` for all 1 000 millidays of a day at 3 and
+  5 digits (400 failed before); `adding(weekYears: Int.max)` throws; on Darwin, `NSDataDetector`
+  finds no link in the three SPEC §4.1 stamps.
 
-- The hand-written wide arithmetic is cross-checked against native `Int128` on every vector instant.
-- `Date` → `EMTInstant` is checked against 73 values computed with exact rational arithmetic in Python (including subnormals, negative zero-crossings and dates 30 million years out).
-- Week-year, week and weekday agree with Foundation's ISO 8601 calendar on the 5 893 vector instants in years 1600–2500.
-- `Codable` writes a 14-digit stamp (and, for durations, 14-digit decimal days) and is checked to be lossless on all 6 576 vector instants and all 200 `duration_roundtrip` rows.
-- `FormatStyle`, `ParseStrategy`, `Duration`, `InstantProtocol` and `EMTClock` (a real 50 ms sleep) are exercised.
-- A source scan asserts that no public declaration is named plain `year` and none exposes a floating-point value.
-- EMTKit: the widget timeline planner is checked for its central property — every entry is true for the whole time it would be on screen — from 8 awkward starting points and a 140-step sweep of one day; plus spoken forms for all 1 000 readings, the converter (which stays strict: 36 of the 41 `parse_bad` strings, the rest being the white-space and URL/time forms the converter deliberately accepts), "my day" mapping in three time zones across a daylight-saving change, and civil-date conversion on all 6 576 instants.
+## Review items (research/reviews/swift.md)
 
-### Clock setting
-
-`ClockSetCommand` only builds a string and is tested as a string. `ClockSetRunner` was
-executed exactly one way: as an unprivileged user with no elevation, inside the container,
-where the test asserts that the operating system **refuses** ("Operation not permitted") and
-that the clock did not move. The test skips itself if it finds it is root. The elevated path
-(`osascript … with administrator privileges`) has **never been executed**. No clock was
-changed at any point, and nothing was run with `--privileged` or `CAP_SYS_TIME`.
+| Item | State |
+|---|---|
+| B1 package not at a repository root | **Prepared; owner's step.** `tools/split-repository.sh <dir>` builds the stand-alone repository from this directory's history with the vectors at its root; verified: it builds and passes all 53 tests on Swift 6.1.3 and 6.0.3. It carries its own CI (`.github/workflows/ci.yml`: macOS tests, iOS/watchOS/tvOS/visionOS builds, Linux 6.0) and `.spi.yml`. TODO(owner): create the repository (README assumes `github.com/wrodenbusch/metric-time-swift`), push, tag `0.1.0`, submit to the Swift Package Index. |
+| B2 crash on out-of-range duration input | Fixed, with tests. |
+| B3 `Date` parse strategy off by one reading | Fixed (rounds up), with a 1 000-milliday test; `Date(instant)` stays *nearest* and is documented. |
+| B4 README said no licence | Fixed: MIT OR Apache-2.0, both texts in the package, SPDX headers. |
+| S1 year arithmetic trapped | Fixed, with tests. |
+| S2 EMTKit published as a product | Fixed: moved to `apps/apple/EMTKit`, an unpublished local package. |
+| S3 platform minimums too high | Lowered to iOS 16 / macOS 13 / watchOS 9 / tvOS 16 / visionOS 1. Compiled by Xcode 16.4 for macOS and the iOS and watchOS simulators; never deployed to an iOS 16 / watchOS 9 system. |
+| S4 never built on Apple platforms or Swift 6.0 | Swift 6.0.3 on Linux: pass. macOS native tests: pass (54). Device builds (`generic/platform=iOS`, watchOS `arm64_32`) are in the stand-alone repository's CI, which has not run yet; Xcode 16.0 specifically has not been used. |
+| S5 source scan covered one target | Fixed: EMTKit has its own scan with an explicit allow-list for its two drawing-only fractions. |
+| S6 SPEC §4.1 test thin | `NSDataDetector` test added (runs on Darwin only). Passed on macOS: no link found in any of the three stamps. |
+| Nits | `Duration(exactly:)` now uses the same boundary as parsing; the trap/throw split is in the README; the JSON-number caveat is documented; `.spi.yml` and `CHANGELOG.md` added. Left: localisation-proof clock-set outcome matching (in EMTKit, app-only); domain ownership of earthmetrictime.com (owner). |
 
 ## Never executed
 
-- Anything on macOS, iOS, watchOS, tvOS or visionOS. The code has no Apple-only imports, and
-  `#if canImport` guards the Foundation and concurrency adapters, but the `@available`
-  annotation on the `Int128` accessors and the declared platform minimums have not met an
-  Apple compiler.
-- 32-bit `Int` (Apple Watch Series 4–8, `arm64_32`). All arithmetic is written in `Int64`
-  for that reason, and week-years are limited so they fit in 32 bits, but it has only run
-  where `Int` is 64 bits.
-- Swift 6.0 (the manifest's minimum). Only 6.1.3 was used.
-- `ClockSetRunner` with `.administratorPrompt`.
+- On a real device (iPhone, Apple Watch, Mac outside CI). watchOS's 32-bit `Int` (`arm64_32`)
+  is only compiled for by the stand-alone repository's CI, which has not run yet: all arithmetic
+  is `Int64` for that reason.
+- `ClockSetRunner` (now in `apps/apple/EMTKit`) with administrator rights.
 
 ## Decisions worth knowing
 
-- **Storage**: (Unix day, nanosecond of day) as two `Int64`s rather than one 128-bit
-  integer; see the README. Supported range ±1 000 000 000 week-years; outside it,
-  constructors throw `EMTError.outOfSupportedRange` and the `+` operator traps as integer
-  overflow does (`adding(_:)` throws instead).
-- **Out-of-range precision** in the direct formatters is a `precondition` failure, where the
-  reference raises `ValueError`. `EMTFormatStyle` clamps instead.
-- **Duration precision**: up to 18 fraction digits in every unit (`d`, `md`, `ud`), like the
-  reference; `Unit.maxPrecision` is 18 for all three (it was 18, 15 and 12 before 2026-12-10).
-- **Spoken forms**: the three-digit time is the specification's (draft 4) and passes its
-  vectors. Readings with more or fewer than three digits ("… point one two E M T", "point
-  five three E M T") are this package's own extension: see `EMTSpoken`.
-- **Licence**: none chosen by the owner. No `LICENSE` file; SwiftPM manifests have no
-  licence field.
-- Not published to any registry.
+- **Storage**: (Unix day, nanosecond of day) as two `Int64`s; supported range ±1 000 000 000
+  week-years. Constructors and parsers throw outside it; `+` traps as integer overflow does.
+- **Display labels vs. fields**: `week`, `weekday`, `quarter` count from 0 for arithmetic;
+  `isoWeek`, `isoWeekday`, `quarterNumber`, `weekOfQuarter` count from 1 for display (SPEC §3a).
+- **`WordsStyle.ofYear`**: the reference calls this style `"year"` (the raw value); the case is
+  not called plain `year` because nothing in the package is.
+- **Recurrence arguments out of range** throw `EMTError.outOfSupportedRange`, where the reference
+  raises `ValueError`.
+- **Out-of-range precision** in the direct formatters is a `precondition` failure; `EMTFormatStyle` clamps.
+- **Licence**: MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`). Not published to any registry.

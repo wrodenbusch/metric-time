@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // Adapters to Foundation: `Date`, `FormatStyle` and `ParseableFormatStyle`.
 //
 // `Date` stores a binary floating-point count of seconds. That is the platform's native
@@ -105,6 +106,11 @@ extension EMTInstant {
 
 extension Date {
     /// The `Date` closest to an Earth Metric Time instant.
+    ///
+    /// A `Date` near the present resolves about 0.2 µs, so the nearest one may be slightly
+    /// *before* the instant, and `EMTInstant(Date(t))` may then read one reading earlier than
+    /// `t` (for example `.000` instead of `.001` at a milliday boundary). To get a `Date`
+    /// that reads the same as the instant, use `instant.date(rounding: .up)`.
     public init(_ instant: EMTInstant) {
         self = instant.date()
     }
@@ -209,8 +215,12 @@ extension EMTFormatStyle: FormatStyle {
 public struct EMTParseStrategy: ParseStrategy, Codable, Hashable, Sendable {
     public init() {}
 
+    /// The first `Date` at or after the start of the interval the text names (rounding up),
+    /// so that formatting the result at the same precision gives back the same text. The
+    /// nearest `Date` is often a fraction of a microsecond *before* the boundary, which
+    /// would read as the previous milliday.
     public func parse(_ value: String) throws -> Date {
-        try EMTInstant(parsingURLForm: value).date()
+        try EMTInstant(parsingURLForm: value).date(rounding: .up)
     }
 }
 
