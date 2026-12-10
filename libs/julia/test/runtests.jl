@@ -1,0 +1,266 @@
+using EarthMetricTime, Dates, Test
+import JSON
+import TimesDates
+
+# The shared test suite, read from the repository (never copied).
+const VECTORS = JSON.parsefile(joinpath(@__DIR__, "..", "..", "..", "vectors", "vectors.json"))
+big128(s) = parse(Int128, s)
+const DAY = Int128(NANOS_PER_DAY)
+
+@testset "EarthMetricTime" begin
+
+@testset "instants" begin
+    rows = VECTORS["instants"]
+    @test length(rows) == 6576
+    bad = 0
+    viadatetime = 0
+    isoweeks = 0
+    for r in rows
+        ns = big128(r["unix_ns"])
+        t = EMTInstant(unix_ns=ns)
+        f = fields(t)
+        want = (week_year=r["week_year"], day=r["day"], ns_of_day=parse(Int64, r["ns_of_day"]), weekday=r["weekday"],
+                week=r["week"], quarter=r["quarter"], leap_week=r["leap_week"], long_year=r["long_year"],
+                mjd_day=r["mjd_day"])
+        single = (week_year=t.week_year, day=t.day, ns_of_day=t.ns_of_day, weekday=t.weekday, week=t.week,
+                  quarter=t.quarter, leap_week=t.leap_week, long_year=t.long_year, mjd_day=t.mjd_day)
+        texts = [datestamp(t) => "date", stamp(t, 0) => "date", stamp(t, 3) => "stamp3", stamp(t) => "stamp5",
+                 string(t) => "stamp5", stamp(t, 9) => "stamp9", restricted(t, 3) => "restricted3",
+                 urlstamp(t, 3) => "url3", shortstamp(t) => "short3", timeofday(t) => "time3",
+                 timeofday(t, 5) => "time5", clockface(t) => "clock3", clockface(t, 5) => "clock5",
+                 mjd(t, 0) => "mjd0", mjd(t, 3) => "mjd3", mjd(t) => "mjd5"]
+        ok = f == want && single == want && t.unix_ns == ns && t.unix_day == r["mjd_day"] - 40587 &&
+             all(got == r[key] for (got, key) in texts)
+        # Every parseable form names an interval that contains the instant.
+        for (key, p) in ("date" => 0, "stamp3" => 3, "stamp5" => 5, "stamp9" => 9, "restricted3" => 3,
+                         "mjd0" => 0, "mjd3" => 3, "mjd5" => 5)
+            diff = nsbetween(t, parse(EMTInstant, r[key]))
+            ok &= 0 <= diff && diff * Int128(10)^p < DAY
+        end
+        ok &= tryparse(EMTInstant, r["url3"]) === nothing && parseurl(r["url3"]) == parse(EMTInstant, r["stamp3"])
+        ok &= parsetime(r["time5"]) <= t.ns_of_day
+        # Dates: exact to the millisecond, and Julia's own ISO week agrees.
+        dt = DateTime(t)
+        back = EMTInstant(dt)
+        ok &= 0 <= nsbetween(t, back) < 1_000_000 && DateTime(back) == dt
+        ok &= Dates.dayofweek(dt) - 1 == t.weekday
+        # Dates.week is only compared for years >= 1: for earlier years it returns values
+        # that disagree with the ISO 8601 rule and with every other implementation here.
+        if t.week_year >= 1
+            ok &= Dates.week(dt) == t.week + 1
+            isoweeks += 1
+        end
+        ok &= Dates.year(Date(dt) + Day(3 - t.weekday)) == t.week_year   # the Thursday of the week
+        ok &= EMTInstant(Date(t)) == EMTInstant(unix_ns=Int128(t.unix_day) * DAY) && Date(t) == Date(dt)
+        td = TimesDates.TimeDate(t)
+        ok &= EMTInstant(td) == t
+        viadatetime += 1
+        ok || (bad += 1; bad <= 5 && @error "row failed" unix_ns = r["unix_ns"])
+    end
+    @test bad == 0
+    @info "instants: $(length(rows) - bad) of $(length(rows)) rows pass field-for-field, 0 skipped; $viadatetime checked against Dates (weekday, week-year) and round-tripped through DateTime and TimeDate; $isoweeks also against Dates.week (years >= 1)"
+end
+
+@testset "parse_ok, parse_bad, parse_url_ok, time_ok, time_bad" begin
+    @test length(VECTORS["parse_ok"]) == 29
+    for c in VECTORS["parse_ok"]
+        @test parse(EMTInstant, c["input"]).unix_ns == big128(c["unix_ns"])
+    end
+    @test length(VECTORS["parse_bad"]) == 41
+    for s in VECTORS["parse_bad"]
+        @test_throws EMTFormatError parse(EMTInstant, s)
+        @test tryparse(EMTInstant, s) === nothing
+    end
+    @test length(VECTORS["parse_url_ok"]) == 3
+    for c in VECTORS["parse_url_ok"]
+        @test parseurl(c["input"]).unix_ns == big128(c["unix_ns"])
+    end
+    @test length(VECTORS["time_ok"]) == 9
+    for c in VECTORS["time_ok"]
+        @test parsetime(c["input"]) == parse(Int64, c["ns_of_day"])
+    end
+    @test length(VECTORS["time_bad"]) == 17
+    for s in VECTORS["time_bad"]
+        @test_throws EMTFormatError parsetime(s)
+    end
+end
+
+@testset "years and plus_years" begin
+    @test length(VECTORS["years"]) == 863
+    ok = true
+    for c in VECTORS["years"]
+        y, len = c["week_year"], c["length"]
+        ok &= yearstart(y) == c["start_unix_day"] && yearlength(y) == len && islongyear(y) == (len == 371)
+        first, last = EMTInstant(y, 0), EMTInstant(y, len - 1, NANOS_PER_DAY - 1)
+        ok &= first.unix_day == c["start_unix_day"] && first.weekday == 0
+        ok &= (last.week_year, last.day, last.weekday) == (y, len - 1, 6)
+        ok &= try EMTInstant(y, len); false catch e; e isa DomainError end
+    end
+    @test ok
+    @test length(VECTORS["plus_years"]) == 9
+    for c in VECTORS["plus_years"]
+        y, d, n = c["week_year"], c["day"], c["years"]
+        r = plusyears(y, d, n)
+        @test (r.week_year, r.day, r.clamped) == (c["result_week_year"], c["result_day"], c["clamped"])
+        if c["clamped"]
+            @test_throws DomainError plusyears(y, d, n; overflow=:error)
+        else
+            @test plusyears(y, d, n; overflow=:error).day == c["result_day"]
+        end
+        to = plusyears(EMTInstant(y, d, 46137600000000), n)
+        @test (to.week_year, to.day, to.ns_of_day) == (c["result_week_year"], c["result_day"], 46137600000000)
+    end
+end
+
+@testset "durations, duration_ok, duration_bad" begin
+    @test length(VECTORS["durations"]) == 9
+    for c in VECTORS["durations"]
+        ns = big128(c["ns"])
+        @test formatduration(ns) == c["d3"]
+        @test formatduration(ns; precision=6) == c["d6"]
+        @test formatduration(ns; unit=:md, precision=1) == c["md1"]
+        @test formatduration(ns; unit=:md, precision=0) == c["md0"]
+        @test formatduration(ns; unit=:ud, precision=0) == c["ud0"]
+    end
+    @test formatduration(Minute(90); precision=4) == "0.0625d"
+    @test length(VECTORS["duration_ok"]) == 17
+    for c in VECTORS["duration_ok"]
+        @test parseduration(c["input"]) == big128(c["ns"])
+    end
+    @test length(VECTORS["duration_bad"]) == 20
+    for s in VECTORS["duration_bad"]
+        @test_throws EMTFormatError parseduration(s)
+    end
+end
+
+@testset "roundtrip" begin
+    @test length(VECTORS["roundtrip"]) == 407
+    ok = true
+    for c in VECTORS["roundtrip"]
+        t = EMTInstant(unix_ns=big128(c["unix_ns"]))
+        for p in (12, 14, 18)
+            want = EMTInstant(unix_ns=big128(c["parsed$p"]))
+            s, m = c["stamp$p"], c["mjd$p"]
+            ok &= stamp(t, p) == s && mjd(t, p) == m && parse(EMTInstant, s) == want && parse(EMTInstant, m) == want
+            ok &= stamp(want, p) == s && mjd(want, p) == m && (p < 14 || want == t)
+        end
+        ok &= timeofday(t, 18) == c["time18"] && parsetime(c["time18"]) == t.ns_of_day
+    end
+    @test ok
+end
+
+@testset "spoken" begin
+    @test length(VECTORS["spoken"]) == 1000
+    @test all(spoken(c["millidays"]) == c["text"] for c in VECTORS["spoken"])
+    @test all(spoken(EMTInstant(unix_ns=Int128(20000) * DAY + Int128(c["millidays"]) * 86400000000 + 86399999999)) == c["text"]
+              for c in VECTORS["spoken"])
+    @test_throws DomainError spoken(-1)
+    @test_throws DomainError spoken(1000)
+end
+
+@testset "properties" begin
+    # A small deterministic generator, so that runs are repeatable on every Julia version.
+    state = Ref(UInt64(20261210))
+    function below(n)
+        state[] = state[] * 6364136223846793005 + 1442695040888963407
+        hi = state[] >> 11
+        state[] = state[] * 6364136223846793005 + 1442695040888963407
+        return Int128((UInt128(hi) << 53 | (state[] >> 11)) % UInt128(n))
+    end
+    lo, hi = typemin(EMTInstant).unix_ns, typemax(EMTInstant).unix_ns
+    bad = 0
+    for k in 1:100_000
+        kind = below(4)
+        ns = kind == 0 ? Int128(1_700_000_000_000_000_000) + below(200_000_000_000_000_000) :
+             kind == 1 ? Int128(-219) * 10^18 * 1000 + below(Int128(780) * 10^18 * 1000) :
+             kind == 2 ? (below(2) == 0 ? Int128(0) : -40587 * DAY) + below(6 * DAY) - 3 * DAY :
+             lo + below(hi - lo + 1)
+        snap = below(5)
+        ns = snap == 0 ? fld(ns, DAY) * DAY : snap == 1 ? fld(ns, DAY) * DAY + DAY - 1 :
+             snap == 2 ? fld(ns, Int128(10)^9) * Int128(10)^9 : ns
+        t = EMTInstant(unix_ns=clamp(ns, lo, hi))
+        p = Int(below(19))
+        pow = big(10)^p
+        # The reference formulas, in BigInt.
+        frac = p == 0 ? "" : lpad(big(t.ns_of_day) * pow ÷ NANOS_PER_DAY, p, '0')
+        ok = endswith(stamp(t, p), p == 0 ? datestamp(t) : "." * frac)
+        units = fld((big(t.unix_ns) + MJD_UNIX_EPOCH * big(NANOS_PER_DAY)) * pow, NANOS_PER_DAY)
+        ok &= mjd(t, p) == string("mjd", units < 0 ? "-" : "", abs(units) ÷ pow, p > 0 ? "." * lpad(abs(units) % pow, p, '0') : "")
+        for (fmt, text) in ((stamp, stamp(t, p)), (restricted, restricted(t, p)), (mjd, mjd(t, p)))
+            back = parse(EMTInstant, text)
+            diff = nsbetween(t, back)
+            ok &= 0 <= diff && big(diff) * pow < NANOS_PER_DAY && (p < 14 || diff == 0) && fmt(back, p) == text
+        end
+        ok &= isstamp(stamp(t, p)) && !isstamp(restricted(t, p)) && !isstamp(shortstamp(t, p)) && !isstamp(mjd(t, p))
+        if p >= 3
+            back = parsetime(timeofday(t, p))
+            ok &= back <= t.ns_of_day && (p < 14 || back == t.ns_of_day)
+        end
+        p >= 1 && (ok &= clockface(t, p) == "." * frac)
+        ok &= EMTInstant(t.week_year, t.day, t.ns_of_day) == t
+        # Durations: format is the reference formula; parse is its inverse up to truncation.
+        d = below(Int128(1) << 100) - (Int128(1) << 99)
+        for (unit, scale) in ((:d, 1), (:md, 1_000), (:ud, 1_000_000))
+            u = abs(big(d)) * scale * pow ÷ NANOS_PER_DAY
+            want = string(d < 0 && u != 0 ? "-" : "", u ÷ pow, p > 0 ? "." * lpad(u % pow, p, '0') : "", unit)
+            ok &= formatduration(d; unit=unit, precision=p) == want
+            ok &= abs(big(parseduration(want))) == u * NANOS_PER_DAY ÷ (scale * pow)
+        end
+        ok || (bad += 1; bad <= 5 && @error "property failed" t p)
+    end
+    @test bad == 0
+end
+
+@testset "arithmetic, ordering, ranges" begin
+    t = parse(EMTInstant, "2026@346.534")
+    @test t.unix_ns == 1796906937600000000
+    @test string(t + Millisecond(86400 * 466)) == "2026@347.00000"
+    @test stamp(t - Millisecond(86400 * 535), 3) == "2026@345.999"
+    @test stamp(t + Day(25), 3) == "2027@000.534"
+    @test stamp(Week(-1) + t, 3) == "2026@339.534"
+    @test stamp(plusdays(t, 25), 3) == "2027@000.534"
+    @test (t + Day(1)) - t == Nanosecond(86400000000000)
+    @test nsbetween(typemax(EMTInstant), typemin(EMTInstant)) == big128("63113903968550399999999999")
+    @test_throws InexactError typemax(EMTInstant) - typemin(EMTInstant)
+    @test_throws DomainError typemax(EMTInstant) + Nanosecond(1)
+    @test_throws DomainError plusdays(typemin(EMTInstant), -1)
+    @test t < t + Nanosecond(1) && t == parse(EMTInstant, "mjd61384.534") && hash(t) == hash(parse(EMTInstant, "2026emt346.534"))
+    @test sort([t + Day(1), t]) == [t, t + Day(1)] && length(Set([t, t])) == 1
+    @test stamp.([t, t + Day(1)], 0) == ["2026@346", "2026@347"]
+    @test (typemin(EMTInstant).week_year, typemin(EMTInstant).day, typemax(EMTInstant).week_year) == (MIN_WEEK_YEAR, 0, MAX_WEEK_YEAR)
+    @test stamp(typemax(EMTInstant), 18) == "999999999@363.999999999999988425"
+    @test parse(EMTInstant, "999999999@363.999999999999999999") == typemax(EMTInstant)
+    @test repr(EMTInstant(unix_ns=0)) == "EMTInstant(\"1970@003.000000000\")"
+    for bad in ("1000000000@000", "-1000000000@000", "mjd9999999999999999999", "mjd400000000000", "mjd-400000000000")
+        err = try parse(EMTInstant, bad); nothing catch e; e end
+        @test err isa EMTFormatError && err.outofrange
+    end
+    @test_throws DomainError stamp(t, 19)
+    @test_throws DomainError timeofday(t, 2)
+    @test_throws DomainError clockface(t, 0)
+    @test_throws ArgumentError t.year          # there is deliberately no `year`
+    @test :week_year in propertynames(t) && !(:year in propertynames(t))
+    # 1 January 2027 is in week-year 2026.
+    ny = EMTInstant(DateTime(2027, 1, 1))
+    @test (datestamp(ny), ny.week_year, ny.leap_week, ny.quarter, ny.week) == ("2026@368", 2026, true, 4, 52)
+    @test datestamp(EMTInstant(Date(2027, 1, 1))) == "2026@368"
+    @test datestamp(plusyears(ny, 1)) == "2027@363"
+    @test_throws DomainError plusyears(ny, 1; overflow=:error)
+    @test count(islongyear, 2000:2399) == 71
+    @test DateTime(t) == DateTime(2026, 12, 10, 12, 48, 57, 600) && Date(t) == Date(2026, 12, 10)
+    @test DateTime(EMTInstant(unix_ns=-1)) == DateTime(1969, 12, 31, 23, 59, 59, 999)   # floor, not truncation
+    @test TimesDates.TimeDate(EMTInstant(unix_ns=-1)) == TimesDates.TimeDate(Date(1969, 12, 31), Time(23, 59, 59, 999, 999, 999))
+    @test emtnow() > t - Day(400)
+end
+
+# SPEC section 4: a stamp must not be classified as an e-mail address, URL, host or mention.
+@testset "interoperability guards" begin
+    @test all(isstamp, ("2026@346.534", "2026@046.534", "2026@100.5"))
+    @test !any(isstamp, ("user@example.com", "2026@example.com", "a@b", "@346.534", "2026emt346.534", "2025@364", "", "2026@346.534 "))
+    t = parse(EMTInstant, "2026@046.534")
+    @test urlstamp(t, 3) == "2026%40046.534" && parseurl(urlstamp(t, 3)) == t
+    @test !occursin('@', urlstamp(t, 18)) && !occursin('@', restricted(t, 18))
+    @test tryparse(EMTInstant, "2026@346.5\xff") === nothing   # invalid UTF-8 is rejected, not an exception
+end
+
+end
