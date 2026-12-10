@@ -7,7 +7,7 @@ edition = "2021"
 publish = false
 
 [dependencies]
-earthmetrictime = { path = "..", features = ["sqlx-postgres", "sqlx-sqlite", "diesel-postgres"] }
+earthmetrictime = { path = "..", features = ["sqlx09-postgres", "sqlx09-sqlite", "diesel-postgres"] }
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "sqlite", "chrono"] }
 tokio = { version = "1", features = ["rt", "macros"] }
 diesel = { version = "2.2", default-features = false, features = ["postgres"] }

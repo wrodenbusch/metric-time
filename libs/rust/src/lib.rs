@@ -22,8 +22,22 @@
 //! The year of an EMT date is the ISO 8601 week-numbering year, **not** the Gregorian
 //! year: 1 January 2027 is `2026@368`. That is why the accessor is [`Emt::week_year`]
 //! and nothing in this crate is called plain `year`. Days, weeks, weekdays and quarters
-//! count from 0. Convert to and from other calendars through the instant, never by
-//! copying the year number.
+//! count from 0 for arithmetic; for display, [`Emt::labels`] gives the ISO week (1–53),
+//! the weekday (1 = Monday), the quarter (1–4) and the week of the quarter (1–13). Convert
+//! to and from other calendars through the instant, never by copying the year number.
+//!
+//! # Dates in words and recurrences
+//!
+//! ```
+//! use earthmetrictime::{nth_weekday_of_quarter, parse_words, Emt, WordStyle};
+//!
+//! let t: Emt = "2026@346.534".parse()?;
+//! assert_eq!(t.words(WordStyle::Display), "Thursday · week 50 · Q4");
+//! assert_eq!(t.words(WordStyle::Quarter), "the 11th Thursday of Q4 2026");
+//! assert_eq!(parse_words("Thursday of week 50, 2026")?, (2026, 346));
+//! assert_eq!(nth_weekday_of_quarter(2026, 4, -1, 5)?, 361);   // the last Friday of Q4
+//! # Ok::<(), earthmetrictime::Error>(())
+//! ```
 //!
 //! # Representation
 //!
@@ -46,7 +60,7 @@
 //! | `chrono` | conversions with `chrono::DateTime` |
 //! | `time` | conversions with `time::OffsetDateTime` |
 //! | `jiff` | conversions with `jiff::Timestamp` |
-//! | `sqlx-postgres`, `sqlx-sqlite` | `sqlx` `Type`/`Encode`/`Decode` (native timestamps) and [`db::UnixNanos`] |
+//! | `sqlx09-postgres`, `sqlx09-sqlite` | `sqlx` 0.9 `Type`/`Encode`/`Decode` (native timestamps) and [`db::UnixNanos`]; enable a sqlx runtime feature yourself |
 //! | `diesel-postgres` | `diesel` `ToSql`/`FromSql` for `Timestamptz`/`Timestamp`, and [`db::UnixNanos`] for `BigInt` |
 //! | `cli` | the `emt` binary |
 //!
@@ -70,8 +84,8 @@ struct ReadmeDoctests;
 
 mod adapters;
 #[cfg(any(
-    feature = "sqlx-postgres",
-    feature = "sqlx-sqlite",
+    feature = "sqlx09-postgres",
+    feature = "sqlx09-sqlite",
     feature = "diesel-postgres"
 ))]
 pub mod db;

@@ -3,7 +3,7 @@
 Earth Metric Time writes any instant as plain decimal numbers that read the same everywhere on
 Earth: `2026@346.534` is week-year 2026, day 346, 53.4 % of the UTC day elapsed. This crate converts
 between Unix time (and `SystemTime`, `chrono`, `time`, `jiff`) and EMT, formats and strictly parses
-every written form of the [specification](../../SPEC.md), and is `#![no_std]` without allocation at its core.
+every written form of the [specification](https://github.com/wrodenbusch/metric-time/blob/main/SPEC.md), and is `#![no_std]` without allocation at its core.
 
 ## Install
 
@@ -12,20 +12,30 @@ every written form of the [specification](../../SPEC.md), and is `#![no_std]` wi
 earthmetrictime = { version = "0.1", features = ["serde", "chrono"] }   # features are optional
 ```
 
-Minimum Rust version 1.63 for the library itself (see STATUS.md). (Not yet published to crates.io; until it is, use `path = "…/libs/rust"`.)
-The `emt` command-line tool: `cargo install --path libs/rust --features cli`.
+The `emt` command-line tool: `cargo install earthmetrictime --features cli`.
+
+**Not yet published to crates.io.** The two commands above are the ones that will work once it is;
+until then depend on a checkout of the [repository](https://github.com/wrodenbusch/metric-time)
+with `path = "…/libs/rust"`, or `cargo install --path libs/rust --features cli`.
+
+Minimum Rust version 1.63 for the library as a dependency, with default features or none. The
+serde, chrono, time, jiff and database features, and building this repository itself, need a
+current toolchain ([STATUS.md](https://github.com/wrodenbusch/metric-time/blob/main/libs/rust/STATUS.md)).
 
 ## Example
 
 ```rust
-use earthmetrictime::{Duration, Emt};
+use earthmetrictime::{Duration, Emt, WordStyle};
 
-let t: Emt = "2026@346.534".parse()?;                 // strict; the earliest instant in the interval
-assert_eq!(t.to_string(), "2026@346.53400");          // 5 fraction digits by default
-assert_eq!(format!("{t:.3} {}", t.time_of_day(3)), "2026@346.534 534emt");
-assert_eq!((t.week_year(), t.day(), t.weekday()), (2026, 346, 3));
-assert_eq!((t + Duration::from_millidays(250)).stamp(3).as_str(), "2026@346.784");
-# Ok::<(), earthmetrictime::Error>(())
+fn main() -> Result<(), earthmetrictime::Error> {
+    let t: Emt = "2026@346.534".parse()?;             // strict; the earliest instant in the interval
+    assert_eq!(t.to_string(), "2026@346.53400");      // 5 fraction digits by default
+    assert_eq!(format!("{t:.3} {}", t.time_of_day(3)), "2026@346.534 534emt");
+    assert_eq!((t.week_year(), t.day()), (2026, 346));
+    assert_eq!(t.words(WordStyle::Display), "Thursday · week 50 · Q4");
+    assert_eq!((t + Duration::from_millidays(250)).stamp(3).as_str(), "2026@346.784");
+    Ok(())
+}
 ```
 
 ## `week_year` is not the Gregorian year
@@ -33,7 +43,33 @@ assert_eq!((t + Duration::from_millidays(250)).stamp(3).as_str(), "2026@346.784"
 The year of an EMT date is the ISO 8601 week-numbering year. It differs from the Gregorian year on a
 few days around most New Years: **1 January 2027 is `2026@368`**. There is deliberately nothing called
 `year` in this crate — use `week_year()`, and convert to and from other calendars through the instant,
-never by copying the year number. Days, weeks, weekdays (`0` = Monday) and quarters all count from 0.
+never by copying the year number.
+
+## Weeks and quarters count from 1 on screen, from 0 in arithmetic
+
+The day number is a measurement and counts from 0. The `week()`, `weekday()` (`0` = Monday) and
+`quarter()` accessors also count from 0, for arithmetic. For display use `t.labels()`: `iso_week`
+(1–53, the ISO week number), `iso_weekday` (1 = Monday), `quarter_number` (1–4) and `week_of_quarter`
+(1–13); the last two are `None` in the leap week (days 364–370), which belongs to no quarter.
+`2026@346` is shown as `Thursday · week 50 · Q4`.
+
+## Dates in words and recurrences
+
+| `WordStyle` | `t.words(style)` for `2026@346` |
+|---|---|
+| `Day` | 2026 day 346 |
+| `Quarter` | the 11th Thursday of Q4 2026 (leap week: leap Thursday 2026) |
+| `Season` | the 11th Thursday of Fall 2026 (casual use only) |
+| `Year` | the 50th Thursday of 2026 |
+| `Week` | Thursday of week 50, 2026 |
+| `Display` | Thursday · week 50 · Q4 |
+
+`parse_words(s)` reads every form but `Display` back to `(week_year, day)`, strictly: exact casing
+and spacing, the correct ordinal suffix, a canonical year; "Autumn" is accepted for "Fall".
+`nth_weekday_of_quarter(week_year, quarter_number, n, iso_weekday)` and `nth_weekday_of_year` give day
+numbers (`n` negative counts from the end: −1 is the last), and `t.next_quarterly(n, iso_weekday)` is
+the start of the next such day after `t` — "every third Monday of the quarter" is days 014, 105, 196
+and 287 in every year. English only in this version.
 
 ## Adapters
 
@@ -46,8 +82,8 @@ never by copying the year number. Days, weeks, weekdays (`0` = Monday) and quart
 | `chrono::DateTime<Tz>` | `chrono` | `DateTime::<Utc>::try_from(t)?` | `Emt::from(dt)` | about ±262,000 years |
 | `time::OffsetDateTime` | `time` | `OffsetDateTime::try_from(t)?` (UTC) | `Emt::from(odt)` | years ±9999 |
 | `jiff::Timestamp` | `jiff` | `Timestamp::try_from(t)?` | `Emt::from(ts)` | years −9999…9999 |
-| `sqlx` (PostgreSQL, SQLite) | `sqlx-postgres`, `sqlx-sqlite` | `Type`/`Encode`/`Decode` on `Emt`: a native timestamp | same | PostgreSQL keeps microseconds (floored); SQLite text keeps nanoseconds. `db::UnixNanos` is an exact `BIGINT`. |
-| `diesel` (PostgreSQL) | `diesel-postgres` | `ToSql`/`FromSql` for `Timestamptz` and `Timestamp` | same | microseconds (floored); `db::UnixNanos` for `BigInt`. Needs libpq. |
+| `sqlx` 0.9 (PostgreSQL, SQLite) | `sqlx09-postgres`, `sqlx09-sqlite` (enable a sqlx runtime yourself) | `Type`/`Encode`/`Decode` on `Emt`: a native timestamp | same | PostgreSQL keeps microseconds (floored); SQLite text keeps nanoseconds. `db::UnixNanos` is an exact `BIGINT`. |
+| `diesel` 2 (PostgreSQL) | `diesel-postgres` | `ToSql`/`FromSql` for `Timestamptz` and `Timestamp` | same | microseconds (floored); `db::UnixNanos` for `BigInt`. Needs libpq. |
 | `serde` | `serde` | stamp string, 18 digits | strict parse | exact round trip |
 | `Display` / `FromStr` | — | `{}`, `{:.3}`, `{:.0}` | `"…".parse()` | |
 | `Duration` text | — | `d.format(Unit::Millidays, 1)` → `62.5md` | `Duration::parse("62.5md")` | `i128` nanoseconds |
@@ -60,7 +96,8 @@ exactly; shorter stamps (`t.stamp(3)`) are readings and parse to the start of th
 `#[serde(with = "earthmetrictime::serde::unix_nanos")]` is available for consumers that want the
 nanosecond count as a plain decimal string instead.
 
-A WebAssembly build of this crate with a JavaScript wrapper is in [`wasm/`](wasm/).
+A WebAssembly build of this crate with a JavaScript wrapper is in
+[`libs/rust/wasm/`](https://github.com/wrodenbusch/metric-time/tree/main/libs/rust/wasm) in the repository.
 
 ## Representation: `i128` nanoseconds
 
@@ -82,4 +119,8 @@ floating point and no `unsafe`.
 a stamp, and in URLs use `t.url(3)` (`2026%40346.534`) in the path or query — never directly after
 `//`. Where `@` is forbidden use `t.restricted(3)` (`2026emt346.534`) and nothing else.
 
-See [STATUS.md](STATUS.md) for exactly what has been tested.
+See [STATUS.md](https://github.com/wrodenbusch/metric-time/blob/main/libs/rust/STATUS.md) for exactly what has been tested.
+
+## Licence
+
+MIT OR Apache-2.0, at your option (`LICENSE-MIT`, `LICENSE-APACHE`).

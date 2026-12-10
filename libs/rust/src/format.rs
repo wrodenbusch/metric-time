@@ -4,6 +4,18 @@ use crate::{Emt, Error, MAX_PRECISION, MJD_UNIX_EPOCH, NS};
 use core::fmt;
 
 /// One of the written forms of an instant.
+///
+/// Non-exhaustive: forms may be added in a minor release, so a `match` needs a `_` arm.
+///
+/// ```compile_fail
+/// # use earthmetrictime::Form;
+/// fn name(f: Form) -> &'static str {
+///     match f {
+///         Form::Stamp | Form::Date | Form::Restricted | Form::Url => "a",
+///         Form::Short | Form::Time | Form::Clock | Form::Mjd => "b",
+///     }
+/// }
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Form {
@@ -363,7 +375,12 @@ impl Emt {
 }
 
 /// The stamp. `{}` gives 5 fraction digits; `{:.3}` gives 3; `{:.0}` the date alone.
-/// A precision above 18 is a formatting error. Width and fill are honoured.
+/// Width and fill are honoured.
+///
+/// # Panics
+///
+/// A precision above 18 makes `fmt` return `fmt::Error`, which `format!` and `to_string`
+/// turn into a panic. Use [`Emt::format`] to get an [`Error::Precision`] instead.
 impl fmt::Display for Emt {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let precision = u8::try_from(f.precision().unwrap_or(5)).map_err(|_| fmt::Error)?;
