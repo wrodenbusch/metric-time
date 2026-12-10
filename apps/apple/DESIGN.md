@@ -132,6 +132,11 @@ Apple's stated guidance on how often widget content should change (see `STATUS.m
 
 In tinted and vibrant rendering (Lock Screen, StandBy at night, watch faces) the point and
 the line take the system accent; everything else follows the system's monochrome treatment.
+Where the system removes the widget's background and draws it on black (StandBy by day),
+text is white and the point keeps its colour.
+
+The watch app itself is drawn on true black rather than night ink, as watch apps are; the
+text and accent colours are the dark-appearance values.
 
 ## Icon
 

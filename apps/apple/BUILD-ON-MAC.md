@@ -257,13 +257,27 @@ if the first attempt does not compile.
     row, `.onDelete`, `EditButton`, `ToolbarItem(placement: .topBarLeading / .topBarTrailing)`
     (iOS 17). Check that typing a name does not lose focus on each keystroke (every edit
     rewrites the stored list); if it does, keep the name in local `@State` and save on submit.
-20. **Small API details I believe but could not compile:** `.onChange(of:) { _, new in }`
+20. **Widget ink with the background removed (`Ink` in `Widgets/WidgetViews.swift`).** When
+    `showsWidgetContainerBackground` is false in full-colour mode the text is drawn white, on
+    the assumption that the only such place is StandBy by day, which is black. Check StandBy
+    on a real iPhone in light appearance; if the small widget is ever shown full-colour on a
+    light backdrop without its background, this is the line to change.
+21. **What counts as an "update" on the watch.** Apple says a widget-based complication
+    "receives up to 75 updates per day". The watch plan assumes that means timeline reloads
+    (it asks for about 13 a day) and not timeline entries (it has one per 86.4 s). Wear a
+    watch with the circular complication for a few hours and compare with the app: if the
+    digits stall, use `.calm` for `WidgetFamilies.clockPlanner` on watchOS.
+22. **Height of the watch face (`Watch/EMTWatchApp.swift`, `WatchClockView`).** Reading at
+    58 pt, day line, two text lines: about 150 pt. Check the smallest watch (40/41 mm); if
+    the last line is clipped, drop the reading to 50 pt.
+23. **Small API details I believe but could not compile:** `.onChange(of:) { _, new in }`
     (iOS 17 two-parameter form); `TextField(_:text:prompt:)`; `Text(date, format:)`;
     `.contentTransition(.numericText())`; `.containerBackground(for: .widget) { … }`;
     `AccessoryWidgetBackground()`; `.widgetAccentable()`; `Timer(fire:interval:repeats:block:)`;
     `Notification.Name.NSSystemClockDidChange`; `MainActor.assumeIsolated`;
     `ProcessInfo.beginActivity(options:reason:)`; `.background(_:in:)` with a shape;
-    `@Environment(\.widgetRenderingMode)`.
+    `@Environment(\.widgetRenderingMode)`; `@Environment(\.showsWidgetContainerBackground)`;
+    `Capsule().fill(.tertiary)`.
 
 ## After it builds
 

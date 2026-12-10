@@ -48,12 +48,14 @@ struct EMTWidgetView: View {
 
 // MARK: - Pieces
 
-/// Text colour that survives every rendering mode.
+/// Text colour that survives every place a widget can be drawn.
 ///
-/// In full colour the widget uses the design's own ink. In the vibrant and accented modes
-/// (Lock Screen, StandBy at night, tinted watch faces, a faded Mac desktop) the system maps
-/// luminance to opacity, where the light appearance's near-black ink would come out faint —
-/// so there the system's own primary and secondary styles are used instead.
+/// - Full colour on the widget's own background (Home Screen, Mac desktop, Smart Stack): the
+///   design's ink.
+/// - Full colour with the background removed (StandBy by day draws the small widget on
+///   black): white, because the light appearance's near-black ink would vanish.
+/// - Vibrant and accented modes (Lock Screen, StandBy at night, tinted watch faces, a faded
+///   Mac desktop), where the system maps luminance to opacity: the system's own styles.
 struct Ink: ViewModifier {
     enum Level {
         case primary, secondary
@@ -61,17 +63,20 @@ struct Ink: ViewModifier {
 
     let level: Level
     @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.showsWidgetContainerBackground) private var showsBackground
 
     func body(content: Content) -> some View {
         content.foregroundStyle(color)
     }
 
     private var color: Color {
-        let fullColor = renderingMode == .fullColor
-        switch level {
-        case .primary: return fullColor ? Theme.primary : Color.primary
-        case .secondary: return fullColor ? Theme.secondary : Color.secondary
+        guard renderingMode == .fullColor else {
+            return level == .primary ? Color.primary : Color.secondary
         }
+        if showsBackground {
+            return level == .primary ? Theme.primary : Theme.secondary
+        }
+        return level == .primary ? Color.white : Color.white.opacity(0.7)
     }
 }
 
@@ -127,8 +132,9 @@ struct WidgetDayLine: View {
 
     var body: some View {
         if entry.planned.isExpired {
-            // Nothing time-dependent may be shown: an empty track.
-            Capsule().fill(Theme.track).frame(height: 4)
+            // Nothing time-dependent may be shown: an empty track, in a style that is visible
+            // in every rendering mode.
+            Capsule().fill(.tertiary).frame(height: 4)
         } else {
             ProgressView(timerInterval: entry.reading.dayInterval, countsDown: false) {
                 EmptyView()
