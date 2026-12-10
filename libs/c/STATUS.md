@@ -1,9 +1,11 @@
 # STATUS: libs/c (libemt 0.1.0)
 
-Verified on Linux x86-64, gcc 13.3.0, glibc 2.39, on 2026-12-10. Nothing here has been built on
-any other compiler, architecture or operating system; in particular **macOS, Windows/MSVC, 32-bit
-targets and big-endian targets are UNTESTED** (the code avoids anything known to be specific to
-this one, but that is a claim, not a result).
+Verified on Linux x86-64, gcc 13.3.0, glibc 2.39, on 2026-12-10. `make test` (not the sanitizer
+or fuzz targets) was also run in an alpine:3.20 container with gcc 13.2 and with clang 17.0.6,
+both on musl: same counts, 0 failures. Nothing has been built on any other architecture or
+operating system; in particular **macOS, Windows/MSVC, 32-bit targets and big-endian targets
+are UNTESTED** (the code avoids anything known to be specific to this one, but that is a claim,
+not a result).
 
 Licence: none chosen by the project owner. No LICENSE file; `emt.pc` has no licence field.
 
