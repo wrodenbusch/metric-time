@@ -60,6 +60,9 @@ jobs:
       haskell: ${{ steps.filter.outputs.haskell }}
       zig: ${{ steps.filter.outputs.zig }}
       flutter: ${{ steps.filter.outputs.flutter }}
+      scala: ${{ steps.filter.outputs.scala }}
+      clojure: ${{ steps.filter.outputs.clojure }}
+      spreadsheets: ${{ steps.filter.outputs.spreadsheets }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -95,6 +98,10 @@ jobs:
             haskell: ['libs/haskell/**']
             zig: ['libs/zig/**']
             flutter: ['libs/flutter/**', 'libs/dart/**']
+            # Scala and Clojure are layers over the Java library
+            scala: ['libs/scala/**', 'libs/java/**']
+            clojure: ['libs/clojure/**', 'libs/java/**']
+            spreadsheets: ['libs/spreadsheets/**']
 
   vectors:
     name: vectors are what the reference generates
@@ -404,7 +411,9 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
-      - run: mvn -B clean verify
+          cache: maven
+      # Maven Central has answered 429 Too Many Requests to hosted runners; retry once after a pause
+      - run: mvn -B clean verify || { sleep 60; mvn -B clean verify; }
 
   ruby:
     name: ruby (${{ matrix.os }}, ${{ matrix.ruby }})
@@ -618,14 +627,17 @@ jobs:
         run: swift --version && swift test
 
   sql:
-    name: sql (ubuntu-latest; PostgreSQL 17 and 14, MySQL 8.0, SQLite)
+    name: sql (ubuntu-latest; PostgreSQL 17 and 14, MySQL 8.0, MariaDB 11.4, SQL Server 2022, SQLite)
     needs: changes
     if: needs.changes.outputs.all == 'true' || needs.changes.outputs.sql == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: libs/sql/postgres/test/run.sh 17 14
-      - run: libs/sql/mysql/test/run.sh
+      - name: MySQL 8.0 and MariaDB 11.4 (the same script and test file)
+        run: libs/sql/mysql/test/run.sh
+      - name: SQL Server 2022 (Developer Edition, Linux container)
+        run: libs/sql/sqlserver/test/run.sh
       - run: python3 libs/sql/sqlite/test/test_sqlite.py
 
   c:
@@ -679,6 +691,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+          cache: gradle
       - run: ./gradlew build --no-daemon
 
   lua:
@@ -766,3 +779,76 @@ jobs:
         run: |
           docker run --rm -v "$PWD":/w -w /w/libs/flutter ghcr.io/cirruslabs/flutter:3.44.0 \
             sh -c "git config --global --add safe.directory '*' && flutter pub get && flutter analyze && flutter test"
+
+  scala:
+    name: scala (${{ matrix.os }}, JDK 17)
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.scala == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      # the Java library is not published: install it into the local Maven repository first (README)
+      - name: Install the Java library it wraps
+        working-directory: libs/java
+        run: mvn -B -q -DskipTests -pl emt -am install || { sleep 60; mvn -B -q -DskipTests -pl emt -am install; }
+      - name: mvn clean verify
+        working-directory: libs/scala
+        run: mvn -B clean verify || { sleep 60; mvn -B clean verify; }
+
+  clojure:
+    name: clojure (${{ matrix.os }}, JDK 21)
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.clojure == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: DeLaGuardo/setup-clojure@13.4
+        with:
+          cli: latest
+      # the Java library is not published: install it into the local Maven repository first (README)
+      - name: Install the Java library it wraps
+        working-directory: libs/java
+        shell: bash
+        run: mvn -B -q -DskipTests -pl emt -am install || { sleep 60; mvn -B -q -DskipTests -pl emt -am install; }
+      - name: clojure -M:test
+        if: runner.os != 'Windows'
+        working-directory: libs/clojure
+        shell: bash
+        run: clojure -M:test
+      # on Windows the Clojure CLI is a PowerShell module
+      - name: clojure -M:test (PowerShell)
+        if: runner.os == 'Windows'
+        working-directory: libs/clojure
+        shell: pwsh
+        run: clojure -M:test
+
+  spreadsheets:
+    # LibreOffice Calc, headless, in a Debian container; Excel is never run (see the library's STATUS.md)
+    name: spreadsheets (ubuntu-latest, LibreOffice Calc)
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.spreadsheets == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: libs/spreadsheets/test/run.sh

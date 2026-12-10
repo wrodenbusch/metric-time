@@ -46,13 +46,16 @@ combination here. `apps/apple` is not built by this workflow at all.
 | Julia (`libs/julia`) | Julia 1 | Julia 1 | Julia 1 |
 | Elixir (`libs/elixir`) | 1.18 / OTP 27 (with Ecto/PostgreSQL tests) | 1.18 / OTP 27 | Homebrew's Elixir |
 | Swift (`libs/swift`) | 6.x | not run | 6.x |
-| SQL (`libs/sql`) | PostgreSQL 17 and 14, MySQL 8.0, SQLite | not run | not run |
+| SQL (`libs/sql`) | PostgreSQL 17 and 14, MySQL 8.0, MariaDB 11.4, SQL Server 2022, SQLite | not run | not run |
 | C (`libs/c`) | GCC | MSVC (CMake build only) | Apple Clang |
 | Kotlin (`libs/kotlin`) | JDK 21 | JDK 21 | JDK 21 |
 | Lua (`libs/lua`) | 5.4, 5.3, 5.1, LuaJIT | not run | Homebrew's Lua and LuaJIT |
 | Haskell (`libs/haskell`) | GHC 9.14 | GHC 9.14 | GHC 9.14 |
 | Zig (`libs/zig`) | 0.17.1 | 0.17.1 | 0.17.1 |
 | Flutter (`libs/flutter`) | Flutter 3.44 (widget and golden tests, headless) | not run | not run |
+| Scala (`libs/scala`) | Scala 3.3, JDK 17 | Scala 3.3, JDK 17 | Scala 3.3, JDK 17 |
+| Clojure (`libs/clojure`) | Clojure 1.12, JDK 21 | Clojure 1.12, JDK 21 | Clojure 1.12, JDK 21 |
+| Spreadsheets (LibreOffice Calc; Excel untested) (`libs/spreadsheets`) | LibreOffice Calc | not run | not run |
 <!-- conformance:end -->
 
 Website: https://earthmetrictime.com

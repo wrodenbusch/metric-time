@@ -25,7 +25,8 @@ LABELS = {
     "rust": "Rust", "cpp": "C++", "dotnet": ".NET", "dotnet-framework": ".NET", "java": "Java",
     "ruby": "Ruby", "php": "PHP", "perl": "Perl", "dart": "Dart", "r": "R", "julia": "Julia",
     "elixir": "Elixir", "swift": "Swift", "sql": "SQL", "c": "C", "kotlin": "Kotlin", "lua": "Lua",
-    "haskell": "Haskell", "zig": "Zig", "flutter": "Flutter",
+    "haskell": "Haskell", "zig": "Zig", "flutter": "Flutter", "scala": "Scala", "clojure": "Clojure",
+    "spreadsheets": "Spreadsheets (LibreOffice Calc; Excel untested)",
 }
 WHERE = {
     "python": "libs/python", "js": "libs/js", "extension": "apps/browser-extension", "go": "libs/go",
@@ -33,7 +34,7 @@ WHERE = {
     "java": "libs/java", "ruby": "libs/ruby", "php": "libs/php", "perl": "libs/perl", "dart": "libs/dart",
     "r": "libs/r", "julia": "libs/julia", "elixir": "libs/elixir", "swift": "libs/swift", "sql": "libs/sql",
     "c": "libs/c", "kotlin": "libs/kotlin", "lua": "libs/lua", "haskell": "libs/haskell", "zig": "libs/zig",
-    "flutter": "libs/flutter",
+    "flutter": "libs/flutter", "scala": "libs/scala", "clojure": "libs/clojure", "spreadsheets": "libs/spreadsheets",
 }
 # what a matrix value means, in words, per job
 DETAIL = {
@@ -51,7 +52,8 @@ DETAIL = {
 FIXED = {  # jobs without a matrix dimension worth naming: what runs there
     "extension": "Chromium (tests), Firefox (lint and install only)", "dotnet": ".NET 8",
     "dotnet-framework": ".NET Framework 4.8 (vectors only, through the netstandard2.0 build)", "dart": "stable",
-    "r": "release", "swift": "6.x", "kotlin": "JDK 21", "haskell": "GHC 9.14", "zig": "0.17.1", "flutter": "Flutter 3.44 (widget and golden tests, headless)", "sql": "PostgreSQL 17 and 14, MySQL 8.0, SQLite",
+    "r": "release", "swift": "6.x", "kotlin": "JDK 21", "haskell": "GHC 9.14", "zig": "0.17.1", "flutter": "Flutter 3.44 (widget and golden tests, headless)", "sql": "PostgreSQL 17 and 14, MySQL 8.0, MariaDB 11.4, SQL Server 2022, SQLite",
+    "scala": "Scala 3.3, JDK 17", "clojure": "Clojure 1.12, JDK 21", "spreadsheets": "LibreOffice Calc",
 }
 
 
