@@ -39,6 +39,7 @@ takes no arguments, reads requests from standard input and writes answers to sta
 | `plusyears` TAB unix_ns TAB years TAB mode | unix_ns of the same day number `years` week-years on, keeping the time of day; mode `clamp` or `error` (a leap-week day landing in a short year clamps to day 363, or is an error) |
 | `yearinfo` TAB week_year | `start_unix_day length` (the Unix day of day 0 of the week-year, and 364 or 371) |
 | `fromfields` TAB week_year TAB day TAB ns_of_day | unix_ns; `ERR` if the day does not exist in that week-year or ns_of_day is not in [0, 86400000000000) |
+| `native` TAB unix_ns | the stamp at 18 digits after a round trip through the library's main platform adapter: EMT instant from unix_ns → the platform's native instant type (Python `datetime`, JS `Date`, `java.time.Instant`, `DateTimeOffset`, Ruby `Time`, ...) → back to an EMT instant via the adapter → `format_stamp(·, 18)`. `ERR` if the native type cannot hold the instant. The harness compares with the reference at the resolution and range given by `--native NAME:RES_NS:MIN_NS:MAX_NS`, flooring to the resolution; a tool given no `--native` is not compared on this request |
 
 Examples (request → answer):
 

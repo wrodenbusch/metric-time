@@ -174,6 +174,42 @@ def build(rng, n):
     return [(q, str(a)) for q, a in cases]
 
 
+def native_cases(rng, n):
+    """`native` requests: unix_ns -> the platform's main native instant type -> back -> stamp at 18
+    digits. The expected answer depends on the tool's native resolution and range (--native), so
+    the case carries None and is filled in per tool by native_expect."""
+    special = [0, -1, 1, -(2**63), 2**63 - 1, -(2**63) + 1, 2**63 - 2]
+    for y in (-271821, -9999, -1, 0, 1, 1000, 1677, 1678, 1969, 1970, 2026, 2261, 2262, 9999, 10000, 275760, 294276, 294277, -290308, -290307):
+        special += [ref.year_start(y) * NS, ref.year_start(y) * NS - 1]
+    for e in (8_640_000_000_000_000 * 10**6, 9223372036854775807 * 10**3, 31556889864403199 * 10**9 + 999_999_999,
+              -31557014167219200 * 10**9, 253402300799 * 10**9 + 999_999_999, -62135596800 * 10**9, -62167219200 * 10**9):
+        special += [s * e + d for d in (-1001, -1, 0, 1, 1000) for s in (1, -1)]
+    cases = []
+    for i in range(n):
+        if i < len(special):
+            ns = special[i]
+        else:
+            k = rng.randrange(4)
+            ns = random_instant(rng) if k == 0 else rng.randrange(-62_200_000_000 * 10**9, 253_500_000_000 * 10**9) if k == 1 \
+                else rng.randrange(-(2**63), 2**63) if k == 2 else rng.randrange(-10**9, 10**9)
+            snap = rng.randrange(4)
+            if snap == 0:
+                ns -= ns % 1000
+            elif snap == 1:
+                ns -= ns % 1_000_000
+        cases.append((f"native\t{max(MIN_NS, min(MAX_NS, ns))}", None))
+    return cases
+
+
+def native_expect(ns, spec):
+    """spec 'RES:MIN:MAX': resolution in ns, the native type's first and last representable unix_ns.
+    A conversion to a coarser type floors (toward minus infinity)."""
+    res, lo, hi = (int(x) for x in spec.split(":"))
+    if not lo <= ns <= hi:
+        return "ERR"
+    return ref.format_stamp(ns - ns % res, 18)
+
+
 def edge_cases():
     """A fixed corpus of hand-picked hard cases, run in addition to the random ones: every form and
     precision at the int64 and calendar edges, and parser inputs that strict parsing must reject."""
@@ -255,15 +291,23 @@ def main():
     ap.add_argument("--skip", action="append", default=[], metavar="NAME:op,op", help="operations a tool does not implement")
     ap.add_argument("--no-chain", action="store_true", help="skip the format-in-one, parse-in-the-next chain")
     ap.add_argument("--no-edges", action="store_true", help="leave out the fixed corpus of hand-picked edge cases")
+    ap.add_argument("--native", action="append", default=[], metavar="NAME:RES:MIN:MAX",
+                    help="the tool's native instant type: resolution in ns and first/last unix_ns it holds; tools without one skip `native`")
+    ap.add_argument("--native-n", type=int, default=None, help="number of `native` requests (default n/10)")
     ap.add_argument("tools", nargs="+", metavar="NAME=PATH")
     args = ap.parse_args()
     tools = dict(t.split("=", 1) for t in args.tools)  # PATH may be a whole command line
     rng = random.Random(args.seed)
     cases = build(rng, args.n) + ([] if args.no_edges else edge_cases())
+    # Drawn from their own generator so that adding them does not change the other requests of a seed.
+    cases += native_cases(random.Random(args.seed + 1_000_003), args.n // 10 if args.native_n is None else args.native_n)
+    natives = {e.split(":", 1)[0]: e.split(":", 1)[1] for e in args.native}
     requests = [q for q, _ in cases]
     kinds = {}
     for q, a in cases:
         k = q.split("\t", 1)[0]
+        if a is None:
+            continue
         ok, err = kinds.get(k, (0, 0))
         kinds[k] = (ok + (a != "ERR"), err + (a == "ERR"))
     bad = 0
@@ -275,6 +319,10 @@ def main():
         wrong, unsupported, per_kind = [], {}, {}
         for (q, a), g in zip(cases, answers):
             k = q.split("\t", 1)[0]
+            if k == "native":
+                if name not in natives:
+                    continue
+                a = native_expect(int(q.split("\t")[1]), natives[name])
             if g == "UNSUPPORTED" or k in skip.get(name, ()):
                 unsupported[k] = unsupported.get(k, 0) + 1
                 continue
