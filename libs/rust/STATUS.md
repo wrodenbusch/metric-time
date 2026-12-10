@@ -17,6 +17,7 @@ versions resolved in `Cargo.lock`: serde 1.0.230, chrono 0.4.45, time 0.3.55, ji
 | `chrono` | `--all-features` | 6576 of 6576 round-trip; week-year, ISO week and weekday agree with chrono's own `iso_week()`. |
 | `time` | `--all-features` | 6384 round-trip and agree with `to_iso_week_date()`; **192 skipped** (outside the crate's ±9999 years). |
 | `jiff` | `--all-features` | 6381 round-trip and agree with `iso_week_date()`; **195 skipped** (outside jiff's range). |
+| `sqlx` 0.9.1 and `diesel` 2.4.1 against a real database | `cargo test` in `dbtests/` with `EMT_TEST_DATABASE_URL` pointing at **PostgreSQL 17** in a throwaway container (private network, no published port, removed afterwards) | sqlx/PostgreSQL and diesel/PostgreSQL: **6572 of 6576 vector instants** stored in `TIMESTAMPTZ` and `TIMESTAMP` and read back to the microsecond (floored); the other 4 are before 4713 BC and are checked to be rejected by the server; 5297 exact through `BIGINT`; with sqlx, PostgreSQL's own `IYYY IW ID` agrees on the 6401 rows with week-year ≥ 1, and NULL and arrays work. sqlx/SQLite (in-memory): all 6576 exact to the nanosecond as text timestamps. |
 | `serde` | `--all-features` | JSON round trip; all 6576 instants round-trip exactly as 18-digit stamp strings and through `serde::unix_nanos`. |
 | Doc examples | same runs | 10 doc-tests (9 without `serde`), including the README example, which is compiled and run. |
 | Docs | `RUSTDOCFLAGS="-D warnings" cargo doc --all-features --no-deps` | clean |
@@ -27,6 +28,8 @@ Timing (`cargo run --release --example bench`, shared machine, indicative only):
 `stamp(5)` 110 ns without allocation, `to_string` 158 ns, `parse` 41 ns.
 
 ## Not verified
+
+- Database features: sqlx 0.8 and earlier are **not** supported (0.9 changed the `Encode` trait); MySQL is not implemented; diesel with SQLite is not implemented; without `EMT_TEST_DATABASE_URL` the PostgreSQL tests in `dbtests/` print a notice and do nothing. With sqlx, binding an `Emt` into a `TIMESTAMP` (no time zone) column relies on the session time zone being UTC; reading is always UTC.
 
 - Minimum Rust version: the manifest declares `rust-version = "1.63"`. That was established by building
   only (`cargo build --lib`, `--no-default-features` and `--features cli` in the official
