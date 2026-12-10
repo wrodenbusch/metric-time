@@ -46,6 +46,8 @@ quarters all count from 0.
 | `encoding.TextMarshaler` / `TextUnmarshaler` | `MarshalText` | `UnmarshalText` | 18-digit stamp; exact round trip. |
 | `encoding/json` | via `MarshalText` | via `UnmarshalText` | A JSON string; works as a map key. |
 | `database/sql` `driver.Valuer` / `sql.Scanner` | `Value()` → `time.Time` | `Scan(time.Time \| string \| []byte)` | Stored as the native timestamp. |
+| pgx v5 (PostgreSQL) | [`emtpgx`](emtpgx/) `Timestamptz`, `UnixNano` | same | Separate module, so the core stays dependency-free. Tested against a real PostgreSQL. |
+| GORM | [`emtgorm`](emtgorm/) `Instant`, `UnixNano` | same | Separate module. Tested against a real PostgreSQL. |
 | `log/slog` `LogValuer` | `LogValue()` | — | A group `{iso: RFC 3339, emt: stamp}` (SPEC §4.3). |
 | `time.Weekday` | `i.GoWeekday()` | — | `i.Weekday()` itself is 0 = Monday. |
 
