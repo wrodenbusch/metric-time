@@ -1,4 +1,4 @@
-// Settings page of the Earth Metric Time applet (Plasma 6).  UNTESTED: see ../../../../STATUS.md
+// Settings page of the Earth Metric Time applet (Plasma 6).  Passes qmllint; never opened. See ../../../../STATUS.md
 import QtQuick
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami

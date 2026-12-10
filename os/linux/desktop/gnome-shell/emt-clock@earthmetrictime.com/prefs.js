@@ -1,5 +1,5 @@
 // Preferences for the Earth Metric Time Clock extension (GNOME 45+, libadwaita 1.4+).
-// UNTESTED: see ../../STATUS.md.
+// Never opened: the extension itself ran in GNOME Shell 46 on CI, this window did not. See ../../STATUS.md.
 
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';

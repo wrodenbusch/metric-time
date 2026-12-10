@@ -11,8 +11,8 @@
 # Copy it into the plugin folder and make it executable.  The "30s" in the file name is the
 # refresh interval; a milliday is 86.4 s, so 30 s keeps the last digit honest.
 #
-# UNTESTED in xbar and SwiftBar themselves.  The arithmetic below is tested on Linux
-# against the project's vectors (os/macos/tests).  It needs nothing but /bin/sh and date:
+# Not yet run inside xbar or SwiftBar themselves.  Its output was checked on macOS 26 with the
+# real /bin/sh, and the arithmetic against the project's vectors (os/macos/tests).  It needs nothing but /bin/sh and date:
 # no emt tool, no other install.  All arithmetic is integer; fractions are truncated.
 #
 #   emt.30s.sh                 the plugin output

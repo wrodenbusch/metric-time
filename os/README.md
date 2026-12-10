@@ -16,7 +16,7 @@ It is not always the Gregorian year: 1 January 2027 is `2026@368`.
 
 | | Linux | Windows | macOS |
 |---|---|---|---|
-| State | **tested** on Ubuntu 24.04 | module logic tested on Linux; **nothing has run on Windows** | **untested**; C sources tested with clang and musl on Linux |
+| State | **tested** on Ubuntu 24.04, clock set for real on a CI machine | **tested** on Windows Server 2025 (CI), clock set for real | **tested** on macOS 26 arm64 (CI), clock set for real |
 | Tool | `emt` | PowerShell module `EarthMetricTime` | `emt` (same sources) |
 | Details | [`linux/`](linux), [`cli/`](cli) | [`windows/`](windows) | [`macos/`](macos) |
 
@@ -34,7 +34,7 @@ Each directory has a `STATUS.md` that says exactly what was compiled, run and ne
 | the time | `emt`, `emt watch`, `emt cal` |
 | to convert | `emt -d '2026-12-25 09:00' --local` and `emt -I --local -d 2026@359.625` |
 | the stamp in your prompt | `source /usr/local/share/emt/shell/emt.bash; emt_prompt_install` (or `emt.zsh`, `emt.fish`) |
-| a panel clock | waybar/polybar/i3/tmux snippets in `os/linux/statusbar`; GNOME extension and Plasma applet in `os/linux/desktop` (both untested) |
+| a panel clock | waybar/polybar/i3/tmux snippets in `os/linux/statusbar`; GNOME extension and Plasma applet in `os/linux/desktop` (loaded in GNOME Shell 46 and Plasma 6.6 on CI) |
 | jobs on the decimal clock | `emt timer every day at 250emt -- /path/to/job`, `emt cron ...`, `emt at 750emt -- cmd` |
 | logs and listings in stamps | `journalctl -o short-iso | emt filter`, `els` |
 | other programs to print stamps | `emtrun program` (the `LD_PRELOAD` shim; read `os/linux/preload/README.md` first) |
@@ -52,8 +52,9 @@ the clock, `sudo timedatectl set-ntp true` brings real time back.
 
 ## Windows
 
-**Nothing here has run on Windows.** The module's logic passes the project's vectors in
-PowerShell 7 on Linux, and the tray app compiles for Windows; see `os/windows/STATUS.md`.
+Tested on Windows Server 2025 (GitHub's hosted runner): the module passes the project's vectors
+under PowerShell 7 and Windows PowerShell 5.1, `Set-EmtDate` set the clock for real, and the tray
+app starts; its menu and dialog have not been tried by a person. See `os/windows/STATUS.md`.
 
 **Install.** Copy `os/windows/EarthMetricTime` into a folder on `$env:PSModulePath` and
 `Import-Module EarthMetricTime`. The tray clock is built with the .NET 8 SDK
@@ -79,7 +80,8 @@ from Startup; delete the scheduled tasks you created; `w32tm /resync` restores t
 
 ## macOS
 
-**Untested**; see `os/macos/STATUS.md` for build commands and what to expect.
+Tested on macOS 26 on Apple silicon (GitHub's hosted runner): the tool, its suite, the clock set,
+the launchd agent and the Homebrew formula; see `os/macos/STATUS.md`.
 
 **Install.** `make -C os/cli && sudo make -C os/cli install` (the same `emt` as on Linux), or
 the Homebrew formula draft in `os/macos/homebrew`.
@@ -111,5 +113,7 @@ It is the one operation here that affects other programs. On all three systems:
 - stepping a running machine's clock backwards can confuse builds, databases, certificate
   checks and scheduled jobs.
 
-In the making of this code the clock-setting paths were exercised only as dry runs and as
-unprivileged calls that must fail. No clock has ever actually been set by it.
+On developers' machines the clock-setting paths are exercised only as dry runs and as
+unprivileged calls that must fail. On throw-away CI virtual machines (Ubuntu 24.04, macOS 26,
+Windows Server 2025) the clock was set for real from a stamp, read back with both this project's
+tool and the system's own (`date -u`, `Get-Date`), and restored.

@@ -4,7 +4,11 @@ Implements specification **draft 5**.
 
 Verified on Linux x86-64 (Ubuntu 24.04, gcc 13.3.0, glibc 2.39, systemd 255) on 2026-12-10, and
 built and tested with a second C library and compiler in a container (below).
-**macOS: UNTESTED** — see `../macos/STATUS.md`.
+Also built and tested on GitHub's hosted runners: **macOS 26.7 arm64** with Apple clang 21
+(147 passed, 0 failed, 3 skipped; see `../macos/STATUS.md`), Ubuntu 24.04 (497 passed), and
+under MSYS2 on Windows Server 2025 (139 passed, 3 skipped). **On those throw-away machines only,
+`sudo emt --set` really set the system clock** on Linux and macOS, read back with `emt` and
+`date -u`, and restored (`../ci/clock-set.sh`).
 
 Licence: none chosen by the project owner; no LICENSE file.
 
@@ -27,7 +31,8 @@ What those checks are:
 | Conversion, every output form | 411 rows sampled evenly from `vectors/vectors.json` `instants` (years −5000 to 20000) through the binary: fields, a 14-form template, ISO 8601 both ways against an independent Gregorian computation in the test, restricted and URL forms, Unix time. All `parse_ok`, `time_ok`; all `parse_bad`, `time_bad` rejected with exit 2. Draft-5 sections: every 4th `roundtrip` row (12/14/18-digit stamps and MJD in, exact nanoseconds out, and the same string back), all `duration_ok`/`duration_bad` through `emt add`, every 4th `duration_roundtrip` row through `emt add` and `emt diff`, all 1 000 `spoken` rows through `--say`. 9 011 checks. The full vector set is exercised by `libs/c`; this is a sample because each check is a process. |
 | `--local` | US Central in winter and summer, India (+05:30), and that zoneless input is UTC without it |
 | `--set --dry-run` | prints the exact `timespec`, the stamp, ISO; a time alone keeps the date; refuses before 1970 and beyond the clock's range |
-| `--set` for real | **only** as an unprivileged process, **only** with the target `now`: asserts exit 1, "Operation not permitted", "Nothing was changed". Skipped automatically when run as root or with any capability. The successful path has **never been executed**. |
+| `--set` for real | **only** as an unprivileged process, **only** with the target `now`: asserts exit 1, "Operation not permitted", "Nothing was changed". Skipped automatically when run as root or with any capability. On the development machine the successful path is never executed; it ran on the CI runners (row below). |
+| `--set` for real, privileged (CI runners only) | `sudo emt --set <stamp>` and `sudo emt -s <time alone>` on Ubuntu 24.04 (chrony stopped) and macOS 26.7: the clock stepped by the expected +259 s (measured against the monotonic clock), `emt` read the target back within 1 ms (Linux) and 90 ms (macOS), `date -u` agreed, the step held 5 s, the restore landed within 17 ms and 93 ms of true time. |
 | `cal` | 2026 shows days 000–370 exactly once each with the leap week apart; 2027 shows 000–363; Gregorian Mondays; highlighting |
 | `timer` | every generated `OnCalendar=` line is fed to `systemd-analyze calendar`; the instants systemd says it will fire at are converted back with `emt` and must satisfy the schedule (daily, sub-second, weekly, day of week-year incl. a leap-week day, day of quarter, periodic). Unit files pass `systemd-analyze verify`. |
 | `at` | `--wait` measured (waits 1.728 s for `+0.02md`); `--grace`; a passed time alone means tomorrow; `--systemd` really scheduled through `systemd-run --user` and the job observed to fire |
@@ -40,12 +45,11 @@ What those checks are:
 
 ## Not verified
 
-- **The clock has never actually been set by this program**, by design of the test rules.
-  The `clock_settime` success path, its messages, and the `settimeofday` variant
-  (`-DEMT_USE_SETTIMEOFDAY`, compiled only) are unexecuted.
+- The clock has been set by this program only on throw-away CI virtual machines (above). The
+  `settimeofday` variant (`-DEMT_USE_SETTIMEOFDAY`, compiled only) is unexecuted.
 - `emt at --atd`: at(1) is not installed here; the job text is only printed and inspected.
 - `emt cron` under crons other than the two tested (Ubuntu's cron 3.0pl1 and cronie 1.7.1), e.g. busybox crond, fcron, macOS cron.
-- Anything on macOS or the BSDs.
+- The BSDs; macOS's own cron; `emt at --wait` across sleep on a laptop.
 
 ## Known limits
 

@@ -1,7 +1,7 @@
 # Homebrew formula for the Earth Metric Time command-line tool and C library.
 #
-# DRAFT, UNTESTED: never run through `brew install`, `brew audit` or `brew test`.
-# There is no release tarball yet, so `url` and `sha256` are placeholders and the
+# DRAFT. Installed, tested and uninstalled on macOS 26 from a local tap (os/macos/ci/brew.sh);
+# `brew audit --strict` complains as expected.  There is no release tarball yet, so `url` and `sha256` are placeholders and the
 # licence is undecided (Homebrew core would require one).  To try it from a checkout:
 #
 #     brew install --build-from-source --HEAD ./os/macos/homebrew/emt.rb
