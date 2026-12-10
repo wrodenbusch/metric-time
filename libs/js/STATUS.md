@@ -1,12 +1,15 @@
 # Status: libs/js (`earthmetrictime` 0.1.0)
 
-Everything below was run on the build machine (Linux x86-64) on 2026-12-10 against specification
-draft 5. Nothing here is published; nothing was uploaded to npm.
+Implements specification 1.0 draft 6, including §3a (1-based week and quarter labels, dates in
+words, strict reading of them, and quarterly recurrences), and passes every section of
+`vectors/vectors.json`: 79 tests, 0 failures on Node 22 and on Bun 1.3, run on Linux x86-64 on
+2026-12-10. Not yet published to npm; `npm pack --dry-run` produces a 76-file, 62.6 kB tarball
+that includes both licence texts.
 
 ## What was built
 
 `npm run build` (esbuild 0.25 + TypeScript 5): `dist/esm` and `dist/cjs` (one file per module,
-with `.d.ts` beside each), and `dist/emt.min.js` (21 793 bytes, IIFE, global `EMT`). `tsc`
+with `.d.ts` beside each), and `dist/emt.min.js` (26 012 bytes, IIFE, global `EMT`; banner carries the version and the licence). `tsc`
 type-checks the sources in strict mode with `noUncheckedIndexedAccess` as part of the build.
 `dist/` is git-ignored by the repository; **`dist/emt.min.js` alone is force-added** so a static
 site can include it without a build step. Rebuild it with `npm ci && npm run build`.
@@ -15,9 +18,10 @@ site can include it without a build step. Rebuild it with `npm ci && npm run bui
 
 | Environment | Result |
 |---|---|
-| Node 22.21.1, `npm test` (node:test, 10 files) | **66 passed, 0 failed, 0 skipped** (run 6 times in a row: 0 failures) |
-| Bun 1.3.11, `bun test` (the same files) | **66 passed, 0 failed** |
-| Node 18.20.8 and Node 20.20.2 (`node:18-slim`, `node:20-slim`), running the artefacts built on Node 22 | **65 passed**, 1 skipped (no Chromium in the container) on each |
+| Node 22.21.1, `npm test` (node:test, 12 files) | **79 passed, 0 failed, 0 skipped** |
+| Bun 1.3.11, `bun test` (the same files) | **79 passed, 0 failed** |
+| Node 18.20.8 and Node 20.20.2 (`node:18-slim`, `node:20-slim`), running the artefacts built on Node 22 | draft 5 build: **65 passed**, 1 skipped (no Chromium in the container) on each. **Not re-run for draft 6.** |
+| `npm pack --dry-run` | 76 files, 62.6 kB; `LICENSE-MIT`, `LICENSE-APACHE`, `README.md`, `STATUS.md` included; no sources or tests (asserted by `test/packaging.test.mjs`) |
 
 How the browser bundle was checked (both run as part of `npm test`):
 
@@ -44,6 +48,11 @@ Firefox, Safari, and any mobile browser: **never run**.
   (all rejected), `years` 863, `plus_years` 9 (clamp and raise), `durations` 9,
   `roundtrip` 407, `duration_ok` 17, `duration_bad` 20 (all rejected), `duration_roundtrip` 200,
   `spoken` 1 000 (functions, `EMT.spoken()` and the millisecond path).
+- Draft 6 (§3a), `test/words.test.mjs`: `words` 377 rows (all six labels through `labels()`,
+  the `EMT` getters and `EMT.labels`; all six styles through `words()` and `EMT.words()`; every
+  non-display style read back by `parseWords()` and `EMT.fromWords()`, and every Fall row again
+  with "Autumn"), `words_bad` 17 (all rejected with `EMTParseError`), `recur_quarter` 60,
+  `recur_year` 25, `next_quarterly` 60 (function and `EMT.nextQuarterly()`).
 - Adapters: Temporal (through `@js-temporal/polyfill`, passed explicitly; neither Node 22 nor
   Bun 1.3 has a native `Temporal`) holds all 6 576 rows exactly to the nanosecond. Luxon,
   Day.js and Moment: all 6 576 rows at millisecond resolution, cross-checked against each
@@ -109,8 +118,12 @@ in Chromium).
   itself (`dist/cjs/cli.js`) is run by the tests under Node.
 - Bundlers (webpack, Vite, Rollup) and tree-shaking were not tested; `sideEffects` is declared
   for the clock element and the browser bundle.
-- luxon 2.x, date-fns 2.x/3.x, and old Day.js/Moment releases named in `peerDependencies`:
-  only luxon 3, date-fns 4, dayjs 1.11 and moment 2.30 were run.
+- Older majors of the date libraries and frameworks: `peerDependencies` declares only the
+  majors that were run (react 19, vue 3.5+, luxon 3, date-fns 4, dayjs 1.11+, moment 2.30+);
+  a test asserts each declared major equals the installed one.
+- The draft 6 functions through the minified bundle: they are exported on the global (`EMT.words`,
+  `EMT.parseWords` ...) and the browser extension's tests use them in Chromium, but this
+  package's jsdom bundle test checks only the draft 5 surface.
 - The CLI never sets the clock; there is no clock-setting code in this package.
 
 ## Notes
@@ -120,8 +133,10 @@ in Chromium).
   `document.hidden` is false; the Chromium test caught it about one run in ten.
 - Screen readers were not used: the `aria-label` text is asserted, how assistive technology
   announces it is **untested**.
-- Licence: the owner has not chosen one. `package.json` says `"license": "UNLICENSED"`; there
-  is no LICENSE file.
+- Licence: dual-licensed MIT OR Apache-2.0; see `LICENSE-MIT` and `LICENSE-APACHE` (both in
+  the published package).
+- Labels: `quarterNumber` and `weekOfQuarter` are `null` (not `undefined`) in the leap week, as
+  in the vectors. The 0-based `week`, `weekday` and `quarter` fields are unchanged.
 - Range: calendar numbers are JavaScript numbers, so week-years are limited to ten digits
   (about ±10 billion years); the reference implementation is unbounded. Outside that range the
   library throws rather than losing exactness.

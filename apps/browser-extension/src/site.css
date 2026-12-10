@@ -100,6 +100,7 @@ body.popup { width: 340px; padding: 14px 16px 12px; }
 .facts li { border-top: 1px solid var(--line); padding-top: 5px; }
 .facts .k { display: block; color: var(--muted); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
 .facts .v { font-family: var(--mono); font-size: 14px; }
+.words { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
 h2 { font-size: 12px; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin: 14px 0 6px; }
 .field { display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: center; margin: 5px 0; }
 .field label { color: var(--muted); font-size: 12px; }

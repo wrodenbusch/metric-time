@@ -5,16 +5,20 @@ Earth: `2026@346.534` is week-year 2026, day 346, 53.4 % of the UTC day elapsed.
 converts between that and `Date`, `Temporal`, Luxon, date-fns, Day.js and Moment, and ships a
 ticking `<emt-clock>` element.
 
-Written in TypeScript, zero runtime dependencies, ESM + CommonJS + a 22 kB single-file browser
+Written in TypeScript, zero runtime dependencies, ESM + CommonJS + a 26 kB single-file browser
 build. Specification: <https://earthmetrictime.com>.
 
 ## Install
+
+Not yet published to npm. Once it is, this will be the command:
 
 ```
 npm install earthmetrictime
 ```
 
-(Not yet published to npm; until then `npm install ./libs/js` after `npm run build`.)
+Until then, build it from a checkout of <https://github.com/wrodenbusch/metric-time>:
+`cd libs/js && npm ci && npm run build && npm pack`, then `npm install ./earthmetrictime-0.1.0.tgz`
+in your project.
 
 Or, with no build step at all, copy `dist/emt.min.js` next to your page:
 
@@ -54,8 +58,38 @@ EMT.fromDate(newYear).stamp(3);                       // => "2026@368.000"
 "year" in EMT.fromDate(newYear);                      // => false
 ```
 
-Days, weeks, weekdays and quarters count from **0** (`weekday` 0 is Monday). `quarter` 4 means
-the leap week (days 364–370 of a long year), which belongs to no quarter.
+The fields `day`, `week`, `weekday` and `quarter` count from **0**, for arithmetic (`weekday` 0
+is Monday; `quarter` 4 means the leap week, days 364–370 of a long year, which belongs to no
+quarter). For display use the 1-based labels below: week 50, Q4, Thursday.
+
+## Weeks, quarters and dates in words
+
+```js
+import { EMT, parseWords, nthWeekdayOfQuarter } from "earthmetrictime";
+
+const t = EMT.parse("2026@346.534");
+[t.isoWeek, t.isoWeekday, t.quarterNumber, t.weekOfQuarter, t.weekdayName]; // => [50, 4, 4, 11, "Thursday"]
+t.words("display");                                   // => "Thursday · week 50 · Q4"
+t.words();                                            // => "the 11th Thursday of Q4 2026"
+[t.words("year"), t.words("week")];                   // => ["the 50th Thursday of 2026", "Thursday of week 50, 2026"]
+[t.words("season"), t.words("day")];                  // => ["the 11th Thursday of Fall 2026", "2026 day 346"]
+EMT.parse("2026@367").words();                        // => "leap Thursday 2026"
+EMT.parse("2026@367").quarterNumber;                  // => null
+parseWords("the 1st Thursday of Spring 2026");        // => { weekYear: 2026, day: 94 }
+EMT.fromWords("Thursday of week 50, 2026").date();    // => "2026@346"
+[1, 2, 3, 4].map((q) => nthWeekdayOfQuarter(2027, q, 3, 1)); // => [14, 105, 196, 287]
+t.nextQuarterly(-1, 5).date();                        // => "2026@361"
+```
+
+Styles are `day`, `quarter` (the default), `season`, `year`, `week` and `display`, with exactly
+the specification's English wording. `parseWords` / `EMT.fromWords` read those forms strictly
+(casing, spacing and the right ordinal suffix; "Autumn" is accepted as well as "Fall") and
+throw `EMTParseError` on anything else; free-form language is out of scope. Recurrences:
+`nthWeekdayOfQuarter(weekYear, quarterNumber, n, isoWeekday)` with `n` 1–13 or −1…−13 from
+the end, `nthWeekdayOfYear(weekYear, n, isoWeekday)`, and `nextQuarterly(afterUnixNs, n,
+isoWeekday)` / `t.nextQuarterly(n, isoWeekday)`, the next such day strictly after an instant.
+The season names are casual names for quarters, not astronomical seasons; use Q1–Q4 in
+software and contracts.
 
 ## Two paths: exact `bigint`, fast `number`
 
@@ -297,8 +331,15 @@ $ npx earthmetrictime explain 2026@346.534
 2026@346.534
   week-year   2026  (371 days: long, has a leap week)
   day         346  (days count from 0; last day is 370)
-  weekday     3 = Thursday  (0 = Monday)
+  weekday     Thursday  (ISO weekday 4; the 0-based field weekday is 3)
+  week        week 50  (the ISO week; the 0-based field week is 49)
+  quarter     Q4, week 11 of the quarter  (the 0-based field quarter is 3)
+  in words    the 11th Thursday of Q4 2026  ·  Thursday of week 50, 2026
   ...
+$ npx earthmetrictime 2026@346.534      # a bare value is converted
+2026-12-10T12:48:57.6Z
+$ npx earthmetrictime now --form display
+Thursday · week 50 · Q4
 ```
 
 The tool reads the clock and never sets it.
@@ -309,7 +350,8 @@ Everything is also exported as functions on `bigint` nanoseconds, mirroring the 
 implementation: `fromUnixNs`, `toUnixNs`, `yearStart`, `yearLength`, `isLongYear`, `plusYears`,
 `formatStamp`, `formatDate`, `formatRestricted`, `formatUrl`, `formatShort`, `formatTime`,
 `formatClock`, `formatMjd`, `formatDuration`, `parse`, `parseUrl`, `parseTime`,
-`parseDuration`, `parseTicks` (parse at another resolution), `spoken`, plus
+`parseDuration`, `parseTicks` (parse at another resolution), `spoken`, `labels`, `words`,
+`parseWords`, `ordinal`, `nthWeekdayOfQuarter`, `nthWeekdayOfYear`, `nextQuarterly`, plus
 `formatIso` / `parseIso`, `isStamp`, and the floor-division helpers `floorDiv` / `floorMod`.
 
 ## Limits worth knowing
@@ -334,3 +376,8 @@ bun test                                # the same suite under Bun
 
 The suite loads the repository's `vectors/vectors.json` in full. See `STATUS.md` for exactly
 what has been run.
+
+## Licence
+
+Dual-licensed under the MIT licence or the Apache License 2.0, at your option. The texts are in
+`LICENSE-MIT` and `LICENSE-APACHE`, which ship in the package.

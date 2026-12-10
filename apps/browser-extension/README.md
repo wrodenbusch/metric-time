@@ -6,8 +6,9 @@ Manifest V3, Chrome and Firefox from one source tree. Not published to any store
 
 ## What it does
 
-- **Popup**: the live clock on a Sun-hand dial, the stamp, the weekday (0 = Monday), the week and
-  the quarter, and a converter with three linked fields: an EMT stamp, ISO 8601 UTC, and your
+- **Popup**: the live clock on a Sun-hand dial, the stamp, the weekday, the week (1–53) and the
+  quarter (Q1–Q4, with the week of the quarter), the date in words ("the 11th Thursday of Q4
+  2026"), and a converter with three linked fields: an EMT stamp, ISO 8601 UTC, and your
   local date and time. Type in any one and the other two follow.
 - **Clock page**: a full-page dial, opened from the popup. In the `-newtab` builds it is also
   the new-tab page.

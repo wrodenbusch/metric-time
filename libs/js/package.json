@@ -12,13 +12,20 @@
     "custom element"
   ],
   "homepage": "https://earthmetrictime.com",
+  "bugs": {
+    "url": "https://github.com/wrodenbusch/metric-time/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wrodenbusch/metric-time.git",
+    "directory": "libs/js"
+  },
   "author": "Earth Metric Time contributors",
   "license": "MIT OR Apache-2.0",
   "type": "module",
   "main": "./dist/cjs/index.js",
   "module": "./dist/esm/index.js",
   "types": "./dist/esm/index.d.ts",
-  "browser": "./dist/esm/index.js",
   "unpkg": "./dist/emt.min.js",
   "jsdelivr": "./dist/emt.min.js",
   "exports": {
@@ -132,7 +139,9 @@
   "files": [
     "dist",
     "README.md",
-    "STATUS.md"
+    "STATUS.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
   ],
   "sideEffects": [
     "./dist/esm/clock-element.js",
@@ -150,12 +159,12 @@
     "prepack": "npm run build"
   },
   "peerDependencies": {
-    "date-fns": ">=2",
-    "dayjs": ">=1.8",
-    "luxon": ">=2",
-    "moment": ">=2.20",
-    "react": ">=18",
-    "vue": ">=3.3"
+    "date-fns": "^4.0.0",
+    "dayjs": "^1.11.0",
+    "luxon": "^3.0.0",
+    "moment": "^2.30.0",
+    "react": "^19.0.0",
+    "vue": "^3.5.0"
   },
   "peerDependenciesMeta": {
     "date-fns": {
