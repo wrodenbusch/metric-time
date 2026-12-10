@@ -9,6 +9,7 @@ use EarthMetricTime\Duration;
 use EarthMetricTime\Emt;
 use EarthMetricTime\EmtException;
 use EarthMetricTime\Internal\Ns;
+use EarthMetricTime\ParseException;
 use EarthMetricTime\YearOverflow;
 use PHPUnit\Framework\TestCase;
 
@@ -251,5 +252,43 @@ final class CoreTest extends TestCase
         $after = time();
         self::assertTrue($now->unixSeconds() >= $before && $now->unixSeconds() <= $after);
         self::assertSame(0, $now->nsOfDay() % 1000, 'microsecond resolution');
+    }
+
+    public function testParseDuration(): void
+    {
+        self::assertSame('5400000000000', Duration::parseNanos('0.0625d'));
+        self::assertSame(5_400_000_000_000, Duration::parseNanosInt('62.5md'));
+        self::assertSame('864000000', Duration::parseNanos("10\u{b5}d"));
+        self::assertSame('62500ud', Duration::parse("62500\u{b5}d")->format('ud', 0));
+        // truncation is toward zero: the sign is applied after truncating
+        self::assertSame('-1', Duration::parseNanos('-0.00000000000002d'));
+        self::assertSame('1', Duration::parseNanos('0.00000000000002d'));
+        self::assertSame('0', Duration::parseNanos('-0.000000000000000001d'));
+        self::assertFalse(Duration::parse('-0d')->isNegative());
+        // the widest fraction: 18 written digits after a microday shift of 6
+        self::assertSame('86399999', Duration::parseNanos('0.999999999999999999ud'));
+        self::assertSame('86399999999', Duration::parseNanos('999.999999999999999999ud'));
+        self::assertSame('86399999999999', Duration::parseNanos('999999.999999999999999999ud'));
+        self::assertSame('86400000000000', Duration::parseNanos('1000000ud'));
+        self::assertSame('86313600000000', Duration::parseNanos('999md'));
+        // format and parse agree on whole units
+        foreach (['0.062d', '62.5md', '62500ud', '-1.500d', '1428.8md'] as $w) {
+            $d = Duration::parse($w);
+            $unit = preg_replace('/[^a-z]/', '', $w);
+            $p = str_contains($w, '.') ? \strlen($w) - strpos($w, '.') - 1 - \strlen($unit) : 0;
+            self::assertSame($w, $d->format($unit, $p), $w);
+        }
+        self::assertTrue(Emt::parse('2026@346.5')->plus(Duration::parse('62.5md'))->equals(Emt::parse('2026@346.5625')));
+        // in the grammar but outside the supported range: EmtException, not ParseException
+        try {
+            Duration::parse('9999999999999d');
+            self::fail('accepted a 13-digit day count');
+        } catch (EmtException $e) {
+            self::assertNotInstanceOf(ParseException::class, $e);
+        }
+        self::assertNull(Duration::tryParse('9999999999999d'));
+        foreach (["1d\n", '1 d', '1µ', "1\u{3bc}d", '١d', '1.d', '00d', '1.0000000000000000001d', 'd', ''] as $bad) {
+            self::assertNull(Duration::tryParse($bad), json_encode($bad));
+        }
     }
 }

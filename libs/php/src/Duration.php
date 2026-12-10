@@ -69,6 +69,72 @@ final class Duration implements \Stringable
         return Emt::fromDateTime($from)->until(Emt::fromDateTime($to));
     }
 
+    /**
+     * Strict parser for a written duration: "0.0625d", "62.5md", "10ud", "10µd", "-1.5d".
+     *
+     * Grammar: -?DIGITS[.DIGITS](d|md|ud|µd). No whitespace, no "+", no leading zeros beyond a
+     * single 0, at most 18 fraction digits. The result is exact to the nanosecond and truncated
+     * toward zero (the sign is applied after truncating). Exact integer arithmetic; no floats.
+     *
+     * @throws ParseException when the string is not a duration
+     * @throws EmtException   when it is one but lies outside the supported range
+     */
+    public static function parse(string $s): self
+    {
+        // byte-wise match: "\xC2\xB5" is U+00B5 MICRO SIGN in UTF-8; \z rejects a trailing newline
+        if (preg_match('/\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|\xC2\xB5d)\z/', $s, $m) !== 1) {
+            throw new ParseException('not an Earth Metric Time duration: ' . json_encode($s, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE));
+        }
+        [, $sign, $n, $f, $unit] = $m;
+        if (\strlen($n) > 1 && $n[0] === '0') {
+            throw new ParseException('non-canonical duration (leading zero): ' . $s);
+        }
+        // The value is the digit string n.f with the decimal point moved left by the unit's
+        // shift (md = 3, ud = 6): split it into whole days and a fraction of a day.
+        $shift = self::UNITS[$unit];
+        $all = str_pad($n, $shift + 1, '0', STR_PAD_LEFT) . $f;
+        $fracLen = $shift + \strlen($f);
+        $whole = ltrim(substr($all, 0, \strlen($all) - $fracLen), '0');
+        $frac = $fracLen > 0 ? substr($all, -$fracLen) : '';
+        if (\strlen($whole) > 12) {
+            throw new EmtException('duration outside the supported range');
+        }
+        // floor(0.frac * day) by Horner's rule from the last digit; floor((a + floor(y)) / 10)
+        // equals floor((a + y) / 10) for an integer a, so the nested truncation is exact, and no
+        // intermediate value exceeds 10 * 86.4e12.
+        $ns = 0;
+        for ($i = \strlen($frac) - 1; $i >= 0; --$i) {
+            $ns = intdiv((\ord($frac[$i]) - 48) * Calendar::NS_PER_DAY + $ns, 10);
+        }
+        $d = new self($whole === '' ? 0 : (int) $whole, $ns);
+        return $sign === '-' ? $d->negated() : $d;
+    }
+
+    /** As parse(), or null when the string is not a valid duration in range. */
+    public static function tryParse(string $s): ?self
+    {
+        try {
+            return self::parse($s);
+        } catch (EmtException) {
+            return null;
+        }
+    }
+
+    /**
+     * A written duration as signed nanoseconds, truncated toward zero, as a decimal string
+     * (it need not fit in 64 bits: "123456789.123456789d" is 10666666580266666569600).
+     */
+    public static function parseNanos(string $s): string
+    {
+        return self::parse($s)->toNanos();
+    }
+
+    /** As parseNanos() but an int; throws EmtException beyond the 64-bit range (about 292 years). */
+    public static function parseNanosInt(string $s): int
+    {
+        return self::parse($s)->toNanosInt();
+    }
+
     /** floor(duration / 1 day); negative durations floor toward minus infinity. */
     public function days(): int
     {

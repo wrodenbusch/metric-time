@@ -52,7 +52,7 @@ quarters all count from 0; there are no months.
 | Day count | `formatMjd(5)` | `Emt::parse()` | `mjd61384.53412` |
 | Restricted | `formatRestricted(5)` | `Emt::parse()` | `2026emt346.53412` |
 | URL | `formatUrl(5)` | `Emt::parseUrl()` | `2026%40346.53412` |
-| Duration | `Duration::format('d'\|'md'\|'ud', 3)` | — | `0.062d`, `62.5md`, `62500ud` |
+| Duration | `Duration::format('d'\|'md'\|'ud', 3)` | `Duration::parse()` | `0.062d`, `62.5md`, `62500ud` |
 
 Fractions are **truncated, never rounded**; precision is 0–18 digits. Parsing is strict (whole
 string, ASCII digits, the day must exist in that year) and throws `ParseException`;
@@ -83,7 +83,18 @@ $t->plusYears(1);                              // same day number next week-year
 $t->plusYears(1, YearOverflow::Reject);        // ... or throws EmtException instead
 ```
 
-There is no year-length duration unit: week-years are 364 or 371 days long.
+Written durations parse strictly (`-?DIGITS[.DIGITS]` then `d`, `md`, `ud` or `µd`; no spaces, no `+`,
+no leading zeros, at most 18 fraction digits), exact to the nanosecond and truncated toward zero:
+
+```php
+Duration::parse('62.5md');                     // a Duration; ParseException if not one
+Duration::parseNanos('0.0625d');               // "5400000000000" (decimal string: it may exceed 64 bits)
+Duration::parseNanosInt('-1.5d');              // -129600000000000 (int; EmtException if it does not fit)
+Duration::tryParse('1 d');                     // null
+```
+
+There is no year-length duration unit: week-years are 364 or 371 days long. There is no
+`DateInterval` adapter either: its fraction is a float and its months have no fixed length.
 
 ## A stamp is not an e-mail address
 

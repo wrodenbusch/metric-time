@@ -30,7 +30,7 @@ final class VectorsTest extends TestCase
     public function testFileShape(): void
     {
         $v = self::vectors();
-        self::assertSame('1.0-draft2', $v['spec_version']);
+        self::assertSame('1.0-draft3', $v['spec_version']);
         self::assertCount(6576, $v['instants']);
         self::assertCount(29, $v['parse_ok']);
         self::assertCount(41, $v['parse_bad']);
@@ -41,6 +41,8 @@ final class VectorsTest extends TestCase
         self::assertCount(9, $v['plus_years']);
         self::assertCount(9, $v['durations']);
         self::assertCount(407, $v['roundtrip']);
+        self::assertCount(17, $v['duration_ok']);
+        self::assertCount(20, $v['duration_bad']);
     }
 
     public function testInstantsFieldForField(): void
@@ -306,6 +308,53 @@ final class VectorsTest extends TestCase
                 self::assertSame((int) $c['ns'], $d->toNanosInt(), $c['ns']);
             }
         }
+    }
+
+    /** The draft-3 `duration_ok` section: every row, as a decimal string and (where it fits) as an int. */
+    public function testDurationOk(): void
+    {
+        $tested = 0;
+        $beyondInt = 0;
+        foreach (self::vectors()['duration_ok'] as $c) {
+            $in = $c['input'];
+            $d = Duration::parse($in);
+            self::assertSame($c['ns'], $d->toNanos(), $in);
+            self::assertSame($c['ns'], Duration::parseNanos($in), $in);
+            self::assertTrue(Duration::ofNanos($c['ns'])->equals($d), $in);
+            self::assertNotNull(Duration::tryParse($in), $in);
+            if (bccompLike($c['ns'])) {
+                $n = Duration::parseNanosInt($in);
+                self::assertIsInt($n);
+                self::assertSame((int) $c['ns'], $n, $in);
+            } else {
+                ++$beyondInt;
+                try {
+                    Duration::parseNanosInt($in);
+                    self::fail("parseNanosInt accepted $in, which does not fit in 64 bits");
+                } catch (EmtException $e) {
+                    self::assertNotInstanceOf(ParseException::class, $e);
+                }
+            }
+            ++$tested;
+        }
+        self::assertSame(17, $tested);
+        self::assertSame(1, $beyondInt, 'one row exceeds 64 bits and is tested through the string API');
+    }
+
+    /** The draft-3 `duration_bad` section: every string is rejected. */
+    public function testDurationBad(): void
+    {
+        $rejected = 0;
+        foreach (self::vectors()['duration_bad'] as $s) {
+            self::assertNull(Duration::tryParse($s), json_encode($s));
+            try {
+                Duration::parse($s);
+                self::fail('accepted ' . json_encode($s));
+            } catch (ParseException) {
+                ++$rejected;
+            }
+        }
+        self::assertSame(20, $rejected);
     }
 }
 

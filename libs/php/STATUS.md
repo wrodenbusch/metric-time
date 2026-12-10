@@ -1,13 +1,13 @@
 # Status — libs/php (`earthmetrictime/emt`)
 
-Tested on Linux x86-64 in Docker, 2026-12-10, against spec 1.0 draft 2 (`spec_version` `1.0-draft2` is asserted). Nothing here has been published to Packagist.
+Tested on Linux x86-64 in Docker, 2026-12-10, against spec 1.0 draft 3 (`spec_version` `1.0-draft3` is asserted). Nothing here has been published to Packagist.
 
 ## What was run, and what passed
 
 | Run | PHP | PHPUnit | Carbon | Result |
 |---|---|---|---|---|
-| `composer install && vendor/bin/phpunit` in the `composer:2` image | 8.5.13 | 11.5.58 | 3.15.2 | 39 tests, 699 682 assertions, 0 failures, 0 warnings/deprecations/notices |
-| the same test files in the `php:8.1-cli` image (dependencies resolved for PHP 8.1.0 in a vendor directory outside the repository) | 8.1.34 | 10.5.67 | 3.15.2 | 39 tests, 699 682 assertions, 0 failures |
+| `composer install && vendor/bin/phpunit` in the `composer:2` image | 8.5.13 | 11.5.58 | 3.15.2 | 42 tests, 699 839 assertions, 0 failures, 0 warnings/deprecations/notices |
+| the same test files in the `php:8.1-cli` image (dependencies resolved for PHP 8.1.0 in a vendor directory outside the repository) | 8.1.34 | 10.5.67 | 3.15.2 | 42 tests, 699 839 assertions, 0 failures |
 
 `composer validate --strict`: valid. Neither image has `bcmath` or `gmp` loaded on the 8.1 run, so
 the claim "no extensions required" was exercised, not assumed.
@@ -34,6 +34,12 @@ the claim "no extensions required" was exercised, not assumed.
 - parse_ok 29/29, parse_bad 41/41 rejected, parse_url_ok 3/3, time_ok 9/9, time_bad 17/17 rejected,
   years 863/863, plus_years 9/9 (clamp mode, and the reject mode throws exactly on the 3 clamped
   rows), durations 9/9 (each from both string and int input).
+- **Duration parsing (draft 3):** duration_ok 17/17 and duration_bad 20/20 rejected, counts pinned.
+  `Duration::parse()` returns a `Duration`; `Duration::parseNanos()` gives the signed nanoseconds as a
+  decimal string and is checked on all 17 rows; `Duration::parseNanosInt()` is checked on the 16 rows
+  that fit a 64-bit int and asserted to throw on the one that does not
+  (`123456789.123456789d` = 10666666580266666569600 ns). Truncation is toward zero, in integer
+  arithmetic only.
 
 ### Adapters
 
@@ -56,6 +62,13 @@ the claim "no extensions required" was exercised, not assumed.
 
 - **Carbon 2 is not supported and not tested.** Composer refuses to install any 2.72–2.73 release
   because of open security advisories, so the constraint is `^3.0`.
+- **No `DateInterval` adapter for durations, deliberately.** `DateInterval` keeps its sub-second part
+  in the float property `f`, and its months and years have no fixed length, so a conversion could be
+  neither float-free nor exact. Use `Duration::fromDateTimes()` or `Duration::ofSeconds()` instead.
+- The package has no JSON serialisation (`JsonSerializable` is not implemented), so there is no
+  serialiser default to set; a caller who needs a lossless text form should write `format(18)`.
+- Durations are limited to about ±7.3 × 10^11 days; a well-formed duration beyond that throws
+  `EmtException` (not `ParseException`).
 - **PHP 8.2, 8.3, 8.4** were not run (only 8.1.34 and 8.5.13). 32-bit PHP is unsupported and untested.
 - Symfony Validator, Laravel's `email` rule and `egulias/email-validator` were **not** installed or
   tested; only PHP's built-in filters were. Treat those validators as unknown.
