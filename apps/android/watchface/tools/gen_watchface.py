@@ -61,7 +61,8 @@ def digit(expr, place):
 
 # ---------- the face ----------
 
-INK, MUTED, HAIRLINE, ACCENT = "#FFECE8DF", "#FF9A958A", "#FF30343B", "#FFFF8A5C"
+# The dark-appearance tokens of apps/apple/DESIGN.md, on true black.
+INK, MUTED, FAINT, HAIRLINE, ACCENT = "#FFF2EEE6", "#FFA3ACBD", "#FF7C879C", "#FF2A3550", "#FFFFB23E"
 SIZE, C = 450, 225
 RING_R = 205           # radius of the day ring
 STROKE = 10
@@ -93,15 +94,14 @@ def build():
         ticks.append(
             f'      <Line startX="{C + r1 * math.cos(a):.1f}" startY="{C + r1 * math.sin(a):.1f}" '
             f'endX="{C + r2 * math.cos(a):.1f}" endY="{C + r2 * math.sin(a):.1f}">'
-            f'<Stroke color="{MUTED}" thickness="3" cap="ROUND"/></Line>'
+            f'<Stroke color="{FAINT}" thickness="3" cap="ROUND"/></Line>'
         )
     d = RING_R * 2
     o = C - RING_R
 
     reading3 = font(ACCENT, ".") + font(INK, "<Template>%s%s%s" + params(digit(MILLIDAY, 2), digit(MILLIDAY, 1), digit(MILLIDAY, 0)) + "</Template>")
     reading2 = font(MUTED, ".") + font(INK, "<Template>%s%s" + params(digit(CENTIDAY, 1), digit(CENTIDAY, 0)) + "</Template>")
-    date = font(INK, "<Template>%s" + params(WEEK_YEAR) + "</Template>") + font(MUTED, "@") + font(
-        INK, "<Template>%s%s%s" + params(digit(DAY, 2), digit(DAY, 1), digit(DAY, 0)) + "</Template>")
+    date = font(INK, "<Template>%s@%s%s%s" + params(WEEK_YEAR, digit(DAY, 2), digit(DAY, 1), digit(DAY, 0)) + "</Template>")
 
     lines = []
     for i, name in enumerate(WEEKDAYS):
@@ -133,12 +133,12 @@ def build():
 {chr(10).join(ticks)}
     </PartDraw>
 
-    <!-- The day so far: an inked arc from .000 at the top, clockwise. Hidden in ambient mode. -->
+    <!-- The day so far: a sun-coloured arc from .000 at the top, clockwise. Hidden in ambient mode. -->
     <PartDraw x="0" y="0" width="{SIZE}" height="{SIZE}">
       <Variant mode="AMBIENT" target="alpha" value="0"/>
       <Arc centerX="{C}" centerY="{C}" width="{d}" height="{d}" startAngle="0" endAngle="1" direction="CLOCKWISE">
         <Transform target="endAngle" value="{ANGLE}"/>
-        <Stroke color="{INK}" thickness="{STROKE}" cap="BUTT"/>
+        <Stroke color="{ACCENT}" thickness="{STROKE}" cap="BUTT"/>
       </Arc>
     </PartDraw>
 

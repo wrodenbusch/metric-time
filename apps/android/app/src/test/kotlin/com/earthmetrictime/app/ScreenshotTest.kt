@@ -119,9 +119,25 @@ class ScreenshotTest {
         add(EmtWidgets.clockViews(activity, now, dp(150)).apply(activity, column), 162, 162)
         add(EmtWidgets.dateViews(activity, now).apply(activity, column), 330, 76)
         add(EmtWidgets.clockViews(activity, now, dp(80), precision = 2).apply(activity, column), 92, 92)
+        val date = column.getChildAt(1)
         activity.setContentView(column, FrameLayout.LayoutParams(dp(378), dp(440)))
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         column.captureRoboImage("$out/$name.png")
+
+        // The same rendering, at the sample reading .534, is what the launcher's "add widget" dialog
+        // shows: the clock face as the widget layout's initial image, and the date widget as its
+        // preview image on Android 11 and older. These files are regenerated here, never hand-made.
+        if (System.getProperty("roborazzi.test.record") == "true") {
+            val res = "src/main/res/drawable${if (night) "-night" else ""}-nodpi"
+            val face = com.earthmetrictime.face.DialRenderer.bitmap(
+                400, now.truncatedTo(3).nsOfDay, com.earthmetrictime.face.EmtPalette.of(night),
+                com.earthmetrictime.face.DialSpec(stroke = 0.05f), readingPrecision = 3,
+            )
+            java.io.File("$res/widget_clock_sample.png").outputStream().use {
+                face.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            }
+            date.captureRoboImage("$res/widget_date_sample.png")
+        }
     }
 
     @Test fun widgetsLight() = widgets("widgets-light", night = false)
