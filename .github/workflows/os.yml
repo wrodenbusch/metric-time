@@ -84,6 +84,14 @@ jobs:
         env:
           EMT_ALLOW_CLOCK_SET: throwaway-vm
         run: os/ci/clock-set.sh /usr/bin/emt
+      - name: REAL clock set again with the settimeofday variant (-DEMT_USE_SETTIMEOFDAY)
+        if: ${{ !cancelled() }}
+        env:
+          EMT_ALLOW_CLOCK_SET: throwaway-vm
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 -DEMT_USE_SETTIMEOFDAY -Ilibs/c/include os/cli/src/*.c libs/c/src/emt.c libs/c/src/emt_adapters.c -o /tmp/emt-stod
+          /tmp/emt-stod --set 2026@346.534 --dry-run 2>&1 | grep -q settimeofday && echo "dry run names settimeofday"
+          os/ci/clock-set.sh /tmp/emt-stod
       - name: Remove the package
         if: ${{ !cancelled() }}
         run: |
@@ -217,6 +225,66 @@ jobs:
         env:
           EMT_ALLOW_CLOCK_SET: throwaway-vm
         run: os/ci/clock-set.sh "$PWD/os/cli/build/emt"
+      - name: "Step 7 again with the settimeofday variant (-DEMT_USE_SETTIMEOFDAY)"
+        if: ${{ !cancelled() }}
+        env:
+          EMT_ALLOW_CLOCK_SET: throwaway-vm
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 -DEMT_USE_SETTIMEOFDAY -Ilibs/c/include os/cli/src/*.c libs/c/src/emt.c libs/c/src/emt_adapters.c -o /tmp/emt-stod
+          /tmp/emt-stod --set 2026@346.534 --dry-run 2>&1 | grep -q settimeofday && echo "dry run names settimeofday"
+          os/ci/clock-set.sh /tmp/emt-stod
+
+  deb-arm64:
+    name: arm64 .deb, cross-built (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: make deb-arm64 (cross-compiler in an ubuntu:24.04 container)
+        run: make -C os/linux deb-arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emt-deb-arm64
+          path: os/linux/build/emt_0.1.0_arm64.deb
+
+  linux-arm64:
+    name: Linux arm64 (ubuntu-24.04-arm)
+    needs: deb-arm64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: emt-deb-arm64
+          path: /tmp/deb
+      - name: Install the cross-built package and use it
+        run: |
+          uname -m; lsb_release -ds; gcc --version | head -1
+          sudo dpkg -i /tmp/deb/emt_0.1.0_arm64.deb
+          file /usr/bin/emt; emt --version; emt; man -w emt
+          [ "$(emt -d 2026-12-10T12:48:57.6Z)" = "2026@346.534" ] && echo "cross-built emt: ok"
+      - name: The cross-built emt against its own test suite
+        if: ${{ !cancelled() }}
+        run: cd os/cli && EMT=/usr/bin/emt tests/run-tests.sh 2>&1 | tail -4
+      - name: Native arm64 build - libemt make check, emt test suite
+        if: ${{ !cancelled() }}
+        run: |
+          make -C libs/c && make -C libs/c check
+          make -C os/cli test
+      - name: The preload shim from the package
+        if: ${{ !cancelled() }}
+        run: |
+          [ "$(LD_PRELOAD=/usr/lib/libemt_preload.so python3 -c 'import time; print(time.strftime("%c", time.gmtime(1796906937)))')" != "" ] && echo "python ran under the shim"
+          LD_PRELOAD=/usr/lib/libemt_preload.so python3 -c 'import time; print(time.strftime("%c", time.gmtime(1796906937)))'
+      - name: REAL clock set (throw-away VM only) with the cross-built emt
+        if: ${{ !cancelled() }}
+        env:
+          EMT_ALLOW_CLOCK_SET: throwaway-vm
+        run: os/ci/clock-set.sh /usr/bin/emt
+      - name: Remove the package
+        if: ${{ !cancelled() }}
+        run: sudo dpkg -r emt && ! command -v emt
 
   windows:
     name: Windows (windows-latest)
@@ -301,6 +369,10 @@ jobs:
           MSYSTEM: MSYS
           CHERE_INVOKING: 1
         run: C:\msys64\usr\bin\bash.exe -lc "pacman -S --noconfirm --needed gcc make python >/dev/null 2>&1; gcc --version | head -1; uname -a; make -C libs/c build/test_vectors build/test_api build/vectors.txt && libs/c/build/test_vectors libs/c/build/vectors.txt | tail -3 && libs/c/build/test_api && make -C os/cli && os/cli/build/emt --version && os/cli/build/emt && (cd os/cli && EMT=build/emt EMT_SKIP_SLOW=1 tests/run-tests.sh | tail -15)"
+      - name: "Step 6: the unprivileged paths, from a Basic User token (runas /trustlevel)"
+        if: ${{ !cancelled() }}
+        continue-on-error: true   # first runs: runas on a CI runner is itself unproven
+        run: os\windows\ci\unprivileged.ps1 -TrayExe $env:TRAY_EXE
       - name: "Steps 7 and 8: REAL clock set (throw-away VM only) - Set-EmtDate, read back, restore"
         if: ${{ !cancelled() }}
         env:
