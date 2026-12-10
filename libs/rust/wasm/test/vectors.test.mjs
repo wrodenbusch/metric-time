@@ -1,0 +1,170 @@
+// Runs the WebAssembly build against the shared vectors:  node --test test/
+// (from libs/rust/wasm, after building pkg/emt.wasm; see README.md).
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { EmtError, load } from "../pkg/emt.mjs";
+
+const v = JSON.parse(readFileSync(new URL("../../../../vectors/vectors.json", import.meta.url), "utf8"));
+const emt = await load();
+const DAY = 86400000000000n;
+
+const rows = (key, n) => {
+  assert.equal(v[key].length, n, `number of ${key} cases`);
+  return v[key];
+};
+const throwsCode = (fn, codes) =>
+  assert.throws(fn, (e) => e instanceof EmtError && [].concat(codes).includes(e.code));
+
+test("instants: every row, field for field", () => {
+  let viaDate = 0;
+  for (const r of rows("instants", 6576)) {
+    const ns = BigInt(r.unix_ns);
+    assert.deepEqual(emt.fields(ns), {
+      weekYear: r.week_year, day: r.day, nsOfDay: BigInt(r.ns_of_day), weekday: r.weekday, week: r.week,
+      quarter: r.quarter, leapWeek: r.leap_week, longYear: r.long_year, mjdDay: r.mjd_day,
+    }, r.unix_ns);
+    const got = {
+      date: emt.format(ns, { form: "date" }),
+      stamp3: emt.format(ns, { precision: 3 }),
+      stamp5: emt.format(ns),
+      stamp9: emt.format(ns, { precision: 9 }),
+      restricted3: emt.format(ns, { form: "restricted", precision: 3 }),
+      url3: emt.format(ns, { form: "url", precision: 3 }),
+      short3: emt.format(ns, { form: "short" }),
+      time3: emt.format(ns, { form: "time" }),
+      time5: emt.format(ns, { form: "time", precision: 5 }),
+      clock3: emt.format(ns, { form: "clock" }),
+      clock5: emt.format(ns, { form: "clock", precision: 5 }),
+      mjd0: emt.format(ns, { form: "mjd", precision: 0 }),
+      mjd3: emt.format(ns, { form: "mjd", precision: 3 }),
+      mjd5: emt.format(ns, { form: "mjd" }),
+    };
+    for (const [key, text] of Object.entries(got)) assert.equal(text, r[key], `${key} of ${r.unix_ns}`);
+    // Every parseable form names an interval that contains the instant.
+    for (const [key, p] of [["date", 0], ["stamp3", 3], ["stamp5", 5], ["stamp9", 9], ["restricted3", 3], ["mjd0", 0], ["mjd3", 3], ["mjd5", 5]]) {
+      const diff = ns - emt.parse(r[key]);
+      assert.ok(diff >= 0n && diff * 10n ** BigInt(p) < DAY, `${r[key]} names an interval containing ${r.unix_ns}`);
+    }
+    throwsCode(() => emt.parse(r.url3), "syntax");
+    assert.equal(emt.parseUrl(r.url3), emt.parse(r.stamp3));
+    assert.ok(emt.parseTime(r.time5) <= BigInt(r.ns_of_day));
+    assert.equal(emt.isStamp(r.stamp5), true);
+    assert.equal(emt.isStamp(r.restricted3) || emt.isStamp(r.short3) || emt.isStamp(r.mjd3), false);
+    // JavaScript's Date, where it can hold the instant (about +/-273,000 years): floored to the millisecond.
+    const date = emt.toDate(ns);
+    const back = emt.fromDate(date);
+    assert.ok(ns - back >= 0n && ns - back < 1000000n, `Date round trip of ${r.unix_ns}`);
+    assert.equal((date.getUTCDay() + 6) % 7, r.weekday, `Date weekday of ${r.unix_ns}`);
+    viaDate++;
+  }
+  console.log(`instants: 6576 rows pass field-for-field, 0 skipped; ${viaDate} round-tripped through Date and checked against its weekday`);
+});
+
+test("parse_ok, parse_bad, parse_url_ok, time_ok, time_bad", () => {
+  for (const c of rows("parse_ok", 29)) assert.equal(emt.parse(c.input), BigInt(c.unix_ns), c.input);
+  for (const s of rows("parse_bad", 41)) throwsCode(() => emt.parse(s), ["syntax", "range"]);
+  for (const c of rows("parse_url_ok", 3)) assert.equal(emt.parseUrl(c.input), BigInt(c.unix_ns), c.input);
+  for (const c of rows("time_ok", 9)) assert.equal(emt.parseTime(c.input), BigInt(c.ns_of_day), c.input);
+  for (const s of rows("time_bad", 17)) throwsCode(() => emt.parseTime(s), "syntax");
+});
+
+test("years and plus_years", () => {
+  for (const c of rows("years", 863)) {
+    const start = BigInt(c.start_unix_day) * DAY;
+    const first = emt.fields(start);
+    assert.deepEqual([first.weekYear, first.day, first.weekday, first.longYear], [c.week_year, 0, 0, c.length === 371]);
+    const last = emt.fields(start + BigInt(c.length) * DAY - 1n);
+    assert.deepEqual([last.weekYear, last.day, last.weekday], [c.week_year, c.length - 1, 6]);
+    assert.equal(emt.fields(start + BigInt(c.length) * DAY).weekYear, c.week_year + 1);
+  }
+  for (const c of rows("plus_years", 9)) {
+    const from = emt.parse(`${String(c.week_year).padStart(4, "0")}@${String(c.day).padStart(3, "0")}.534`);
+    const to = emt.fields(emt.plusYears(from, c.years));
+    assert.deepEqual([to.weekYear, to.day, to.nsOfDay], [c.result_week_year, c.result_day, 46137600000000n]);
+    if (c.clamped) throwsCode(() => emt.plusYears(from, c.years, { strict: true }), "no_such_day");
+    else assert.equal(emt.plusYears(from, c.years, { strict: true }), emt.plusYears(from, c.years));
+  }
+});
+
+test("durations, duration_ok, duration_bad, duration_roundtrip", () => {
+  for (const c of rows("durations", 9)) {
+    const ns = BigInt(c.ns);
+    assert.equal(emt.formatDuration(ns), c.d3);
+    assert.equal(emt.formatDuration(ns, { precision: 6 }), c.d6);
+    assert.equal(emt.formatDuration(ns, { unit: "md", precision: 1 }), c.md1);
+    assert.equal(emt.formatDuration(ns, { unit: "md", precision: 0 }), c.md0);
+    assert.equal(emt.formatDuration(ns, { unit: "ud", precision: 0 }), c.ud0);
+  }
+  for (const c of rows("duration_ok", 17)) assert.equal(emt.parseDuration(c.input), BigInt(c.ns), c.input);
+  for (const s of rows("duration_bad", 20)) throwsCode(() => emt.parseDuration(s), "syntax");
+  for (const c of rows("duration_roundtrip", 200)) {
+    const ns = BigInt(c.ns);
+    for (const [key, unit, precision] of [["d18", "d", 18], ["d14", "d", 14], ["md15", "md", 15], ["ud12", "ud", 12], ["d6", "d", 6]]) {
+      assert.equal(emt.formatDuration(ns, { unit, precision }), c[key]);
+      assert.equal(emt.parseDuration(c[key]), BigInt(c[`parsed_${key}`]), c[key]);
+      if (key !== "d6") assert.equal(emt.parseDuration(c[key]), ns, `${c[key]} carries the duration exactly`);
+    }
+  }
+});
+
+test("roundtrip: the earliest nanosecond in the named interval", () => {
+  for (const c of rows("roundtrip", 407)) {
+    const ns = BigInt(c.unix_ns);
+    for (const p of [12, 14, 18]) {
+      const want = BigInt(c[`parsed${p}`]);
+      assert.equal(emt.format(ns, { precision: p }), c[`stamp${p}`]);
+      assert.equal(emt.format(ns, { form: "mjd", precision: p }), c[`mjd${p}`]);
+      assert.equal(emt.parse(c[`stamp${p}`]), want);
+      assert.equal(emt.parse(c[`mjd${p}`]), want);
+      assert.equal(emt.format(want, { precision: p }), c[`stamp${p}`]);
+      if (p >= 14) assert.equal(want, ns);
+    }
+    assert.equal(emt.format(ns, { form: "time", precision: 18 }), c.time18);
+    assert.equal(emt.parseTime(c.time18), ((ns % DAY) + DAY) % DAY);
+  }
+});
+
+test("spoken", () => {
+  for (const c of rows("spoken", 1000)) assert.equal(emt.spoken(c.millidays), c.text);
+  throwsCode(() => emt.spoken(1000), "range");
+  throwsCode(() => emt.spoken(-1), "range");
+  throwsCode(() => emt.spoken(2 ** 40), "range");
+});
+
+test("the JavaScript boundary: types, ranges, long and odd strings", () => {
+  const t = emt.parse("2026@346.534");
+  assert.equal(t, 1796906937600000000n);
+  assert.throws(() => emt.format(1796906937600000000), TypeError); // a number cannot hold nanoseconds
+  assert.throws(() => emt.parse(20260346), TypeError);
+  throwsCode(() => emt.format(emt.MAX + 1n), "range");
+  throwsCode(() => emt.format(1n << 130n), "range");
+  assert.equal(emt.format(emt.MAX, { precision: 18 }), "999999999@363.999999999999988425");
+  assert.equal(emt.format(emt.MIN, { form: "date" }), "-999999999@000");
+  throwsCode(() => emt.format(t, { precision: 19 }), "precision");
+  throwsCode(() => emt.format(t, { form: "time", precision: 2 }), "precision");
+  throwsCode(() => emt.format(t, { precision: -1 }), "argument");
+  throwsCode(() => emt.format(t, { precision: 2.5 }), "argument");
+  throwsCode(() => emt.format(t, { form: "nonsense" }), "argument");
+  throwsCode(() => emt.parse("2026@346." + "5".repeat(300)), "syntax"); // longer than the scratch buffer
+  throwsCode(() => emt.parse("२०२६@३४६"), "syntax");
+  throwsCode(() => emt.parse("2026@346\u0000"), "syntax");
+  throwsCode(() => emt.parse("1000000000@000"), "range");
+  assert.equal(emt.parseDuration("10µd"), 864000000n);
+  // Date: exact in, floored out, also before 1970; 1 January 2027 is in week-year 2026.
+  assert.equal(emt.toDate(t).toISOString(), "2026-12-10T12:48:57.600Z");
+  assert.equal(emt.toDate(-1n).toISOString(), "1969-12-31T23:59:59.999Z");
+  assert.equal(emt.format(emt.fromDate(new Date(Date.UTC(2027, 0, 1))), { form: "date" }), "2026@368");
+  throwsCode(() => emt.fromDate(new Date(NaN)), "range");
+  throwsCode(() => emt.toDate(emt.MAX), "range");
+  assert.ok(emt.now() > t - 400n * DAY);
+  // A stamp is not an e-mail address or a URL authority (SPEC section 4).
+  for (const s of ["2026@346.534", "2026@046.534", "2026@100.5"]) {
+    assert.equal(emt.isStamp(s), true);
+  }
+  // After "//" the URL parser reads a stamp as user@host: the specification's own example.
+  const url = new URL("http://2026@046.534/");
+  assert.deepEqual([url.username, url.hostname], ["2026", "38.0.2.22"]);
+  for (const s of ["user@example.com", "a@b", "@346.534", "2025@364", "", null, 5]) assert.equal(emt.isStamp(s), false);
+  assert.equal(emt.format(emt.parse("2026@046.534"), { form: "url", precision: 3 }), encodeURIComponent("2026@046.534"));
+});

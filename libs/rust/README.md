@@ -60,6 +60,8 @@ exactly; shorter stamps (`t.stamp(3)`) are readings and parse to the start of th
 `#[serde(with = "earthmetrictime::serde::unix_nanos")]` is available for consumers that want the
 nanosecond count as a plain decimal string instead.
 
+A WebAssembly build of this crate with a JavaScript wrapper is in [`wasm/`](wasm/).
+
 ## Representation: `i128` nanoseconds
 
 `Emt` wraps an `i128` count of nanoseconds since the Unix epoch. `i64` nanoseconds reach only from

@@ -1,0 +1,6 @@
+.dart_tool/
+pubspec.lock
+build/
+test/failures/
+.flutter-plugins
+.flutter-plugins-dependencies

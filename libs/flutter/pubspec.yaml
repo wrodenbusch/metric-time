@@ -1,0 +1,23 @@
+name: earthmetrictime_flutter
+description: >-
+  Flutter widgets for Earth Metric Time: the clock face (.534 over the day line),
+  stamps and a formatter, on top of the pure-Dart earthmetrictime package.
+version: 0.1.0
+homepage: https://earthmetrictime.com
+# No licence has been chosen by the project owner yet; do not publish.
+publish_to: none
+
+environment:
+  sdk: ^3.0.0
+  flutter: ">=3.27.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  earthmetrictime:
+    path: ../dart
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
