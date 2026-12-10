@@ -1,0 +1,10 @@
+;; Earth Metric Time for Clojure: com.earthmetrictime/emt-clj
+;; A thin layer over the Java library com.earthmetrictime/emt (which is not yet in a public
+;; repository: install it into your local Maven repository first, see README.md).
+{:paths ["src"]
+ :deps  {org.clojure/clojure       {:mvn/version "1.12.0"}
+         com.earthmetrictime/emt   {:mvn/version "0.1.0-SNAPSHOT"}}
+ :aliases
+ {:test {:extra-paths ["test"]
+         :extra-deps  {org.clojure/data.json {:mvn/version "2.5.1"}}
+         :main-opts   ["-m" "earthmetrictime.test-runner"]}}}

@@ -1,0 +1,482 @@
+#!/usr/bin/env python3
+"""Runs inside the test container (see run.sh). Drives LibreOffice Calc over UNO:
+
+  1. builds a sheet from vectors/vectors.json (one row per instant inside the supported range),
+     with every Earth Metric Time formula in its plain form and its LET form,
+  2. recalculates, exports to CSV and compares every cell with the reference implementation,
+  3. saves the sheet as .xlsx and .ods, re-opens each, recalculates, exports and compares again,
+  4. repeats the core columns in a document that uses the 1904 date system,
+  5. checks a few floating-point traps and whether this LibreOffice can execute LAMBDA.
+
+Exit status 0 only if every comparison passes. Counts are printed, including every row skipped.
+"""
+import csv
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+import time
+from fractions import Fraction
+
+import uno
+from com.sun.star.beans import PropertyValue
+
+ROOT = os.environ.get("EMT_ROOT", "/w")
+OUT = os.environ.get("EMT_OUT", "/out")
+sys.path.insert(0, os.path.join(ROOT, "reference"))
+sys.path.insert(0, os.path.join(ROOT, "libs", "spreadsheets", "gen"))
+import emt_ref as ref            # noqa: E402
+import emt_formulas as F         # noqa: E402
+
+MS = 86400000
+NS_PER_MS = 10**6
+failures = []
+
+
+def note(ok, label, detail=""):
+    print(("ok   " if ok else "FAIL ") + label + (f" ({detail})" if detail else ""), flush=True)
+    if not ok:
+        failures.append(label)
+
+
+def pv(name, value):
+    p = PropertyValue()
+    p.Name, p.Value = name, value
+    return p
+
+
+def start_office():
+    proc = subprocess.Popen(
+        ["soffice", "-env:UserInstallation=file:///tmp/emt-lo-profile",   # a throwaway profile: works for any uid
+         "--headless", "--invisible", "--norestore", "--nologo", "--nodefault",
+         "--accept=socket,host=127.0.0.1,port=2002;urp;StarOffice.ComponentContext"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    local = uno.getComponentContext()
+    resolver = local.ServiceManager.createInstanceWithContext("com.sun.star.bridge.UnoUrlResolver", local)
+    for _ in range(240):   # one bounded wait for the office to come up
+        try:
+            ctx = resolver.resolve("uno:socket,host=127.0.0.1,port=2002;urp;StarOffice.ComponentContext")
+            return proc, ctx.ServiceManager.createInstanceWithContext("com.sun.star.frame.Desktop", ctx), ctx
+        except Exception:
+            time.sleep(0.25)
+    raise SystemExit("LibreOffice did not start")
+
+
+def new_calc(desktop):
+    return desktop.loadComponentFromURL("private:factory/scalc", "_blank", 0, (pv("Hidden", True),))
+
+
+def url(path):
+    return uno.systemPathToFileUrl(path)
+
+
+def export_csv(doc, path):
+    # separator ',', quote '"', UTF-8; numbers written with full precision, not as displayed
+    doc.storeToURL(url(path), (pv("FilterName", "Text - txt - csv (StarCalc)"),
+                               pv("FilterOptions", "44,34,76,1,,0,false,false,false,false,false,0")))
+    with open(path, newline="", encoding="utf-8") as fh:
+        return list(csv.reader(fh))
+
+
+def fill(sheet, col, row, rows, formulas):
+    """rows: list of lists. formulas=True uses the formula API (strings starting with '='),
+    otherwise values and strings are stored exactly as given (no number recognition)."""
+    rng = sheet.getCellRangeByPosition(col, row, col + len(rows[0]) - 1, row + len(rows) - 1)
+    data = tuple(tuple(r) for r in rows)
+    if formulas:
+        rng.setFormulaArray(data)
+    else:
+        rng.setDataArray(data)
+
+
+def lo(formula):
+    return F.to_semicolons(formula)
+
+
+def colname(i):
+    s = ""
+    i += 1
+    while i:
+        i, r = divmod(i - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def earliest_ms(day_start_ms, digits):
+    """Reference for parsing at millisecond resolution: earliest whole ms inside the written
+    interval, else the floor of its start (exact rational arithmetic)."""
+    if not digits:
+        return day_start_ms
+    scale = 10 ** len(digits)
+    start = Fraction(int(digits) * MS, scale)
+    c = -((-start.numerator) // start.denominator)
+    if c < start + Fraction(MS, scale):
+        return day_start_ms + c
+    return day_start_ms + start.numerator // start.denominator
+
+
+def fields_of(ms_unix):
+    ns = ms_unix * NS_PER_MS
+    f = ref.from_unix_ns(ns)
+    return ns, f
+
+
+def bool_text(v):
+    return "TRUE" if v else "FALSE"
+
+
+# ---------------------------------------------------------------------------------------------
+# rows from the vectors
+# ---------------------------------------------------------------------------------------------
+
+def select_rows(vectors, epoch_serial):
+    """Instants inside 1900-03-01 .. 9999-12-31 after snapping to the nearest millisecond.
+    A serial is a double: the cell gets the double nearest to the true instant, and the
+    formulas are specified to answer for the nearest millisecond. Rows closer to a
+    half-millisecond tie than a double can resolve at that date (about 2 microseconds in 2026,
+    about 100 near the year 9999) are skipped: the double cannot say which side they are on."""
+    rows, skipped_range, skipped_tie = [], 0, 0
+    for r in vectors["instants"]:
+        ns = int(r["unix_ns"])
+        ms_true = Fraction(ns, NS_PER_MS)
+        floor_ms = ms_true.numerator // ms_true.denominator
+        frac = ms_true - floor_ms
+        m = floor_ms + (1 if frac >= Fraction(1, 2) else 0)
+        if not (F.FIRST_UNIX_DAY <= m // MS <= F.LAST_UNIX_DAY):
+            skipped_range += 1
+            continue
+        serial = float(Fraction(ns, 86400 * 10**9) + epoch_serial)
+        # what a double can resolve here, in ms: the serial's own spacing plus that of serial * 86400000
+        noise = Fraction(math.ulp(serial)) * MS * 2 + Fraction(math.ulp(serial * MS))
+        if abs(frac - Fraction(1, 2)) <= noise:
+            skipped_tie += 1
+            continue
+        # A saved workbook keeps 15 significant digits of a number (measured: see STATUS.md), so
+        # after save and re-open the serial may have moved by up to half a unit of its 15th digit
+        # (0.43 ms at worst, for serials of a million and more, i.e. after the year 4637), on top
+        # of the half-spacing errors of the double and of the product serial * 86400000.
+        half15 = Fraction(10) ** (math.floor(math.log10(abs(serial))) - 14) * MS / 2
+        tight = Fraction(math.ulp(serial)) * MS / 2 + Fraction(math.ulp(serial * MS)) / 2
+        rows.append({"vec": r, "ns": ns, "ms": m, "serial": serial, "exact": ns == m * NS_PER_MS,
+                     "survives_save": abs(frac - Fraction(1, 2)) > tight + half15})
+    return rows, skipped_range, skipped_tie
+
+
+FORMAT_COLUMNS = [   # header, function, extra args, expected(row) -> text as it appears in the CSV
+    ("stamp0", "EMT_STAMP", (0,), lambda ns, f: ref.format_stamp(ns, 0)),
+    ("stamp3", "EMT_STAMP", (3,), lambda ns, f: ref.format_stamp(ns, 3)),
+    ("stamp5", "EMT_STAMP", (5,), lambda ns, f: ref.format_stamp(ns, 5)),
+    ("stamp7", "EMT_STAMP", (7,), lambda ns, f: ref.format_stamp(ns, 7)),
+    ("stamp8", "EMT_STAMP", (8,), lambda ns, f: ref.format_stamp(ns, 8)),
+    ("date", "EMT_DATE", (), lambda ns, f: ref.format_stamp(ns, 0)),
+    ("time3", "EMT_TIME", (3,), lambda ns, f: ref.format_time(ns, 3)),
+    ("time5", "EMT_TIME", (5,), lambda ns, f: ref.format_time(ns, 5)),
+    ("time8", "EMT_TIME", (8,), lambda ns, f: ref.format_time(ns, 8)),
+    ("mjd0", "EMT_MJD", (0,), lambda ns, f: ref.format_mjd(ns, 0)),
+    ("mjd3", "EMT_MJD", (3,), lambda ns, f: ref.format_mjd(ns, 3)),
+    ("mjd5", "EMT_MJD", (5,), lambda ns, f: ref.format_mjd(ns, 5)),
+    ("mjd8", "EMT_MJD", (8,), lambda ns, f: ref.format_mjd(ns, 8)),
+    ("restricted3", "EMT_RESTRICTED", (3,), lambda ns, f: ref.format_restricted(ns, 3)),
+    ("week_year", "EMT_WEEK_YEAR", (), lambda ns, f: str(f["week_year"])),
+    ("day", "EMT_DAY", (), lambda ns, f: str(f["day"])),
+    ("weekday", "EMT_WEEKDAY", (), lambda ns, f: str(f["weekday"])),
+    ("week", "EMT_WEEK", (), lambda ns, f: str(f["week"])),
+    ("quarter", "EMT_QUARTER", (), lambda ns, f: str(f["quarter"])),
+    ("leap_week", "EMT_LEAP_WEEK", (), lambda ns, f: bool_text(f["leap_week"])),
+    ("long_year", "EMT_LONG_YEAR", (), lambda ns, f: bool_text(f["long_year"])),
+    ("mjd_day", "EMT_MJD_DAY", (), lambda ns, f: str(f["mjd_day"])),
+    ("millidays", "EMT_MILLIDAYS", (), lambda ns, f: str(f["ns_of_day"] * 1000 // ref.NS_PER_DAY)),
+]
+
+
+def build_main(desktop, rows, plain_parse_every):
+    """One sheet: A serial | plain formulas | LET formulas | parse inputs and results."""
+    doc = new_calc(desktop)
+    doc.enableAutomaticCalculation(False)     # calculate once, at the end
+    doc.addActionLock()
+    sheet = doc.Sheets.getByIndex(0)
+    n = len(rows)
+    header, expected = ["serial"], [[] for _ in rows]
+    fill(sheet, 0, 1, [[r["serial"]] for r in rows], False)
+    col = 1
+    for form in ("plain", "let"):
+        for name, func, extra, exp in FORMAT_COLUMNS:
+            make = F.plain if form == "plain" else F.let_formula
+            fill(sheet, col, 1, [[lo(make(func, f"A{i + 2}", *extra))] for i in range(n)], True)
+            header.append(f"{form}:{name}")
+            for i, r in enumerate(rows):
+                ns, f = fields_of(r["ms"])
+                expected[i].append(exp(ns, f))
+            col += 1
+    # parsing: text in, serial out; checked as whole milliseconds since 1970 and by formatting back
+    for label, text_of, digits in (
+            ("date", lambda r: r["vec"]["date"], 0),
+            ("stamp3", lambda r: r["vec"]["stamp3"], 3),
+            ("stamp5", lambda r: r["vec"]["stamp5"], 5),
+            ("stamp8", lambda r: ref.format_stamp(r["ms"] * NS_PER_MS, 8), 8),
+            ("restricted3", lambda r: r["vec"]["restricted3"], 3)):
+        texts = [text_of(r) for r in rows]
+        tcol = col
+        fill(sheet, tcol, 1, [[t] for t in texts], False)
+        header.append(f"text:{label}")
+        for i, t in enumerate(texts):
+            expected[i].append(t)
+        col += 1
+        tl = colname(tcol)
+        for form in ("let", "plain"):
+            if form == "plain" and label != "stamp8":     # the plain parser is 4000 characters per cell: one column of it
+                continue
+            make = F.plain if form == "plain" else F.let_formula
+            pcol = col
+            fill(sheet, pcol, 1, [[lo(make("EMT_PARSE", f"{tl}{i + 2}"))] for i in range(n)], True)
+            pl = colname(pcol)
+            fill(sheet, pcol + 1, 1, [[f"=ROUND(({pl}{i + 2}-DATE(1970;1;1))*86400000;0)"] for i in range(n)], True)
+            back = "EMT_RESTRICTED" if label == "restricted3" else "EMT_STAMP"
+            fill(sheet, pcol + 2, 1, [[lo(F.let_formula(back, f"{pl}{i + 2}", digits))] for i in range(n)], True)
+            header += [f"{form}:parse({label}) serial", f"{form}:parse({label}) unix ms", f"{form}:format(parse({label}))"]
+            for i, t in enumerate(texts):
+                # the text is the stamp of the TRUE instant, which can lie on the other side of
+                # midnight from the snapped one (and then even outside the supported range)
+                frac = t.split(".")[1] if "." in t else ""
+                uday = ref.year_start(int(t[:4])) + int(t.split(".")[0][-3:])
+                if F.FIRST_UNIX_DAY <= uday <= F.LAST_UNIX_DAY:
+                    expected[i] += [None, str(earliest_ms(uday * MS, frac)), t]
+                else:
+                    expected[i] += [None, "#N/A", "#N/A"]
+            col += 3
+    fill(sheet, 0, 0, [header], False)
+    doc.removeActionLock()
+    return doc, header, expected
+
+
+def compare(table, header, expected, label, keep=None):
+    """keep: optional list of booleans, rows to compare (the others are counted by the caller)."""
+    bad = 0
+    cells = 0
+    if len(table) != len(expected) + 1:
+        note(False, f"{label}: row count", f"{len(table) - 1} rows in the CSV, {len(expected)} expected")
+        return
+    for i, exp_row in enumerate(expected):
+        if keep is not None and not keep[i]:
+            continue
+        got_row = table[i + 1]
+        for j, want in enumerate(exp_row):
+            if want is None:
+                continue
+            cells += 1
+            got = got_row[j + 1]
+            # LibreOffice shows a logical result of LET as 1/0 rather than TRUE/FALSE
+            if header[j + 1].startswith("let:") and want in ("TRUE", "FALSE") and got in ("1", "0"):
+                got = "TRUE" if got == "1" else "FALSE"
+            if got != want:
+                bad += 1
+                if bad <= 15:
+                    print(f"     MISMATCH {label} row {i + 2} [{header[j + 1]}] serial {got_row[0]}: got {got!r}, expected {want!r}")
+    used = len(expected) if keep is None else sum(keep)
+    note(bad == 0, f"{label}: {used} rows, {cells} cells compared", f"{bad} mismatches")
+
+
+def main():
+    with open(os.path.join(ROOT, "vectors", "vectors.json"), encoding="utf-8") as fh:
+        vectors = json.load(fh)
+    note(len(vectors["instants"]) == 6576, "vectors: 6576 instants loaded")
+    proc, desktop, ctx = start_office()
+    try:
+        info = ctx.ServiceManager.createInstanceWithContext("com.sun.star.configuration.ConfigurationProvider", ctx)
+        node = info.createInstanceWithArguments("com.sun.star.configuration.ConfigurationAccess",
+                                                (pv("nodepath", "/org.openoffice.Setup/Product"),))
+        version = node.getByName("ooSetupVersionAboutBox")
+        print(f"LibreOffice {version}", flush=True)
+
+        # ---- capability probes ---------------------------------------------------------------
+        probe = new_calc(desktop)
+        ps = probe.Sheets.getByIndex(0)
+        ps.getCellByPosition(0, 0).setFormula("=LET(x;2;x*21)")
+        ps.getCellByPosition(0, 1).setFormula("=LAMBDA(x;x+1)(41)")
+        ps.getCellByPosition(0, 2).setFormula('=ISOWEEKNUM(DATE(2026;12;10))')
+        probe.calculateAll()
+        has_let = ps.getCellByPosition(0, 0).getValue() == 42 and ps.getCellByPosition(0, 0).getError() == 0
+        lam = ps.getCellByPosition(0, 1)
+        has_lambda = lam.getValue() == 42 and lam.getError() == 0
+        print(f"capability: LET {'supported' if has_let else 'NOT supported'}; LAMBDA "
+              f"{'supported' if has_lambda else 'NOT supported'} (cell shows {lam.getString()!r}, error code {lam.getError()})")
+        note(has_let, "this LibreOffice executes LET, so the LAMBDA bodies can be run as LET formulas")
+        probe.close(True)
+
+        # ---- main sheet, 1900 date system ----------------------------------------------------
+        rows, skipped_range, skipped_tie = select_rows(vectors, 25569)
+        exact = sum(1 for r in rows if r["exact"])
+        print(f"rows: {len(rows)} instants used ({exact} are whole milliseconds, {len(rows) - exact} are snapped to the "
+              f"nearest millisecond); skipped {skipped_range} outside 1900-03-01..9999-12-31 and {skipped_tie} closer to a "
+              f"half-millisecond tie than a double can resolve", flush=True)
+        note(len(rows) + skipped_range + skipped_tie == 6576, "every vector row is either used or counted as skipped")
+        # the double really does snap to the intended millisecond (what the formulas rely on)
+        note(all(round(r["serial"] * MS) == r["ms"] + 25569 * MS for r in rows),
+             "the nearest double of every used instant snaps to its millisecond")
+        t0 = time.time()
+        doc, header, expected = build_main(desktop, rows, 1)
+        print(f"     (formulas set in {time.time() - t0:.0f} s)", flush=True)
+        doc.calculateAll()
+        print(f"     (calculated after {time.time() - t0:.0f} s)", flush=True)
+        table = export_csv(doc, os.path.join(OUT, "vectors-1900.csv"))
+        note(table[0] == header, "CSV header round-trips")
+        compare(table, header, expected, "LibreOffice, fresh document")
+        print(f"     ({len(header) - 1} columns; built, calculated and exported in {time.time() - t0:.0f} s)", flush=True)
+
+        # ---- the same document through .xlsx and .ods ----------------------------------------
+        for ext, flt in (("xlsx", "Calc MS Excel 2007 XML"), ("ods", "calc8")):
+            path = os.path.join(OUT, f"vectors-1900.{ext}")
+            doc.storeToURL(url(path), (pv("FilterName", flt),))
+            again = desktop.loadComponentFromURL(url(path), "_blank", 0, (pv("Hidden", True),))
+            again.calculateAll()
+            table2 = export_csv(again, os.path.join(OUT, f"vectors-1900-from-{ext}.csv"))
+            keep = [r["survives_save"] for r in rows]
+            note(all(k for k, r in zip(keep, rows) if r["exact"]), f".{ext}: every whole-millisecond row is compared after the save")
+            compare(table2, header, expected, f"saved as .{ext}, re-opened and recalculated "
+                    f"({len(rows) - sum(keep)} rows left out: a 15-digit serial cannot say which millisecond they snap to)", keep)
+            changed = sum(1 for a, b in zip(table[1:], table2[1:]) if a[1:] != b[1:])
+            print(f"     ({changed} rows read differently after the save; all of them are among the rows left out: "
+                  f"{all(not k for k, a, b in zip(keep, table[1:], table2[1:]) if a[1:] != b[1:])})")
+            again.close(True)
+        doc.close(True)
+
+        # ---- 1904 date system ----------------------------------------------------------------
+        doc = new_calc(desktop)
+        nd = uno.createUnoStruct("com.sun.star.util.Date")
+        nd.Day, nd.Month, nd.Year = 1, 1, 1904
+        doc.NullDate = nd
+        sheet = doc.Sheets.getByIndex(0)
+        sheet.getCellByPosition(0, 0).setFormula("=DATE(1970;1;1)")
+        doc.calculateAll()
+        epoch1904 = sheet.getCellByPosition(0, 0).getValue()
+        note(epoch1904 == 24107, "1904 system is active (DATE(1970;1;1) = 24107)", str(epoch1904))
+        rows4, _, _ = select_rows(vectors, 24107)
+        n = len(rows4)
+        fill(sheet, 0, 1, [[r["serial"]] for r in rows4], False)
+        cols4 = [c for c in FORMAT_COLUMNS if c[0] in ("stamp5", "stamp8", "time3", "mjd5", "week_year", "day", "weekday", "week", "mjd_day")]
+        header4, expected4 = ["serial"], [[] for _ in rows4]
+        col = 1
+        for name, func, extra, exp in cols4:
+            fill(sheet, col, 1, [[lo(F.plain(func, f"A{i + 2}", *extra))] for i in range(n)], True)
+            header4.append(name)
+            for i, r in enumerate(rows4):
+                ns, f = fields_of(r["ms"])
+                expected4[i].append(exp(ns, f))
+            col += 1
+        fill(sheet, col, 1, [[ref.format_stamp(r["ms"] * NS_PER_MS, 8)] for r in rows4], False)
+        tl = colname(col)
+        fill(sheet, col + 1, 1, [[lo(F.let_formula("EMT_PARSE", f"{tl}{i + 2}"))] for i in range(n)], True)
+        pl = colname(col + 1)
+        fill(sheet, col + 2, 1, [[f"=ROUND(({pl}{i + 2}-DATE(1970;1;1))*86400000;0)"] for i in range(n)], True)
+        header4 += ["text:stamp8", "parse serial", "parse unix ms"]
+        for i, r in enumerate(rows4):
+            expected4[i] += [ref.format_stamp(r["ms"] * NS_PER_MS, 8), None, str(r["ms"])]
+        fill(sheet, 0, 0, [header4], False)
+        doc.calculateAll()
+        table4 = export_csv(doc, os.path.join(OUT, "vectors-1904.csv"))
+        compare(table4, header4, expected4, "1904 date system")
+        doc.close(True)
+
+        # ---- strict parsing: parse_ok / parse_bad and a few of our own -----------------------
+        doc = new_calc(desktop)
+        sheet = doc.Sheets.getByIndex(0)
+        shape = re.compile(r"\A([0-9]{4})(?:@|emt)([0-9]{3})(?:\.([0-9]{1,8}))?\Z")
+        cases = []
+        for c in vectors["parse_ok"]:
+            m = shape.match(c["input"])
+            ns = int(c["unix_ns"])
+            if m and 1900 <= int(m.group(1)) <= 9999 and F.FIRST_UNIX_DAY <= ns // ref.NS_PER_DAY <= F.LAST_UNIX_DAY:
+                cases.append((c["input"], str(earliest_ms((ns // ref.NS_PER_DAY) * MS, m.group(3) or "")), "parse_ok"))
+            else:   # valid EMT, but outside what the spreadsheet formulas accept (other forms, years, >8 digits)
+                cases.append((c["input"], "#N/A", "parse_ok (unsupported here)"))
+        for s in vectors["parse_bad"]:
+            cases.append((s, "#N/A", "parse_bad"))
+        for s in ("2026@346.5341", "2026@346.123456789", "1900@058", "1899@100", "2026@346 ", "2026@346.", "2026EMT346",
+                  "2026@34a", "2O26@346", "2026@346.53x", "", "2026", "20260@346", "2026@371", "2026@370.99999999"):
+            want = "#N/A"
+            if s in ("2026@346.5341", "2026@370.99999999", "1900@058"):
+                y, d, fr = int(s[:4]), int(s[5:8]), (s.split(".")[1] if "." in s else "")
+                want = str(earliest_ms((ref.year_start(y) + d) * MS, fr))
+                if s == "1900@058":
+                    want = "#N/A"     # 1900-02-27: before 1900-03-01, refused
+            cases.append((s, want, "extra"))
+        fill(sheet, 0, 0, [[c[0]] for c in cases], False)
+        for k, form in enumerate(("let", "plain")):
+            make = F.plain if form == "plain" else F.let_formula
+            fill(sheet, 1 + 2 * k, 0, [[lo(make("EMT_PARSE", f"A{i + 1}"))] for i in range(len(cases))], True)
+            pl = colname(1 + 2 * k)
+            fill(sheet, 2 + 2 * k, 0, [[f"=ROUND(({pl}{i + 1}-DATE(1970;1;1))*86400000;0)"] for i in range(len(cases))], True)
+        doc.calculateAll()
+        bad = 0
+        counts = {}
+        for i, (text, want, kind) in enumerate(cases):
+            counts[kind] = counts.get(kind, 0) + 1
+            for k in (0, 1):
+                cell = sheet.getCellByPosition(2 + 2 * k, i)
+                got = cell.getString() if cell.getError() else str(int(cell.getValue()))
+                if got != want:
+                    bad += 1
+                    print(f"     MISMATCH EMT_PARSE({text!r}) [{'let' if k == 0 else 'plain'}]: got {got!r}, expected {want!r}")
+        note(bad == 0, "strict parsing, LET and plain forms: " + ", ".join(f"{v} {k}" for k, v in sorted(counts.items())), f"{bad} mismatches")
+        note(counts.get("parse_bad") == 41 and sum(v for k, v in counts.items() if k.startswith("parse_ok")) == 29,
+             "all 41 parse_bad and all 29 parse_ok strings were presented")
+        doc.close(True)
+
+        # ---- floating-point traps ------------------------------------------------------------
+        doc = new_calc(desktop)
+        sheet = doc.Sheets.getByIndex(0)
+        # every milliday of one day, with the serial computed IN the sheet as date + k/1000
+        fill(sheet, 0, 0, [[f"=DATE(2026;12;10)+{k}/1000"] for k in range(1000)], True)
+        fill(sheet, 1, 0, [[lo(F.plain("EMT_TIME", f"A{k + 1}", 3))] for k in range(1000)], True)
+        fill(sheet, 2, 0, [[f'=TEXT(INT((A{k + 1}-INT(A{k + 1}))*1000);"000")&"emt"'] for k in range(1000)], True)
+        # every whole second of one day, the way people build times: date + h/24 + m/1440 + s/86400
+        secs = list(range(0, 86400, 7))
+        fill(sheet, 4, 0, [[f"=DATE(2026;12;10)+{s // 3600}/24+{s // 60 % 60}/1440+{s % 60}/86400"] for s in secs], True)
+        fill(sheet, 5, 0, [[lo(F.plain("EMT_STAMP", f"E{i + 1}", 8))] for i in range(len(secs))], True)
+        fill(sheet, 6, 0, [[lo(F.plain("EMT_STAMP", f"TIME({s // 3600};{s // 60 % 60};{s % 60})+DATE(2026;12;10)", 5))] for s in secs], True)
+        sheet.getCellByPosition(8, 0).setFormula(lo(F.plain("EMT_STAMP", "DATE(2026;12;10)+12/24+48/1440+57,6/86400".replace(",", "."), 3)))
+        sheet.getCellByPosition(8, 1).setFormula(lo(F.plain("EMT_STAMP", "DATE(2027;1;1)", 0)))
+        sheet.getCellByPosition(8, 2).setFormula(lo(F.plain("EMT_STAMP", "DATE(1900;2;28)", 0)))
+        sheet.getCellByPosition(8, 3).setFormula(lo(F.plain("EMT_STAMP", "DATE(1900;3;1)", 0)))
+        sheet.getCellByPosition(8, 4).setFormula(lo(F.plain("EMT_STAMP", "DATE(9999;12;31)+0.9999999999", 3)))
+        sheet.getCellByPosition(8, 5).setFormula(lo(F.plain("EMT_STAMP", "DATE(9999;12;31)+0.99999999", 8)))
+        sheet.getCellByPosition(8, 6).setFormula(lo(F.plain("EMT_STAMP", "DATE(2026;12;10)", 9)))
+        sheet.getCellByPosition(8, 7).setFormula(lo(F.plain("EMT_TIME", "DATE(2026;12;10)", 2)))
+        sheet.getCellByPosition(8, 8).setFormula(lo(F.plain("EMT_STAMP", "DATE(2026;12;10)-0.0000000001", 3)))
+        doc.calculateAll()
+        good = sum(1 for k in range(1000) if sheet.getCellByPosition(1, k).getString() == f"{k:03d}emt")
+        naive_bad = sum(1 for k in range(1000) if sheet.getCellByPosition(2, k).getString() != f"{k:03d}emt")
+        note(good == 1000, "date + k/1000 for all 1000 millidays gives exactly k", f"{good} of 1000")
+        print(f"     (for comparison, the naive INT(fraction*1000) formula is wrong on {naive_bad} of those 1000 serials)")
+        day0 = ref.days_from_civil(2026, 12, 10) * ref.NS_PER_DAY
+        g8 = sum(1 for i, s in enumerate(secs) if sheet.getCellByPosition(5, i).getString() == ref.format_stamp(day0 + s * 10**9, 8))
+        g5 = sum(1 for i, s in enumerate(secs) if sheet.getCellByPosition(6, i).getString() == ref.format_stamp(day0 + s * 10**9, 5))
+        note(g8 == len(secs), "date + h/24 + m/1440 + s/86400 gives the exact 8-digit stamp of that second", f"{g8} of {len(secs)}")
+        note(g5 == len(secs), "TIME(h;m;s) + date gives the exact 5-digit stamp of that second", f"{g5} of {len(secs)}")
+        spots = [("2026@346.534", "12:48:57.6 is .534 exactly, not .533"), ("2026@368", "1 January 2027 is still week-year 2026"),
+                 ("#N/A", "1900-02-28 is refused (before 1900-03-01)"), ("1900@059", "1900-03-01 is the first supported day"),
+                 ("#N/A", "a serial that snaps to 10000-01-01 is refused"), (ref.format_stamp((ref.days_from_civil(9999, 12, 31) * MS + 86399999) * NS_PER_MS, 8), "last supported day, last millisecond"),
+                 ("#N/A", "9 digits are refused"), ("#N/A", "a time alone needs at least 3 digits"),
+                 ("2026@346.000", "a serial 8.6 microseconds before midnight snaps to midnight (nearest millisecond)")]
+        for i, (want, why) in enumerate(spots):
+            got = sheet.getCellByPosition(8, i).getString()
+            note(got == want, f"spot check: {why}", f"got {got}")
+        doc.close(True)
+    finally:
+        try:
+            desktop.terminate()
+        except Exception:
+            pass
+        proc.wait(timeout=60)
+    print()
+    if failures:
+        print(f"{len(failures)} CHECK(S) FAILED")
+        return 1
+    print("ALL SPREADSHEET CHECKS PASSED")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

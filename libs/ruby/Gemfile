@@ -17,3 +17,10 @@ group :rails do
   gem "railties", ">= 6.1"
   gem "sqlite3"
 end
+
+# Only for test/run-db.sh, which runs the attribute-type tests against real PostgreSQL and MySQL
+# servers. Not installed unless asked for: bundle config set with db
+group :db, optional: true do
+  gem "mysql2"
+  gem "pg"
+end

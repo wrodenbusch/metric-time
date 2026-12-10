@@ -8,6 +8,7 @@ Tested on Linux x86-64 in Docker, 2026-12-10, against spec 1.0 draft 5 (`spec_ve
 |---|---|---|---|---|
 | `composer install && vendor/bin/phpunit` in the `composer:2` image | 8.5.13 | 11.5.58 | 3.15.2 | 46 tests, 855 831 assertions, 0 failures, 0 warnings/deprecations/notices |
 | the same test files in the `php:8.1-cli` image (dependencies resolved for PHP 8.1.0 in a vendor directory outside the repository) | 8.1.34 | 10.5.67 | 3.15.2 | 46 tests, 855 831 assertions, 0 failures |
+| `php vendor/bin/phpunit` in the `php:8.2-cli`, `php:8.3-cli` and `php:8.4-cli` images, using the `vendor/` directory installed by the `composer:2` run above | 8.2.36, 8.3.37, 8.4.28 | 11.5.58 | 3.15.2 | each: 46 tests, 855 831 assertions, 0 failures |
 
 `composer validate --strict`: valid. Neither image has `bcmath` or `gmp` loaded on the 8.1 run, so
 the claim "no extensions required" was exercised, not assumed.
@@ -84,7 +85,8 @@ the claim "no extensions required" was exercised, not assumed.
   serialiser default to set; a caller who needs a lossless text form should write `format(18)`.
 - Durations are limited to about ±7.3 × 10^11 days; a well-formed duration beyond that throws
   `EmtException` (not `ParseException`).
-- **PHP 8.2, 8.3, 8.4** were not run (only 8.1.34 and 8.5.13). 32-bit PHP is unsupported and untested.
+- PHP 8.2, 8.3 and 8.4 were run with the dependency set Composer resolved under 8.5 (see the table), not with a
+  separate `composer install` on each version. 32-bit PHP is unsupported and untested.
 - Symfony Validator, Laravel's `email` rule and `egulias/email-validator` were **not** installed or
   tested; only PHP's built-in filters were. Treat those validators as unknown.
 - `Emt::now()` is tested only for "within the current second and microsecond-resolution".
