@@ -28,6 +28,12 @@ BEGIN
     PRINT @m;
 END;
 GO
+-- code-point equality of nvarchar text (the words forms contain U+00B7)
+CREATE FUNCTION emt_test.neq(@a nvarchar(200), @b nvarchar(200)) RETURNS bit AS
+BEGIN
+    RETURN CASE WHEN DATALENGTH(@a) = DATALENGTH(@b) AND CAST(@a AS varbinary(400)) = CAST(@b AS varbinary(400)) THEN 1 ELSE 0 END;
+END;
+GO
 -- byte-for-byte text equality (the default collation ignores case and trailing spaces)
 CREATE FUNCTION emt_test.eq(@a varchar(200), @b varchar(200)) RETURNS bit AS
 BEGIN
@@ -96,7 +102,7 @@ FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.instants') WITH (
 GO
 DECLARE @n bigint, @v nvarchar(40);
 SELECT @v = JSON_VALUE(j, '$.spec_version') FROM emt_test.doc;
-SET @n = CASE WHEN @v = N'1.0-draft5' THEN 1 ELSE 0 END;       EXEC emt_test.expect N'vectors: spec_version is 1.0-draft5', @n, 1;
+SET @n = CASE WHEN @v = N'1.0-draft6' THEN 1 ELSE 0 END;       EXEC emt_test.expect N'vectors: spec_version is 1.0-draft6', @n, 1;
 SELECT @n = COUNT(*) FROM emt_test.instants;                    EXEC emt_test.expect N'vectors: instants', @n, 6576;
 SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.parse_ok');           EXEC emt_test.expect N'vectors: parse_ok', @n, 29;
 SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.parse_bad');          EXEC emt_test.expect N'vectors: parse_bad', @n, 41;
@@ -111,6 +117,11 @@ SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.duration_ok');
 SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.duration_bad');       EXEC emt_test.expect N'vectors: duration_bad', @n, 20;
 SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.duration_roundtrip'); EXEC emt_test.expect N'vectors: duration_roundtrip', @n, 200;
 SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.spoken');             EXEC emt_test.expect N'vectors: spoken', @n, 1000;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.words');              EXEC emt_test.expect N'vectors: words', @n, 377;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.words_bad');          EXEC emt_test.expect N'vectors: words_bad', @n, 17;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.recur_quarter');      EXEC emt_test.expect N'vectors: recur_quarter', @n, 60;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.recur_year');         EXEC emt_test.expect N'vectors: recur_year', @n, 25;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.next_quarterly');     EXEC emt_test.expect N'vectors: next_quarterly', @n, 60;
 GO
 
 -- ---------- 1. every instants row through the exact nanosecond functions ----------
@@ -334,6 +345,77 @@ WHERE emt_test.eq(emt.spoken(c.millidays), c.[text]) = 1;
 EXEC emt_test.expect N'spoken', @n, 1000;
 GO
 
+-- ---------- 4b. draft 6: display labels, dates in words, recurrences ----------
+SELECT emt.make_ns(w.wy, CAST(RIGHT(w.day_s, 3) AS int), 0) AS u, w.*
+INTO emt_test.words
+FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.words') WITH (
+    wy int '$.week_year', day_s nvarchar(100) '$.day', iso_week int, iso_weekday int, quarter_number int, week_of_quarter int,
+    weekday_name nvarchar(20), leap_week bit, q nvarchar(100) '$.quarter', season nvarchar(100), yr nvarchar(100) '$.year',
+    wk nvarchar(100) '$.week', display nvarchar(100)) w;
+GO
+DECLARE @n bigint;
+SELECT @n = COUNT(*) FROM emt_test.words
+WHERE emt.iso_week_ns(u) = iso_week AND emt.iso_weekday_ns(u) = iso_weekday
+  AND ISNULL(emt.quarter_number_ns(u), -1) = ISNULL(quarter_number, -1) AND ISNULL(emt.week_of_quarter_ns(u), -1) = ISNULL(week_of_quarter, -1)
+  AND emt_test.neq(emt.weekday_name_ns(u), weekday_name) = 1 AND emt.leap_week_ns(u) = leap_week
+  AND emt.week_year_ns(u) = wy AND emt.week_ns(u) = iso_week - 1 AND emt.weekday_ns(u) = iso_weekday - 1;
+EXEC emt_test.expect N'words: the 1-based labels on every row (and the 0-based fields beside them)', @n, 377;
+SELECT @n = COUNT(*) FROM emt_test.words WHERE quarter_number IS NULL AND emt.quarter_ns(u) = 4;
+DECLARE @leap bigint = (SELECT COUNT(*) FROM emt_test.words WHERE leap_week = 1);
+EXEC emt_test.expect N'words: leap-week rows have no quarter_number (quarter field 4)', @n, @leap;
+SELECT @n = COUNT(*) FROM emt_test.words
+WHERE emt_test.neq(emt.words_ns(u, N'day'), day_s) = 1 AND emt_test.neq(emt.words_ns(u, N'quarter'), q) = 1
+  AND emt_test.neq(emt.words_ns(u, N'season'), season) = 1 AND emt_test.neq(emt.words_ns(u, N'year'), yr) = 1
+  AND emt_test.neq(emt.words_ns(u, N'week'), wk) = 1 AND emt_test.neq(emt.words_ns(u, N'display'), display) = 1;
+EXEC emt_test.expect N'words: all six styles, every row', @n, 377;
+SELECT @n = COUNT(*) FROM emt_test.words
+WHERE emt.parse_words_ns(day_s) = u AND emt.parse_words_ns(q) = u AND emt.parse_words_ns(season) = u
+  AND emt.parse_words_ns(yr) = u AND emt.parse_words_ns(wk) = u
+  AND emt.try_parse_words_ns(day_s) = u AND emt.try_parse_words_ns(q) = u AND emt.try_parse_words_ns(season) = u
+  AND emt.try_parse_words_ns(yr) = u AND emt.try_parse_words_ns(wk) = u;
+EXEC emt_test.expect N'words: parse_words_ns of the day, quarter, season, year and week forms, every row', @n, 377;
+SELECT @n = COUNT(*) FROM emt_test.words WHERE quarter_number = 4 AND emt.parse_words_ns(REPLACE(season, N' Fall ', N' Autumn ')) = u
+  AND CHARINDEX(N' Autumn ', REPLACE(season, N' Fall ', N' Autumn ')) > 0;
+EXEC emt_test.expect N'words: Autumn is read as well as Fall (every Q4 row)', @n, 93;
+SELECT @n = COUNT(*) FROM emt_test.words WHERE emt.try_to_datetimeoffset(u) IS NOT NULL;
+EXEC emt_test.expect N'words via datetimeoffset: rows inside 0001..9999 (week-years -1 and 0 and the end of 9999 are outside)', @n, 375;
+SELECT @n = COUNT(*) FROM emt_test.words
+WHERE emt.try_to_datetimeoffset(u) IS NOT NULL
+  AND emt_test.neq(emt.words(emt.to_datetimeoffset(u), N'quarter'), q) = 1 AND emt_test.neq(emt.words(emt.to_datetimeoffset(u), N'display'), display) = 1
+  AND emt.iso_week(emt.to_datetimeoffset(u)) = iso_week AND emt.iso_weekday(emt.to_datetimeoffset(u)) = iso_weekday
+  AND ISNULL(emt.quarter_number(emt.to_datetimeoffset(u)), -1) = ISNULL(quarter_number, -1)
+  AND ISNULL(emt.week_of_quarter(emt.to_datetimeoffset(u)), -1) = ISNULL(week_of_quarter, -1)
+  AND emt_test.neq(emt.weekday_name(emt.to_datetimeoffset(u)), weekday_name) = 1
+  AND emt.parse_words(q) = emt.to_datetimeoffset(u) AND emt.try_parse_words(wk) = emt.to_datetimeoffset(u)
+  AND emt.parse_words(day_s) = emt.to_datetimeoffset(u);
+EXEC emt_test.expect N'words via datetimeoffset: labels, words and parse_words', @n, 375;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.words_bad') b
+WHERE emt.try_parse_words_ns(b.value) IS NULL AND emt.try_parse_words(b.value) IS NULL;
+EXEC emt_test.expect N'words_bad: try_parse_words_ns and try_parse_words give NULL', @n, 17;
+EXEC emt_test.count_raises N'$.words_bad', N'emt.parse_words_ns(@s)', @n OUTPUT;
+EXEC emt_test.expect N'words_bad: emt.parse_words_ns stops with the emt error', @n, 17;
+EXEC emt_test.count_raises N'$.words_bad', N'emt.parse_words(@s)', @n OUTPUT;
+EXEC emt_test.expect N'words_bad: emt.parse_words stops with the emt error', @n, 17;
+
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.recur_quarter') WITH (week_year int, quarter_number int, n int, iso_weekday int, [day] int) c
+WHERE emt.nth_weekday_of_quarter(c.week_year, c.quarter_number, c.n, c.iso_weekday) = c.[day];
+EXEC emt_test.expect N'recur_quarter', @n, 60;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.recur_year') WITH (week_year int, n int, iso_weekday int, [day] int) c
+WHERE emt.nth_weekday_of_year(c.week_year, c.n, c.iso_weekday) = c.[day];
+EXEC emt_test.expect N'recur_year', @n, 25;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.next_quarterly') WITH (after_unix_ns varchar(40), n int, iso_weekday int, next_unix_ns varchar(40)) c
+WHERE emt.next_quarterly_ns(CAST(c.after_unix_ns AS decimal(38, 0)), c.n, c.iso_weekday) = CAST(c.next_unix_ns AS decimal(38, 0));
+EXEC emt_test.expect N'next_quarterly', @n, 60;
+-- occurrences fall at 00:00, a whole tick, so flooring the instant to a tick cannot change the answer
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.next_quarterly') WITH (after_unix_ns varchar(40), n int, iso_weekday int, next_unix_ns varchar(40)) c
+WHERE emt.unix_ns(emt.next_quarterly(emt.to_datetimeoffset(CAST(c.after_unix_ns AS decimal(38, 0))), c.n, c.iso_weekday)) = CAST(c.next_unix_ns AS decimal(38, 0));
+EXEC emt_test.expect N'next_quarterly through datetimeoffset', @n, 60;
+SELECT @n = COUNT(*) FROM (VALUES (1, '1st'), (2, '2nd'), (3, '3rd'), (4, '4th'), (11, '11th'), (12, '12th'), (13, '13th'), (21, '21st'),
+                                  (22, '22nd'), (23, '23rd'), (53, '53rd'), (100, '100th'), (101, '101st'), (111, '111th'), (112, '112th')) v(n, s)
+WHERE emt_test.eq(emt.ordinal(v.n), v.s) = 1;
+EXEC emt_test.expect N'ordinal', @n, 15;
+GO
+
 -- ---------- 5. spot checks, error paths, NULLs ----------
 DECLARE @n bigint = 0, @r bit;
 IF emt.stamp('2026-12-10T12:48:57.6Z', 3) = '2026@346.534' SET @n += 1;
@@ -353,7 +435,12 @@ IF emt.spoken_time('2026-12-10T12:48:57.6Z') = 'five thirty-four E M T' SET @n +
 IF emt.now(5) LIKE '[0-9][0-9][0-9][0-9]@[0-9][0-9][0-9].[0-9][0-9][0-9][0-9][0-9]' SET @n += 1;
 IF emt.stamp_ns(emt.parse_ns(N'999999999@000'), 0) = '999999999@000' AND emt.stamp_ns(emt.parse_ns(N'-999999999@000'), 0) = '-999999999@000' AND emt.try_parse_ns(N'1234567890@000') IS NULL SET @n += 1;
 IF emt.try_parse(N'10000@000') IS NULL AND emt.try_parse(N'0000@000') IS NULL AND emt.try_parse_ns(N'10000@000') IS NOT NULL SET @n += 1;
-EXEC emt_test.expect N'spot checks', @n, 17;
+IF emt.words('2026-12-10T12:48:57.6Z', N'quarter') = N'the 11th Thursday of Q4 2026' AND emt_test.neq(emt.words('2026-12-10T12:48:57.6Z', N'display'), N'Thursday ' + NCHAR(183) + N' week 50 ' + NCHAR(183) + N' Q4') = 1 SET @n += 1;
+IF emt.[date](emt.parse_words(N'the 1st Thursday of Spring 2026')) = '2026@094' AND emt.[date](emt.parse_words(N'leap Thursday 2026')) = '2026@367' SET @n += 1;
+IF emt.words(NULL, N'day') IS NULL AND emt.words_ns(0, NULL) IS NULL AND emt.parse_words(NULL) IS NULL AND emt.nth_weekday_of_quarter(2026, NULL, 1, 1) IS NULL SET @n += 1;
+IF emt.try_parse_words_ns(N'the 11th Thursday of Q4 2026' + NCHAR(10)) IS NULL AND emt.try_parse_words_ns(N'Thursday of week 50, 2026 ') IS NULL
+   AND emt.try_parse_words_ns(N'the 11th Thursday of q4 2026') IS NULL AND emt.try_parse_words_ns(N'the 11' + NCHAR(1636) + N'th Thursday of Q4 2026') IS NULL SET @n += 1;
+EXEC emt_test.expect N'spot checks', @n, 21;
 
 SET @n = 0;
 EXEC emt_test.raises N'emt.stamp_ns(0, 19)', N'', @r OUTPUT; SET @n += @r;
@@ -370,7 +457,17 @@ EXEC emt_test.raises N'emt.parse(N''10000@000'')', N'', @r OUTPUT; SET @n += @r;
 EXEC emt_test.raises N'emt.to_datetimeoffset(253402300800000000000)', N'', @r OUTPUT; SET @n += @r;
 EXEC emt_test.raises N'emt.year_start(1000000000)', N'', @r OUTPUT; SET @n += @r;
 EXEC emt_test.raises N'emt.parse_url_ns(@s)', N'2026%40346%40', @r OUTPUT; SET @n += @r;
-EXEC emt_test.expect N'error paths stop with the emt error (245)', @n, 14;
+EXEC emt_test.raises N'emt.words_ns(0, N''Day'')', N'', @r OUTPUT; SET @n += @r;
+EXEC emt_test.raises N'emt.words_ns(0, N''day '')', N'', @r OUTPUT; SET @n += @r;
+EXEC emt_test.raises N'emt.nth_weekday_of_quarter(2026, 5, 1, 1)', N'', @r OUTPUT; SET @n += @r;
+EXEC emt_test.raises N'emt.nth_weekday_of_quarter(2026, 1, 0, 1)', N'', @r OUTPUT; SET @n += @r;
+EXEC emt_test.raises N'emt.nth_weekday_of_quarter(2026, 1, 14, 1)', N'', @r OUTPUT; SET @n += @r;
+EXEC emt_test.raises N'emt.nth_weekday_of_quarter(2026, 1, -14, 1)', N'', @r OUTPUT; SET @n += @r;
+EXEC emt_test.raises N'emt.nth_weekday_of_quarter(2026, 1, 1, 8)', N'', @r OUTPUT; SET @n += @r;
+EXEC emt_test.raises N'emt.nth_weekday_of_year(2025, 53, 1)', N'', @r OUTPUT; SET @n += @r;
+EXEC emt_test.raises N'emt.nth_weekday_of_year(2026, -54, 1)', N'', @r OUTPUT; SET @n += @r;
+EXEC emt_test.raises N'emt.nth_weekday_of_year(2026, 1, 0)', N'', @r OUTPUT; SET @n += @r;
+EXEC emt_test.expect N'error paths stop with the emt error (245)', @n, 24;
 GO
 
 -- ---------- 6. determinism in practice ----------
@@ -440,6 +537,27 @@ WHERE emt_test.eq(emt.stamp(t, 9), s) = 1 AND emt_test.eq(emt.mjd(t, 5), m) = 1 
 EXEC emt_test.expect N'same answers under SET DATEFIRST 3, LANGUAGE German, DATEFORMAT dmy', @n, 6209;
 GO
 SET LANGUAGE us_english; SET DATEFIRST 7; SET DATEFORMAT mdy;
+GO
+-- ---------- privileges: a user without EXECUTE is refused; GRANT EXECUTE ON SCHEMA::emt is enough ----------
+IF USER_ID(N'emt_test_reader') IS NOT NULL DROP USER emt_test_reader;
+CREATE USER emt_test_reader WITHOUT LOGIN;
+GO
+DECLARE @n bigint = 0, @s varchar(64);
+EXECUTE AS USER = N'emt_test_reader';
+BEGIN TRY
+    SET @s = emt.stamp_ns(0, 3);
+END TRY
+BEGIN CATCH
+    IF ERROR_NUMBER() = 229 SET @n += 1;    -- EXECUTE permission was denied
+END CATCH;
+REVERT;
+GRANT EXECUTE ON SCHEMA::emt TO emt_test_reader;
+EXECUTE AS USER = N'emt_test_reader';
+SET @s = emt.words_ns(emt.parse_ns(N'2026@346.534'), N'quarter');
+REVERT;
+IF @s = 'the 11th Thursday of Q4 2026' SET @n += 1;
+DROP USER emt_test_reader;
+EXEC emt_test.expect N'privileges: refused without EXECUTE, works after GRANT EXECUTE ON SCHEMA::emt', @n, 2;
 GO
 -- ---------- clean up (the emt functions cannot be re-installed while test objects depend on them) ----------
 DECLARE @sql nvarchar(max) = N'';
