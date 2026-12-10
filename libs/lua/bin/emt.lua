@@ -3,7 +3,8 @@
 --
 --   lua bin/emt.lua now|format|parse|time|batch [-p N] [-form F] [ARG]     (run from libs/lua)
 --
--- Forms: stamp, date, restricted, url, short, time, clock, mjd. `batch` answers the
+-- Forms: stamp, date, restricted, url, short, time, clock, mjd, and in words: words
+-- ("the 11th Thursday of Q4 2026"), display ("Thursday · week 50 · Q4"). `batch` answers the
 -- tab-separated protocol shared by every language's tool, one request per line.
 local dir = arg[0]:match("^(.*)[/\\]bin[/\\][^/\\]*$") or "."
 package.path = dir .. "/?.lua;" .. package.path
@@ -23,6 +24,8 @@ local FORMS = { stamp = "stamp", restricted = "restricted", url = "url", short =
   clock = "clock", mjd = "mjd" }
 local function fmt(t, form, p)
   if form == "date" then return t:date() end
+  if form == "words" then return t:words("quarter") end
+  if form == "display" then return t:words("display") end
   local method = must(FORMS[form], "unknown form")
   return t[method](t, p)
 end
@@ -57,6 +60,11 @@ local function request(line)
     return text
   elseif op == "spoken" and #p == 2 then
     return emt.spoken(small(p[2]))
+  elseif op == "yearinfo" and #p == 2 then
+    local y = small(p[2])
+    return string.format("%.0f %.0f", emt.year_start(y), emt.year_length(y))
+  elseif op == "fromfields" and #p == 4 then
+    return must(emt.from_fields(small(p[2]), small(p[3]), small(p[4]))):unix_ns()
   elseif op == "plusyears" and #p == 4 and (p[4] == "clamp" or p[4] == "error") then
     return must(must(emt.from_unix_ns(integer(p[2]))):plus_years(small(p[3]), p[4])):unix_ns()
   end
