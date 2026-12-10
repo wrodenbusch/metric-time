@@ -214,3 +214,20 @@ def format_duration(ns, unit="d", precision=3):
     whole, frac = divmod(units, 10**precision)
     sign = "-" if ns < 0 and units else ""
     return f"{sign}{whole}" + (f".{str(frac).zfill(precision)}" if precision else "") + ("ud" if unit == "µd" else unit)
+
+
+_DUR = re.compile(r"\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|µd)\Z")
+
+
+def parse_duration(s):
+    """'0.0625d', '62.5md', '10ud', '-1.5d' -> signed nanoseconds, truncated toward zero.
+    No whitespace; canonical integer part (no leading zeros except a single 0)."""
+    m = _DUR.match(s)
+    if not m:
+        raise ValueError(f"not an Earth Metric Time duration: {s!r}")
+    sign, n, f, unit = m.groups()
+    f = f or ""
+    if len(n) > 1 and n[0] == "0":
+        raise ValueError("non-canonical duration")
+    ns = int(n + f) * NS_PER_DAY // (_UNITS[unit] * 10 ** len(f))
+    return -ns if sign else ns
