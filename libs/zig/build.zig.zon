@@ -10,5 +10,7 @@
         "src",
         "README.md",
         "STATUS.md",
+        "LICENSE-MIT",
+        "LICENSE-APACHE",
     },
 }
