@@ -14,6 +14,41 @@ One clock and one calendar for the whole Earth, written in plain decimal numbers
 `libs/` the libraries for each language, `apps/` the phone, watch and widget apps, `os/` the operating-system
 integrations, and `research/` the history and the adversarial review the design was tested against.
 
+<!-- conformance:begin -->
+## Conformance
+
+[![conformance](https://github.com/wrodenbusch/metric-time/actions/workflows/conformance.yml/badge.svg)](https://github.com/wrodenbusch/metric-time/actions/workflows/conformance.yml)
+
+Every push runs each library's own test suite against `vectors/vectors.json` on GitHub's hosted
+runners, and regenerates the vectors from the reference implementation to check that the
+committed file is what the reference produces. A change inside one library runs that library; a
+change to `SPEC.md`, `reference/` or `vectors/` runs all of them.
+
+This table is generated from `.github/workflows/conformance.yml` and says what is **run**, not
+what passes: the badge shows the latest result. "not run" means nobody has tried that
+combination here. `apps/apple` is not built by this workflow at all.
+
+| Library | Linux | Windows | macOS |
+|---|---|---|---|
+| Python (`libs/python`) | Python 3.9; Python 3.12; Python 3.14 | Python 3.12 | Python 3.12 |
+| JavaScript / TypeScript (`libs/js`) | Node 18; Node 20; Node 22 | Node 22 | Node 22 |
+| Browser extension (`apps/browser-extension`) | Chromium (tests), Firefox (lint and install only) | not run | not run |
+| Go (`libs/go`) | Go 1.22; Go stable | Go stable | Go stable |
+| Rust (`libs/rust`) | stable | stable | stable |
+| C++ (`libs/cpp`) | GCC | MSVC | Apple Clang |
+| .NET (`libs/dotnet`) | .NET 8 | .NET 8; .NET Framework 4.8 (experimental: allowed to fail) | .NET 8 |
+| Java (`libs/java`) | JDK 8; JDK 17; JDK 21 | JDK 17 | JDK 17 |
+| Ruby (`libs/ruby`) | Ruby 3.3 | Ruby 3.3 | Ruby 3.3 |
+| PHP (`libs/php`) | PHP 8.1; PHP 8.4 | PHP 8.4 | PHP 8.4 |
+| Perl (`libs/perl`) | runner's perl | runner's perl | runner's perl |
+| Dart (`libs/dart`) | stable | stable | stable |
+| R (`libs/r`) | release | release | release |
+| Julia (`libs/julia`) | Julia 1 | Julia 1 | Julia 1 |
+| Elixir (`libs/elixir`) | 1.18 / OTP 27 | 1.18 / OTP 27 | 1.18 / OTP 27 |
+| Swift (`libs/swift`) | 6.x | not run | 6.x |
+| SQL (`libs/sql`) | PostgreSQL 17 and 14, MySQL 8.0, SQLite | not run | not run |
+<!-- conformance:end -->
+
 Website: https://earthmetrictime.com
 
 Status: first draft, built in one pass. Each directory has a `STATUS.md` saying what has and has not been tested.

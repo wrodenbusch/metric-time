@@ -1,0 +1,549 @@
+# Conformance: every library runs its own documented test command against vectors/vectors.json.
+#
+# - One job per library. A change under a library's directory runs that library's job; a change
+#   to SPEC.md, reference/, vectors/ or this file runs all of them. `workflow_dispatch` runs all.
+# - The commands are the ones each library's README.md / STATUS.md documents. Where a platform
+#   needs a different spelling (for example a multi-config CMake generator on Windows) the step
+#   says so.
+# - The README's "Conformance" table is generated from this file by
+#   .github/scripts/conformance_table.py, and the `vectors` job fails if it is out of date.
+name: conformance
+
+on:
+  push:
+    branches: [main, ci-libs]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: conformance-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # the vectors and several test fixtures must reach every platform byte for byte
+  GIT_CONFIG_COUNT: 1
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: "false"
+
+jobs:
+  changes:
+    name: what changed
+    runs-on: ubuntu-latest
+    outputs:
+      all: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.shared }}
+      python: ${{ steps.filter.outputs.python }}
+      js: ${{ steps.filter.outputs.js }}
+      extension: ${{ steps.filter.outputs.extension }}
+      go: ${{ steps.filter.outputs.go }}
+      rust: ${{ steps.filter.outputs.rust }}
+      cpp: ${{ steps.filter.outputs.cpp }}
+      dotnet: ${{ steps.filter.outputs.dotnet }}
+      java: ${{ steps.filter.outputs.java }}
+      ruby: ${{ steps.filter.outputs.ruby }}
+      php: ${{ steps.filter.outputs.php }}
+      perl: ${{ steps.filter.outputs.perl }}
+      dart: ${{ steps.filter.outputs.dart }}
+      r: ${{ steps.filter.outputs.r }}
+      julia: ${{ steps.filter.outputs.julia }}
+      elixir: ${{ steps.filter.outputs.elixir }}
+      swift: ${{ steps.filter.outputs.swift }}
+      sql: ${{ steps.filter.outputs.sql }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            shared:
+              - 'SPEC.md'
+              - 'reference/**'
+              - 'vectors/**'
+              - '.github/workflows/conformance.yml'
+              - '.github/scripts/**'
+            python: ['libs/python/**']
+            js: ['libs/js/**']
+            extension: ['apps/browser-extension/**', 'libs/js/**']
+            go: ['libs/go/**']
+            rust: ['libs/rust/**']
+            cpp: ['libs/cpp/**']
+            dotnet: ['libs/dotnet/**']
+            java: ['libs/java/**']
+            ruby: ['libs/ruby/**']
+            php: ['libs/php/**']
+            perl: ['libs/perl/**']
+            dart: ['libs/dart/**']
+            r: ['libs/r/**']
+            julia: ['libs/julia/**']
+            elixir: ['libs/elixir/**']
+            swift: ['libs/swift/**']
+            sql: ['libs/sql/**']
+
+  vectors:
+    name: vectors are what the reference generates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Regenerate vectors/vectors.json from reference/emt_ref.py
+        run: python reference/make_vectors.py
+      - name: The committed file must be identical
+        run: git diff --exit-code --stat -- vectors/vectors.json
+      - name: The README's Conformance table must match this workflow
+        run: |
+          python -m pip install --quiet pyyaml
+          python .github/scripts/conformance_table.py --check
+
+  python:
+    name: python (${{ matrix.os }}, ${{ matrix.python }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.python == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python: ["3.9", "3.12", "3.14"]
+        include:
+          - { os: windows-latest, python: "3.12" }
+          - { os: macos-latest, python: "3.12" }
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Core only, no optional dependency installed
+        run: |
+          python -m pip install --quiet . pytest
+          python -m pytest
+      - name: With every adapter and framework extra
+        run: |
+          python -m pip install --quiet -e ".[all,pydantic,drf,sqlalchemy,jinja2,test]" email-validator validators
+          python -m pytest
+      - name: Command-line tool
+        run: emt-py convert 2026@346.534
+
+  js:
+    name: js (${{ matrix.os }}, node ${{ matrix.node }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.js == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        node: ["18", "20", "22"]
+        include:
+          - { os: windows-latest, node: "22" }
+          - { os: macos-latest, node: "22" }
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/js
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - run: npm run build
+      - name: The committed browser bundle is the one this source builds
+        if: matrix.os == 'ubuntu-latest' && matrix.node == '22'
+        run: git diff --exit-code --stat -- dist/emt.min.js
+      - name: Point the real-browser test at the runner's Chrome
+        run: |
+          case "$RUNNER_OS" in
+            Linux) echo "CHROMIUM_BIN=$(command -v google-chrome || true)" >> "$GITHUB_ENV" ;;
+            macOS) echo "CHROMIUM_BIN=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" >> "$GITHUB_ENV" ;;
+            Windows) echo 'CHROMIUM_BIN=C:\Program Files\Google\Chrome\Application\chrome.exe' >> "$GITHUB_ENV" ;;
+          esac
+      - run: npm test
+      - name: The same suite under Bun
+        if: matrix.os == 'ubuntu-latest' && matrix.node == '22'
+        run: |
+          npm install --global bun
+          bun test
+
+  extension:
+    name: browser extension (ubuntu-latest, chromium + firefox)
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.extension == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build the library bundle the extension uses
+        working-directory: libs/js
+        run: npm ci && npm run build
+      - name: Build the four unpacked extensions
+        working-directory: apps/browser-extension
+        run: npm ci && npm run build
+      - name: Chromium for Playwright
+        working-directory: apps/browser-extension
+        run: npx playwright-core install --with-deps chromium
+      - name: Static checks, then the extension loaded into headless Chromium
+        working-directory: apps/browser-extension
+        run: npm test
+      - name: web-ext lint on both Firefox builds
+        working-directory: apps/browser-extension
+        run: npm run lint
+      - name: Firefox accepts the package as a temporary add-on (installation only)
+        working-directory: apps/browser-extension
+        run: node scripts/firefox-smoke.mjs
+
+  go:
+    name: go (${{ matrix.os }}, ${{ matrix.go }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.go == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        go: ["1.22", "stable"]
+        include:
+          - { os: windows-latest, go: "stable" }
+          - { os: macos-latest, go: "stable" }
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false
+      - run: go vet ./...
+      - run: go test ./...
+
+  rust:
+    name: rust (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.rust == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test
+      - run: cargo test --all-features
+      - run: cargo test --no-default-features
+
+  cpp:
+    name: cpp (${{ matrix.os }}, ${{ matrix.compiler }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.cpp == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, compiler: gcc }
+          - { os: macos-latest, compiler: apple-clang }
+          - { os: windows-latest, compiler: msvc }
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/cpp
+    steps:
+      - uses: actions/checkout@v4
+      - name: tests/run_all.sh (C++17 and C++20, sanitizers, three ways of consuming the package)
+        if: runner.os != 'Windows'
+        run: tests/run_all.sh "$RUNNER_TEMP/emt-cpp"
+      # run_all.sh assumes a single-configuration generator; with Visual Studio the same first
+      # three commands need --config / -C. The consumer projects are not run on Windows.
+      - name: The same test suite with MSVC
+        if: runner.os == 'Windows'
+        run: |
+          cmake -S . -B "$RUNNER_TEMP/emt-cpp"
+          cmake --build "$RUNNER_TEMP/emt-cpp" --config RelWithDebInfo
+          ctest --test-dir "$RUNNER_TEMP/emt-cpp" -C RelWithDebInfo --output-on-failure
+
+  dotnet:
+    name: dotnet (${{ matrix.os }}, .NET 8)
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.dotnet == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/dotnet
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - run: dotnet test
+
+  dotnet-framework:
+    # The test projects target net8.0 only. This leg asks MSBuild to build and run the
+    # netstandard2.0 test project for .NET Framework 4.8 instead, to see whether the
+    # netstandard2.0 build of the library really runs there. It is an experiment: allowed to fail.
+    name: dotnet (windows-latest, .NET Framework 4.8)
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.dotnet == 'true'
+    runs-on: windows-latest
+    continue-on-error: true
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/dotnet
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - run: dotnet test tests/EarthMetricTime.NetStandard20.Tests -p:TargetFramework=net48
+
+  java:
+    name: java (${{ matrix.os }}, JDK ${{ matrix.java }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.java == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        java: ["8", "17", "21"]
+        include:
+          - { os: windows-latest, java: "17" }
+          - { os: macos-latest, java: "17" }
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/java
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - run: mvn -B clean verify
+
+  ruby:
+    name: ruby (${{ matrix.os }}, ${{ matrix.ruby }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.ruby == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        ruby: ["3.3"]
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/ruby
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+      - run: bundle install
+      - run: bundle exec rake test
+
+  php:
+    name: php (${{ matrix.os }}, ${{ matrix.php }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.php == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        php: ["8.1", "8.4"]
+        include:
+          - { os: windows-latest, php: "8.4" }
+          - { os: macos-latest, php: "8.4" }
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/php
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          tools: composer:v2
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - run: vendor/bin/phpunit
+
+  perl:
+    name: perl (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.perl == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/perl
+    steps:
+      - uses: actions/checkout@v4
+      - run: perl -v | head -2
+      - name: Core modules only (the DateTime and Email::Valid subtests skip)
+        run: prove -r t
+      - name: perl Makefile.PL && make test
+        if: runner.os == 'Linux'
+        run: perl Makefile.PL && make test
+
+  dart:
+    name: dart (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.dart == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/dart
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+      - run: dart pub get
+      - run: dart analyze
+      - run: dart test -p vm
+      - name: The same suite compiled to JavaScript
+        if: runner.os == 'Linux'
+        run: dart run tool/gen_vectors.dart && dart test -p node
+
+  r:
+    name: r (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.r == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    env:
+      EMT_VECTORS: ${{ github.workspace }}/vectors/vectors.json
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/r
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - run: Rscript -e 'install.packages(c("jsonlite", "bit64"))'
+      - run: R CMD build .
+      - run: R CMD check --no-manual earthmetrictime_*.tar.gz
+      - name: Show the check log if it failed
+        if: failure()
+        run: cat earthmetrictime.Rcheck/00check.log earthmetrictime.Rcheck/tests/*.Rout.fail 2>/dev/null | tail -80
+
+  julia:
+    name: julia (${{ matrix.os }}, ${{ matrix.julia }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.julia == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        julia: ["1"]
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/julia
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: ${{ matrix.julia }}
+      - run: julia --project=. -e 'using Pkg; Pkg.test()'
+
+  elixir:
+    name: elixir (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.elixir == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/elixir
+    steps:
+      - uses: actions/checkout@v4
+      - uses: erlef/setup-beam@v1
+        if: runner.os != 'macOS'
+        with:
+          otp-version: "27"
+          elixir-version: "1.18"
+      - name: Elixir from Homebrew (setup-beam does not support macOS)
+        if: runner.os == 'macOS'
+        run: brew install elixir
+      - run: mix test
+
+  swift:
+    name: swift (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.swift == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: swift test in the swift:6.1 image
+        if: runner.os == 'Linux'
+        run: docker run --rm -v "$PWD":/w -w /w/libs/swift swift:6.1 swift test
+      - name: swift test with Xcode's toolchain
+        if: runner.os == 'macOS'
+        working-directory: libs/swift
+        run: swift --version && swift test
+
+  sql:
+    name: sql (ubuntu-latest; PostgreSQL 17 and 14, MySQL 8.0, SQLite)
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.sql == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: libs/sql/postgres/test/run.sh 17 14
+      - run: libs/sql/mysql/test/run.sh
+      - run: python3 libs/sql/sqlite/test/test_sqlite.py

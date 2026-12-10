@@ -7,6 +7,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { JSDOM } from "jsdom";
 import { pkgRoot, vectors } from "./helpers.mjs";
 
@@ -204,7 +205,7 @@ test("real headless Chromium: the bundle runs, the element ticks", (t) => {
   }, 50);
 </script>`);
     const dom = execFileSync(chromium, ["--headless", "--no-sandbox", "--disable-gpu", "--dump-dom",
-      "--virtual-time-budget=6000", `file://${join(dir, "index.html")}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 60_000 });
+      "--virtual-time-budget=6000", pathToFileURL(join(dir, "index.html")).href], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 60_000 });
     const m = /<pre id="result">(.*?)<\/pre>/s.exec(dom);
     assert.ok(m, "the page produced no result:\n" + dom.slice(0, 500));
     const out = JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&"));
