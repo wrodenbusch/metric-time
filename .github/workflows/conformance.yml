@@ -54,6 +54,11 @@ jobs:
       elixir: ${{ steps.filter.outputs.elixir }}
       swift: ${{ steps.filter.outputs.swift }}
       sql: ${{ steps.filter.outputs.sql }}
+      c: ${{ steps.filter.outputs.c }}
+      kotlin: ${{ steps.filter.outputs.kotlin }}
+      lua: ${{ steps.filter.outputs.lua }}
+      haskell: ${{ steps.filter.outputs.haskell }}
+      zig: ${{ steps.filter.outputs.zig }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -83,6 +88,11 @@ jobs:
             elixir: ['libs/elixir/**']
             swift: ['libs/swift/**']
             sql: ['libs/sql/**']
+            c: ['libs/c/**']
+            kotlin: ['libs/kotlin/**']
+            lua: ['libs/lua/**']
+            haskell: ['libs/haskell/**']
+            zig: ['libs/zig/**']
 
   vectors:
     name: vectors are what the reference generates
@@ -229,8 +239,22 @@ jobs:
         with:
           go-version: ${{ matrix.go }}
           cache: false
+      # Service containers exist only on Linux runners; elsewhere the database tests skip and say so.
+      - name: PostgreSQL 17 for the database tests (Linux only)
+        if: runner.os == 'Linux'
+        run: |
+          docker run -d --name emt-pg -e POSTGRES_PASSWORD=throwaway -p 127.0.0.1:5432:5432 postgres:17
+          for i in $(seq 1 60); do docker exec emt-pg pg_isready -U postgres -h 127.0.0.1 && break; sleep 1; done
+          sleep 2
+          echo "EMT_TEST_DATABASE_URL=postgres://postgres:throwaway@127.0.0.1:5432/postgres" >> "$GITHUB_ENV"
       - run: go vet ./...
       - run: go test ./...
+      - name: pgx adapter (its own module; needs the database, skips without it)
+        working-directory: libs/go/emtpgx
+        run: go vet ./... && go test -v ./... | grep -vE "^(=== RUN|--- PASS|PASS$)" ; exit ${PIPESTATUS[0]}
+      - name: GORM adapter (its own module; needs the database, skips without it)
+        working-directory: libs/go/emtgorm
+        run: go vet ./... && go test -v ./... | grep -vE "^(=== RUN|--- PASS|PASS$)" ; exit ${PIPESTATUS[0]}
 
   rust:
     name: rust (${{ matrix.os }})
@@ -251,6 +275,18 @@ jobs:
       - run: cargo test
       - run: cargo test --all-features
       - run: cargo test --no-default-features
+      # Service containers exist only on Linux runners; elsewhere the database tests skip and say so.
+      - name: PostgreSQL 17 for the database tests (Linux only)
+        if: runner.os == 'Linux'
+        run: |
+          docker run -d --name emt-pg -e POSTGRES_PASSWORD=throwaway -p 127.0.0.1:5432:5432 postgres:17
+          for i in $(seq 1 60); do docker exec emt-pg pg_isready -U postgres -h 127.0.0.1 && break; sleep 1; done
+          sleep 2
+          echo "EMT_TEST_DATABASE_URL=postgres://postgres:throwaway@127.0.0.1:5432/postgres" >> "$GITHUB_ENV"
+      - name: sqlx and diesel against PostgreSQL, sqlx against SQLite (Linux only; needs libpq)
+        if: runner.os == 'Linux'
+        working-directory: libs/rust/dbtests
+        run: cargo test
 
   cpp:
     name: cpp (${{ matrix.os }}, ${{ matrix.compiler }})
@@ -528,6 +564,15 @@ jobs:
       - name: Elixir from Homebrew (setup-beam does not support macOS)
         if: runner.os == 'macOS'
         run: brew install elixir
+      # Service containers exist only on Linux runners; elsewhere the database tests skip and say so.
+      - name: PostgreSQL 17 for the database tests (Linux only)
+        if: runner.os == 'Linux'
+        run: |
+          docker run -d --name emt-pg -e POSTGRES_PASSWORD=throwaway -p 127.0.0.1:5432:5432 postgres:17
+          for i in $(seq 1 60); do docker exec emt-pg pg_isready -U postgres -h 127.0.0.1 && break; sleep 1; done
+          sleep 2
+          echo "EMT_TEST_DATABASE_URL=ecto://postgres:throwaway@127.0.0.1:5432/postgres" >> "$GITHUB_ENV"
+      - run: mix deps.get
       - run: mix test
 
   swift:
@@ -559,3 +604,123 @@ jobs:
       - run: libs/sql/postgres/test/run.sh 17 14
       - run: libs/sql/mysql/test/run.sh
       - run: python3 libs/sql/sqlite/test/test_sqlite.py
+
+  c:
+    name: c (${{ matrix.os }}, ${{ matrix.compiler }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.c == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, compiler: gcc }
+          - { os: macos-latest, compiler: apple-clang }
+          - { os: windows-latest, compiler: msvc }
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/c
+    steps:
+      - uses: actions/checkout@v4
+      - name: make check (vectors, API tests, sanitizers, fuzz)
+        if: runner.os != 'Windows'
+        run: make check
+      - name: The documented CMake build and ctest
+        if: runner.os != 'Windows'
+        run: cmake -S . -B build-cmake && cmake --build build-cmake && ctest --test-dir build-cmake --output-on-failure
+      # The Makefile is for Unix compilers; on Windows only the CMake build is attempted.
+      - name: The documented CMake build and ctest, with MSVC
+        if: runner.os == 'Windows'
+        run: |
+          cmake -S . -B build-cmake
+          cmake --build build-cmake --config RelWithDebInfo
+          ctest --test-dir build-cmake -C RelWithDebInfo --output-on-failure
+
+  kotlin:
+    name: kotlin (${{ matrix.os }}, JVM)
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.kotlin == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/kotlin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: ./gradlew build --no-daemon
+
+  lua:
+    name: lua (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.lua == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/lua
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lua 5.4, 5.3, 5.1 and LuaJIT from the distribution
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq lua5.4 lua5.3 lua5.1 luajit
+          for lua in lua5.4 lua5.3 lua5.1 luajit; do echo "== $lua"; $lua test/run.lua; done
+      - name: Lua and LuaJIT from Homebrew
+        if: runner.os == 'macOS'
+        run: |
+          brew install lua luajit
+          for lua in lua luajit; do echo "== $lua"; $lua -v; $lua test/run.lua; done
+
+  haskell:
+    name: haskell (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.haskell == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/haskell
+    steps:
+      - uses: actions/checkout@v4
+      - uses: haskell-actions/setup@v2
+        with:
+          ghc-version: "9.14"
+      - run: cabal build --offline all --ghc-options=-Werror
+      - run: cabal test --offline
+
+  zig:
+    name: zig (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.zig == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/zig
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: "0.17.1"
+      - run: zig build test --summary all

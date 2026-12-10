@@ -33,8 +33,8 @@ combination here. `apps/apple` is not built by this workflow at all.
 | Python (`libs/python`) | Python 3.12; Python 3.14; Python 3.9 | Python 3.12 | Python 3.12 |
 | JavaScript / TypeScript (`libs/js`) | Node 18; Node 20; Node 22 | Node 22 | Node 22 |
 | Browser extension (`apps/browser-extension`) | Chromium (tests), Firefox (lint and install only) | not run | not run |
-| Go (`libs/go`) | Go 1.22; Go stable | Go stable | Go stable |
-| Rust (`libs/rust`) | stable | stable | stable |
+| Go (`libs/go`) | Go 1.22 (with PostgreSQL adapter tests); Go stable (with PostgreSQL adapter tests) | Go stable | Go stable |
+| Rust (`libs/rust`) | stable (with sqlx/diesel database tests) | stable | stable |
 | C++ (`libs/cpp`) | GCC | MSVC | Apple Clang |
 | .NET (`libs/dotnet`) | .NET 8 | .NET 8; .NET Framework 4.8 (experimental: allowed to fail) | .NET 8 |
 | Java (`libs/java`) | JDK 8; JDK 17; JDK 21 | JDK 17 | JDK 17 |
@@ -44,9 +44,14 @@ combination here. `apps/apple` is not built by this workflow at all.
 | Dart (`libs/dart`) | stable | stable | stable |
 | R (`libs/r`) | release | release | release |
 | Julia (`libs/julia`) | Julia 1 | Julia 1 | Julia 1 |
-| Elixir (`libs/elixir`) | 1.18 / OTP 27 | 1.18 / OTP 27 | 1.18 / OTP 27 |
+| Elixir (`libs/elixir`) | 1.18 / OTP 27 (with Ecto/PostgreSQL tests) | 1.18 / OTP 27 | Homebrew's Elixir |
 | Swift (`libs/swift`) | 6.x | not run | 6.x |
 | SQL (`libs/sql`) | PostgreSQL 17 and 14, MySQL 8.0, SQLite | not run | not run |
+| C (`libs/c`) | GCC | MSVC (CMake build only) | Apple Clang |
+| Kotlin (`libs/kotlin`) | JDK 21 | JDK 21 | JDK 21 |
+| Lua (`libs/lua`) | 5.4, 5.3, 5.1, LuaJIT | not run | Homebrew's Lua and LuaJIT |
+| Haskell (`libs/haskell`) | GHC 9.14 | GHC 9.14 | GHC 9.14 |
+| Zig (`libs/zig`) | 0.17.1 | 0.17.1 | 0.17.1 |
 <!-- conformance:end -->
 
 Website: https://earthmetrictime.com

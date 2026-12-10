@@ -24,25 +24,32 @@ LABELS = {
     "python": "Python", "js": "JavaScript / TypeScript", "extension": "Browser extension", "go": "Go",
     "rust": "Rust", "cpp": "C++", "dotnet": ".NET", "dotnet-framework": ".NET", "java": "Java",
     "ruby": "Ruby", "php": "PHP", "perl": "Perl", "dart": "Dart", "r": "R", "julia": "Julia",
-    "elixir": "Elixir", "swift": "Swift", "sql": "SQL",
+    "elixir": "Elixir", "swift": "Swift", "sql": "SQL", "c": "C", "kotlin": "Kotlin", "lua": "Lua",
+    "haskell": "Haskell", "zig": "Zig",
 }
 WHERE = {
     "python": "libs/python", "js": "libs/js", "extension": "apps/browser-extension", "go": "libs/go",
     "rust": "libs/rust", "cpp": "libs/cpp", "dotnet": "libs/dotnet", "dotnet-framework": "libs/dotnet",
     "java": "libs/java", "ruby": "libs/ruby", "php": "libs/php", "perl": "libs/perl", "dart": "libs/dart",
     "r": "libs/r", "julia": "libs/julia", "elixir": "libs/elixir", "swift": "libs/swift", "sql": "libs/sql",
+    "c": "libs/c", "kotlin": "libs/kotlin", "lua": "libs/lua", "haskell": "libs/haskell", "zig": "libs/zig",
 }
 # what a matrix value means, in words, per job
 DETAIL = {
     "python": lambda m: "Python " + m["python"], "js": lambda m: "Node " + m["node"],
-    "go": lambda m: "Go " + m["go"], "java": lambda m: "JDK " + m["java"], "ruby": lambda m: "Ruby " + m["ruby"],
+    "java": lambda m: "JDK " + m["java"], "ruby": lambda m: "Ruby " + m["ruby"],
     "php": lambda m: "PHP " + m["php"], "julia": lambda m: "Julia " + m["julia"],
     "cpp": lambda m: {"gcc": "GCC", "apple-clang": "Apple Clang", "msvc": "MSVC"}[m["compiler"]],
+    "c": lambda m: {"gcc": "GCC", "apple-clang": "Apple Clang", "msvc": "MSVC (CMake build only)"}[m["compiler"]],
+    "lua": lambda m: "5.4, 5.3, 5.1, LuaJIT" if m["os"].startswith("ubuntu") else "Homebrew's Lua and LuaJIT",
+    "go": lambda m: "Go " + m["go"] + (" (with PostgreSQL adapter tests)" if m["os"].startswith("ubuntu") else ""),
+    "elixir": lambda m: "1.18 / OTP 27" + (" (with Ecto/PostgreSQL tests)" if m["os"].startswith("ubuntu") else "") if not m["os"].startswith("macos") else "Homebrew's Elixir",
+    "rust": lambda m: "stable" + (" (with sqlx/diesel database tests)" if m["os"].startswith("ubuntu") else ""),
 }
 FIXED = {  # jobs without a matrix dimension worth naming: what runs there
     "extension": "Chromium (tests), Firefox (lint and install only)", "dotnet": ".NET 8",
-    "dotnet-framework": ".NET Framework 4.8", "rust": "stable", "perl": "runner's perl", "dart": "stable",
-    "r": "release", "elixir": "1.18 / OTP 27", "swift": "6.x", "sql": "PostgreSQL 17 and 14, MySQL 8.0, SQLite",
+    "dotnet-framework": ".NET Framework 4.8", "perl": "runner's perl", "dart": "stable",
+    "r": "release", "swift": "6.x", "kotlin": "JDK 21", "haskell": "GHC 9.14", "zig": "0.17.1", "sql": "PostgreSQL 17 and 14, MySQL 8.0, SQLite",
 }
 
 
