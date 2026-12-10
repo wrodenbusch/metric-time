@@ -12,12 +12,16 @@
 //
 // The year of an EMT date is the ISO 8601 week-numbering year, not the Gregorian year:
 // 1 January 2027 is 2026@368. That is why the accessor is [Instant.WeekYear] and there
-// is no method called Year. Days, weeks, weekdays and quarters count from 0.
+// is no method called Year. Days, weeks, weekdays and quarters count from 0 in [Fields],
+// for arithmetic; the 1-based display labels (ISO week 1-53, weekday 1 = Monday, Q1-Q4,
+// week of quarter 1-13) are in [Labels], and [Words] writes dates out in English.
 package emt
 
 import (
 	"errors"
 	"math/big"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -52,7 +56,30 @@ var (
 	ErrPrecision = errors.New("emt: precision out of range")
 	// ErrNoSuchDay: PlusYears in Strict mode landed a leap-week day in a short year.
 	ErrNoSuchDay = errors.New("emt: no such day in target week-year")
+	// ErrStyle: an unknown Style, Form or Unit was passed (a programming error, not bad input).
+	ErrStyle = errors.New("emt: unknown style, form or unit")
 )
+
+// ParseError is the error returned by the parsing functions. It records the input that
+// failed and wraps ErrSyntax or ErrRange, so errors.Is(err, ErrSyntax) works as before.
+type ParseError struct {
+	Input string // the text that was being parsed
+	Err   error  // ErrSyntax or ErrRange
+}
+
+func (e *ParseError) Error() string {
+	return "emt: parsing " + strconv.Quote(e.Input) + ": " + strings.TrimPrefix(e.Err.Error(), "emt: ")
+}
+
+// Unwrap returns the underlying ErrSyntax or ErrRange.
+func (e *ParseError) Unwrap() error { return e.Err }
+
+func parseErr(s string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return &ParseError{Input: s, Err: err}
+}
 
 // ---------- calendar arithmetic (all divisions are FLOOR divisions) ----------
 
@@ -182,9 +209,18 @@ type Instant struct {
 	ns  int64 // nanoseconds of the day, 0 <= ns < NanosPerDay
 }
 
-// Min and Max return the earliest and latest representable instants.
+// Min returns the earliest representable instant, the first nanosecond of week-year
+// MinWeekYear.
 func Min() Instant { return Instant{minUnixDay, 0} }
+
+// Max returns the latest representable instant, the last nanosecond of week-year
+// MaxWeekYear.
 func Max() Instant { return Instant{maxUnixDay, NanosPerDay - 1} }
+
+// IsZero reports whether i is the zero Instant. The zero value is a valid instant, the
+// Unix epoch (1970@003.00000), so IsZero is true for the epoch itself; it exists so that
+// encoding/json's omitzero option can recognise the zero value.
+func (i Instant) IsZero() bool { return i == Instant{} }
 
 // clamp saturates a (day, ns) pair with a valid ns into the representable range.
 func clamp(day, ns int64) Instant {

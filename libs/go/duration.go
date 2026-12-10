@@ -16,6 +16,14 @@ import (
 // Parsing is strict: an optional '-', digits with no leading zeros beyond a single 0,
 // an optional '.' with 1 to 18 digits, then the unit; no white space.
 func ParseBigDuration(s string) (*big.Int, error) {
+	v, err := parseBigDuration(s)
+	if err != nil {
+		return nil, parseErr(s, err)
+	}
+	return v, nil
+}
+
+func parseBigDuration(s string) (*big.Int, error) {
 	var perUnit int64
 	switch {
 	case strings.HasSuffix(s, "md"):
@@ -69,7 +77,7 @@ func ParseDuration(s string) (time.Duration, error) {
 		return 0, err
 	}
 	if !v.IsInt64() {
-		return 0, ErrRange
+		return 0, parseErr(s, ErrRange)
 	}
 	return time.Duration(v.Int64()), nil
 }

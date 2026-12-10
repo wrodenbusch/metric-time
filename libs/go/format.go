@@ -137,7 +137,7 @@ func (i Instant) AppendFormat(b []byte, form Form, prec int) ([]byte, error) {
 	case FormMJD:
 		return i.appendMJD(b, prec), nil
 	}
-	return b, ErrSyntax
+	return b, ErrStyle
 }
 
 // Format returns the instant in the given form. See AppendFormat for the precision rules.
@@ -218,7 +218,7 @@ func FormatDuration(d time.Duration, unit Unit, prec int) (string, error) {
 	case Microdays:
 		per, suffix = NanosPerDay/1_000_000, "ud"
 	default:
-		return "", ErrSyntax
+		return "", ErrStyle
 	}
 	a := uint64(d)
 	if d < 0 {

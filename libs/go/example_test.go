@@ -32,7 +32,7 @@ func ExampleParse() {
 	fmt.Println(err)
 	// Output:
 	// 2026-12-10T12:48:57.6Z <nil>
-	// emt: value out of range
+	// emt: parsing "2025@364": value out of range
 }
 
 // The year of an EMT date is the ISO week-numbering year, not the Gregorian year.

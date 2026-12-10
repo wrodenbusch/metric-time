@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"os"
 	"strings"
@@ -87,6 +88,11 @@ type vectorFile struct {
 func loadVectors(t testing.TB) *vectorFile {
 	t.Helper()
 	raw, err := os.ReadFile(vectorsPath)
+	if errors.Is(err, os.ErrNotExist) && os.Getenv("EMT_REQUIRE_VECTORS") == "" {
+		// Run from the module cache (go test earthmetrictime.com/go/emt), where the shared
+		// vectors are not part of the module. In the repository the file is always present.
+		t.Skipf("%s not found (set EMT_REQUIRE_VECTORS=1 to make this a failure)", vectorsPath)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -401,7 +407,7 @@ func TestVectorsSpoken(t *testing.T) {
 			t.Errorf("Instant.Spoken at %d millidays = %q", c.Millidays, i.Spoken())
 		}
 	}
-	for _, bad := range []int{-1, 1000, 1 << 40} {
+	for _, bad := range []int{-1, 1000, math.MaxInt} {
 		if _, err := Spoken(bad); !errors.Is(err, ErrRange) {
 			t.Errorf("Spoken(%d): %v", bad, err)
 		}
