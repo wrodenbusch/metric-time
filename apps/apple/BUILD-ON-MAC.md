@@ -51,18 +51,27 @@ Expected schemes: `EMTPhone`, `EMTWatch`, `EMTMac` (and targets `EMTWidgets`, `E
 
 ## 3. Build each platform for its simulator
 
-Pick simulators that exist on the machine (`xcrun simctl list devices available`); the names
-below are examples.
+Both simulator platforms must be installed (the iPhone scheme also builds the embedded
+watch app), and the commands below pick a simulator that exists on this machine:
+
+```sh
+xcodebuild -downloadPlatform iOS        # no-ops if already installed
+xcodebuild -downloadPlatform watchOS
+
+IOS_SIM=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [^(]+' | sed 's/ *$//')
+WATCH_SIM=$(xcrun simctl list devices available | grep -m1 -oE 'Apple Watch [^(]+\([0-9]+mm\)')
+echo "iPhone: $IOS_SIM   Watch: $WATCH_SIM"   # both must be non-empty
+```
 
 ```sh
 # iPhone app + its widget extension + the embedded watch app
 xcodebuild -project EarthMetricTime.xcodeproj -scheme EMTPhone \
-  -destination 'platform=iOS Simulator,name=iPhone 16' \
+  -destination "platform=iOS Simulator,name=$IOS_SIM" \
   -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -30
 
 # Watch app + complications on their own
 xcodebuild -project EarthMetricTime.xcodeproj -scheme EMTWatch \
-  -destination 'platform=watchOS Simulator,name=Apple Watch Series 10 (46mm)' \
+  -destination "platform=watchOS Simulator,name=$WATCH_SIM" \
   -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -30
 
 # Mac menu-bar app + its widget extension (project.yml signs both ad hoc so the widget's sandbox entitlement applies)
@@ -70,6 +79,8 @@ xcodebuild -project EarthMetricTime.xcodeproj -scheme EMTMac \
   -destination 'platform=macOS' \
   -derivedDataPath build build 2>&1 | tail -30
 ```
+
+Each should end with `** BUILD SUCCEEDED **`.
 
 If the iPhone build fails only because of the embedded watch app, remove the line
 `- target: EMTWatch` from the `EMTPhone` target in `project.yml`, regenerate, and build the two
@@ -87,7 +98,7 @@ xcodebuild ... build 2>&1 | grep -E "error:|warning: unre" | sort -u
 mkdir -p screenshots
 
 # iPhone
-xcrun simctl boot 'iPhone 16' ; open -a Simulator
+xcrun simctl boot "$IOS_SIM" ; open -a Simulator
 xcrun simctl install booted build/Build/Products/Debug-iphonesimulator/EMTPhone.app
 xcrun simctl launch booted com.earthmetrictime.app
 sleep 3 && xcrun simctl io booted screenshot screenshots/ios-clock-light.png
@@ -99,10 +110,10 @@ sleep 1 && xcrun simctl io booted screenshot screenshots/ios-clock-ax5.png
 xcrun simctl ui booted content_size large
 
 # Watch
-xcrun simctl boot 'Apple Watch Series 10 (46mm)'
-xcrun simctl install 'Apple Watch Series 10 (46mm)' build/Build/Products/Debug-watchsimulator/EMTWatch.app
-xcrun simctl launch 'Apple Watch Series 10 (46mm)' com.earthmetrictime.app.watchkitapp
-sleep 3 && xcrun simctl io 'Apple Watch Series 10 (46mm)' screenshot screenshots/watch-clock.png
+xcrun simctl boot "$WATCH_SIM"
+xcrun simctl install "$WATCH_SIM" build/Build/Products/Debug-watchsimulator/EMTWatch.app
+xcrun simctl launch "$WATCH_SIM" com.earthmetrictime.app.watchkitapp
+sleep 3 && xcrun simctl io "$WATCH_SIM" screenshot screenshots/watch-clock.png
 
 # Mac (the reading appears in the menu bar; click it for the panel)
 open build/Build/Products/Debug/EMTMac.app
