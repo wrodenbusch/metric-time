@@ -1,4 +1,4 @@
-# Earth Metric Time — Specification 1.0 (draft 4)
+# Earth Metric Time — Specification 1.0 (draft 5)
 
 Earth Metric Time (EMT) writes any instant as plain decimal numbers that every person on
 Earth reads the same way: a year, a day number, and the fraction of the day elapsed.
@@ -93,7 +93,10 @@ Rules:
   not lose precision either write 14+ digits (18 is the maximum) or store the native instant and
   carry the stamp beside it (§4.3).
 - Durations parse as `-?DIGITS[.DIGITS](d|md|ud|µd)`: no whitespace, no leading zeros beyond a
-  single `0`, at most 18 fraction digits, result in signed nanoseconds truncated toward zero.
+  single `0`, at most 18 fraction digits. The result is signed nanoseconds found by the same rule as for
+  instants, applied to the magnitude: the smallest magnitude inside the written interval, else
+  truncated toward zero — so `format(parse(s)) = s`, and 14 fraction digits of a day carry a
+  nanosecond duration exactly.
   Formatting writes `ud`, never `µd`.
 - Spoken English (optional for libraries; applications that speak a time must match the `spoken`
   vectors): the first digit as a word, then the last two digits as a number, then the letters
@@ -128,7 +131,7 @@ A conforming library:
 3. Passes every case in `vectors/vectors.json`: all `instants` rows field-for-field (to the
    platform's instant resolution — a platform with microsecond instants tests the vectors it can
    represent and states so), all `parse_ok`, `parse_url_ok`, `time_ok`, `years`, `plus_years`,
-   `durations`, `roundtrip`, `duration_ok`, and rejects every string in `parse_bad`, `time_bad`
+   `durations`, `roundtrip`, `duration_ok`, `duration_roundtrip`, and rejects every string in `parse_bad`, `time_bad`
    and `duration_bad`.
 4. Obeys the naming rule (no bare `year`) and the no-float rule.
 5. Provides adapters to the platform's major date/time libraries that go through the instant.

@@ -220,8 +220,8 @@ _DUR = re.compile(r"\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|µd)\Z")
 
 
 def parse_duration(s):
-    """'0.0625d', '62.5md', '10ud', '-1.5d' -> signed nanoseconds, truncated toward zero.
-    No whitespace; canonical integer part (no leading zeros except a single 0)."""
+    """'0.0625d', '62.5md', '10ud', '-1.5d' -> signed nanoseconds: the smallest magnitude that formats
+    back to the same digits (else truncated toward zero). No whitespace; canonical integer part (no leading zeros except a single 0)."""
     m = _DUR.match(s)
     if not m:
         raise ValueError(f"not an Earth Metric Time duration: {s!r}")
@@ -229,7 +229,7 @@ def parse_duration(s):
     f = f or ""
     if len(n) > 1 and n[0] == "0":
         raise ValueError("non-canonical duration")
-    ns = int(n + f) * NS_PER_DAY // (_UNITS[unit] * 10 ** len(f))
+    ns = _earliest(int(n + f), _UNITS[unit] * 10 ** len(f))  # same rule as instants, on the magnitude
     return -ns if sign else ns
 
 

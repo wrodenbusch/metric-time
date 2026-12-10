@@ -1,0 +1,1084 @@
+// Earth Metric Time (https://earthmetrictime.com): one decimal clock and one calendar
+// for the whole Earth. Header-only, C++17, no dependencies beyond the standard library.
+//
+//     2026@346.534    week-year 2026, day 346, 53.4 % of the UTC day elapsed
+//     534emt          the time of day alone
+//
+// An emt::instant is an exact function of POSIX time. It is stored as a Unix day number
+// and the nanoseconds elapsed in that day, so it covers week-years -999,999,999 to
+// 999,999,999 at nanosecond resolution using only 64-bit integers (no __int128, no
+// floating point). Fractions are truncated, never rounded, and every division is a
+// floor division.
+//
+// The year of an EMT date is the ISO 8601 week-numbering year, NOT the Gregorian year:
+// 1 January 2027 is 2026@368. The accessor is therefore week_year(); nothing here is
+// called plain "year". Days, weeks, weekdays and quarters count from 0.
+//
+// With C++20 the header additionally provides instant::from_sys_time / to_sys_time and a
+// std::formatter<emt::instant> specialisation.
+#ifndef EMT_EMT_HPP
+#define EMT_EMT_HPP
+
+#include <algorithm>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <ctime>
+#include <functional>
+#include <optional>
+#include <ostream>
+#include <ratio>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+
+#if __cplusplus >= 202002L && defined(__has_include)
+#if __has_include(<format>)
+#include <format>
+#endif
+#endif
+
+#define EMT_VERSION_MAJOR 0
+#define EMT_VERSION_MINOR 1
+#define EMT_VERSION_PATCH 0
+
+namespace emt {
+
+/// The length of every EMT day in nanoseconds: exactly 86 400 SI seconds.
+inline constexpr std::int64_t nanos_per_day = 86'400'000'000'000;
+/// The Modified Julian Date of 1970-01-01.
+inline constexpr std::int64_t mjd_unix_epoch = 40'587;
+/// The largest number of fraction digits that can be formatted or parsed.
+inline constexpr int max_precision = 18;
+/// The supported range of week-years.
+inline constexpr std::int64_t min_week_year = -999'999'999;
+inline constexpr std::int64_t max_week_year = 999'999'999;
+
+/// Durations in EMT units, usable with all of <chrono>.
+using days = std::chrono::duration<std::int64_t, std::ratio<86'400>>;
+using weeks = std::chrono::duration<std::int64_t, std::ratio<604'800>>;
+using millidays = std::chrono::duration<std::int64_t, std::ratio<432, 5>>;    // 86.4 s
+using microdays = std::chrono::duration<std::int64_t, std::ratio<54, 625>>;   // 86.4 ms
+
+/// What went wrong.
+enum class errc {
+    syntax,       ///< not a strictly valid Earth Metric Time string
+    range,        ///< out of the supported range, or a day that does not exist (2025@364)
+    precision,    ///< that number of fraction digits is not allowed for the form
+    no_such_day,  ///< plus_years in overflow::error mode hit a leap-week day in a short year
+};
+
+/// The exception thrown by every throwing function in this header.
+class error : public std::runtime_error {
+public:
+    explicit error(errc c) : std::runtime_error(message(c)), code_(c) {}
+    errc code() const noexcept { return code_; }
+
+private:
+    static const char* message(errc c) noexcept {
+        switch (c) {
+        case errc::syntax: return "emt: not an Earth Metric Time string";
+        case errc::range: return "emt: value out of range";
+        case errc::precision: return "emt: precision out of range";
+        case errc::no_such_day: return "emt: no such day in target week-year";
+        }
+        return "emt: error";
+    }
+    errc code_;
+};
+
+namespace detail {
+
+// ---------- calendar arithmetic (all divisions are FLOOR divisions) ----------
+// C++'s / and % truncate toward zero. Every division whose dividend can be negative
+// goes through floor_div / floor_mod.
+
+constexpr std::int64_t floor_div(std::int64_t a, std::int64_t b) noexcept {
+    return a / b - ((a % b != 0 && ((a < 0) != (b < 0))) ? 1 : 0);
+}
+
+constexpr std::int64_t floor_mod(std::int64_t a, std::int64_t b) noexcept {
+    // Not a - floor_div(a, b) * b: that product overflows for a near INT64_MIN.
+    const std::int64_t r = a % b;
+    return (r != 0 && ((r < 0) != (b < 0))) ? r + b : r;
+}
+
+constexpr std::int64_t days_from_civil(std::int64_t y, std::int64_t m, std::int64_t d) noexcept {
+    y -= (m <= 2) ? 1 : 0;
+    const std::int64_t era = floor_div(y, 400);
+    const std::int64_t yoe = y - era * 400;  // 0..399
+    const std::int64_t doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    const std::int64_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146'097 + doe - 719'468;
+}
+
+constexpr std::int64_t civil_year(std::int64_t unix_day) noexcept {
+    const std::int64_t z = unix_day + 719'468;
+    const std::int64_t era = floor_div(z, 146'097);
+    const std::int64_t doe = z - era * 146'097;  // 0..146096
+    const std::int64_t yoe = (doe - doe / 1'460 + doe / 36'524 - doe / 146'096) / 365;
+    const std::int64_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    const std::int64_t mp = (5 * doy + 2) / 153;
+    return yoe + era * 400 + (mp >= 10 ? 1 : 0);  // mp >= 10 is January or February
+}
+
+constexpr std::int64_t weekday_of_unix_day(std::int64_t unix_day) noexcept {
+    return floor_mod(unix_day + 3, 7);  // 0 = Monday; 1970-01-01 was a Thursday
+}
+
+constexpr std::int64_t year_start(std::int64_t week_year) noexcept {
+    const std::int64_t jan4 = days_from_civil(week_year, 1, 4);
+    return jan4 - weekday_of_unix_day(jan4);
+}
+
+constexpr std::int64_t year_length(std::int64_t week_year) noexcept {
+    return year_start(week_year + 1) - year_start(week_year);
+}
+
+constexpr bool week_year_ok(std::int64_t y) noexcept {
+    return y >= min_week_year && y <= max_week_year;
+}
+
+inline constexpr std::int64_t min_unix_day = year_start(min_week_year);
+inline constexpr std::int64_t max_unix_day = year_start(max_week_year + 1) - 1;
+
+// ---------- text helpers ----------
+
+constexpr bool is_digit(char c) noexcept { return c >= '0' && c <= '9'; }
+
+constexpr std::size_t digit_run(std::string_view s) noexcept {
+    std::size_t n = 0;
+    while (n < s.size() && is_digit(s[n])) ++n;
+    return n;
+}
+
+constexpr bool all_zero(std::string_view s) noexcept {
+    for (char c : s)
+        if (c != '0') return false;
+    return true;
+}
+
+constexpr bool starts_with(std::string_view s, std::string_view prefix) noexcept {
+    return s.size() >= prefix.size() && s.substr(0, prefix.size()) == prefix;
+}
+
+constexpr bool ends_with(std::string_view s, std::string_view suffix) noexcept {
+    return s.size() >= suffix.size() && s.substr(s.size() - suffix.size()) == suffix;
+}
+
+/// Up to 18 ASCII digits as an integer.
+constexpr std::uint64_t small_int(std::string_view digits) noexcept {
+    std::uint64_t v = 0;
+    for (char c : digits) v = v * 10 + static_cast<std::uint64_t>(c - '0');
+    return v;
+}
+
+struct frac_parts_t {
+    std::int64_t floor;  // whole nanoseconds below the interval start
+    std::uint64_t rem;   // the start is floor + rem / p nanoseconds
+    std::uint64_t p;     // and the interval is 864 / p nanoseconds wide
+};
+
+/// 0-18 fraction digits of a day. nanos_per_day is 864 x 10^11, which keeps
+/// D x 864 x 10^11 / 10^len inside 64 bits. Up to 11 digits the interval start is a whole
+/// nanosecond (rem 0, p 1).
+constexpr frac_parts_t frac_parts(std::string_view digits) noexcept {
+    std::uint64_t d = small_int(digits);
+    if (digits.size() <= 11) {
+        for (std::size_t k = digits.size(); k < 11; ++k) d *= 10;
+        return {static_cast<std::int64_t>(d * 864), 0, 1};
+    }
+    std::uint64_t p = 1;
+    for (std::size_t k = 11; k < digits.size(); ++k) p *= 10;  // at most 10^7
+    const std::uint64_t hi = d / p, lo = d % p, t = lo * 864;
+    return {static_cast<std::int64_t>(hi * 864 + t / p), t % p, p};
+}
+
+/// The earliest whole nanosecond inside the interval the digits name,
+/// [D, D+1) x 10^-len day; if the interval is narrower than a nanosecond and contains
+/// none, the floor of its start (SPEC section 3).
+constexpr std::int64_t frac_to_ns(std::string_view digits) noexcept {
+    const frac_parts_t f = frac_parts(digits);
+    return f.floor + ((f.rem != 0 && f.p - f.rem < 864) ? 1 : 0);  // ceil(start) < start + width
+}
+
+/// The same rule for a negative day count -(n + 0.D), whose interval starts at
+/// -(n + D x 10^-len) days and runs toward zero: how many nanoseconds to go back from
+/// -n days.
+constexpr std::int64_t frac_to_ns_negative(std::string_view digits) noexcept {
+    const frac_parts_t f = frac_parts(digits);
+    return f.floor + (f.rem < 864 ? 0 : 1);
+}
+
+/// The rest of a string that must be empty or '.' followed by 1 to max digits.
+constexpr bool optional_fraction(std::string_view s, std::size_t max, std::string_view& digits) noexcept {
+    digits = std::string_view{};
+    if (s.empty()) return true;
+    if (s[0] != '.') return false;
+    s.remove_prefix(1);
+    const std::size_t n = digit_run(s);
+    if (n == 0 || n != s.size() || n > max) return false;
+    digits = s;
+    return true;
+}
+
+/// Appends exactly `precision` digits of ns / per, truncated; returns whether any digit
+/// is non-zero. Long division one digit at a time stays inside int64.
+inline bool append_frac(std::string& out, std::int64_t ns, std::int64_t per, int precision) {
+    bool nonzero = false;
+    for (int k = 0; k < precision; ++k) {
+        ns *= 10;
+        const char digit = static_cast<char>('0' + ns / per);
+        ns %= per;
+        nonzero = nonzero || digit != '0';
+        out.push_back(digit);
+    }
+    return nonzero;
+}
+
+/// Appends v in decimal, zero-padded to at least `width` digits.
+inline void append_uint(std::string& out, std::uint64_t v, std::size_t width) {
+    char tmp[20];
+    std::size_t n = 0;
+    do {
+        tmp[n++] = static_cast<char>('0' + v % 10);
+        v /= 10;
+    } while (v != 0);
+    for (std::size_t k = n; k < width; ++k) out.push_back('0');
+    while (n > 0) out.push_back(tmp[--n]);
+}
+
+inline void check_precision(int precision, int min) {
+    if (precision < min || precision > max_precision) throw error(errc::precision);
+}
+
+}  // namespace detail
+
+// ---------- week-years ----------
+
+/// The Unix day (days since 1970-01-01) of day 0 of a week-year: the Monday of the week
+/// containing 4 January of that Gregorian year.
+constexpr std::int64_t year_start(std::int64_t week_year) {
+    if (!detail::week_year_ok(week_year)) throw error(errc::range);
+    return detail::year_start(week_year);
+}
+
+/// The number of days in a week-year: 364, or 371 in a long year.
+constexpr int year_length(std::int64_t week_year) {
+    if (!detail::week_year_ok(week_year)) throw error(errc::range);
+    return static_cast<int>(detail::year_length(week_year));
+}
+
+/// Whether a week-year has a leap week (371 days). 71 years in every 400 are long.
+constexpr bool is_long_year(std::int64_t week_year) { return year_length(week_year) == 371; }
+
+/// What plus_years does when a leap-week day (364-370) lands in a short year.
+enum class overflow {
+    clamp,  ///< move to day 363, the last day of the short year (the default)
+    error,  ///< throw emt::error(errc::no_such_day)
+};
+
+/// A date in a week-year; `clamped` reports whether plus_years moved it to day 363.
+struct week_year_day {
+    std::int64_t week_year;
+    int day;
+    bool clamped;
+};
+
+/// The same day number n week-years on.
+constexpr week_year_day plus_years(std::int64_t week_year, int day, std::int64_t n,
+                                   overflow mode = overflow::clamp) {
+    if (!detail::week_year_ok(week_year) || day < 0 || day >= detail::year_length(week_year) ||
+        n > 2 * max_week_year || n < 2 * min_week_year)
+        throw error(errc::range);
+    const std::int64_t y = week_year + n;
+    if (!detail::week_year_ok(y)) throw error(errc::range);
+    if (day >= detail::year_length(y)) {
+        if (mode != overflow::clamp) throw error(errc::no_such_day);
+        return {y, 363, true};
+    }
+    return {y, day, false};
+}
+
+/// Every EMT field of an instant.
+struct fields {
+    std::int64_t week_year;  ///< ISO week-numbering year (not the Gregorian year)
+    int day;                 ///< 0-based day of the week-year
+    std::int64_t ns_of_day;  ///< nanoseconds since 00:00 UTC
+    int weekday;             ///< 0 = Monday ... 6 = Sunday
+    int week;                ///< 0-based; the ISO week number is week + 1
+    int quarter;             ///< 0-3, or 4 for the leap week
+    bool leap_week;          ///< days 364-370
+    bool long_year;          ///< the week-year has 371 days
+    std::int64_t mjd_day;    ///< whole Modified Julian Date
+};
+
+constexpr bool operator==(const fields& a, const fields& b) noexcept {
+    return a.week_year == b.week_year && a.day == b.day && a.ns_of_day == b.ns_of_day &&
+           a.weekday == b.weekday && a.week == b.week && a.quarter == b.quarter &&
+           a.leap_week == b.leap_week && a.long_year == b.long_year && a.mjd_day == b.mjd_day;
+}
+constexpr bool operator!=(const fields& a, const fields& b) noexcept { return !(a == b); }
+
+/// The written forms of SPEC section 3.
+enum class form {
+    stamp,       ///< 2026@346.53412    the canonical date and time; precision 0-18
+    date,        ///< 2026@346          a whole day; precision ignored
+    restricted,  ///< 2026emt346.53412  the only fallback where '@' is not allowed
+    url,         ///< 2026%40346.53412  inside a URL path or query
+    short_stamp, ///< @346.534          display only; never stored, exchanged or parsed
+    time,        ///< 534emt, 534.12emt the time of day alone; precision 3-18
+    clock,       ///< .534              clock faces only; precision 1-18
+    mjd,         ///< mjd61384.53412    the Modified Julian Date; precision 0-18
+};
+
+/// A point on the POSIX time scale with nanosecond resolution, read as Earth Metric
+/// Time. A default-constructed instant is the Unix epoch, 1970@003.
+class instant {
+public:
+    constexpr instant() noexcept = default;
+
+    // ----- construction -----
+
+    /// From nanoseconds since the Unix epoch. Every int64 is in range.
+    static constexpr instant from_unix_ns(std::int64_t ns) noexcept {
+        return instant(detail::floor_div(ns, nanos_per_day), detail::floor_mod(ns, nanos_per_day));
+    }
+
+    /// From a Unix day number (days since 1970-01-01, may be negative) and the
+    /// nanoseconds elapsed in that day. Throws error(errc::range).
+    static constexpr instant from_unix_day(std::int64_t unix_day, std::int64_t ns_of_day = 0) {
+        if (unix_day < detail::min_unix_day || unix_day > detail::max_unix_day || ns_of_day < 0 ||
+            ns_of_day >= nanos_per_day)
+            throw error(errc::range);
+        return instant(unix_day, ns_of_day);
+    }
+
+    /// From EMT fields. `day` counts from 0 and must exist in the week-year.
+    static constexpr instant from_week_year_day(std::int64_t week_year, int day,
+                                                std::int64_t ns_of_day = 0) {
+        if (!detail::week_year_ok(week_year) || day < 0 || day >= detail::year_length(week_year))
+            throw error(errc::range);
+        return from_unix_day(detail::year_start(week_year) + day, ns_of_day);
+    }
+
+    /// From nanoseconds since the Unix epoch written as a decimal integer of any size
+    /// ("-219331669874692564364"). Throws errc::syntax or errc::range.
+    static instant from_unix_ns_string(std::string_view s) {
+        const bool neg = detail::starts_with(s, "-");
+        if (neg) s.remove_prefix(1);
+        if (s.empty() || detail::digit_run(s) != s.size() || (s.size() > 1 && s[0] == '0') ||
+            (neg && s == "0"))
+            throw error(errc::syntax);
+        std::int64_t q = 0, r = 0;  // long division of the magnitude by nanos_per_day
+        for (char c : s) {
+            r = r * 10 + (c - '0');
+            q = q * 10 + r / nanos_per_day;
+            r %= nanos_per_day;
+            if (q > 4'000'000'000'000) throw error(errc::range);
+        }
+        if (!neg) return from_unix_day(q, r);
+        return r == 0 ? from_unix_day(-q, 0) : from_unix_day(-q - 1, nanos_per_day - r);
+    }
+
+    /// The earliest and latest representable instants.
+    static constexpr instant min() noexcept { return instant(detail::min_unix_day, 0); }
+    static constexpr instant max() noexcept {
+        return instant(detail::max_unix_day, nanos_per_day - 1);
+    }
+
+    /// The current instant from the system clock.
+    static instant now() { return from_time_point(std::chrono::system_clock::now()); }
+
+    /// From any system_clock time_point (in C++20: any std::chrono::sys_time). Exact for
+    /// resolutions of a nanosecond or coarser; finer ones are floored. Throws
+    /// error(errc::range) beyond the EMT range.
+    template <class Duration>
+    static constexpr instant from_time_point(
+        std::chrono::time_point<std::chrono::system_clock, Duration> tp) {
+        static_assert(!std::chrono::treat_as_floating_point_v<typename Duration::rep>,
+                      "EMT instants are never built from floating-point time (SPEC section 4.5)");
+        const auto since = tp.time_since_epoch();
+        const auto whole = std::chrono::floor<days>(since);
+        const auto rest = std::chrono::floor<std::chrono::nanoseconds>(since - whole);
+        return from_unix_day(whole.count(), rest.count());
+    }
+
+    /// From a time_t holding POSIX seconds.
+    static constexpr instant from_time_t(std::time_t t) {
+        const auto sec = static_cast<std::int64_t>(t);
+        return from_unix_day(detail::floor_div(sec, 86'400),
+                             detail::floor_mod(sec, 86'400) * 1'000'000'000);
+    }
+
+    /// From a timespec holding POSIX seconds and 0 <= tv_nsec < 10^9.
+    static constexpr instant from_timespec(const std::timespec& ts) {
+        if (ts.tv_nsec < 0 || ts.tv_nsec >= 1'000'000'000) throw error(errc::range);
+        const auto sec = static_cast<std::int64_t>(ts.tv_sec);
+        return from_unix_day(detail::floor_div(sec, 86'400),
+                             detail::floor_mod(sec, 86'400) * 1'000'000'000 +
+                                 static_cast<std::int64_t>(ts.tv_nsec));
+    }
+
+    // ----- conversion -----
+
+    /// Nanoseconds since the Unix epoch, or nullopt before 1677 or after 2262.
+    constexpr std::optional<std::int64_t> unix_ns() const noexcept {
+        constexpr std::int64_t max_day = 106'751;  // floor(INT64_MAX / nanos_per_day)
+        constexpr std::int64_t last_ns = INT64_MAX - max_day * nanos_per_day;
+        constexpr std::int64_t first_ns = nanos_per_day - last_ns - 1;
+        if (day_ > max_day || (day_ == max_day && ns_ > last_ns)) return std::nullopt;
+        if (day_ < -max_day - 1 || (day_ == -max_day - 1 && ns_ < first_ns)) return std::nullopt;
+        // For the earliest day the product alone would overflow; add in a safe order.
+        if (day_ < 0) return (day_ + 1) * nanos_per_day + (ns_ - nanos_per_day);
+        return day_ * nanos_per_day + ns_;
+    }
+
+    /// Nanoseconds since the Unix epoch as a decimal string. Never overflows.
+    std::string unix_ns_string() const {
+        constexpr std::int64_t e11 = 100'000'000'000;  // nanos_per_day == 864 * e11
+        std::int64_t hi = 0, lo = 0;
+        std::string out;
+        if (day_ >= 0) {
+            hi = day_ * 864 + ns_ / e11;
+            lo = ns_ % e11;
+        } else {
+            out.push_back('-');
+            hi = -day_ * 864 - ns_ / e11;
+            lo = ns_ % e11;
+            if (lo > 0) {
+                hi -= 1;
+                lo = e11 - lo;
+            }
+        }
+        if (hi == 0) {
+            detail::append_uint(out, static_cast<std::uint64_t>(lo), 1);
+        } else {
+            detail::append_uint(out, static_cast<std::uint64_t>(hi), 1);
+            detail::append_uint(out, static_cast<std::uint64_t>(lo), 11);
+        }
+        return out;
+    }
+
+    /// As a system_clock time_point of the given resolution, floored. Throws
+    /// error(errc::range) if that type cannot hold the instant: nanoseconds reach only
+    /// from 1677 to 2262, seconds cover the whole EMT range.
+    template <class Duration = std::chrono::system_clock::duration>
+    constexpr std::chrono::time_point<std::chrono::system_clock, Duration> to_time_point() const {
+        using std::chrono::duration_cast;
+        using std::chrono::seconds;
+        using rep = typename Duration::rep;
+        static_assert(!std::chrono::treat_as_floating_point_v<rep>,
+                      "EMT instants are never converted to floating-point time (SPEC section 4.5)");
+        using time_point = std::chrono::time_point<std::chrono::system_clock, Duration>;
+        const std::int64_t sec = day_ * 86'400 + ns_ / 1'000'000'000;  // always fits
+        if constexpr (std::ratio_less<typename Duration::period, std::ratio<1>>::value) {
+            // Finer than seconds: converting the limits to seconds divides, so it is safe.
+            // Leave a second's margin at each end so that adding the sub-second part is too.
+            const auto hi = duration_cast<seconds>(Duration::max()).count();
+            const auto lo = duration_cast<seconds>(Duration::min()).count();
+            if (sec >= hi - 1 || sec <= lo + 1) throw error(errc::range);
+            const auto sub = std::chrono::nanoseconds(ns_ % 1'000'000'000);
+            return time_point(duration_cast<Duration>(seconds(sec)) + std::chrono::floor<Duration>(sub));
+        } else {
+            // Seconds or coarser: flooring the whole seconds divides, so it is safe; the
+            // sub-second part cannot change the floor.
+            using wide = std::chrono::duration<std::int64_t, typename Duration::period>;
+            const std::int64_t count = std::chrono::floor<wide>(seconds(sec)).count();
+            if (count > static_cast<std::int64_t>(Duration::max().count()) ||
+                count < static_cast<std::int64_t>(Duration::min().count()))
+                throw error(errc::range);
+            return time_point(Duration(static_cast<rep>(count)));
+        }
+    }
+
+    /// POSIX seconds, floored.
+    constexpr std::time_t to_time_t() const noexcept {
+        return static_cast<std::time_t>(day_ * 86'400 + ns_ / 1'000'000'000);
+    }
+
+    /// POSIX seconds and nanoseconds. Exact.
+    constexpr std::timespec to_timespec() const noexcept {
+        std::timespec ts{};
+        ts.tv_sec = to_time_t();
+        ts.tv_nsec = static_cast<decltype(ts.tv_nsec)>(ns_ % 1'000'000'000);
+        return ts;
+    }
+
+#if __cplusplus >= 202002L
+    /// C++20: from any std::chrono::sys_time.
+    template <class Duration>
+    static constexpr instant from_sys_time(std::chrono::sys_time<Duration> tp) {
+        return from_time_point(tp);
+    }
+
+    /// C++20: as a std::chrono::sys_time; see to_time_point.
+    template <class Duration = std::chrono::nanoseconds>
+    constexpr std::chrono::sys_time<Duration> to_sys_time() const {
+        return to_time_point<Duration>();
+    }
+#endif
+
+    // ----- fields -----
+
+    /// The day number counted from 1970-01-01 (negative before it).
+    constexpr std::int64_t unix_day() const noexcept { return day_; }
+    /// Nanoseconds since the day began at 00:00 UTC, 0 <= ns_of_day < nanos_per_day.
+    constexpr std::int64_t ns_of_day() const noexcept { return ns_; }
+    /// The whole Modified Julian Date.
+    constexpr std::int64_t mjd_day() const noexcept { return day_ + mjd_unix_epoch; }
+    /// 0 = Monday ... 6 = Sunday.
+    constexpr int weekday() const noexcept {
+        return static_cast<int>(detail::weekday_of_unix_day(day_));
+    }
+    /// The ISO 8601 week-numbering year. NOT the Gregorian year.
+    constexpr std::int64_t week_year() const noexcept {
+        return detail::civil_year(day_ - detail::weekday_of_unix_day(day_) + 3);
+    }
+    /// Day of the week-year, counting from 0 (0-363, or 0-370 in a long year).
+    constexpr int day() const noexcept {
+        return static_cast<int>(day_ - detail::year_start(week_year()));
+    }
+    /// Week of the week-year, counting from 0. The ISO week number is week() + 1.
+    constexpr int week() const noexcept { return day() / 7; }
+    /// The 91-day quarter, 0-3; 4 means the leap week, which belongs to no quarter.
+    constexpr int quarter() const noexcept { return day() / 91; }
+    /// Whether the instant falls in the leap week (days 364-370).
+    constexpr bool leap_week() const noexcept { return day() >= 364; }
+    /// Whether the instant's week-year has 371 days.
+    constexpr bool long_year() const noexcept { return detail::year_length(week_year()) == 371; }
+
+    /// Every field at once.
+    constexpr emt::fields fields() const noexcept {
+        const std::int64_t wd = detail::weekday_of_unix_day(day_);
+        const std::int64_t wy = detail::civil_year(day_ - wd + 3);  // this week's Thursday
+        const int d = static_cast<int>(day_ - detail::year_start(wy));
+        return {wy, d, ns_, static_cast<int>(wd), d / 7, d / 91, d >= 364,
+                detail::year_length(wy) == 371, day_ + mjd_unix_epoch};
+    }
+
+    // ----- formatting (fractions are TRUNCATED, never rounded) -----
+
+    /// Any form. Throws error(errc::precision) if `precision` is not allowed for it.
+    std::string format(form f, int precision) const {
+        std::string out;
+        switch (f) {
+        case form::stamp: append_stamp(out, "@", precision, true); break;
+        case form::date: append_stamp(out, "@", 0, true); break;
+        case form::restricted: append_stamp(out, "emt", precision, true); break;
+        case form::url: append_stamp(out, "%40", precision, true); break;
+        case form::short_stamp: append_stamp(out, "@", precision, false); break;
+        case form::time: {
+            detail::check_precision(precision, 3);
+            std::string all;
+            detail::append_frac(all, ns_, nanos_per_day, precision);
+            out.append(all, 0, 3);
+            if (precision > 3) {
+                out.push_back('.');
+                out.append(all, 3, std::string::npos);
+            }
+            out += "emt";
+            break;
+        }
+        case form::clock:
+            detail::check_precision(precision, 1);
+            out.push_back('.');
+            detail::append_frac(out, ns_, nanos_per_day, precision);
+            break;
+        case form::mjd: append_mjd(out, precision); break;
+        default: throw error(errc::syntax);
+        }
+        return out;
+    }
+
+    /// "2026@346.53412". precision 0 gives the date alone.
+    std::string stamp(int precision = 5) const { return format(form::stamp, precision); }
+    /// "2026@346".
+    std::string date() const { return format(form::date, 0); }
+    /// "2026emt346.53412": the only fallback where '@' is not allowed.
+    std::string restricted(int precision = 5) const { return format(form::restricted, precision); }
+    /// "2026%40346.53412" for a URL path or query. Never place a stamp directly after
+    /// "//": "http://2026@046.534/" is user 2026 at host 38.0.2.22.
+    std::string url(int precision = 5) const { return format(form::url, precision); }
+    /// "@346.534": DISPLAY ONLY (the year is implied). Never stored or parsed.
+    std::string short_stamp(int precision = 3) const { return format(form::short_stamp, precision); }
+    /// The time alone: "534emt" for precision 3, "534.12emt" for precision 5.
+    std::string time(int precision = 3) const { return format(form::time, precision); }
+    /// ".534": clock faces only.
+    std::string clock(int precision = 3) const { return format(form::clock, precision); }
+    /// "mjd61384.53412": the Modified Julian Date, truncated toward minus infinity.
+    std::string mjd(int precision = 5) const { return format(form::mjd, precision); }
+
+    // ----- arithmetic -----
+
+    /// The instant n days later (earlier if negative), same time of day. Throws errc::range.
+    constexpr instant plus_days(std::int64_t n) const {
+        constexpr std::int64_t span = std::int64_t{1} << 50;  // far beyond the EMT range
+        if (n > span || n < -span) throw error(errc::range);
+        return from_unix_day(day_ + n, ns_);
+    }
+
+    /// The same day number and time of day n week-years on. A leap-week day (364-370)
+    /// landing in a short year becomes day 363, or throws with overflow::error.
+    constexpr instant plus_years(std::int64_t n, overflow mode = overflow::clamp) const {
+        const emt::fields f = fields();
+        const week_year_day r = emt::plus_years(f.week_year, f.day, n, mode);
+        return from_week_year_day(r.week_year, r.day, ns_);
+    }
+
+    /// The instant at which this day began (fraction .000).
+    constexpr instant start_of_day() const noexcept { return instant(day_, 0); }
+
+    /// i + duration. Any <chrono> duration that converts to nanoseconds works, including
+    /// emt::days and emt::millidays. Throws error(errc::range) beyond the EMT range.
+    friend constexpr instant operator+(const instant& i, std::chrono::nanoseconds d) {
+        const std::int64_t q = detail::floor_div(d.count(), nanos_per_day);
+        std::int64_t ns = i.ns_ + detail::floor_mod(d.count(), nanos_per_day);
+        std::int64_t day = i.day_ + q;  // |q| <= 106752: cannot overflow
+        if (ns >= nanos_per_day) {
+            ns -= nanos_per_day;
+            ++day;
+        }
+        return from_unix_day(day, ns);
+    }
+    friend constexpr instant operator+(std::chrono::nanoseconds d, const instant& i) { return i + d; }
+    friend constexpr instant operator-(const instant& i, std::chrono::nanoseconds d) {
+        // Negating INT64_MIN would overflow, so step back by one day first.
+        if (d == std::chrono::nanoseconds::min())
+            return (i + std::chrono::nanoseconds(nanos_per_day)) +
+                   std::chrono::nanoseconds(-(d.count() + nanos_per_day));
+        return i + std::chrono::nanoseconds(-d.count());
+    }
+    constexpr instant& operator+=(std::chrono::nanoseconds d) { return *this = *this + d; }
+    constexpr instant& operator-=(std::chrono::nanoseconds d) { return *this = *this - d; }
+
+    /// a - b in nanoseconds. Throws error(errc::range) if the difference does not fit in
+    /// int64 nanoseconds (about 292 years); use days_between for larger spans.
+    friend constexpr std::chrono::nanoseconds operator-(const instant& a, const instant& b) {
+        std::int64_t dd = a.day_ - b.day_, dn = a.ns_ - b.ns_;
+        // Give both parts the same sign so that no intermediate value overflows needlessly.
+        if (dd > 0 && dn < 0) {
+            --dd;
+            dn += nanos_per_day;
+        } else if (dd < 0 && dn > 0) {
+            ++dd;
+            dn -= nanos_per_day;
+        }
+        constexpr std::int64_t max_day = 106'751;  // floor(INT64_MAX / nanos_per_day)
+        if (dd > max_day || dd < -max_day) throw error(errc::range);
+        const std::int64_t p = dd * nanos_per_day;
+        if ((dn > 0 && p > INT64_MAX - dn) || (dn < 0 && p < INT64_MIN - dn)) throw error(errc::range);
+        return std::chrono::nanoseconds(p + dn);
+    }
+
+    /// The number of day boundaries from b to a (a's Unix day minus b's). Never overflows.
+    friend constexpr days days_between(const instant& a, const instant& b) noexcept {
+        return days(a.day_ - b.day_);
+    }
+
+    friend constexpr bool operator==(const instant& a, const instant& b) noexcept {
+        return a.day_ == b.day_ && a.ns_ == b.ns_;
+    }
+    friend constexpr bool operator!=(const instant& a, const instant& b) noexcept { return !(a == b); }
+    friend constexpr bool operator<(const instant& a, const instant& b) noexcept {
+        return a.day_ < b.day_ || (a.day_ == b.day_ && a.ns_ < b.ns_);
+    }
+    friend constexpr bool operator>(const instant& a, const instant& b) noexcept { return b < a; }
+    friend constexpr bool operator<=(const instant& a, const instant& b) noexcept { return !(b < a); }
+    friend constexpr bool operator>=(const instant& a, const instant& b) noexcept { return !(a < b); }
+
+private:
+    constexpr instant(std::int64_t day, std::int64_t ns) noexcept : day_(day), ns_(ns) {}
+
+    void append_stamp(std::string& out, std::string_view sep, int precision, bool with_year) const {
+        detail::check_precision(precision, 0);
+        const emt::fields f = fields();
+        if (with_year) {
+            if (f.week_year < 0) out.push_back('-');
+            detail::append_uint(out, static_cast<std::uint64_t>(f.week_year < 0 ? -f.week_year : f.week_year), 4);
+        }
+        out.append(sep);
+        detail::append_uint(out, static_cast<std::uint64_t>(f.day), 3);
+        if (precision > 0) {
+            out.push_back('.');
+            detail::append_frac(out, ns_, nanos_per_day, precision);
+        }
+    }
+
+    void append_mjd(std::string& out, int precision) const {
+        // The MJD is a real number truncated toward minus infinity: with M the whole MJD
+        // day and F the truncated fraction digits, the value is M + 0.F. For negative M
+        // that is written -(|M| - 0.F), which needs a borrow whenever F is not zero.
+        detail::check_precision(precision, 0);
+        std::int64_t m = day_ + mjd_unix_epoch;
+        std::string frac;
+        const bool nonzero = detail::append_frac(frac, ns_, nanos_per_day, precision);
+        out += "mjd";
+        if (m < 0) {
+            out.push_back('-');
+            m = -m;
+            if (nonzero) {
+                --m;
+                // frac = 10^precision - frac, digit by digit (ten's complement).
+                std::size_t k = frac.size() - 1;
+                while (frac[k] == '0') --k;
+                frac[k] = static_cast<char>('0' + (10 - (frac[k] - '0')));
+                while (k-- > 0) frac[k] = static_cast<char>('0' + (9 - (frac[k] - '0')));
+            }
+        }
+        detail::append_uint(out, static_cast<std::uint64_t>(m), 1);
+        if (precision > 0) {
+            out.push_back('.');
+            out += frac;
+        }
+    }
+
+    std::int64_t day_ = 0;  // Unix day: floor(unix_ns / nanos_per_day)
+    std::int64_t ns_ = 0;   // nanoseconds of the day, 0 <= ns_ < nanos_per_day
+};
+
+/// Declared here as well so that the qualified name emt::days_between is found.
+constexpr days days_between(const instant& a, const instant& b) noexcept;
+
+/// Writes the stamp with the default 5 fraction digits.
+template <class CharT, class Traits>
+std::basic_ostream<CharT, Traits>& operator<<(std::basic_ostream<CharT, Traits>& os, const instant& i) {
+    for (char c : i.stamp()) os << os.widen(c);
+    return os;
+}
+
+// ---------- parsing (strict) ----------
+
+namespace detail {
+
+struct parsed {
+    bool ok;
+    errc code;
+    instant value;
+};
+
+constexpr parsed parse_failed(errc c) noexcept { return {false, c, instant{}}; }
+
+constexpr parsed make_day(std::int64_t unix_day, std::int64_t ns) noexcept {
+    if (unix_day < min_unix_day || unix_day > max_unix_day) return parse_failed(errc::range);
+    return {true, errc::syntax, instant::from_unix_day(unix_day, ns)};
+}
+
+constexpr parsed parse_stamp(std::string_view s, bool url) noexcept {
+    const bool neg = starts_with(s, "-");
+    if (neg) s.remove_prefix(1);
+    const std::size_t n = digit_run(s);
+    if (n < 4) return parse_failed(errc::syntax);
+    const std::string_view year = s.substr(0, n);
+    s.remove_prefix(n);
+    if (starts_with(s, "@"))
+        s.remove_prefix(1);
+    else if (url && starts_with(s, "%40"))
+        s.remove_prefix(3);
+    else if (starts_with(s, "emt"))
+        s.remove_prefix(3);
+    else
+        return parse_failed(errc::syntax);
+    if (digit_run(s) < 3) return parse_failed(errc::syntax);
+    const std::string_view day = s.substr(0, 3);
+    std::string_view frac;
+    if (!optional_fraction(s.substr(3), max_precision, frac)) return parse_failed(errc::syntax);
+    if ((n > 4 && year[0] == '0') || (neg && all_zero(year)))
+        return parse_failed(errc::syntax);  // non-canonical year
+    if (n > 9) return parse_failed(errc::range);
+    const std::int64_t y = neg ? -static_cast<std::int64_t>(small_int(year))
+                               : static_cast<std::int64_t>(small_int(year));
+    const std::int64_t d = static_cast<std::int64_t>(small_int(day));
+    if (d >= year_length(y)) return parse_failed(errc::range);
+    return make_day(year_start(y) + d, frac_to_ns(frac));
+}
+
+constexpr parsed parse_mjd(std::string_view s) noexcept {
+    s.remove_prefix(starts_with(s, "MJD ") ? 4 : 3);
+    const bool neg = starts_with(s, "-");
+    if (neg) s.remove_prefix(1);
+    const std::size_t n = digit_run(s);
+    if (n == 0) return parse_failed(errc::syntax);
+    const std::string_view whole = s.substr(0, n);
+    std::string_view frac;
+    if (!optional_fraction(s.substr(n), max_precision, frac) || (n > 1 && whole[0] == '0'))
+        return parse_failed(errc::syntax);
+    if (neg && all_zero(whole) && all_zero(frac)) return parse_failed(errc::syntax);  // negative zero
+    if (n > 15) return parse_failed(errc::range);
+    const std::int64_t m = static_cast<std::int64_t>(small_int(whole));
+    if (!neg) return make_day(m - mjd_unix_epoch, frac_to_ns(frac));
+    std::int64_t ns = frac_to_ns_negative(frac);
+    std::int64_t day = -m - mjd_unix_epoch;
+    if (ns > 0) {
+        --day;
+        ns = nanos_per_day - ns;
+    }
+    return make_day(day, ns);
+}
+
+constexpr parsed parse_any(std::string_view s, bool url) noexcept {
+    if (starts_with(s, "mjd") || starts_with(s, "MJD")) return parse_mjd(s);
+    return parse_stamp(s, url);
+}
+
+}  // namespace detail
+
+/// Parses a stamp ("2026@346.534"), a date ("2026@346"), the restricted form
+/// ("2026emt346.534") or a labelled day count ("mjd61384.534", "MJD 61384.534") and
+/// returns the earliest nanosecond inside the interval it names (for up to 11 fraction
+/// digits that is exactly the interval's start), so parse(t.stamp(p)) == t for p >= 14
+/// and a parsed string formats back to itself. Returns nullopt on any error.
+///
+/// Parsing is strict: the whole string must match, with no surrounding white space, no
+/// sign on non-negative years, ASCII digits only, and the day must exist in that
+/// week-year. The short form ("@346.534"), the clock form (".534"), a time alone
+/// ("534emt") and the URL form (see parse_url) are rejected.
+constexpr std::optional<instant> try_parse(std::string_view s) noexcept {
+    const detail::parsed p = detail::parse_any(s, false);
+    return p.ok ? std::optional<instant>(p.value) : std::nullopt;
+}
+
+/// As try_parse, but throws error(errc::syntax) or error(errc::range).
+constexpr instant parse(std::string_view s) {
+    const detail::parsed p = detail::parse_any(s, false);
+    if (!p.ok) throw error(p.code);
+    return p.value;
+}
+
+/// try_parse that also accepts the URL spelling "2026%40346.534".
+constexpr std::optional<instant> try_parse_url(std::string_view s) noexcept {
+    const detail::parsed p = detail::parse_any(s, true);
+    return p.ok ? std::optional<instant>(p.value) : std::nullopt;
+}
+
+/// parse that also accepts the URL spelling "2026%40346.534".
+constexpr instant parse_url(std::string_view s) {
+    const detail::parsed p = detail::parse_any(s, true);
+    if (!p.ok) throw error(p.code);
+    return p.value;
+}
+
+/// Parses a time alone ("534emt", "534.12emt", or the prose form "534 EMT") into
+/// nanoseconds since the start of the day (the earliest nanosecond inside the named
+/// interval). A time alone is not an instant.
+constexpr std::optional<std::int64_t> try_parse_time(std::string_view s) noexcept {
+    if (detail::ends_with(s, " EMT"))
+        s.remove_suffix(4);
+    else if (detail::ends_with(s, "emt"))
+        s.remove_suffix(3);
+    else
+        return std::nullopt;
+    if (detail::digit_run(s) < 3) return std::nullopt;
+    std::string_view decimals;
+    if (!detail::optional_fraction(s.substr(3), max_precision - 3, decimals)) return std::nullopt;
+    char digits[max_precision] = {};
+    std::size_t n = 0;
+    for (char c : s.substr(0, 3)) digits[n++] = c;
+    for (char c : decimals) digits[n++] = c;
+    return detail::frac_to_ns(std::string_view(digits, n));
+}
+
+/// As try_parse_time, but throws error(errc::syntax).
+constexpr std::int64_t parse_time(std::string_view s) {
+    const std::optional<std::int64_t> ns = try_parse_time(s);
+    if (!ns) throw error(errc::syntax);
+    return *ns;
+}
+
+/// Whether s is a valid stamp or date in the '@' form ("2026@346.534").
+///
+/// A stamp has the shape of an e-mail address and of user@host, and e-mail validators
+/// accept it. Check this first wherever text is classified as an address, a host or a
+/// mention, and never auto-link a stamp (SPEC section 4).
+constexpr bool is_stamp(std::string_view s) noexcept {
+    return s.find('@') != std::string_view::npos && detail::parse_stamp(s, false).ok;
+}
+
+// ---------- durations ----------
+
+/// Units for writing durations. Decidays and centidays are always written as words.
+enum class unit {
+    d,   ///< days, "d"
+    md,  ///< millidays, "md"
+    ud,  ///< microdays, "ud" (the micro sign is never emitted)
+};
+
+/// Writes a duration as decimal days ("0.062d"), millidays ("62.5md") or microdays
+/// ("62500ud") with `precision` fraction digits (0-18), truncated toward zero.
+inline std::string format_duration(std::chrono::nanoseconds d, unit u = unit::d, int precision = 3) {
+    detail::check_precision(precision, 0);
+    const std::int64_t per = u == unit::d ? nanos_per_day
+                             : u == unit::md ? nanos_per_day / 1'000 : nanos_per_day / 1'000'000;
+    const std::int64_t ns = d.count();
+    // Two's complement magnitude; correct for INT64_MIN too.
+    const std::uint64_t a = ns < 0 ? std::uint64_t{0} - static_cast<std::uint64_t>(ns)
+                                   : static_cast<std::uint64_t>(ns);
+    const std::uint64_t whole = a / static_cast<std::uint64_t>(per);
+    std::string frac;
+    const bool nonzero =
+        detail::append_frac(frac, static_cast<std::int64_t>(a % static_cast<std::uint64_t>(per)), per, precision) ||
+        whole != 0;
+    std::string out;
+    if (ns < 0 && nonzero) out.push_back('-');
+    detail::append_uint(out, whole, 1);
+    if (precision > 0) {
+        out.push_back('.');
+        out += frac;
+    }
+    out += u == unit::d ? "d" : u == unit::md ? "md" : "ud";
+    return out;
+}
+
+namespace detail {
+
+struct parsed_duration {
+    bool ok;
+    errc code;
+    std::int64_t ns;
+};
+
+constexpr parsed_duration parse_duration(std::string_view s) noexcept {
+    // Nanoseconds per unit as 864 x 10^e, so that everything stays inside 64 bits.
+    int e = 0;
+    if (ends_with(s, "md")) {
+        s.remove_suffix(2);
+        e = 8;
+    } else if (ends_with(s, "ud")) {
+        s.remove_suffix(2);
+        e = 5;
+    } else if (ends_with(s, "\xC2\xB5" "d")) {  // the micro sign, U+00B5, in UTF-8
+        s.remove_suffix(3);
+        e = 5;
+    } else if (ends_with(s, "d")) {
+        s.remove_suffix(1);
+        e = 11;
+    } else {
+        return {false, errc::syntax, 0};
+    }
+    const bool neg = starts_with(s, "-");
+    if (neg) s.remove_prefix(1);
+    const std::size_t n = digit_run(s);
+    std::string_view frac;
+    if (n == 0 || (n > 1 && s[0] == '0') || !optional_fraction(s.substr(n), max_precision, frac))
+        return {false, errc::syntax, 0};
+    std::uint64_t per = 864;
+    for (int k = 0; k < e; ++k) per *= 10;
+    // |ns| = whole * per + floor(frac * per / 10^len), the reference's formula split.
+    // The largest magnitude that fits: INT64_MAX, or one more for a negative value.
+    const std::uint64_t limit = static_cast<std::uint64_t>(INT64_MAX) + (neg ? 1 : 0);
+    std::uint64_t whole = 0;
+    for (char c : s.substr(0, n)) {
+        const std::uint64_t digit = static_cast<std::uint64_t>(c - '0');
+        if (whole > (limit / per - digit) / 10) return {false, errc::range, 0};
+        whole = whole * 10 + digit;
+    }
+    std::uint64_t part = small_int(frac);  // < 10^18
+    const int len = static_cast<int>(frac.size());
+    if (len <= e) {
+        for (int k = len; k < e; ++k) part *= 10;
+        part *= 864;
+    } else {
+        std::uint64_t p = 1;
+        for (int k = e; k < len; ++k) p *= 10;  // at most 10^13
+        part = part / p * 864 + part % p * 864 / p;
+    }
+    const std::uint64_t total = whole * per;  // whole <= limit / per
+    if (part > limit - total) return {false, errc::range, 0};
+    const std::uint64_t mag = total + part;
+    if (!neg) return {true, errc::syntax, static_cast<std::int64_t>(mag)};
+    // Negate without overflowing when the magnitude is 2^63.
+    return {true, errc::syntax, mag == limit ? INT64_MIN : -static_cast<std::int64_t>(mag)};
+}
+
+}  // namespace detail
+
+/// Parses a duration written in decimal days ("0.0625d"), millidays ("62.5md") or
+/// microdays ("10ud"; the UTF-8 spelling with the micro sign is accepted too) into
+/// nanoseconds, truncated toward zero. Returns nullopt on any error.
+///
+/// Parsing is strict: an optional '-', digits with no leading zeros beyond a single 0,
+/// an optional '.' with 1 to 18 digits, then the unit; no white space. A value beyond
+/// int64 nanoseconds (about 292 years, or 106751 days) is an error (errc::range).
+constexpr std::optional<std::chrono::nanoseconds> try_parse_duration(std::string_view s) noexcept {
+    const detail::parsed_duration p = detail::parse_duration(s);
+    return p.ok ? std::optional<std::chrono::nanoseconds>(std::chrono::nanoseconds(p.ns)) : std::nullopt;
+}
+
+/// As try_parse_duration, but throws error(errc::syntax) or error(errc::range).
+constexpr std::chrono::nanoseconds parse_duration(std::string_view s) {
+    const detail::parsed_duration p = detail::parse_duration(s);
+    if (!p.ok) throw error(p.code);
+    return std::chrono::nanoseconds(p.ns);
+}
+
+}  // namespace emt
+
+template <>
+struct std::hash<emt::instant> {
+    std::size_t operator()(const emt::instant& i) const noexcept {
+        const std::size_t a = std::hash<std::int64_t>{}(i.unix_day());
+        const std::size_t b = std::hash<std::int64_t>{}(i.ns_of_day());
+        return a ^ (b + 0x9e3779b97f4a7c15ULL + (a << 6) + (a >> 2));
+    }
+};
+
+#if defined(__cpp_lib_format) && __cplusplus >= 202002L
+/// std::format support. The format specification is  [.precision][form]  where form is
+///   s stamp (default)   d date   r restricted   u URL   h short ("@346.534")
+///   t time alone        c clock  m MJD
+/// and precision is the number of fraction digits (default 5; 3 for h, t and c):
+///   std::format("{}", i)      2026@346.53412
+///   std::format("{:.3}", i)   2026@346.534
+///   std::format("{:t}", i)    534emt
+///   std::format("{:.5m}", i)  mjd61384.53412
+template <>
+struct std::formatter<emt::instant, char> {
+    constexpr auto parse(std::format_parse_context& ctx) {
+        auto it = ctx.begin();
+        const auto end = ctx.end();
+        if (it != end && *it == '.') {
+            ++it;
+            int p = 0, digits = 0;
+            for (; it != end && *it >= '0' && *it <= '9'; ++it, ++digits) {
+                p = p * 10 + (*it - '0');
+                if (p > emt::max_precision) throw std::format_error("emt: precision out of range");
+            }
+            if (digits == 0) throw std::format_error("emt: missing precision");
+            precision_ = p;
+        }
+        if (it != end && *it != '}') {
+            switch (*it) {
+            case 's': form_ = emt::form::stamp; break;
+            case 'd': form_ = emt::form::date; break;
+            case 'r': form_ = emt::form::restricted; break;
+            case 'u': form_ = emt::form::url; break;
+            case 'h': form_ = emt::form::short_stamp; break;
+            case 't': form_ = emt::form::time; break;
+            case 'c': form_ = emt::form::clock; break;
+            case 'm': form_ = emt::form::mjd; break;
+            default: throw std::format_error("emt: unknown form in format specification");
+            }
+            ++it;
+        }
+        if (it != end && *it != '}') throw std::format_error("emt: invalid format specification");
+        const bool brief = form_ == emt::form::short_stamp || form_ == emt::form::time ||
+                           form_ == emt::form::clock;
+        if (precision_ < 0) precision_ = brief ? 3 : 5;
+        const int min = form_ == emt::form::time ? 3 : form_ == emt::form::clock ? 1 : 0;
+        if (precision_ < min) throw std::format_error("emt: precision too small for this form");
+        return it;
+    }
+
+    template <class FormatContext>
+    auto format(const emt::instant& i, FormatContext& ctx) const {
+        const std::string s = i.format(form_, precision_);
+        return std::copy(s.begin(), s.end(), ctx.out());
+    }
+
+private:
+    emt::form form_ = emt::form::stamp;
+    int precision_ = -1;
+};
+#endif
+
+#endif  // EMT_EMT_HPP
