@@ -7,16 +7,19 @@
  *     earthmetrictime convert 2026@346.534         EMT -> ISO 8601 UTC
  *     earthmetrictime convert 2026-12-10T12:48:57.6Z
  *     earthmetrictime explain 2026@346.534
+ *     earthmetrictime 2026@346.534                 a bare value means convert
  *
  * This tool only reads the clock. It never sets it.
  */
 import * as c from "./core.js";
 import { EMT } from "./emt.js";
+import { VERSION } from "./index.js";
 
-const FORMS = ["stamp", "date", "time", "clock", "short", "mjd", "restricted", "url", "iso"] as const;
+const FORMS = ["stamp", "date", "time", "clock", "short", "mjd", "restricted", "url", "iso", "words", "display"] as const;
 type Form = (typeof FORMS)[number];
 
-const HELP = `usage: earthmetrictime [now|convert|explain] ...
+const COMMANDS = ["now", "convert", "explain"];
+const HELP = `usage: earthmetrictime [now|convert|explain] ...  |  earthmetrictime VALUE...  |  --version
 
 Earth Metric Time: a decimal clock and calendar. Reads the clock; never sets it.
 
@@ -24,6 +27,7 @@ Earth Metric Time: a decimal clock and calendar. Reads the clock; never sets it.
         the current time (default command)
   convert [-p N] VALUE...
         EMT stamp / day count -> ISO 8601 UTC; ISO 8601 or unix:SECONDS -> EMT
+        (the default when the first argument is a value)
   explain VALUE
         break a stamp down field by field
 `;
@@ -38,6 +42,8 @@ function iso(t: EMT, precision?: number): string {
 function form(t: EMT, name: Form, precision?: number): string {
   switch (name) {
     case "date": return t.date();
+    case "words": return t.words();
+    case "display": return t.words("display");
     case "iso": return iso(t, precision);
     case "time": return precision === undefined ? t.time() : t.time(Math.max(precision, 3));
     case "clock": return precision === undefined ? t.clock() : t.clock(Math.max(precision, 1));
@@ -60,7 +66,10 @@ function read(text: string): { kind: Kind; t: EMT; digits: number | undefined } 
     const ns = c.parseUrl(text);
     const m = /\.([0-9]+)$/.exec(text);
     return { kind: "emt", t: new EMT(ns), digits: m ? m[1]!.length : 0 };
-  } catch { /* not EMT text */ }
+  } catch (e) {
+    // well-formed EMT text naming something that does not exist (2025@364): say why
+    if (/^-?[0-9]{4,}(?:@|emt|%40)[0-9]{3}(?:\.[0-9]+)?$|^(?:mjd|MJD ?)-?[0-9]/.test(text)) throw e;
+  }
   const u = /^unix:(-?)([0-9]+)(?:\.([0-9]{1,9}))?$/.exec(text);
   if (u) {
     const ns = BigInt(u[2]!) * 1_000_000_000n + BigInt((u[3] ?? "").padEnd(9, "0"));
@@ -107,9 +116,12 @@ export function explain(text: string): string {
   const lines = [text];
   lines.push(`  week-year   ${f.weekYear}  (${t.yearLength} days: ${f.longYear ? "long, has a leap week" : "short"})`);
   lines.push(`  day         ${f.day}  (days count from 0; last day is ${t.yearLength - 1})`);
-  lines.push(`  weekday     ${f.weekday} = ${t.weekdayName}  (0 = Monday)`);
-  lines.push(`  week        ${f.week}  (ISO week ${t.isoWeek})`);
-  lines.push("  quarter     " + (f.leapWeek ? "none: this is the leap week (value 4)" : String(f.quarter)));
+  lines.push(`  weekday     ${t.weekdayName}  (ISO weekday ${t.isoWeekday}; the 0-based field weekday is ${f.weekday})`);
+  lines.push(`  week        week ${t.isoWeek}  (the ISO week; the 0-based field week is ${f.week})`);
+  lines.push("  quarter     " + (f.leapWeek
+    ? "none: this is the leap week (the 0-based field quarter is 4)"
+    : `Q${t.quarterNumber}, week ${t.weekOfQuarter} of the quarter  (the 0-based field quarter is ${f.quarter})`));
+  lines.push(`  in words    ${t.words()}  ·  ${t.words("week")}`);
   lines.push(`  said        ${t.spoken()}`);
   lines.push(`  time        ${t.time(Math.max(digits || 3, 3))}  (${c.formatDuration(f.nsOfDay, "d", Math.max(digits || 5, 3))} of the UTC day elapsed)`);
   if (kind === "emt") {
@@ -140,8 +152,9 @@ interface Io {
 /** Runs the CLI; returns the exit status. */
 export function main(argv: readonly string[], io: Io = { out: (s) => console.log(s), err: (s) => console.error(s) }): number {
   const args = [...argv];
+  if (args[0] === "--version" || args[0] === "-V") { io.out(VERSION); return 0; }
   let command = "now";
-  if (args[0] && !args[0].startsWith("-")) command = args.shift()!;
+  if (args[0] && !args[0].startsWith("-")) command = COMMANDS.includes(args[0]) ? args.shift()! : "convert";
   let precision: number | undefined;
   let formName: Form | "all" = "stamp";
   let json = false;
@@ -178,7 +191,7 @@ export function main(argv: readonly string[], io: Io = { out: (s) => console.log
       const all = Object.fromEntries(FORMS.map((name) => [name, form(t, name, precision)]));
       if (json) {
         const f = t.fields;
-        io.out(JSON.stringify({ unixNs: t.unixNs.toString(), ...f, nsOfDay: f.nsOfDay.toString(), ...all }));
+        io.out(JSON.stringify({ unixNs: t.unixNs.toString(), ...f, nsOfDay: f.nsOfDay.toString(), ...t.labels, ...all }));
       } else if (formName === "all") {
         for (const [name, text] of Object.entries(all)) io.out(name.padEnd(11) + text);
       } else {
