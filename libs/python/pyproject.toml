@@ -11,6 +11,7 @@ requires-python = ">=3.9"
 license = "MIT OR Apache-2.0"
 license-files = ["LICENSE-MIT", "LICENSE-APACHE"]
 authors = [{ name = "Earth Metric Time contributors" }]
+# TODO(owner): to show a contact on PyPI, add maintainers = [{ name = "...", email = "..." }]
 keywords = ["time", "calendar", "decimal time", "metric time", "iso week", "mjd"]
 classifiers = [
     "Development Status :: 3 - Alpha",
