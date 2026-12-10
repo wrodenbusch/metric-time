@@ -4,14 +4,18 @@ Earth Metric Time writes any instant as plain decimal numbers that read the same
 Earth: `2026@346.534` is week-year 2026, day 346, 53.4 % of the UTC day elapsed. This package is pure
 Dart with no dependencies, so it runs unchanged on the VM, in Flutter and on the web; it converts
 `DateTime` to and from EMT and formats and strictly parses every written form of the
-[specification](../../SPEC.md).
+[specification](https://github.com/wrodenbusch/metric-time/blob/main/SPEC.md)
+(also at <https://earthmetrictime.com>).
 
 ## Install
 
-```yaml
-dependencies:
-  earthmetrictime: ^0.1.0     # not yet published; until then use  path: .../libs/dart
+Not yet published on pub.dev. Once it is, this will work:
+
+```sh
+dart pub add earthmetrictime        # or: flutter pub add earthmetrictime
 ```
+
+which adds `earthmetrictime: ^0.1.0` under `dependencies` in `pubspec.yaml`.
 
 ## Example
 
@@ -20,7 +24,8 @@ import 'package:earthmetrictime/earthmetrictime.dart';
 
 final t = EmtInstant.parse('2026@346.534');           // strict; throws EmtFormatException
 print('$t  ${t.stamp(3)}  ${t.time()}');              // 2026@346.53400  2026@346.534  534emt
-print('${t.weekYear} ${t.day} ${t.weekday}');         // 2026 346 3   (0 = Monday)
+print(t.words(EmtWordsStyle.display));                // Thursday · week 50 · Q4
+print(t.words());                                     // the 11th Thursday of Q4 2026
 print(t.toDateTime());                                // 2026-12-10 12:48:57.600Z
 print(EmtInstant.fromDateTime(DateTime.now()));       // or EmtInstant.now()
 ```
@@ -32,19 +37,44 @@ The same code is in [`example/example.dart`](example/example.dart), which is run
 The year of an EMT date is the ISO 8601 week-numbering year. It differs from the Gregorian year on a
 few days around most New Years: **1 January 2027 is `2026@368`**. There is deliberately nothing called
 `year` in this package — use `weekYear`, and convert to and from other calendars through the instant
-(`fromDateTime` / `toDateTime`), never by copying the year number. Days, weeks, weekdays (`0` =
-Monday, unlike `DateTime.weekday`) and quarters all count from 0.
+(`fromDateTime` / `toDateTime`), never by copying the year number.
+
+## Day numbers count from 0; week and quarter labels from 1
+
+A day number is a measurement (days elapsed), so `day` counts from 0. For arithmetic, `week`,
+`weekday` (`0` = Monday) and `quarter` also count from 0. For display use the labels, which count
+from 1 like every calendar's: `isoWeek` (1–53, the ISO 8601 week), `isoWeekday` (1 = Monday, as in
+`DateTime.weekday`), `quarterNumber` (1–4) and `weekOfQuarter` (1–13). The leap week (days 364–370)
+belongs to no quarter, so those two are `null` there. `2026@346` displays as
+`Thursday · week 50 · Q4`.
+
+## Dates in words and recurrences
+
+| Style (`EmtWordsStyle`) | `2026@346` | In the leap week (`2026@368`) |
+|---|---|---|
+| `day` | `2026 day 346` | `2026 day 368` |
+| `quarter` (default) | `the 11th Thursday of Q4 2026` | `leap Friday 2026` |
+| `season` | `the 11th Thursday of Fall 2026` | `leap Friday 2026` |
+| `year` | `the 50th Thursday of 2026` | `the 53rd Friday of 2026` |
+| `week` | `Thursday of week 50, 2026` | `Friday of week 53, 2026` |
+| `display` | `Thursday · week 50 · Q4` | `Friday · leap week` |
+
+`EmtInstant.parseWords` / `emtParseWords` read every style but `display` back, strictly (exact
+casing and spacing, the right ordinal suffix; "Autumn" is accepted for "Fall"). Recurrences:
+`emtNthWeekdayOfQuarter(2026, 4, -1, 5)` is the day number of the last Friday of Q4,
+`emtNthWeekdayOfYear(2026, 50, 4)` the 50th Thursday, and `t.nextQuarterly(3, 1)` the start of the
+next "third Monday of the quarter" after `t`. English only in this version.
 
 ## Adapters
 
 | Dart type | From EMT | To EMT | Notes |
 |---|---|---|---|
 | `DateTime` | `t.toDateTime()` (UTC) | `EmtInstant.fromDateTime(dt)`, `EmtInstant.now()` | To EMT is exact. From EMT truncates to DateTime's resolution: microseconds on the VM, milliseconds on the web. Local or UTC makes no difference. |
-| `Duration` | — | `t.add(duration)`, `durationToNanoseconds(d)` | Exact (microseconds). |
+| `Duration` | — | `t.add(duration)`, `emtDurationToNanoseconds(d)` | One way only: Duration to nanoseconds, exact. |
 | `BigInt` Unix nanoseconds | `t.unixNanoseconds` | `EmtInstant.fromUnixNanoseconds(ns)` | The exact form on every platform. |
-| `BigInt` nanosecond durations | `a.difference(b)` | `t.addNanoseconds(ns)` | `formatDuration` writes `62.5md`, `parseDuration` reads it. |
-| JSON (`dart:convert`) | `jsonEncode(t)` via `toJson()` | `EmtInstant.parse(string)` | The 18-digit stamp, which round-trips exactly. |
-| `String` | `toString()`, `stamp(p)`, `date()`, `restricted(p)`, `url(p)`, `short(p)`, `time(p)`, `clock(p)`, `mjd(p)`, `spoken()` | `parse`, `tryParse`, `parseUrl`, `parseTime` | Fractions are truncated, never rounded; 0–18 digits. |
+| `BigInt` nanosecond durations | `a.difference(b)` | `t.addNanoseconds(ns)` | `emtFormatDuration` writes `62.5md`, `emtParseDuration` reads it. |
+| JSON (`dart:convert`) | `jsonEncode(t)` via `toJson()` | `EmtInstant.fromJson(string)` | The 18-digit stamp, which round-trips exactly. |
+| `String` | `toString()`, `stamp(p)`, `date()`, `restricted(p)`, `url(p)`, `short(p)`, `time(p)`, `clock(p)`, `mjd(p)`, `spoken()`, `words(style)` | `parse`, `tryParse`, `parseUrl`, `parseWords`, `emtParseTime` | Fractions are truncated, never rounded; 0–18 digits. |
 | `Comparable`, `==`, `hashCode` | yes | — | Sorts; works in sets and as a map key. |
 
 ## Integers on the web
@@ -63,8 +93,19 @@ With 14 or more fraction digits a stamp carries the instant exactly: `EmtInstant
 ## A stamp is not an e-mail address
 
 `2026@346.534` has the shape of `user@host`, and `Uri.parse('http://2026@046.534/')` reads it as a
-user and a host. Check `isStamp(s)` before classifying text as an address, host or mention, never
+user and a host. Check `emtIsStamp(s)` before classifying text as an address, host or mention, never
 auto-link a stamp, and in URLs use `t.url(3)` (`2026%40346.534`) in the path or query — never directly
 after `//`. Where `@` is forbidden use `t.restricted(3)` (`2026emt346.534`) and nothing else.
+
+Every top-level name starts with `emt` or `Emt`, so importing the package does not clash with
+names in your application.
+
+`dart pub global activate earthmetrictime` installs a small `emt` command (`emt now`,
+`emt words 2026@346`, `emt unwords "Thursday of week 50, 2026"`, `emt parse …`); `emt` alone prints
+its usage.
+
+## Licence
+
+MIT OR Apache-2.0, at your option; see [LICENSE](LICENSE).
 
 See [STATUS.md](STATUS.md) for exactly what has been tested.
