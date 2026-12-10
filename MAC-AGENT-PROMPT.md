@@ -37,7 +37,11 @@ any real iPhone or Apple Watch paired to it, fix what is clearly broken, and rep
 
 ## What to test
 
-**A. Swift library** — `cd libs/swift && swift test`. Expect all tests passing; it loads `vectors/vectors.json`.
+**A. Swift library and the apps' shared code** — `cd libs/swift && swift test` (expect 54 tests, 0 failures;
+it loads `vectors/vectors.json`), then `cd apps/apple/EMTKit && swift test` (expect 39 tests, 0 failures).
+Also check by eye that the apps show weeks and quarters counted from 1 ("Thursday · week 50 · Q4") and the
+date in words underneath ("the 11th Thursday of Q4 2026"); the screenshots in `apps/apple/screenshots/` are
+older and still show 0-based labels — replace them with fresh ones from this Mac.
 
 **B. Apple apps** (follow `apps/apple/BUILD-ON-MAC.md`): generate the project with XcodeGen, build and run
 on the iPhone and Apple Watch simulators, and the Mac menu-bar app natively. Then, beyond what CI could do:
