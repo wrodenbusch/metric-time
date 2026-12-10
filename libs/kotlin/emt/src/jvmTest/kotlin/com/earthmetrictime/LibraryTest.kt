@@ -115,6 +115,19 @@ class LibraryTest {
     }
 
     @Test
+    fun spanToNanosReachesLongMinValue() {
+        // Regression: a negative span of magnitude 2^63 is Long.MIN_VALUE, not null.
+        assertEquals(Long.MIN_VALUE, EmtDuration.parse("-106751.99116730064592592d").toNanosOrNull())
+        assertEquals(Long.MIN_VALUE, EmtDuration.parse("-106751.99116730064592592d").toNanos())
+        assertEquals(Long.MIN_VALUE, EmtSpan.ofNanos(Long.MIN_VALUE).toNanosOrNull())
+        assertEquals(Long.MAX_VALUE, EmtSpan.ofNanos(Long.MAX_VALUE).toNanosOrNull())
+        assertEquals(Long.MIN_VALUE + 1, EmtSpan.ofNanos(Long.MIN_VALUE + 1).toNanosOrNull())
+        assertNull(EmtDuration.parse("106751.99116730064592592d").toNanosOrNull())
+        assertNull(EmtSpan.of(true, 106751L, 86_400_000_000_000L - 1).toNanosOrNull())
+        assertNull(EmtSpan.of(true, 106752L, 0L).toNanosOrNull())
+    }
+
+    @Test
     fun limitsAndErrors() {
         assertFailsWith<EmtRangeException> { t.formatTime(2) }
         assertFailsWith<EmtRangeException> { t.formatClock(0) }

@@ -85,8 +85,13 @@ public class EmtSpan private constructor(
     public fun toNanosOrNull(): Long? {
         if (days > Long.MAX_VALUE / NS_PER_DAY) return null
         val base = days * NS_PER_DAY
+        // A negative magnitude may reach 2^63 (Long.MIN_VALUE), one more than the positive limit.
+        if (isNegative) {
+            if (nanosOfDay - 1 > Long.MAX_VALUE - base) return null
+            return -base - nanosOfDay
+        }
         if (nanosOfDay > Long.MAX_VALUE - base) return null
-        return if (isNegative) -(base + nanosOfDay) else base + nanosOfDay
+        return base + nanosOfDay
     }
 
     /** Signed nanoseconds. Throws [EmtRangeException] beyond the 64-bit span. */
