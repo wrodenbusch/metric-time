@@ -118,8 +118,9 @@ namespace EarthMetricTime.Tests
             Assert.Throws<OverflowException>(() => EmtDuration.FromNanoseconds(MaxTimeSpanNs + 100).ToTimeSpan());
             Assert.Equal(TimeSpan.MaxValue, EmtDuration.FromNanoseconds(MaxTimeSpanNs + 99).ToTimeSpan());
 
-            // an integer part of any length is exact
-            Assert.Equal(BigInteger.Parse("1" + new string('0', 40)) * 86_400_000_000_000, EmtDuration.ParseNanoseconds("1" + new string('0', 40) + "d"));
+            // an integer part up to the library limit (30 digits) is exact; longer is rejected (review should-fix 3)
+            Assert.Equal(BigInteger.Parse("1" + new string('0', 29)) * 86_400_000_000_000, EmtDuration.ParseNanoseconds("1" + new string('0', 29) + "d"));
+            Assert.False(EmtDuration.TryParse("1" + new string('0', 40) + "d", out _));
         }
 
         private static readonly (string Key, EmtDurationUnit Unit, int Precision)[] RoundtripForms =
