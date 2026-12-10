@@ -183,9 +183,7 @@ class _Cal:
         wy = self.week_year
         tail = self._day_frac_parts(sep, precision)
         if wy.size and (wy.min() < 0 or wy.max() > 9999):  # variable-width years: slower path
-            ys = np.char.zfill(np.abs(wy).astype("U"), 4)
-            ys = np.char.add(np.where(wy < 0, "-", ""), ys)
-            return np.char.add(ys, _assemble(wy.shape, tail))
+            return np.char.add(_year_text(wy), _assemble(wy.shape, tail))
         return _assemble(wy.shape, [("", wy, 4)] + tail)
 
     def _day_frac_parts(self, lead: str, precision: int) -> Any:
@@ -224,6 +222,20 @@ class _Cal:
             f = np.where(neg & (f != 0), 10**precision - f, f)
             out = np.char.add(out, _assemble(f.shape, [(".", f, precision)]))
         return out
+
+
+def _year_text(wy: Any) -> Any:
+    """'-0044', '2026', '12000': four digits at least, a minus sign for negative years."""
+    a = np.abs(wy)
+    widest = max(4, len(str(int(a.max()))))
+    out = np.empty(wy.shape, dtype=f"U{widest}")
+    for k in range(4, widest + 1):
+        sel = a < 10**k
+        if k > 4:
+            sel &= a >= 10 ** (k - 1)
+        if sel.any():
+            out[sel] = _assemble((int(sel.sum()),), [("", a[sel], k)])
+    return np.char.add(np.where(wy < 0, "-", ""), out)
 
 
 def _assemble(shape: Tuple[int, ...], parts: Any) -> Any:

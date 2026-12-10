@@ -1,0 +1,454 @@
+/**
+ * Integer core of Earth Metric Time: a port of `reference/emt_ref.py`.
+ *
+ * Instants are `bigint` nanoseconds since the Unix epoch (POSIX time: every day is exactly
+ * 86 400 s). All divisions are floor divisions; all fractions are truncated, never rounded.
+ * Calendar numbers (week-year, day, weekday ...) are small and are plain `number`s.
+ */
+
+export const NS_PER_DAY = 86_400_000_000_000n;
+export const NS_PER_MILLIDAY = 86_400_000_000n;
+export const NS_PER_MICRODAY = 86_400_000n;
+export const MS_PER_DAY = 86_400_000;
+/** MJD of 1970-01-01. */
+export const MJD_UNIX_EPOCH = 40_587;
+export const MAX_FRACTION_DIGITS = 18;
+export const SPEC_VERSION = "1.0-draft";
+export const WEEKDAY_NAMES = [
+  "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+] as const;
+
+/** Day numbers beyond this (about 96 billion years either side of 1970) are refused. */
+const MAX_UNIX_DAY = 2 ** 45;
+
+/** A string is not a valid Earth Metric Time form (parsing is strict). */
+export class EMTParseError extends RangeError {
+  constructor(message: string) {
+    super(message);
+    this.name = "EMTParseError";
+  }
+}
+
+/** The calendar part of an instant. Days, weeks, weekdays and quarters count from 0. */
+export interface CalendarFields {
+  /** ISO 8601 week-numbering year. NOT the Gregorian year. */
+  readonly weekYear: number;
+  /** 0-363, or 0-370 in a long year. */
+  readonly day: number;
+  /** 0 = Monday ... 6 = Sunday. */
+  readonly weekday: number;
+  /** `floor(day / 7)`. */
+  readonly week: number;
+  /** `floor(day / 91)`; the value 4 means the leap week. */
+  readonly quarter: number;
+  /** `day >= 364`. */
+  readonly leapWeek: boolean;
+  /** The week-year has 371 days. */
+  readonly longYear: boolean;
+  /** Modified Julian Day number. */
+  readonly mjdDay: number;
+}
+
+/** Every field of an instant (SPEC section 5.1). */
+export interface Fields extends CalendarFields {
+  /** Nanoseconds since 00:00 UTC, `0n <= nsOfDay < 86_400_000_000_000n`. */
+  readonly nsOfDay: bigint;
+}
+
+// ---------- floor division ----------
+
+/** Floor division for bigint (`/` truncates toward zero). */
+export function floorDiv(a: bigint, b: bigint): bigint {
+  const q = a / b;
+  return a % b !== 0n && (a < 0n) !== (b < 0n) ? q - 1n : q;
+}
+
+/** Floor modulo for bigint: the result has the sign of `b`. */
+export function floorMod(a: bigint, b: bigint): bigint {
+  const r = a % b;
+  return r !== 0n && (r < 0n) !== (b < 0n) ? r + b : r;
+}
+
+/** Floor division of safe integers held in doubles (exact below 2**53). */
+const fdiv = (a: number, b: number): number => Math.floor(a / b);
+const fmod = (a: number, b: number): number => a - Math.floor(a / b) * b;
+
+function int(value: number, what: string): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
+    throw new TypeError(`${what} must be an integer, got ${String(value)}`);
+  }
+  return value;
+}
+
+// ---------- calendar arithmetic on day numbers (all divisions are FLOOR divisions) ----------
+
+/** Days since 1970-01-01 of a proleptic Gregorian date. */
+export function daysFromCivil(y: number, m: number, d: number): number {
+  y -= m <= 2 ? 1 : 0;
+  const era = fdiv(y, 400);
+  const yoe = y - era * 400;
+  const doy = fdiv(153 * (m + (m > 2 ? -3 : 9)) + 2, 5) + d - 1;
+  const doe = yoe * 365 + fdiv(yoe, 4) - fdiv(yoe, 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+
+/** Proleptic Gregorian [y, m, d] of a day counted from 1970-01-01. */
+export function civilFromDays(unixDay: number): [number, number, number] {
+  const z = unixDay + 719468;
+  const era = fdiv(z, 146097);
+  const doe = z - era * 146097;
+  const yoe = fdiv(doe - fdiv(doe, 1460) + fdiv(doe, 36524) - fdiv(doe, 146096), 365);
+  const doy = doe - (365 * yoe + fdiv(yoe, 4) - fdiv(yoe, 100));
+  const mp = fdiv(5 * doy + 2, 153);
+  const d = doy - fdiv(153 * mp + 2, 5) + 1;
+  const m = mp + (mp < 10 ? 3 : -9);
+  return [yoe + era * 400 + (m <= 2 ? 1 : 0), m, d];
+}
+
+/** 0 = Monday ... 6 = Sunday; 1970-01-01 was a Thursday. */
+export function weekdayOfUnixDay(unixDay: number): number {
+  return fmod(unixDay + 3, 7);
+}
+
+/** Unix day of day 0 of a week-year: the Monday of the week containing 4 January. */
+export function yearStart(weekYear: number): number {
+  const jan4 = daysFromCivil(int(weekYear, "weekYear"), 1, 4);
+  return jan4 - weekdayOfUnixDay(jan4);
+}
+
+/** 364 or 371. */
+export function yearLength(weekYear: number): number {
+  return yearStart(weekYear + 1) - yearStart(weekYear);
+}
+
+export function isLongYear(weekYear: number): boolean {
+  return yearLength(weekYear) === 371;
+}
+
+/** The calendar fields of a whole day number (days since 1970-01-01). */
+export function calendarOfUnixDay(unixDay: number): CalendarFields {
+  if (!Number.isSafeInteger(unixDay) || Math.abs(unixDay) > MAX_UNIX_DAY) {
+    throw new RangeError("instant is outside the supported range");
+  }
+  const weekday = fmod(unixDay + 3, 7);
+  const weekYear = civilFromDays(unixDay - weekday + 3)[0]; // the year of this week's Thursday
+  const start = yearStart(weekYear);
+  const day = unixDay - start;
+  return {
+    weekYear,
+    day,
+    weekday,
+    week: fdiv(day, 7),
+    quarter: fdiv(day, 91),
+    leapWeek: day >= 364,
+    longYear: yearStart(weekYear + 1) - start === 371,
+    mjdDay: unixDay + MJD_UNIX_EPOCH,
+  };
+}
+
+function ns(value: bigint, what = "unixNs"): bigint {
+  if (typeof value !== "bigint") {
+    throw new TypeError(`${what} must be a bigint (EMT never takes binary floating point)`);
+  }
+  return value;
+}
+
+/** Split an instant into [unixDay, nsOfDay]. */
+export function splitUnixNs(unixNs: bigint): [number, bigint] {
+  const day = floorDiv(ns(unixNs), NS_PER_DAY);
+  if (day > BigInt(MAX_UNIX_DAY) || day < -BigInt(MAX_UNIX_DAY)) {
+    throw new RangeError("instant is outside the supported range");
+  }
+  return [Number(day), unixNs - day * NS_PER_DAY];
+}
+
+/** Every field of the instant `unixNs` (bigint nanoseconds since the Unix epoch). */
+export function fromUnixNs(unixNs: bigint): Fields {
+  const [unixDay, nsOfDay] = splitUnixNs(unixNs);
+  return { ...calendarOfUnixDay(unixDay), nsOfDay };
+}
+
+/** Fields -> bigint nanoseconds since the Unix epoch. The day must exist in that week-year. */
+export function toUnixNs(weekYear: number, day: number, nsOfDay: bigint = 0n): bigint {
+  int(weekYear, "weekYear");
+  int(day, "day");
+  ns(nsOfDay, "nsOfDay");
+  if (Math.abs(weekYear) > 1e11) throw new RangeError("week-year is outside the supported range");
+  if (!(day >= 0 && day < yearLength(weekYear))) {
+    throw new RangeError(`day ${day} out of range for week-year ${weekYear}`);
+  }
+  if (!(nsOfDay >= 0n && nsOfDay < NS_PER_DAY)) throw new RangeError("time of day out of range");
+  return BigInt(yearStart(weekYear) + day) * NS_PER_DAY + nsOfDay;
+}
+
+export type YearOverflow = "clamp" | "raise";
+
+/**
+ * Same day number `n` week-years on. A leap-week day (364-370) landing in a short year clamps
+ * to day 363, or throws a `RangeError` with `overflow: "raise"`.
+ */
+export function plusYears(
+  weekYear: number, day: number, n: number, overflow: YearOverflow = "clamp",
+): { weekYear: number; day: number; clamped: boolean } {
+  if (overflow !== "clamp" && overflow !== "raise") {
+    throw new RangeError("overflow must be 'clamp' or 'raise'");
+  }
+  const y = int(weekYear, "weekYear") + int(n, "n");
+  if (int(day, "day") >= yearLength(y)) {
+    if (overflow !== "clamp") throw new RangeError(`day ${day} does not exist in week-year ${y}`);
+    return { weekYear: y, day: 363, clamped: true };
+  }
+  return { weekYear: y, day, clamped: false };
+}
+
+// ---------- formatting (fractions are TRUNCATED, never rounded) ----------
+
+export function checkPrecision(precision: number, lowest = 0): number {
+  if (typeof precision !== "number" || !Number.isInteger(precision)) {
+    throw new TypeError("precision must be an integer");
+  }
+  if (precision < lowest || precision > MAX_FRACTION_DIGITS) {
+    throw new RangeError(`precision must be between ${lowest} and ${MAX_FRACTION_DIGITS}`);
+  }
+  return precision;
+}
+
+const POW10: bigint[] = Array.from({ length: 19 }, (_, i) => 10n ** BigInt(i));
+
+/** The first `precision` decimals of the day fraction, truncated. */
+export function fracDigits(nsOfDay: bigint, precision: number): string {
+  if (precision === 0) return "";
+  return ((nsOfDay * POW10[precision]!) / NS_PER_DAY).toString().padStart(precision, "0");
+}
+
+export function formatWeekYear(y: number): string {
+  return (y < 0 ? "-" : "") + String(Math.abs(y)).padStart(4, "0");
+}
+
+const pad3 = (n: number): string => String(n).padStart(3, "0");
+
+function stampWith(unixNs: bigint, precision: number, sep: string): string {
+  checkPrecision(precision);
+  const [unixDay, nsOfDay] = splitUnixNs(unixNs);
+  const c = calendarOfUnixDay(unixDay);
+  const s = formatWeekYear(c.weekYear) + sep + pad3(c.day);
+  return precision ? s + "." + fracDigits(nsOfDay, precision) : s;
+}
+
+/** `'2026@346.53412'`. Precision 0 gives the date alone, `'2026@346'`. */
+export function formatStamp(unixNs: bigint, precision = 5): string {
+  return stampWith(unixNs, precision, "@");
+}
+
+/** `'2026@346'`: a whole day. */
+export function formatDate(unixNs: bigint): string {
+  return stampWith(unixNs, 0, "@");
+}
+
+/** `'2026emt346.53412'`: the one fallback for identifiers that forbid `@`. */
+export function formatRestricted(unixNs: bigint, precision = 5): string {
+  return stampWith(unixNs, precision, "emt");
+}
+
+/** `'2026%40346.53412'`: for use inside a URL path or query. */
+export function formatUrl(unixNs: bigint, precision = 5): string {
+  return stampWith(unixNs, precision, "%40");
+}
+
+/** `'@346.534'`: DISPLAY ONLY (year implied). Never stored, never parsed. */
+export function formatShort(unixNs: bigint, precision = 3): string {
+  checkPrecision(precision);
+  const [unixDay, nsOfDay] = splitUnixNs(unixNs);
+  const s = "@" + pad3(calendarOfUnixDay(unixDay).day);
+  return precision ? s + "." + fracDigits(nsOfDay, precision) : s;
+}
+
+/** `'534emt'` or `'534.12emt'`: millidays, then decimals of a milliday. precision >= 3. */
+export function formatTime(unixNs: bigint, precision = 3): string {
+  if (Number.isInteger(precision) && precision < 3) {
+    throw new RangeError("a time alone has at least three digits");
+  }
+  checkPrecision(precision, 3);
+  const d = fracDigits(floorMod(ns(unixNs), NS_PER_DAY), precision);
+  return d.slice(0, 3) + (precision > 3 ? "." + d.slice(3) : "") + "emt";
+}
+
+/** `'.534'`: clock faces only. Never stored or exchanged. */
+export function formatClock(unixNs: bigint, precision = 3): string {
+  checkPrecision(precision, 1);
+  return "." + fracDigits(floorMod(ns(unixNs), NS_PER_DAY), precision);
+}
+
+/** `'mjd61384.53412'`: the Modified Julian Date, truncated toward minus infinity. */
+export function formatMjd(unixNs: bigint, precision = 5): string {
+  checkPrecision(precision);
+  const scale = POW10[precision]!;
+  let units = floorDiv((ns(unixNs) + BigInt(MJD_UNIX_EPOCH) * NS_PER_DAY) * scale, NS_PER_DAY);
+  const sign = units < 0n ? "-" : "";
+  if (units < 0n) units = -units;
+  const whole = units / scale;
+  const frac = units % scale;
+  return `mjd${sign}${whole}` + (precision ? "." + frac.toString().padStart(precision, "0") : "");
+}
+
+// ---------- parsing (strict) ----------
+
+const STAMP = /^(-?)([0-9]{4,})(@|emt)([0-9]{3})(?:\.([0-9]{1,18}))?$/;
+const MJD = /^(?:mjd|MJD ?)(-?)([0-9]+)(?:\.([0-9]{1,18}))?$/;
+const TIME = /^([0-9]{3})(?:\.([0-9]{1,15}))?(?:emt| EMT)$/;
+const STAMP_SHAPE = /^-?[0-9]{4,}@[0-9]{3}(?:\.[0-9]{1,18})?$/;
+
+function fracToNs(digits: string | undefined): bigint {
+  return digits ? (BigInt(digits) * NS_PER_DAY) / POW10[digits.length]! : 0n;
+}
+
+/**
+ * Stamp (`'2026@346.534'`), restricted form (`'2026emt346.534'`) or day count
+ * (`'mjd61384.534'`, `'MJD 61384.534'`) -> Unix ns of the START of the named interval.
+ * Strict: the whole string must match. Throws {@link EMTParseError}.
+ */
+export function parse(s: string): bigint {
+  if (typeof s !== "string") throw new TypeError("parse() needs a string");
+  let m = STAMP.exec(s);
+  if (m) {
+    const sign = m[1]!, y = m[2]!, d = m[4]!, f = m[5];
+    if ((y.length > 4 && y[0] === "0") || (sign && /^0+$/.test(y))) {
+      throw new EMTParseError(`non-canonical year: ${JSON.stringify(s)}`);
+    }
+    if (y.length > 11) throw new EMTParseError(`year outside the supported range: ${JSON.stringify(s)}`);
+    const weekYear = sign ? -Number(y) : Number(y);
+    const day = Number(d);
+    if (day >= yearLength(weekYear)) {
+      throw new EMTParseError(`day ${day} out of range for week-year ${weekYear}: ${JSON.stringify(s)}`);
+    }
+    return BigInt(yearStart(weekYear) + day) * NS_PER_DAY + fracToNs(f);
+  }
+  m = MJD.exec(s);
+  if (m) {
+    const sign = m[1]!, n = m[2]!, f = m[3] ?? "";
+    if (n.length > 1 && n[0] === "0") {
+      throw new EMTParseError(`non-canonical day count: ${JSON.stringify(s)}`);
+    }
+    let units = BigInt(n + f);
+    if (sign) {
+      if (units === 0n) throw new EMTParseError(`negative zero: ${JSON.stringify(s)}`);
+      units = -units;
+    }
+    return floorDiv(units * NS_PER_DAY, POW10[f.length]!) - BigInt(MJD_UNIX_EPOCH) * NS_PER_DAY;
+  }
+  throw new EMTParseError(`not an Earth Metric Time string: ${JSON.stringify(s)}`);
+}
+
+/** Like {@link parse}, but also accepts the `%40` spelling of `@`. */
+export function parseUrl(s: string): bigint {
+  if (typeof s !== "string") throw new TypeError("parseUrl() needs a string");
+  return parse(s.replace("%40", "@"));
+}
+
+/** `'534emt'`, `'534.12emt'`, `'534 EMT'` -> ns of day (a time alone is not an instant). */
+export function parseTime(s: string): bigint {
+  if (typeof s !== "string") throw new TypeError("parseTime() needs a string");
+  const m = TIME.exec(s);
+  if (!m) throw new EMTParseError(`not an Earth Metric Time time of day: ${JSON.stringify(s)}`);
+  return fracToNs(m[1]! + (m[2] ?? ""));
+}
+
+/**
+ * True if `s` is a valid EMT stamp such as `'2026@346.534'`.
+ *
+ * Use it as a guard BEFORE e-mail, `user@host` or @-mention detection (SPEC section 4):
+ * a stamp has the shape of an e-mail address and naive validators accept it.
+ */
+export function isStamp(s: unknown): s is string {
+  if (typeof s !== "string" || !STAMP_SHAPE.test(s)) return false;
+  try {
+    parse(s);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// ---------- durations ----------
+
+export type DurationUnit = "d" | "md" | "ud" | "µd";
+const UNITS: Record<string, bigint> = { d: 1n, md: 1000n, ud: 1_000_000n, "µd": 1_000_000n };
+
+/**
+ * Decimal days (`'0.062d'`), millidays (`'62.500md'`) or microdays (`'ud'`).
+ * Truncated toward zero.
+ */
+export function formatDuration(durationNs: bigint, unit: DurationUnit = "d", precision = 3): string {
+  checkPrecision(precision);
+  const perDay = UNITS[unit];
+  if (perDay === undefined || !Object.prototype.hasOwnProperty.call(UNITS, unit)) {
+    throw new RangeError("unit must be 'd', 'md' or 'ud'");
+  }
+  const scale = POW10[precision]!;
+  const abs = ns(durationNs, "durationNs") < 0n ? -durationNs : durationNs;
+  const units = (abs * perDay * scale) / NS_PER_DAY;
+  const sign = durationNs < 0n && units !== 0n ? "-" : "";
+  return `${sign}${units / scale}` +
+    (precision ? "." + (units % scale).toString().padStart(precision, "0") : "") +
+    (unit === "µd" ? "ud" : unit);
+}
+
+// ---------- ISO 8601 UTC text (exact to the nanosecond, any year) ----------
+
+const ISO = new RegExp(
+  "^([+-]?)([0-9]{4,})-([0-9]{2})-([0-9]{2})" +
+  "(?:[Tt ]([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:[.,]([0-9]{1,9}))?)?" +
+  "(Z|z|[+-][0-9]{2}(?::?[0-9]{2})?)?)?$",
+);
+
+/**
+ * ISO 8601 / RFC 3339 date or date-time -> Unix ns, exactly (up to 9 fraction digits).
+ * A missing offset means UTC; a date alone means 00:00 UTC. Leap seconds (`:60`) are not
+ * representable in EMT and are rejected.
+ */
+export function parseIso(s: string): bigint {
+  const m = typeof s === "string" ? ISO.exec(s) : null;
+  if (!m || m[2]!.length > 11) throw new RangeError(`not an ISO 8601 date-time: ${JSON.stringify(s)}`);
+  const y = m[1] === "-" ? -Number(m[2]) : Number(m[2]);
+  const mon = Number(m[3]), d = Number(m[4]);
+  if (m[1] === "-" && y === 0) throw new RangeError(`not an ISO 8601 date-time: ${JSON.stringify(s)}`);
+  const days = mon >= 1 && mon <= 12 ? daysFromCivil(y, mon, d) : 0;
+  const back = civilFromDays(days);
+  if (mon < 1 || mon > 12 || back[0] !== y || back[1] !== mon || back[2] !== d) {
+    throw new RangeError(`no such calendar date: ${JSON.stringify(s)}`);
+  }
+  const h = Number(m[5] ?? 0), min = Number(m[6] ?? 0), sec = Number(m[7] ?? 0);
+  if (h > 23 || min > 59 || sec > 59) {
+    throw new RangeError(
+      `time of day out of range (leap seconds are not representable): ${JSON.stringify(s)}`);
+  }
+  let out = BigInt(days) * NS_PER_DAY + BigInt((h * 60 + min) * 60 + sec) * 1_000_000_000n +
+    (m[8] ? BigInt(m[8].padEnd(9, "0")) : 0n);
+  const off = m[9];
+  if (off && off !== "Z" && off !== "z") {
+    const digits = off.slice(1).replace(":", "");
+    const oh = Number(digits.slice(0, 2)), om = Number(digits.slice(2) || 0);
+    if (oh > 23 || om > 59) throw new RangeError(`offset out of range: ${JSON.stringify(s)}`);
+    const offsetNs = BigInt((oh * 60 + om) * 60) * 1_000_000_000n;
+    out -= off[0] === "+" ? offsetNs : -offsetNs;
+  }
+  return out;
+}
+
+/**
+ * Unix ns -> `'2026-12-10T12:48:57.600000000Z'` (proleptic Gregorian, UTC, truncated).
+ * `precision` is the number of fraction-of-second digits, 0-9. Years beyond 9999 are written
+ * with a leading `+`.
+ */
+export function formatIso(unixNs: bigint, precision = 9): string {
+  if (!Number.isInteger(precision)) throw new TypeError("precision must be an integer");
+  if (precision < 0 || precision > 9) throw new RangeError("precision must be between 0 and 9");
+  const [unixDay, rem] = splitUnixNs(unixNs);
+  const [y, m, d] = civilFromDays(unixDay);
+  const secs = Number(rem / 1_000_000_000n);
+  const sub = (rem % 1_000_000_000n).toString().padStart(9, "0");
+  const p2 = (n: number): string => String(n).padStart(2, "0");
+  const ys = (y < 0 ? "-" : y > 9999 ? "+" : "") + String(Math.abs(y)).padStart(4, "0");
+  return `${ys}-${p2(m)}-${p2(d)}T${p2(fdiv(secs, 3600))}:${p2(fdiv(secs, 60) % 60)}:${p2(secs % 60)}` +
+    (precision ? "." + sub.slice(0, precision) : "") + "Z";
+}
