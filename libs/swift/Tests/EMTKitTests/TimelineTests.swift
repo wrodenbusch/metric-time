@@ -90,6 +90,25 @@ final class TimelineTests: XCTestCase {
         XCTAssertEqual(checked, 140)
     }
 
+    /// The calm plan stays inside Apple's stated guidance: entries at least about 5 minutes apart.
+    func testCalmPlanKeepsEntriesAtLeastFiveMinutesApart() throws {
+        for stamp in ["2026@346.53412", "2026@346.999", "2026@370.9995", "2026@346"] {
+            let plan = EMTWidgetTimelinePlanner.calm.plan(now: try now(stamp))
+            XCTAssertEqual(plan.entries.filter { $0.reading.fractionDigits == 3 }.count, 0, stamp)
+            XCTAssertEqual(plan.entries.filter { $0.reading.fractionDigits == 2 && !$0.isExpired }.count, 100, stamp)
+            XCTAssertLessThan(plan.entries.count, 135, stamp)
+            for (a, b) in zip(plan.entries, plan.entries.dropFirst()) {
+                XCTAssertGreaterThanOrEqual(b.date.timeIntervalSince(a.date), 863.9, stamp)
+            }
+            XCTAssertEqual(plan.reloadAfter.timeIntervalSince(plan.entries[0].date), 43_200, accuracy: 0.001, stamp)
+            try assertEveryEntryIsTrueWhileShown(plan)
+        }
+        XCTAssertEqual(EMTWidgetTimelinePlanner.calm.plan(now: try now("2026@346.53412")).entries[0].reading.stamp, "2026@346.53")
+        // The standard plan, by contrast, is 86.4 s apart on its top rung — stated, not hidden.
+        let standard = EMTWidgetTimelinePlanner.standard.plan(now: try now("2026@346.53412"))
+        XCTAssertEqual(standard.entries[1].date.timeIntervalSince(standard.entries[0].date), 86.4, accuracy: 0.001)
+    }
+
     func testPlannerClampsSillyParameters() throws {
         let planner = EMTWidgetTimelinePlanner(preciseMillidays: 0, reloadAfterMillidays: 9999, decidayDays: 0, dateOnlyDays: 0)
         XCTAssertEqual(planner.preciseMillidays, 1)
@@ -106,9 +125,11 @@ final class TimelineTests: XCTestCase {
     }
 
     func testSnapshotAndSample() throws {
-        XCTAssertEqual(EMTWidgetTimelinePlanner.sample.reading.stamp, "2026@346.534")
+        XCTAssertEqual(EMTWidgetTimelinePlanner.standard.sample.reading.stamp, "2026@346.534")
+        XCTAssertEqual(EMTWidgetTimelinePlanner.calm.sample.reading.clockFace, ".53")
         let date = try now("2026@346.5349").date()
-        let snapshot = EMTWidgetTimelinePlanner.snapshot(at: date)
+        XCTAssertEqual(EMTWidgetTimelinePlanner.calm.snapshot(at: date).reading.clockFace, ".53")
+        let snapshot = EMTWidgetTimelinePlanner.standard.snapshot(at: date)
         XCTAssertEqual(snapshot.reading.clockFace, ".534")
         XCTAssertEqual(snapshot.date, date)
         XCTAssertFalse(snapshot.isExpired)
@@ -160,5 +181,45 @@ final class TimelineTests: XCTestCase {
         XCTAssertEqual(leap.shortCalendarLine, "Fri · W52 · LW")
         XCTAssertEqual(EMTReading(.unixEpoch, fractionDigits: 99).fractionDigits, 18)
         XCTAssertEqual(EMTReading(.unixEpoch, fractionDigits: -1).fractionDigits, 0)
+    }
+
+    func testWidgetText() throws {
+        let plan = EMTWidgetTimelinePlanner.standard.plan(now: try now("2026@346.53412"))
+        let milli = plan.entries[0]
+        XCTAssertEqual(EMTWidgetText.headline(milli), "534")
+        XCTAssertTrue(EMTWidgetText.showsPoint(milli))
+        XCTAssertEqual(EMTWidgetText.dateLine(milli), "2026@346")
+        XCTAssertEqual(EMTWidgetText.stampLine(milli), "2026@346.534")
+        XCTAssertEqual(EMTWidgetText.dateAndWeekdayLine(milli), "2026@346 · Thu")
+        XCTAssertEqual(EMTWidgetText.inline(milli), ".534 · 2026@346")
+        XCTAssertEqual(EMTWidgetText.spoken(milli), "five thirty-four E-M-T. Thursday, day 346 of 2026, week 49, quarter 3.")
+        let centi = plan.entries[240]
+        XCTAssertEqual(EMTWidgetText.headline(centi), "77")
+        XCTAssertEqual(EMTWidgetText.inline(centi), ".77 · 2026@346")
+        XCTAssertEqual(EMTWidgetText.spoken(centi), "point seven seven E-M-T. Thursday, day 346 of 2026, week 49, quarter 3.")
+        let deci = plan.entries.first { $0.reading.fractionDigits == 1 }!
+        XCTAssertEqual(EMTWidgetText.headline(deci), "5")
+        XCTAssertEqual(EMTWidgetText.stampLine(deci), "2026@347.5")
+        let dateOnly = plan.entries.first { $0.reading.fractionDigits == 0 && !$0.isExpired }!
+        XCTAssertEqual(EMTWidgetText.headline(dateOnly), "@349")
+        XCTAssertFalse(EMTWidgetText.showsPoint(dateOnly))
+        XCTAssertEqual(EMTWidgetText.inline(dateOnly), "2026@349")
+        XCTAssertEqual(EMTWidgetText.spoken(dateOnly), "Sunday, day 349 of 2026, week 49, quarter 3.")
+        let expired = plan.entries.last!
+        XCTAssertEqual(EMTWidgetText.headline(expired), "EMT")
+        XCTAssertFalse(EMTWidgetText.showsPoint(expired))
+        // An expired entry shows no digit at all, in any family.
+        for text in EMTWidgetText.everything(expired) {
+            XCTAssertNil(text.rangeOfCharacter(from: .decimalDigits), text)
+        }
+        // And no entry shows a fraction digit beyond what it claims.
+        for entry in plan.entries where !entry.isExpired {
+            let p = entry.reading.fractionDigits
+            for text in [EMTWidgetText.stampLine(entry), EMTWidgetText.inline(entry)] {
+                let fraction = text.split(separator: " ")[0].split(separator: ".", omittingEmptySubsequences: false).dropFirst().first ?? ""
+                XCTAssertEqual(fraction.count, p, text)
+            }
+            XCTAssertEqual(EMTWidgetText.headline(entry).filter(\.isNumber).count, p == 0 ? 3 : p)
+        }
     }
 }

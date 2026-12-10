@@ -42,21 +42,36 @@ public struct EMTTimelinePlan: Sendable, Hashable {
 /// 5. then a final **expired** entry, which shows no time-dependent text at all.
 ///
 /// A reload is requested after `reloadAfterMillidays` (default 160, about 3 h 50 min — six or
-/// seven reloads a day, far inside WidgetKit's budget), so in normal use only rung 1 is ever
-/// seen and the remaining 80 millidays of it are slack for a late reload. The lower rungs
-/// are what the widget degrades to if reloads stop: it gets vaguer, never wrong.
+/// seven reloads a day, against a documented budget of 40 to 70), so in normal use only rung 1
+/// is ever seen and the remaining 80 millidays of it are slack for a late reload. The lower
+/// rungs are what the widget degrades to if reloads stop: it gets vaguer, never wrong.
 ///
 /// Because a reading is truncated, never rounded, a shorter reading names a longer interval
 /// that still contains the instant. That is what makes the ladder honest rather than approximate.
+///
+/// **A caveat that belongs with the code.** Apple's guidance ("Keeping a widget up to date")
+/// says a provider "should create timeline entries that are at least about 5 minutes apart".
+/// Rung 1 is 86.4 s apart, which is outside that guidance; clock widgets with one entry a
+/// minute are common and work in practice, but nothing here can prove how a given OS release
+/// treats them. `finestDigits: 2` (the `calm` plan) starts the ladder at rung 2 — one entry
+/// per centiday, 14 min 24 s apart — and is entirely inside the guidance.
 public struct EMTWidgetTimelinePlanner: Sendable, Hashable {
+    /// The number of digits on the top rung: 3 (millidays) or 2 (centidays).
+    public var finestDigits: Int
     public var preciseMillidays: Int
     public var reloadAfterMillidays: Int
     public var decidayDays: Int
     public var dateOnlyDays: Int
 
-    public init(preciseMillidays: Int = 240, reloadAfterMillidays: Int = 160, decidayDays: Int = 3, dateOnlyDays: Int = 10) {
+    public init(
+        finestDigits: Int = 3, preciseMillidays: Int = 240, reloadAfterMillidays: Int = 160, decidayDays: Int = 3,
+        dateOnlyDays: Int = 10
+    ) {
+        self.finestDigits = min(max(finestDigits, 2), 3)
         self.preciseMillidays = max(1, preciseMillidays)
-        self.reloadAfterMillidays = min(max(1, reloadAfterMillidays), self.preciseMillidays)
+        // The reload must come while the top rung is still on screen.
+        let topRung = self.finestDigits == 3 ? self.preciseMillidays : 1000
+        self.reloadAfterMillidays = min(max(1, reloadAfterMillidays), topRung)
         self.decidayDays = max(1, decidayDays)
         self.dateOnlyDays = max(self.decidayDays, dateOnlyDays)
     }
@@ -68,17 +83,21 @@ public struct EMTWidgetTimelinePlanner: Sendable, Hashable {
     /// budget and memory is scarcer: 120 precise entries, reload after 80.
     public static let watch = EMTWidgetTimelinePlanner(preciseMillidays: 120, reloadAfterMillidays: 80)
 
+    /// Two digits, one entry per centiday (14 min 24 s), reloaded twice a day: entirely
+    /// within Apple's stated guidance for timeline entries. About 130 entries.
+    public static let calm = EMTWidgetTimelinePlanner(finestDigits: 2, reloadAfterMillidays: 500)
+
     public func plan(now: Date) -> EMTTimelinePlan {
         plan(now: EMTInstant(now))
     }
 
     public func plan(now: EMTInstant) -> EMTTimelinePlan {
-        let start = now.truncated(toFractionDigits: 3)
+        let start = now.truncated(toFractionDigits: finestDigits)
         // Rung limits, measured from the start of the current milliday. If the far future is
         // out of range (it is not, short of the year one billion), the ladder simply ends early.
         func limit(_ duration: EMTDuration) -> EMTInstant { (try? start.adding(duration)) ?? .distantFuture }
         let rungs: [(fractionDigits: Int, until: EMTInstant)] = [
-            (3, limit(.millidays(Int64(preciseMillidays)))),
+            (3, finestDigits >= 3 ? limit(.millidays(Int64(preciseMillidays))) : start),
             (2, limit(.days(1))),
             (1, limit(.days(Int64(decidayDays)))),
             (0, limit(.days(Int64(dateOnlyDays)))),
@@ -103,14 +122,15 @@ public struct EMTWidgetTimelinePlanner: Sendable, Hashable {
     }
 
     /// A single entry for "right now", for widget previews, placeholders and snapshots.
-    public static func snapshot(at date: Date) -> EMTTimelineEntry {
+    public func snapshot(at date: Date) -> EMTTimelineEntry {
         let instant = EMTInstant(date)
-        return EMTTimelineEntry(date: date, reading: EMTReading(instant.truncated(toFractionDigits: 3), fractionDigits: 3))
+        return EMTTimelineEntry(
+            date: date, reading: EMTReading(instant.truncated(toFractionDigits: finestDigits), fractionDigits: finestDigits))
     }
 
     /// A fixed, recognisable entry for the widget gallery: `2026@346.534`.
-    public static let sample: EMTTimelineEntry = {
+    public var sample: EMTTimelineEntry {
         let instant = (try? EMTInstant(parsing: "2026@346.534")) ?? .unixEpoch
-        return EMTTimelineEntry(date: instant.date(rounding: .up), reading: EMTReading(instant, fractionDigits: 3))
-    }()
+        return EMTTimelineEntry(date: instant.date(rounding: .up), reading: EMTReading(instant, fractionDigits: finestDigits))
+    }
 }
