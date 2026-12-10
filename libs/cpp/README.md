@@ -8,16 +8,28 @@ single header for C++17 (with `std::format` and `sys_time` support under C++20) 
 
 ## Install
 
-Copy `include/emt/emt.hpp` into your project, or use CMake:
+Not yet published: there is no release tag and no vcpkg or Conan port yet. Today, copy
+`include/emt/emt.hpp` into your project (it carries its licence line), or build from a checkout:
+
+```sh
+cmake -S libs/cpp -B build && cmake --install build --prefix /your/prefix
+```
 
 ```cmake
-# after `cmake --install` of this directory:
-find_package(emt 0.1 REQUIRED CONFIG)
-# or, without installing:
-include(FetchContent)
-FetchContent_Declare(emt GIT_REPOSITORY <repository URL> GIT_TAG <tag> SOURCE_SUBDIR libs/cpp)
-FetchContent_MakeAvailable(emt)
+find_package(emt 0.1 REQUIRED CONFIG)          # after cmake --install
+target_link_libraries(your_target PRIVATE emt::emt)
+```
 
+Once the first release is tagged, this will work without a checkout (the tag name is not chosen
+yet; `cpp-v0.1.0` is a placeholder):
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(emt
+  GIT_REPOSITORY https://github.com/wrodenbusch/metric-time.git
+  GIT_TAG        cpp-v0.1.0   # placeholder until the first release is tagged
+  SOURCE_SUBDIR  libs/cpp)
+FetchContent_MakeAvailable(emt)
 target_link_libraries(your_target PRIVATE emt::emt)
 ```
 
@@ -25,11 +37,13 @@ target_link_libraries(your_target PRIVATE emt::emt)
 
 ```cpp
 #include <emt/emt.hpp>
+#include <iostream>
 
-const emt::instant t = emt::parse("2026@346.534");       // strict; throws emt::error
-std::cout << t << "  " << t.stamp(3) << "  " << t.time() // 2026@346.53400  2026@346.534  534emt
-          << "  week-year " << t.week_year() << " day " << t.day() << '\n';
-std::cout << (t + emt::millidays(250)).stamp(3) << "  " << emt::instant::now() << '\n';
+const emt::instant t = emt::parse("2026@346.534");           // strict; throws emt::error
+std::cout << t.stamp(3) << "  " << t.time() << "  "          // 2026@346.534  534emt
+          << t.words(emt::words_style::display) << '\n';     // Thursday · week 50 · Q4
+std::cout << t.words() << '\n';                              // the 11th Thursday of Q4 2026
+std::cout << (t + emt::days(200000)).stamp(3) << '\n';       // 2574@188.534
 // C++20:  std::format("{:.3} {:t} {:m}", t, t, t)  ->  "2026@346.534 534emt mjd61384.53400"
 ```
 
@@ -41,8 +55,42 @@ std::cout << (t + emt::millidays(250)).stamp(3) << "  " << emt::instant::now() <
 The year of an EMT date is the ISO 8601 week-numbering year. It differs from the Gregorian year on a
 few days around most New Years: **1 January 2027 is `2026@368`**. There is deliberately nothing called
 `year` in this library — use `week_year()`, and convert to and from other calendars through the
-instant, never by copying the year number. Days, weeks, weekdays (`0` = Monday) and quarters all count
-from 0.
+instant, never by copying the year number.
+
+Days count from 0 (day 346 is the 347th day). For arithmetic, `week()`, `weekday()` (`0` = Monday) and
+`quarter()` count from 0 too; for display use the 1-based labels below.
+
+## Weeks, quarters and dates in words
+
+| Accessor | 2026@346 | Range |
+|---|---|---|
+| `t.iso_week()` | 50 | 1–53, the ISO 8601 week number |
+| `t.iso_weekday()` | 4 | 1 = Monday … 7 = Sunday |
+| `t.quarter_number()` | 4 | `std::optional<int>`, 1–4; empty in the leap week (days 364–370) |
+| `t.week_of_quarter()` | 11 | `std::optional<int>`, 1–13; empty in the leap week |
+| `t.weekday_name()` | `"Thursday"` | |
+| `t.labels()` / `emt::labels_of(week_year, day)` | all of the above | |
+
+`t.words(style)` or `emt::words(week_year, day, style)` writes the day out in English:
+
+| `emt::words_style` | 2026@346 | 2026@368 (leap week) |
+|---|---|---|
+| `day` | `2026 day 346` | `2026 day 368` |
+| `quarter` (default) | `the 11th Thursday of Q4 2026` | `leap Friday 2026` |
+| `season` | `the 11th Thursday of Fall 2026` | `leap Friday 2026` |
+| `year` | `the 50th Thursday of 2026` | `the 53rd Friday of 2026` |
+| `week` | `Thursday of week 50, 2026` | `Friday of week 53, 2026` |
+| `display` | `Thursday · week 50 · Q4` | `Friday · leap week` |
+
+`emt::parse_words(s)` (or `try_parse_words`, which returns `std::optional`) reads every form but
+`display` back into an `emt::calendar_day{week_year, day}`, strictly: exact casing and spacing, the
+right ordinal suffix, "Autumn" accepted for "Fall". Seasons are names for quarters (Q2 begins near
+1 April), not astronomical seasons; use Q1–Q4 in schedules and software.
+
+Recurrences: `emt::nth_weekday_of_quarter(week_year, quarter_number, n, iso_weekday)` (n = 1…13, or
+−1…−13 from the end) and `emt::nth_weekday_of_year(week_year, n, iso_weekday)` return a day number;
+`emt::next_quarterly(t, n, iso_weekday)` is the start of the next such day strictly after `t`
+("every third Monday of the quarter" is days 014, 105, 196, 287 in every year).
 
 ## Adapters
 
@@ -50,11 +98,11 @@ from 0.
 |---|---|---|---|
 | `std::chrono::system_clock::time_point` | `t.to_time_point()` | `instant::from_time_point(tp)`, `instant::now()` | Any `time_point<system_clock, D>` with an integer `D`. Throws `errc::range` if `D` cannot hold the instant (nanoseconds: 1677–2262; seconds: everything). |
 | `std::chrono::sys_time<D>` (C++20) | `t.to_sys_time<D>()` | `instant::from_sys_time(st)` | Same thing under its C++20 name; `sys_days` works. |
-| `std::time_t` | `t.to_time_t()` (floored) | `instant::from_time_t(s)` | POSIX seconds. |
+| `std::time_t` | `t.to_time_t()` (floored) | `instant::from_time_t(s)` | POSIX seconds. Where `time_t` is 32 bits, instants it cannot hold (after 2038) throw `errc::range`. |
 | `std::timespec` | `t.to_timespec()` (exact) | `instant::from_timespec(ts)` | |
 | `std::int64_t` Unix nanoseconds | `t.unix_ns()` → `optional` | `instant::from_unix_ns(ns)` | `nullopt` outside 1677–2262. |
 | decimal string of Unix nanoseconds | `t.unix_ns_string()` | `instant::from_unix_ns_string(s)` | Any instant in range. |
-| `<chrono>` durations | `a - b` → `nanoseconds` | `t + d`, `t - d` | `emt::days`, `weeks`, `millidays`, `microdays`; `emt::format_duration` writes `62.5md`, `emt::parse_duration` reads it (up to ±292 years). |
+| `<chrono>` durations | `a - b` → `nanoseconds` | `t + d`, `t - d` | Any integer duration: `emt::days`, `weeks`, `millidays`, `microdays`, `std::chrono::hours`, … Exact for any count (`t + emt::days(200000)` does not pass through int64 nanoseconds). `emt::format_duration` writes `62.5md` for any duration; `emt::parse_duration` reads it (up to ±292 years). |
 | `std::ostream` | `os << t` | — | The stamp with 5 fraction digits. |
 | `std::format` (C++20) | `{}`, `{:.3}`, `{:t}`, `{:m}`, … | — | `[.precision][s d r u h t c m]`, see the header. |
 | `std::hash` | yes | — | Usable in unordered containers. |
@@ -80,6 +128,15 @@ floating point.
 14 or more fraction digits that is the original instant, so `emt::parse(t.stamp(18)) == t`; shorter
 stamps (`t.stamp(3)`) are readings and parse to the start of the millidays they name.
 
+### Portability notes
+
+- `emt::days` and `emt::weeks` use `int64_t` counts. With libc++ or the Microsoft STL they are distinct
+  types from `std::chrono::days`/`weeks`, so `using namespace std::chrono; using namespace emt;` makes
+  `days` ambiguous; qualify one of them.
+- `<windows.h>` defines `min` and `max` macros. Define `NOMINMAX`, or write `(emt::instant::min)()`.
+- MSVC: the header reads `_MSVC_LANG`, so C++20 features are enabled with `/std:c++20` even without
+  `/Zc:__cplusplus` (the CMake target adds that flag for you).
+
 ## Range and representation
 
 `emt::instant` holds a Unix day number and the nanoseconds of that day in two `int64_t`, so it is not
@@ -101,7 +158,18 @@ forbidden use `t.restricted(3)` (`2026emt346.534`) and nothing else.
 ## Building and testing
 
 ```sh
-tests/run_all.sh          # C++17 and C++20, -Wall -Wextra -Werror, ASan + UBSan, then three consumer builds
+tests/run_all.sh          # C++17 and C++20, -Wall -Wextra -Werror, ASan + UBSan, then install and three consumer builds
 ```
 
-See [STATUS.md](STATUS.md) for exactly what has been tested.
+A plain `cmake` configure is packager-friendly: warnings are not errors (`EMT_WERROR`), sanitizers are
+off (`EMT_SANITIZE`), the command-line tool is not installed (`EMT_INSTALL_TOOLS`), and the tests are
+skipped with a warning if the shared vectors (outside `libs/cpp`) are missing.
+
+See [STATUS.md](STATUS.md) for exactly what has been tested, and [CHANGELOG.md](CHANGELOG.md).
+
+## Licence
+
+Licensed under either of [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE) at your option
+(`SPDX-License-Identifier: MIT OR Apache-2.0`). Both texts are installed to `share/doc/emt`.
+
+Project: <https://earthmetrictime.com> · Source and issues: <https://github.com/wrodenbusch/metric-time>
