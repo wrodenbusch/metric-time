@@ -1,0 +1,18 @@
+Package: emt
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: Earth Metric Time contributors <contributors@earthmetrictime.invalid>
+Installed-Size: @SIZE@
+Depends: libc6 (>= 2.38)
+Suggests: systemd, zsh, fish, tmux
+Section: utils
+Priority: optional
+Homepage: https://earthmetrictime.com
+Description: Earth Metric Time: a decimal clock and calendar for the whole Earth
+ The emt command prints, converts and schedules on Earth Metric Time
+ (2026@346.534) and can set the system clock from it. Also installs shell
+ prompt helpers, status-bar modules, a GNOME Shell extension, a KDE Plasma
+ applet, and an optional LD_PRELOAD shim that makes unmodified programs
+ print stamps.
+ .
+ No licence has been chosen for this software yet.

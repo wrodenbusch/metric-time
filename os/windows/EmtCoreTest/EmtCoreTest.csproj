@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Console test of the tray app's EMT core against the full vectors. Builds and runs on any OS. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RootNamespace>EmtTray</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../EmtTray/EmtCore.cs" Link="EmtCore.cs" />
+    <Compile Include="../EmtTray/ClockPlan.cs" Link="ClockPlan.cs" />
+  </ItemGroup>
+</Project>

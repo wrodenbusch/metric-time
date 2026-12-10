@@ -1,0 +1,81 @@
+#compdef emt
+# zsh completion for emt (Earth Metric Time)
+
+_emt() {
+    local -a commands forms
+    commands=(
+        'cal:the week-year as four 13-week quarters'
+        'watch:a running clock'
+        'explain:everything about an instant, in words'
+        'at:run a command at an instant'
+        'timer:systemd timer units for a schedule'
+        'cron:crontab lines for a schedule'
+        'filter:rewrite ISO 8601 timestamps on stdin as stamps'
+        'is:exit 0 if now matches the conditions'
+        'diff:the duration between two instants'
+        'add:an instant plus durations'
+    )
+    forms=(stamp date time clock short mjd restricted url iso unix unix-ns fields json spoken)
+
+    if (( CURRENT == 2 )) && [[ $words[2] != -* ]]; then
+        _describe -t commands 'emt command' commands
+        return
+    fi
+
+    case $words[2] in
+        cal)
+            _arguments '(-1 --one-column)'{-1,--one-column}'[quarters one below the other]' \
+                '(-g --gregorian)'{-g,--gregorian}'[add the Gregorian date of each Monday]' \
+                '--color=[highlight today]:when:(auto always never)' \
+                '1:week-year:' ;;
+        watch)
+            _arguments '(-p --precision)'{-p,--precision=}'[fraction digits]:digits:(0 3 5 9)' \
+                '(-c --count)'{-c,--count=}'[stop after COUNT readings]:count:' ;;
+        explain)
+            _arguments '(-l --local)'{-l,--local}'[zoneless ISO input is local time]' '1:instant:(now)' ;;
+        at)
+            _arguments '(-w --wait)'{-w,--wait}'[sleep in the foreground, then run]' \
+                '--systemd[use systemd-run --user]' '--atd[use at(1)]' \
+                '(-P --print)'{-P,--print}'[only print the scheduling commands]' \
+                '(-g --grace)'{-g,--grace=}'[run now if the time passed less than DUR ago]:duration:' \
+                '(-l --local)'{-l,--local}'[zoneless ISO input is local time]' \
+                '1:instant:' '*::command:_normal' ;;
+        timer)
+            _arguments '(-N --name)'{-N,--name=}'[unit name]:name:' \
+                '(-o --output)'{-o,--output=}'[write unit files into DIR]:directory:_files -/' \
+                '--oncalendar[print only the calendar expressions]' \
+                '--years=[how many explicit dates to list]:years:' \
+                '*:schedule:(every day week on at of week-year quarter)' ;;
+        cron)
+            _arguments '*:schedule:(every day week on at of week-year quarter)' ;;
+        filter)
+            _arguments '(-p --precision)'{-p,--precision=}'[fraction digits]:digits:(3 5 9)' \
+                '(--assume-local)--assume-utc[zoneless timestamps are UTC]' \
+                '(--assume-utc)--assume-local[zoneless timestamps are local time]' ;;
+        is)
+            _arguments '-d[test this instant instead of now]:instant:' \
+                '*:condition:(day= weekday= week= quarter= week-year= leap-week long-year)' ;;
+        add)
+            _arguments '(-p --precision)'{-p,--precision=}'[fraction digits]:digits:(0 3 5 9)' \
+                '(-f --form)'{-f,--form=}'[output form]:form:('"${forms[*]}"')' \
+                '1:instant:(now)' '*:duration:' ;;
+        diff)
+            _arguments '(-u --unit)'{-u,--unit=}'[unit]:unit:(d md ud)' \
+                '(-p --precision)'{-p,--precision=}'[fraction digits]:digits:' \
+                '1:from:' '2:to:(now)' ;;
+        *)
+            _arguments \
+                '(-d --date)'{-d,--date=}'[show this instant instead of now]:instant:(now)' \
+                '(-p --precision)'{-p,--precision=}'[fraction digits, 0-18]:digits:(0 3 5 9)' \
+                '(-f --form)'{-f,--form=}'[output form]:form:('"${forms[*]}"')' \
+                '(-I --iso)'{-I,--iso}'[print ISO 8601]' \
+                '--say[the time as said in English]' \
+                '(-l --local)'{-l,--local}'[zoneless ISO input is local; ISO output has the local offset]' \
+                '(-s --set)'{-s,--set=}'[set the system clock (needs root)]:instant:' \
+                '(-n --dry-run)'{-n,--dry-run}'[with --set: print what would be set, change nothing]' \
+                '(-h --help)'{-h,--help}'[help]' \
+                '(-V --version)'{-V,--version}'[version]' ;;
+    esac
+}
+
+_emt "$@"

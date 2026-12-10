@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Earth Metric Time contributors"
+            }
+        ],
+        "Category": "Date and Time",
+        "Description": "One decimal clock and calendar for the whole Earth: 2026@346.534",
+        "Icon": "clock",
+        "Id": "com.earthmetrictime.clock",
+        "License": "LicenseRef-Proprietary",
+        "Name": "Earth Metric Time",
+        "Version": "0.1.0",
+        "Website": "https://earthmetrictime.com"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

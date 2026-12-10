@@ -1,0 +1,347 @@
+.TH EMT 1 "2026-12-10" "emt 0.1.0" "Earth Metric Time"
+.SH NAME
+emt \- print, convert, schedule on and set the clock in Earth Metric Time
+.SH SYNOPSIS
+.B emt
+.RI [ OPTION ]...
+.RI [+ TEMPLATE ]
+.br
+.B emt \-s
+.I WHEN
+.RB [ \-\-dry\-run ]
+.br
+.B emt
+.I COMMAND
+.RI [ ARG ]...
+.SH DESCRIPTION
+Earth Metric Time (EMT) writes an instant as plain decimal numbers that read the
+same everywhere on Earth: a week-year, a day number counted from 0, and the
+fraction of the day elapsed since 00:00 UTC.
+.PP
+.RS
+.B 2026@346.534
+\(em "2026 at day 346.534"
+.RE
+.PP
+There are no time zones, no daylight saving and no months. The first three
+digits after the point are
+.IR millidays ;
+.B 534emt
+is the time alone. A milliday is 86.4 seconds.
+.PP
+With no arguments
+.B emt
+prints the present instant, like
+.BR date (1).
+.SH OPTIONS
+.TP
+.BR \-d ", " \-\-date =\fIWHEN\fR
+Show
+.I WHEN
+instead of now. See
+.BR "NAMING AN INSTANT" .
+.TP
+.BR \-p ", " \-\-precision =\fIN\fR
+Fraction digits, 0 to 18. The default is 3 (millidays); 5 is where a seconds hand
+would be (one unit is 0.864 s). Digits are truncated, never rounded: a reading
+names the interval that contains the instant.
+.TP
+.BR \-f ", " \-\-form =\fIFORM\fR
+.BR stamp " (2026@346.534, the default),"
+.BR date " (2026@346),"
+.BR time " (534emt),"
+.BR clock " (.534, displays only),"
+.BR short " (@346.534, displays only),"
+.BR mjd " (mjd61384.534),"
+.BR restricted " (2026emt346.534, where @ is forbidden),"
+.BR url " (2026%40346.534),"
+.BR iso " (ISO 8601),"
+.BR unix ", " unix\-ns ,
+.BR fields " (name=value lines),"
+.BR json " or"
+.BR spoken " (five thirty-four E M T)."
+.TP
+.B \-\-say
+Same as
+.BR \-\-form=spoken :
+the time as it is said in English. The suffix is always said.
+.TP
+.BR \-I ", " \-\-iso
+Same as
+.BR \-\-form=iso .
+.TP
+.BR \-l ", " \-\-local
+Read ISO 8601 input that has no UTC offset as local time, and print ISO 8601
+output with the local offset. Without it both are UTC. This is the only place
+the system time zone is consulted; EMT itself never takes a location as input.
+.TP
+.BR \-s ", " \-\-set =\fIWHEN\fR
+Set the system clock. See
+.BR "SETTING THE CLOCK" .
+.TP
+.BR \-n ", " \-\-dry\-run
+With
+.BR \-\-set :
+print exactly what would be set and change nothing.
+.TP
+.BR \-h ", " \-\-help ", " \-V ", " \-\-version
+Help and version.
+.SH NAMING AN INSTANT
+.I WHEN
+is one of
+.TP
+.B 2026@346.534
+a stamp, with any number of fraction digits (0 to 18); also the restricted form
+.B 2026emt346.534
+and the URL form
+.BR 2026%40346.534 .
+A stamp names an interval; reading one gives the earliest nanosecond inside it. With 14 or
+more fraction digits a stamp carries a nanosecond instant exactly; with fewer it is a
+reading, not a lossless encoding.
+.TP
+.B 534emt
+a time alone (also
+.BR 534.12emt ", " "534 EMT" ):
+that time today. For
+.B at
+it is the next occurrence.
+.TP
+.B mjd61384.534
+a Modified Julian Date.
+.TP
+.B 2026\-12\-10T12:48:57Z
+ISO 8601: a date, a date and time, or a time alone
+.RB ( 12:48 ),
+optionally with
+.BR Z ,
+.B UTC
+or an offset such as
+.BR \-06:00 .
+Without an offset it is UTC unless
+.B \-\-local
+is given.
+.TP
+.B unix:1796906937.6
+seconds since the Unix epoch.
+.TP
+.B now
+the present instant.
+.PP
+Any of these may be followed by
+.BI + DURATION
+or
+.BI \- DURATION \fR:\fP
+.BR 2026@346+7d ", " now\-62.5md ", " +10ud .
+Durations are decimal days
+.RB ( d ),
+millidays
+.RB ( md )
+and microdays
+.RB ( ud ).
+.PP
+The short stamp
+.B @346.534
+is for displays only and is never accepted as input. That is why a Unix time is
+written
+.B unix:
+and not, as
+.BR date (1)
+has it, with a leading @.
+.PP
+A week-year that starts with a minus sign is accepted as the argument of an option
+.RB ( "\-d \-0044@100" );
+where an instant is a positional argument, put
+.B \-\-
+before it.
+.SH TEMPLATES
+An argument starting with
+.B +
+is an output template, as for
+.BR date (1).
+A number between % and the letter sets the precision.
+.PP
+.nf
+%S  stamp (default precision 5)      %E  date, 2026@346
+%T  time alone (3)                   %C  clock face (3)
+%h  short stamp (3)                  %J  day count (5)
+%R  restricted form (5)              %U  URL form (5)
+%Y  week-year                        %D  day, 000-370
+%m  milliday, 000-999                %F  fraction digits of the day (3)
+%w  weekday, 0 = Monday              %W  week, 00-52
+%Q  quarter, 0-3; 4 = leap week      %A %a  weekday name
+%L  1 in the leap week               %G  days in the week-year, 364 or 371
+%I  ISO 8601 UTC (N = sub-second digits)
+%u  Unix seconds                     %v  spoken English
+%n %t %%
+.fi
+.SH COMMANDS
+.TP
+.BR "emt cal" " [" \-1 "] [" \-g "] [" \-\-color =\fIWHEN\fR] [\fIWEEK-YEAR\fR]
+The week-year as four quarters of 13 weeks, with the leap week of a long year
+shown apart.
+.B \-g
+adds the Gregorian date of each Monday.
+.TP
+.BR "emt watch" " [" \-p " \fIN\fR] [" \-c " \fICOUNT\fR] [+\fITEMPLATE\fR]"
+A running clock that redraws exactly when its last digit changes.
+.TP
+.BR "emt explain" " [" \-l "] [\fIWHEN\fR]"
+Everything about an instant in words: fields, the interval a stamp names, and
+the same instant in ISO 8601, Unix time, MJD and local wall-clock time.
+.TP
+.BR "emt at" " [" \-\-wait | \-\-systemd | \-\-atd | \-\-print "] [" \-\-grace " \fIDUR\fR] \fIWHEN\fR [" \-\- "] \fICOMMAND\fR..."
+Run a command once at an instant.
+.B \-\-wait
+sleeps in the foreground and then runs it;
+.B \-\-systemd
+(the default where it exists) hands it to
+.BR "systemd\-run \-\-user \-\-on\-calendar" ;
+.B \-\-atd
+hands it to
+.BR at (1);
+.B \-\-print
+only prints those commands.
+.TP
+.BR "emt timer" " [" \-N " \fINAME\fR] [" \-o " \fIDIR\fR] [" \-\-oncalendar "] [" \-\-years =\fIN\fR] \fISCHEDULE\fR [" \-\- " \fICOMMAND\fR...]"
+Write a systemd timer and service for an EMT schedule. See
+.BR SCHEDULES .
+.TP
+.BR "emt cron" " \fISCHEDULE\fR " \-\- " \fICOMMAND\fR..."
+The same as crontab lines.
+.TP
+.BR "emt filter" " [" \-p " \fIN\fR] [" \-\-assume\-utc | \-\-assume\-local ]
+Copy standard input to standard output, rewriting ISO 8601 timestamps that carry
+a UTC offset as stamps:
+.B "ls \-l \-\-time\-style=+%FT%T%z | emt filter"
+.TP
+.BR "emt is" " [" \-d " \fIWHEN\fR] \fICONDITION\fR..."
+Exit 0 if every condition holds:
+.BR day= ", " weekday= ", " week= ", " quarter= ", " week\-year=
+(each takes a list such as
+.BR 0,91,182,273 " or " 364\-370 ),
+.BR leap\-week ", " long\-year .
+.TP
+.BR "emt diff" " [" \-u " \fIUNIT\fR] [" \-p " \fIN\fR] \fIWHEN\fR [\fIWHEN\fR]"
+The duration from the first instant to the second (default: now).
+.TP
+.BR "emt add" " [" \-p " \fIN\fR] [" \-f " \fIFORM\fR] \fIWHEN\fR \fIDURATION\fR..."
+An instant plus one or more durations:
+.BR "emt add 2026@346.534 62.5md" .
+.SH SCHEDULES
+.nf
+every day at 250emt
+every week on day 3 at 500emt          (0 = Monday ... 6 = Sunday)
+every 100md                            (must divide the day evenly)
+day 0 of every week\-year at 000emt     (0..370)
+day 0 of every quarter at 000emt       (0..90)
+.fi
+.PP
+.B emt timer
+translates these to
+.B OnCalendar=
+expressions in UTC, which is exact because EMT is a fixed function of UTC.
+A time that falls between microseconds is moved to the next microsecond: a job may
+start late, never early. For most days of the week-year no calendar pattern is
+exact (a leap day shifts them), so the dates are then listed one by one for
+.B \-\-years
+years and the unit says so; regenerate it before they run out. Day 0 of the
+week-year is always the Monday between 29 December and 4 January and needs no list.
+.PP
+.B emt cron
+emits
+.B CRON_TZ=UTC
+(honoured by cronie; if your cron ignores it, run the machine in UTC or use
+timers), reaches times that are not on a whole minute by starting at the minute
+before and sleeping the rest with
+.BR "emt at \-\-wait" ,
+and guards week-year and quarter schedules with
+.BR "emt is" .
+.SH SETTING THE CLOCK
+.B emt \-s 2026@346.534
+sets the system clock to the start of that milliday;
+.B emt \-s 534emt
+sets today's time and keeps the date. It calls
+.BR clock_settime (2)
+on
+.BR CLOCK_REALTIME ,
+which needs root
+.RB ( CAP_SYS_TIME ).
+Without it the command prints "cannot set the system clock: Operation not
+permitted", changes nothing and exits 1.
+.PP
+.B \-\-dry\-run
+prints the stamp, the ISO 8601 time, the exact
+.B timespec
+that would be passed to the kernel and the size of the step, and changes nothing.
+Use it first.
+.PP
+Three things to know before stepping a clock:
+.IP \(bu 2
+If a time service is running (systemd\-timesyncd, chrony, ntpd) it will pull the
+clock back.
+.B emt
+warns when the kernel reports the clock as synchronised. Turn the service off
+first with
+.B "timedatectl set\-ntp false"
+(and note that
+.B "timedatectl set\-time"
+itself refuses to work while NTP is on).
+.IP \(bu 2
+The hardware clock is not touched. To keep the setting across a reboot run
+.BR "hwclock \-\-systohc" .
+.IP \(bu 2
+Stepping a running system's clock backwards can confuse anything that compares
+timestamps: builds, databases, certificate checks, cron.
+.PP
+On macOS the same call exists (10.12 and later) and
+.B timed
+plays the part of the time service; see the macOS notes in the distribution.
+.SH EXIT STATUS
+0 on success; 1 for a failure at run time (including permission denied when
+setting the clock, and a false
+.BR "emt is" );
+2 for a usage error or input that is not a valid instant.
+.SH EXAMPLES
+.nf
+emt                                  2026@346.534
+emt \-p 5                             2026@346.53412
+emt +'%A, day %D, %T'                Thursday, day 346, 534emt
+emt \-d 2026\-12\-25T09:00\-06:00       what is that in EMT?
+emt \-I \-l \-d 2026@359.625            and back, in local time
+emt explain 2027\-01\-01               why 1 January 2027 is 2026@368
+emt at 750emt \-\- notify\-send "three quarters of the day"
+emt timer \-N backup \-o ~/.config/systemd/user every day at 125emt \-\- /usr/bin/backup
+emt cron day 0 of every quarter \-\- /usr/local/bin/quarterly\-report
+journalctl \-o short\-iso | emt filter
+sudo emt \-s 534emt \-\-dry\-run
+.fi
+.SH CAVEATS
+The week-year is the ISO 8601 week-numbering year, not the Gregorian year: they
+differ on a few days around most New Years (1 January 2027 is 2026@368). Days,
+weeks, weekdays and quarters count from 0.
+.PP
+A stamp has the shape of an e-mail address and of
+.IR user@host .
+Do not pass one as a bare argument to a tool that takes
+.I user@host
+.RB ( ssh ", " scp ", " rsync ),
+and inside a URL use the
+.B url
+form. Keep machine-read logs in ISO 8601 and carry the stamp as an extra field.
+.PP
+Instants are held to the nanosecond. Outside the years 1677 to 2262 they do not
+fit the system's 64-bit nanosecond types;
+.B emt
+still converts and prints them (week-years up to 999999999 either way) but cannot
+set the clock to them, schedule on them or print them as
+.BR unix\-ns .
+.SH SEE ALSO
+.BR date (1),
+.BR systemd.time (7),
+.BR systemd.timer (5),
+.BR crontab (5),
+.BR at (1),
+.BR clock_settime (2),
+.BR timedatectl (1)
+.PP
+https://earthmetrictime.com

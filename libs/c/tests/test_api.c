@@ -1,0 +1,338 @@
+/* Edge cases of the libemt API that the shared vectors do not reach:
+ * int64 limits, buffer handling, argument validation, templates, ISO 8601,
+ * duration parsing (an extension), checked arithmetic and the adapters. */
+#define _POSIX_C_SOURCE 200809L
+#include "emt.h"
+#include "emt_adapters.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static int checks, failures;
+
+#define CHECK(cond) \
+    do { \
+        checks++; \
+        if (!(cond)) { \
+            failures++; \
+            fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #cond); \
+        } \
+    } while (0)
+
+#define STR_EQ(got, want) \
+    do { \
+        checks++; \
+        if (strcmp((got), (want)) != 0) { \
+            failures++; \
+            fprintf(stderr, "FAIL line %d: got '%s' want '%s'\n", __LINE__, (got), (want)); \
+        } \
+    } while (0)
+
+int main(void)
+{
+    char b[128], small[8];
+    int64_t t = INT64_C(1796906947968000000); /* 2026@346.53412 */
+    int64_t r, wy;
+    emt_wide_t w, w2;
+    emt_fields_t f;
+    int d, clamped, rc;
+
+    /* --- the int64 limits (expected strings computed with reference/emt_ref.py) --- */
+    CHECK(emt_format_stamp(b, sizeof b, INT64_MIN, 18) > 0);
+    STR_EQ(b, "1677@260.008832699354074074");
+    CHECK(emt_format_stamp(b, sizeof b, INT64_MAX, 18) > 0);
+    STR_EQ(b, "2262@102.991167300645914351");
+    emt_format_mjd(b, sizeof b, INT64_MIN, 18);
+    STR_EQ(b, "mjd-66164.991167300645925926");
+    emt_format_mjd(b, sizeof b, INT64_MAX, 18);
+    STR_EQ(b, "mjd147338.991167300645914351");
+    CHECK(emt_fields_from_unix_ns(INT64_MIN, &f) == EMT_OK && f.week_year == 1677 && f.day == 260);
+    CHECK(emt_fields_to_unix_ns(f.week_year, f.day, f.ns_of_day, &r) == EMT_OK && r == INT64_MIN);
+    CHECK(emt_fields_from_unix_ns(INT64_MAX, &f) == EMT_OK && f.week_year == 2262 && f.day == 102);
+    CHECK(emt_fields_to_unix_ns(f.week_year, f.day, f.ns_of_day, &r) == EMT_OK && r == INT64_MAX);
+    /* one day beyond either end does not fit and says so */
+    CHECK(emt_fields_to_unix_ns(2262, 103, 0, &r) == EMT_ERANGE);
+    CHECK(emt_fields_to_unix_ns(1677, 259, 0, &r) == EMT_ERANGE);
+    CHECK(emt_parse("2262@103", &r) == EMT_ERANGE);
+    CHECK(emt_parse("2262@102.9", &r) == EMT_OK);
+    CHECK(emt_parse("1677@260.008", &r) == EMT_ERANGE); /* the START of that milliday is before INT64_MIN */
+    CHECK(emt_parse("1677@260.009", &r) == EMT_OK);
+    CHECK(emt_parse("9999@000", &r) == EMT_ERANGE);
+    CHECK(emt_parse_wide("9999@000", &w) == EMT_OK);
+
+    /* --- the wide limits --- */
+    CHECK(emt_fields_to_wide(EMT_WEEK_YEAR_MAX, 0, 0, &w) == EMT_OK && w.unix_day == INT64_C(365241780110));
+    CHECK(emt_fields_to_wide(EMT_WEEK_YEAR_MIN, 0, 0, &w2) == EMT_OK && w2.unix_day == INT64_C(-365243219162));
+    CHECK(emt_fields_to_wide(EMT_WEEK_YEAR_MAX + 1, 0, 0, &w) == EMT_ERANGE);
+    CHECK(emt_fields_to_wide(EMT_WEEK_YEAR_MIN - 1, 0, 0, &w) == EMT_ERANGE);
+    CHECK(emt_parse_wide("999999999@000", &w) == EMT_OK);
+    CHECK(emt_parse_wide("1000000000@000", &w) == EMT_ERANGE);
+    CHECK(emt_parse_wide("-999999999@000.5", &w) == EMT_OK);
+    CHECK(emt_format_wide(b, sizeof b, EMT_FORM_RESTRICTED, w, 18) == 35);
+    STR_EQ(b, "-999999999emt000.500000000000000000");
+    CHECK(emt_format_wide(b, EMT_BUFSIZE, EMT_FORM_URL, w, 18) == 35);
+    CHECK(emt_format_wide(b, EMT_BUFSIZE, EMT_FORM_MJD, w, 18) > 0 && strlen(b) < EMT_BUFSIZE);
+    CHECK(emt_parse_wide(b, &w2) == EMT_OK && emt_wide_cmp(w, w2) == 0);
+    CHECK(emt_parse_wide("mjd999999999999", &w) == EMT_ERANGE);
+    CHECK(emt_parse_wide("mjd9999999999999999999999999999", &w) == EMT_ERANGE);
+    w.unix_day = INT64_MAX;
+    w.ns_of_day = 0;
+    CHECK(emt_fields_from_wide(w, &f) == EMT_ERANGE);
+    CHECK(emt_format_wide(b, sizeof b, EMT_FORM_STAMP, w, 3) == EMT_ERANGE && b[0] == '\0');
+    w.unix_day = 0;
+    w.ns_of_day = EMT_NS_PER_DAY;
+    CHECK(emt_fields_from_wide(w, &f) == EMT_EINVAL);
+    CHECK(emt_wide_to_unix_ns(w, &r) == EMT_EINVAL);
+
+    /* --- buffers --- */
+    CHECK(emt_format_stamp(b, sizeof b, t, 5) == 14);
+    STR_EQ(b, "2026@346.53412");
+    CHECK(emt_format_stamp(b, 15, t, 5) == 14); /* exactly fits */
+    strcpy(small, "junk");
+    CHECK(emt_format_stamp(small, sizeof small, t, 5) == EMT_ENOSPC && small[0] == '\0');
+    CHECK(emt_format_stamp(b, 14, t, 5) == EMT_ENOSPC);
+    CHECK(emt_format_stamp(b, 0, t, 5) == EMT_ENOSPC);
+    CHECK(emt_format_stamp(NULL, 0, t, 5) == EMT_ENOSPC);
+    CHECK(emt_format_template(small, sizeof small, "%S and more", t) == EMT_ENOSPC && small[0] == '\0');
+
+    /* --- precision limits --- */
+    CHECK(emt_format_stamp(b, sizeof b, t, -1) == EMT_EINVAL);
+    CHECK(emt_format_stamp(b, sizeof b, t, 19) == EMT_EINVAL);
+    CHECK(emt_format_time(b, sizeof b, t, 2) == EMT_EINVAL); /* a time alone has at least three digits */
+    CHECK(emt_format_time(b, sizeof b, t, 3) == 6);
+    STR_EQ(b, "534emt");
+    CHECK(emt_format_clock(b, sizeof b, t, 0) == EMT_EINVAL);
+    CHECK(emt_format_clock(b, sizeof b, t, 1) == 2);
+    STR_EQ(b, ".5");
+    CHECK(emt_format_short(b, sizeof b, t, 0) == 4);
+    STR_EQ(b, "@346");
+    CHECK(emt_format_mjd(b, sizeof b, t, 0) == 8);
+    STR_EQ(b, "mjd61384");
+    CHECK(emt_format(b, sizeof b, (emt_form)99, t, 3) == EMT_EINVAL);
+    CHECK(emt_format_time_of_day(b, sizeof b, INT64_C(46147968000000), 5) == 9);
+    STR_EQ(b, "534.12emt");
+    CHECK(emt_format_time_of_day(b, sizeof b, EMT_NS_PER_DAY, 3) == EMT_EINVAL);
+    CHECK(emt_format_time_of_day(b, sizeof b, -1, 3) == EMT_EINVAL);
+
+    /* --- truncation, never rounding --- */
+    CHECK(emt_parse("2026@346.9999", &r) == EMT_OK);
+    emt_format_stamp(b, sizeof b, r, 3);
+    STR_EQ(b, "2026@346.999");
+    emt_format_stamp(b, sizeof b, -1, 3); /* the last nanosecond of 1969 */
+    STR_EQ(b, "1970@002.999");
+    emt_format_stamp(b, sizeof b, 0, 3);
+    STR_EQ(b, "1970@003.000");
+    emt_format_mjd(b, sizeof b, -1, 3);
+    STR_EQ(b, "mjd40586.999");
+
+    /* --- templates --- */
+    CHECK(emt_format_template(b, sizeof b, "%S|%3S|%E|%R|%U|%h|%T|%5T|%C|%J", t) > 0);
+    STR_EQ(b, "2026@346.53412|2026@346.534|2026@346|2026emt346.53412|2026%40346.53412|@346.534|534emt|534.12emt|.534|mjd61384.53412");
+    CHECK(emt_format_template(b, sizeof b, "%Y %D %m %F %5F %w %W %Q %A %a %L %G", t) > 0);
+    STR_EQ(b, "2026 346 534 534 53412 3 49 3 Thursday Thu 0 371");
+    CHECK(emt_format_template(b, sizeof b, "%I %3I %u%n%t%%", t) > 0);
+    STR_EQ(b, "2026-12-10T12:49:07Z 2026-12-10T12:49:07.968Z 1796906947\n\t%");
+    CHECK(emt_format_template(b, sizeof b, "", t) == 0);
+    CHECK(emt_format_template(b, sizeof b, "%z", t) == EMT_ESYNTAX);
+    CHECK(emt_format_template(b, sizeof b, "50%", t) == EMT_ESYNTAX);
+    CHECK(emt_format_template(b, sizeof b, "%19S", t) == EMT_EINVAL);
+    CHECK(emt_format_template(b, sizeof b, "%2T", t) == EMT_EINVAL);
+    CHECK(emt_format_template(b, sizeof b, "%123S", t) == EMT_EINVAL);
+    CHECK(emt_format_template(b, sizeof b, NULL, t) == EMT_EINVAL);
+    CHECK(emt_parse("2027@000", &r) == EMT_OK); /* 2027-01-04 */
+    emt_format_template(b, sizeof b, "%I %L %Q", r - 1);
+    STR_EQ(b, "2027-01-03T23:59:59Z 1 4"); /* 3 January 2027 is still week-year 2026, in the leap week */
+    emt_format_template(b, sizeof b, "%u", INT64_C(-1));
+    STR_EQ(b, "-1");
+    emt_format_template(b, sizeof b, "%u", INT64_C(-1000000001));
+    STR_EQ(b, "-2"); /* floored */
+
+    /* --- ISO 8601 --- */
+    CHECK(emt_format_iso8601(b, sizeof b, 0, 9) == 30);
+    STR_EQ(b, "1970-01-01T00:00:00.000000000Z");
+    emt_format_iso8601(b, sizeof b, -1, 9);
+    STR_EQ(b, "1969-12-31T23:59:59.999999999Z");
+    CHECK(emt_format_iso8601(b, sizeof b, 0, 10) == EMT_EINVAL);
+    CHECK(emt_parse_wide("10000@000", &w) == EMT_OK);
+    emt_format_iso8601_wide(b, sizeof b, w, 0);
+    STR_EQ(b, "+10000-01-03T00:00:00Z");
+    CHECK(emt_parse_wide("-0001@000", &w) == EMT_OK);
+    emt_format_iso8601_wide(b, sizeof b, w, 0);
+    STR_EQ(b, "-0001-01-04T00:00:00Z");
+
+    /* --- arithmetic --- */
+    CHECK(emt_add_days(t, 1, &r) == EMT_OK && r == t + EMT_NS_PER_DAY);
+    CHECK(emt_add_weeks(t, -2, &r) == EMT_OK && r == t - 14 * EMT_NS_PER_DAY);
+    CHECK(emt_add_ns(INT64_MAX, 1, &r) == EMT_ERANGE);
+    CHECK(emt_add_ns(INT64_MIN, -1, &r) == EMT_ERANGE);
+    CHECK(emt_add_days(t, INT64_MAX, &r) == EMT_ERANGE);
+    CHECK(emt_add_days(t, 106752, &r) == EMT_ERANGE);
+    CHECK(emt_add_weeks(t, INT64_MIN, &r) == EMT_ERANGE);
+    CHECK(emt_diff_ns(INT64_MAX, -1, &r) == EMT_ERANGE);
+    CHECK(emt_diff_ns(INT64_MIN, 1, &r) == EMT_ERANGE);
+    CHECK(emt_diff_ns(INT64_MIN, INT64_MIN, &r) == EMT_OK && r == 0);
+    CHECK(emt_diff_ns(-1, INT64_MAX, &r) == EMT_OK && r == INT64_MIN);
+    CHECK(emt_add_years(t, 1, EMT_CLAMP, &r) == EMT_OK);
+    emt_format_stamp(b, sizeof b, r, 5);
+    STR_EQ(b, "2027@346.53412");
+    CHECK(emt_parse("2026@370.25", &r) == EMT_OK && emt_add_years(r, 1, EMT_CLAMP, &r) == EMT_OK);
+    emt_format_stamp(b, sizeof b, r, 2);
+    STR_EQ(b, "2027@363.25");
+    CHECK(emt_parse("2026@370.25", &r) == EMT_OK && emt_add_years(r, 1, EMT_REJECT, &r) == EMT_ENODAY);
+    CHECK(emt_add_years(t, 1000, EMT_CLAMP, &r) == EMT_ERANGE);
+    CHECK(emt_plus_years(2026, 371, 1, EMT_CLAMP, &wy, &d, &clamped) == EMT_ENODAY);
+    CHECK(emt_plus_years(2026, 0, INT64_MAX, EMT_CLAMP, &wy, &d, NULL) == EMT_ERANGE);
+    CHECK(emt_plus_years(2026, 0, 1, EMT_CLAMP, &wy, &d, NULL) == EMT_OK && wy == 2027 && d == 0);
+    w = emt_wide_from_unix_ns(t);
+    CHECK(emt_wide_add_days(w, 400000, &w2) == EMT_OK && w2.unix_day == w.unix_day + 400000);
+    CHECK(emt_wide_add_ns(w, -EMT_NS_PER_DAY - 1, &w2) == EMT_OK && w2.unix_day == w.unix_day - 1 &&
+          w2.ns_of_day == w.ns_of_day - 1);
+    CHECK(emt_wide_add_ns(w, INT64_MIN, &w2) == EMT_OK && emt_wide_add_ns(w2, INT64_MAX, &w2) == EMT_OK &&
+          emt_wide_add_ns(w2, 1, &w2) == EMT_OK && emt_wide_cmp(w, w2) == 0);
+    CHECK(emt_wide_add_days(w, INT64_MAX, &w2) == EMT_ERANGE);
+    CHECK(emt_year_length(EMT_WEEK_YEAR_MAX + 1) == EMT_ERANGE);
+
+    /* --- durations --- */
+    emt_format_duration(b, sizeof b, INT64_MIN, EMT_UNIT_MICRODAY, 18);
+    STR_EQ(b, "-106751991167.300645925925925925ud");
+    emt_format_duration(b, sizeof b, INT64_MAX, EMT_UNIT_DAY, 18);
+    STR_EQ(b, "106751.991167300645914351d");
+    CHECK(emt_format_duration(b, EMT_BUFSIZE, INT64_MIN, EMT_UNIT_MILLIDAY, 18) > 0);
+    CHECK(emt_format_duration(b, sizeof b, 1, EMT_UNIT_DAY, 19) == EMT_EINVAL);
+    CHECK(emt_format_duration(b, sizeof b, 1, (emt_unit)7, 3) == EMT_EINVAL);
+    emt_format_duration(b, sizeof b, -1, EMT_UNIT_DAY, 3);
+    STR_EQ(b, "0.000d"); /* no negative zero */
+    CHECK(emt_parse_duration("62.5md", &r) == EMT_OK && r == INT64_C(5400000000000));
+    CHECK(emt_parse_duration("-62.5md", &r) == EMT_OK && r == INT64_C(-5400000000000));
+    CHECK(emt_parse_duration("0.0625d", &r) == EMT_OK && r == INT64_C(5400000000000));
+    CHECK(emt_parse_duration("10ud", &r) == EMT_OK && r == INT64_C(864000000));
+    CHECK(emt_parse_duration("10\xc2\xb5" "d", &r) == EMT_OK && r == INT64_C(864000000));
+    CHECK(emt_parse_duration("0.00001ud", &r) == EMT_OK && r == 864);
+    /* [86.4, 172.8) ns: the earliest whole nanosecond inside is 87 */
+    CHECK(emt_parse_duration("0.000001ud", &r) == EMT_OK && r == 87);
+    CHECK(emt_parse_duration("-0.000001ud", &r) == EMT_OK && r == -87); /* the rule is on the magnitude */
+    /* [0.0864, 0.1728) ns holds no whole nanosecond: truncated toward zero */
+    CHECK(emt_parse_duration("0.000000001ud", &r) == EMT_OK && r == 0);
+    CHECK(emt_parse_duration("-0d", &r) == EMT_OK && r == 0);
+    CHECK(emt_parse_duration("7d", &r) == EMT_OK && r == 7 * EMT_NS_PER_DAY);
+    CHECK(emt_parse_duration("106751d", &r) == EMT_OK);
+    CHECK(emt_parse_duration("106752d", &r) == EMT_ERANGE);
+    CHECK(emt_parse_duration("106751.999999999999999999d", &r) == EMT_ERANGE);
+    CHECK(emt_parse_duration("9999999999999999999d", &r) == EMT_ERANGE);
+    {
+        static const char *const bad[] = {"", "d", "5", "5 d", "5D", "5md ", " 5md", "+5md", "5.md", ".5md",
+                                          "05md", "5kd", "5.1234567890123456789d", "5cd", "5dd", "1e3d"};
+        size_t i;
+        for (i = 0; i < sizeof bad / sizeof *bad; i++)
+            CHECK(emt_parse_duration(bad[i], &r) == EMT_ESYNTAX);
+    }
+    {
+        /* 14 or more digits of a day carry a nanosecond duration exactly */
+        static const int64_t v[] = {0, 1, -1, 86400, 123456789012345, -123456789012345, INT64_MAX, INT64_MIN + 1};
+        size_t i;
+        for (i = 0; i < sizeof v / sizeof *v; i++) {
+            CHECK(emt_format_duration(b, sizeof b, v[i], EMT_UNIT_DAY, 18) > 0);
+            rc = emt_parse_duration(b, &r);
+            CHECK(rc == EMT_OK && r == v[i]);
+        }
+    }
+
+    /* --- the earliest-instant rule --- */
+    CHECK(emt_parse("2026@346.999999999999", &r) == EMT_OK && r == INT64_C(1796947199999999914)); /* start is ...913.6 */
+    CHECK(emt_parse("2026@346.000000000000000001", &r) == EMT_OK && r == INT64_C(1796860800000000000)); /* no ns inside: floor */
+    CHECK(emt_parse("mjd-1.000000000001", &r) == EMT_OK && r == INT64_C(-3506803200000000086));
+    CHECK(emt_parse("mjd-1.00000000000002", &r) == EMT_OK && r == INT64_C(-3506803200000000001));
+    CHECK(emt_parse_time("999.999999999988425emt", &r) == EMT_OK && r == EMT_NS_PER_DAY - 1);
+    CHECK(emt_parse("2262@102.991167300645914351", &r) == EMT_OK && r == INT64_MAX);
+    CHECK(emt_parse("1677@260.008832699354074074", &r) == EMT_OK && r == INT64_MIN);
+    CHECK(emt_parse("mjd-66164.991167300645925926", &r) == EMT_OK && r == INT64_MIN);
+
+    /* --- spoken --- */
+    CHECK(emt_spoken(b, sizeof b, 534) == 22);
+    STR_EQ(b, "five thirty-four E M T");
+    emt_spoken(b, sizeof b, 0);
+    STR_EQ(b, "zero hundred E M T");
+    emt_spoken(b, sizeof b, 505);
+    STR_EQ(b, "five oh five E M T");
+    emt_spoken(b, sizeof b, 41);
+    STR_EQ(b, "zero forty-one E M T");
+    emt_spoken(b, sizeof b, 777);
+    STR_EQ(b, "seven seventy-seven E M T");
+    CHECK(emt_spoken(b, 30, 777) == 25 && emt_spoken(b, 25, 777) == EMT_ENOSPC);
+    CHECK(emt_spoken(b, sizeof b, 1000) == EMT_EINVAL && emt_spoken(b, sizeof b, -1) == EMT_EINVAL);
+    emt_format_spoken(b, sizeof b, t);
+    STR_EQ(b, "five thirty-four E M T");
+    emt_format_template(b, sizeof b, "%T is %v", t);
+    STR_EQ(b, "534emt is five thirty-four E M T");
+
+    /* --- NULL handling --- */
+    CHECK(emt_parse(NULL, &r) == EMT_EINVAL && emt_parse("2026@346", NULL) == EMT_EINVAL);
+    CHECK(emt_parse_time(NULL, &r) == EMT_EINVAL && emt_parse_time("534emt", NULL) == EMT_EINVAL);
+    CHECK(emt_parse_duration(NULL, &r) == EMT_EINVAL);
+    CHECK(emt_fields_from_unix_ns(0, NULL) == EMT_EINVAL);
+    CHECK(emt_year_start(2026, NULL) == EMT_EINVAL);
+    CHECK(emt_parse_n("2026@346.534xyz", 12, &r) == EMT_OK); /* explicit length, no NUL needed */
+    CHECK(emt_parse_n("2026@346\0", 9, &r) == EMT_ESYNTAX);  /* an embedded NUL is not part of a stamp */
+    CHECK(strcmp(emt_strerror(EMT_ENODAY), "no such day in that week-year") == 0);
+    CHECK(strcmp(emt_strerror(-99), "unknown error") == 0);
+
+    /* --- adapters --- */
+    {
+        struct timespec ts;
+        struct timeval tv;
+        struct tm tm;
+        time_t tt;
+        CHECK(emt_to_timespec(-1, &ts) == EMT_OK && ts.tv_sec == -1 && ts.tv_nsec == 999999999);
+        CHECK(emt_from_timespec(&ts, &r) == EMT_OK && r == -1);
+        CHECK(emt_to_timeval(-1, &tv) == EMT_OK && tv.tv_sec == -1 && tv.tv_usec == 999999);
+        CHECK(emt_to_time_t(-1, &tt) == EMT_OK && tt == -1); /* floor, not truncation */
+        ts.tv_nsec = 1000000000;
+        CHECK(emt_from_timespec(&ts, &r) == EMT_EINVAL);
+        tv.tv_usec = -1;
+        CHECK(emt_from_timeval(&tv, &r) == EMT_EINVAL);
+        ts.tv_sec = (time_t)INT64_C(9223372037);
+        ts.tv_nsec = 0;
+        CHECK(emt_from_timespec(&ts, &r) == EMT_ERANGE);
+        ts.tv_sec = (time_t)INT64_C(9223372036);
+        ts.tv_nsec = 854775807;
+        CHECK(emt_from_timespec(&ts, &r) == EMT_OK && r == INT64_MAX);
+        ts.tv_nsec = 854775808;
+        CHECK(emt_from_timespec(&ts, &r) == EMT_ERANGE);
+        ts.tv_sec = (time_t)INT64_C(-9223372037);
+        ts.tv_nsec = 145224192;
+        CHECK(emt_from_timespec(&ts, &r) == EMT_OK && r == INT64_MIN);
+        ts.tv_nsec = 145224191;
+        CHECK(emt_from_timespec(&ts, &r) == EMT_ERANGE);
+        CHECK(emt_to_timespec(INT64_MIN, &ts) == EMT_OK && emt_from_timespec(&ts, &r) == EMT_OK && r == INT64_MIN);
+        CHECK(emt_from_time_t((time_t)INT64_C(9223372037), &r) == EMT_ERANGE);
+
+        /* 1 January 2027 is in week-year 2026: tm_year is the Gregorian year, week_year is not. */
+        memset(&tm, 0, sizeof tm);
+        tm.tm_year = 127;
+        tm.tm_mon = 0;
+        tm.tm_mday = 1;
+        CHECK(emt_from_tm_utc(&tm, &r) == EMT_OK);
+        emt_format_date(b, sizeof b, r);
+        STR_EQ(b, "2026@368");
+        /* normalisation like timegm: month 12 of 2026 is January 2027, day 0 is the last of the month before */
+        tm.tm_year = 126;
+        tm.tm_mon = 12;
+        tm.tm_mday = 1;
+        tm.tm_hour = 24;
+        tm.tm_sec = -86400;
+        CHECK(emt_from_tm_utc(&tm, &wy) == EMT_OK && wy == r);
+        tm.tm_year = 127;
+        tm.tm_mon = -1;
+        tm.tm_mday = 32;
+        tm.tm_hour = 0;
+        tm.tm_sec = 0;
+        CHECK(emt_from_tm_utc(&tm, &wy) == EMT_OK && wy == r);
+        CHECK(emt_to_tm_utc(r, &tm) == EMT_OK && tm.tm_year == 127 && tm.tm_mon == 0 && tm.tm_mday == 1 &&
+              tm.tm_wday == 5 && tm.tm_yday == 0);
+        CHECK(emt_now(&r) == EMT_OK && r > INT64_C(1700000000000000000));
+        CHECK(emt_now(NULL) == EMT_EINVAL);
+    }
+
+    printf("test_api: %d checks, %d failures\n", checks, failures);
+    return failures ? 1 : 0;
+}

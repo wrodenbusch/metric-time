@@ -1,0 +1,45 @@
+#!/bin/sh
+# emt-bar - Earth Metric Time for status bars.  One long-running process per bar that
+# prints a new line exactly when the shown digits change (every milliday = 86.4 s at the
+# default precision 3; every 0.864 s at precision 5).  No polling.
+#
+#   emt-bar plain     [PRECISION]   2026@346.534
+#   emt-bar short     [PRECISION]   @346.534
+#   emt-bar waybar    [PRECISION]   one JSON object per line (waybar "custom" module)
+#   emt-bar polybar   [PRECISION]   for a custom/script module with tail = true
+#   emt-bar i3blocks  [PRECISION]   for a blocklet with interval=persist
+#   emt-bar tmux      [PRECISION]   a single reading, for #(...) in status-right
+#   i3status | emt-bar i3status     prepend the stamp to i3status output (text or i3bar JSON)
+#
+# Needs the emt tool on PATH.
+set -eu
+mode=${1:-plain}
+p=${2:-3}
+case $p in ''|*[!0-9]*) echo "emt-bar: precision must be a number" >&2; exit 2 ;; esac
+
+case $mode in
+plain)    exec emt watch -p "$p" "+%${p}S" ;;
+short)    exec emt watch -p "$p" "+%${p}h" ;;
+polybar)  exec emt watch -p "$p" "+%${p}S" ;;
+i3blocks) exec emt watch -p "$p" "+%${p}S" ;;
+tmux)     exec emt "+%${p}S" ;;
+waybar)
+    # text: the stamp; alt: the time alone; tooltip: weekday, week, quarter and ISO 8601 UTC
+    exec emt watch -p "$p" "+{\"text\": \"%${p}S\", \"alt\": \"%T\", \"class\": \"emt\", \"tooltip\": \"%A (weekday %w), week %W, quarter %Q\\nday %D of week-year %Y\\n%I\"}" ;;
+i3status)
+    # i3status prints either plain lines or the i3bar protocol: a header object, then
+    # "[" and one JSON array per line, each after the first starting with ",".
+    while IFS= read -r line; do
+        stamp=$(emt "+%${p}S")
+        case $line in
+        '{"version"'*|'[') printf '%s\n' "$line" ;;
+        ',['*) printf ',[{"name":"emt","full_text":"%s"},%s\n' "$stamp" "${line#,[}" ;;
+        '['*)  printf '[{"name":"emt","full_text":"%s"},%s\n' "$stamp" "${line#[}" ;;
+        *)     printf '%s | %s\n' "$stamp" "$line" ;;
+        esac
+    done ;;
+-h|--help|help)
+    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
+*)
+    echo "emt-bar: unknown mode '$mode' (try: emt-bar --help)" >&2; exit 2 ;;
+esac

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <enum id="org.gnome.shell.extensions.emt-clock.Mode">
+    <value value="0" nick="augment"/>
+    <value value="1" nick="replace"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.emt-clock.Form">
+    <value value="0" nick="stamp"/>
+    <value value="1" nick="short"/>
+    <value value="2" nick="time"/>
+  </enum>
+  <schema id="org.gnome.shell.extensions.emt-clock" path="/org/gnome/shell/extensions/emt-clock/">
+    <key name="mode" enum="org.gnome.shell.extensions.emt-clock.Mode">
+      <default>'augment'</default>
+      <summary>Next to the panel clock, or instead of it</summary>
+      <description>augment: show Earth Metric Time beside the usual clock. replace: hide the usual clock text and show only Earth Metric Time.</description>
+    </key>
+    <key name="form" enum="org.gnome.shell.extensions.emt-clock.Form">
+      <default>'stamp'</default>
+      <summary>What to show</summary>
+      <description>stamp: 2026@346.534. short: @346.534 (the year is implied; for display only). time: 534emt.</description>
+    </key>
+    <key name="precision" type="i">
+      <range min="3" max="5"/>
+      <default>3</default>
+      <summary>Fraction digits</summary>
+      <description>3 shows millidays (the reading changes every 86.4 s). 5 is where a seconds hand would be (every 0.864 s).</description>
+    </key>
+  </schema>
+</schemalist>
