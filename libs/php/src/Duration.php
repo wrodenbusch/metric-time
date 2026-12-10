@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace EarthMetricTime;
 
 use EarthMetricTime\Internal\Ns;
+use EarthMetricTime\Internal\Text;
 
 /**
  * A length of time in decimal days: "0.0625d", "62.5md" (millidays), "62500ud" (microdays).
@@ -12,7 +13,7 @@ use EarthMetricTime\Internal\Ns;
  * Immutable, exact to the nanosecond, any magnitude the library's instants can span. There is no
  * year-length unit (week-years have two lengths); use Emt::plusYears().
  */
-final class Duration implements \Stringable
+final class Duration implements \Stringable, \JsonSerializable
 {
     public const NS_PER_MILLIDAY = 86_400_000_000;
     public const NS_PER_MICRODAY = 86_400_000;
@@ -60,7 +61,7 @@ final class Duration implements \Stringable
     /** Whole days plus a nanosecond offset of either sign with |nanos| < 2 days. */
     public static function ofDaysAndNanos(int $days, int $nanos): self
     {
-        return new self($days + Calendar::floorDiv($nanos, Calendar::NS_PER_DAY), Calendar::floorMod($nanos, Calendar::NS_PER_DAY));
+        return new self(Calendar::addExact($days, Calendar::floorDiv($nanos, Calendar::NS_PER_DAY)), Calendar::floorMod($nanos, Calendar::NS_PER_DAY));
     }
 
     /** The exact elapsed time between two DateTimeInterface values (through the instant; microsecond resolution). */
@@ -79,18 +80,17 @@ final class Duration implements \Stringable
      * unchanged, and 14 fraction digits of a day carry a nanosecond duration exactly.
      * Exact integer arithmetic; no floats.
      *
-     * @throws ParseException when the string is not a duration
-     * @throws EmtException   when it is one but lies outside the supported range
+     * @throws ParseException when the string is not a duration, or is one outside the supported range
      */
     public static function parse(string $s): self
     {
         // byte-wise match: "\xC2\xB5" is U+00B5 MICRO SIGN in UTF-8; \z rejects a trailing newline
         if (preg_match('/\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|\xC2\xB5d)\z/', $s, $m) !== 1) {
-            throw new ParseException('not an Earth Metric Time duration: ' . json_encode($s, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE));
+            throw new ParseException('not an Earth Metric Time duration: ' . Text::quote($s));
         }
         [, $sign, $n, $f, $unit] = $m;
         if (\strlen($n) > 1 && $n[0] === '0') {
-            throw new ParseException('non-canonical duration (leading zero): ' . $s);
+            throw new ParseException('non-canonical duration (leading zero): ' . Text::quote($s));
         }
         // The value is the digit string n.f with the decimal point moved left by the unit's
         // shift (md = 3, ud = 6): split it into whole days and a fraction of a day.
@@ -100,7 +100,7 @@ final class Duration implements \Stringable
         $whole = ltrim(substr($all, 0, \strlen($all) - $fracLen), '0');
         $frac = $fracLen > 0 ? substr($all, -$fracLen) : '';
         if (\strlen($whole) > 12) {
-            throw new EmtException('duration outside the supported range');
+            throw new ParseException('duration outside the supported range: ' . Text::quote($s));
         }
         // Draft 5: the same rule as for instants, applied to the magnitude. The whole days are
         // exact; of the fraction take the smallest nanosecond count inside the written interval,
@@ -111,7 +111,11 @@ final class Duration implements \Stringable
             ++$days;
             $ns = 0;
         }
-        $d = new self($days, $ns);
+        try {
+            $d = new self($days, $ns);
+        } catch (EmtException $e) {
+            throw new ParseException($e->getMessage() . ': ' . Text::quote($s), 0, $e);
+        }
         return $sign === '-' ? $d->negated() : $d;
     }
 
@@ -281,6 +285,29 @@ final class Duration implements \Stringable
             . ($whole === '' ? '0' : $whole)
             . ($precision > 0 ? '.' . $frac : '')
             . ($unit === 'µd' ? 'ud' : $unit);
+    }
+
+    /** json_encode() writes decimal days to 14 digits, "0.06250000000000d": lossless (parse() reads it back exactly). */
+    public function jsonSerialize(): string
+    {
+        return $this->format('d', 14);
+    }
+
+    /** @return array{days: int, nsOfDay: int} */
+    public function __serialize(): array
+    {
+        return ['days' => $this->days, 'nsOfDay' => $this->nsOfDay];
+    }
+
+    /** Re-validates the payload, so unserialize() cannot build a duration the constructor would refuse. */
+    public function __unserialize(array $data): void
+    {
+        $d = $data['days'] ?? null;
+        $ns = $data['nsOfDay'] ?? null;
+        if (!\is_int($d) || !\is_int($ns) || $ns < 0 || $ns >= Calendar::NS_PER_DAY) {
+            throw new EmtException('invalid serialised Duration');
+        }
+        $this->__construct($d, $ns);
     }
 
     /** Decimal days with 3 decimals, e.g. "0.062d". */

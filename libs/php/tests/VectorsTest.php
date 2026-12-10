@@ -9,6 +9,7 @@ use EarthMetricTime\Duration;
 use EarthMetricTime\Emt;
 use EarthMetricTime\EmtException;
 use EarthMetricTime\ParseException;
+use EarthMetricTime\WordStyle;
 use EarthMetricTime\YearOverflow;
 use PHPUnit\Framework\TestCase;
 
@@ -21,7 +22,14 @@ final class VectorsTest extends TestCase
     public static function vectors(): array
     {
         if (!isset(self::$v)) {
+            // In the monorepo: vectors/vectors.json at the repository root. In the split package
+            // repository (see tools/split-release.sh) a copy sits at tests/vectors.json. No skip path:
+            // if neither exists, the suite fails.
             $path = \dirname(__DIR__, 3) . '/vectors/vectors.json';
+            if (!is_file($path)) {
+                $path = __DIR__ . '/vectors.json';
+            }
+            self::assertFileExists($path, 'vectors.json not found (run the suite inside the monorepo, or in the split repository)');
             self::$v = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);
         }
         return self::$v;
@@ -30,7 +38,7 @@ final class VectorsTest extends TestCase
     public function testFileShape(): void
     {
         $v = self::vectors();
-        self::assertSame('1.0-draft5', $v['spec_version']);
+        self::assertSame('1.0-draft6', $v['spec_version']);
         self::assertCount(6576, $v['instants']);
         self::assertCount(29, $v['parse_ok']);
         self::assertCount(41, $v['parse_bad']);
@@ -44,6 +52,11 @@ final class VectorsTest extends TestCase
         self::assertCount(17, $v['duration_ok']);
         self::assertCount(20, $v['duration_bad']);
         self::assertCount(200, $v['duration_roundtrip']);
+        self::assertCount(377, $v['words']);
+        self::assertCount(17, $v['words_bad']);
+        self::assertCount(60, $v['recur_quarter']);
+        self::assertCount(25, $v['recur_year']);
+        self::assertCount(60, $v['next_quarterly']);
         self::assertCount(1000, $v['spoken']);
     }
 
@@ -69,6 +82,10 @@ final class VectorsTest extends TestCase
             self::assertSame($r['mjd_day'], $e->mjdDay(), $m);
             self::assertSame($r['week'] + 1, $e->isoWeek(), $m);
             self::assertSame($r['weekday'] + 1, $e->isoWeekday(), $m);
+            // draft 6 display labels, from the 0-based fields of the row
+            $leap = $r['leap_week'];
+            self::assertSame($leap ? null : $r['quarter'] + 1, $e->quarterNumber(), $m);
+            self::assertSame($leap ? null : intdiv($r['day'] % 91, 7) + 1, $e->weekOfQuarter(), $m);
 
             self::assertSame($r['date'], $e->format(0), $m);
             self::assertSame($r['date'], $e->formatDate(), $m);
@@ -431,6 +448,109 @@ final class VectorsTest extends TestCase
             } catch (EmtException) {
             }
         }
+    }
+
+    /**
+     * The draft-6 `words` section: every row's labels and every written style, and parseWords()
+     * of every parseable style (plus "Autumn" for "Fall") back to the same day.
+     */
+    public function testWords(): void
+    {
+        $rows = 0;
+        $parsed = 0;
+        foreach (self::vectors()['words'] as $r) {
+            self::assertSame(1, preg_match('/ day ([0-9]{3})\z/', $r['day'], $mm));
+            $day = (int) $mm[1];
+            $e = Emt::of($r['week_year'], $day, 123_456_789);
+            $m = $r['day'];
+            self::assertSame($r['iso_week'], $e->isoWeek(), $m);
+            self::assertSame($r['iso_weekday'], $e->isoWeekday(), $m);
+            self::assertSame($r['quarter_number'], $e->quarterNumber(), $m);
+            self::assertSame($r['week_of_quarter'], $e->weekOfQuarter(), $m);
+            self::assertSame($r['weekday_name'], $e->weekdayName(), $m);
+            self::assertSame($r['leap_week'], $e->isLeapWeek(), $m);
+            foreach (WordStyle::cases() as $style) {
+                self::assertSame($r[$style->value], $e->toWords($style), "$m {$style->value}");
+            }
+            self::assertSame($r['quarter'], $e->toWords(), "$m default style");
+            $texts = [$r['day'], $r['quarter'], $r['season'], $r['year'], $r['week']];
+            if (str_contains($r['season'], ' Fall ')) {
+                $texts[] = str_replace(' Fall ', ' Autumn ', $r['season']);
+            }
+            foreach ($texts as $text) {
+                $p = Emt::parseWords($text);
+                self::assertSame($r['week_year'], $p->weekYear(), $text);
+                self::assertSame($day, $p->day(), $text);
+                self::assertSame(0, $p->nsOfDay(), $text);
+                ++$parsed;
+            }
+            // Display is never parsed
+            self::assertNull(Emt::tryParseWords($r['display']), $r['display']);
+            ++$rows;
+        }
+        self::assertSame(377, $rows);
+        self::assertGreaterThan(5 * 377, $parsed);
+    }
+
+    /** The draft-6 `words_bad` section: every string is rejected with ParseException. */
+    public function testWordsBad(): void
+    {
+        $n = 0;
+        foreach (self::vectors()['words_bad'] as $s) {
+            try {
+                $e = Emt::parseWords($s);
+                self::fail('accepted ' . json_encode($s) . ' as ' . $e->formatDate());
+            } catch (ParseException) {
+            }
+            self::assertNull(Emt::tryParseWords($s));
+            ++$n;
+        }
+        self::assertSame(17, $n);
+    }
+
+    /** The draft-6 `recur_quarter` section. */
+    public function testRecurQuarter(): void
+    {
+        $n = 0;
+        foreach (self::vectors()['recur_quarter'] as $r) {
+            $e = Emt::nthWeekdayOfQuarter($r['week_year'], $r['quarter_number'], $r['n'], $r['iso_weekday']);
+            $m = json_encode($r);
+            self::assertSame($r['week_year'], $e->weekYear(), $m);
+            self::assertSame($r['day'], $e->day(), $m);
+            self::assertSame(0, $e->nsOfDay(), $m);
+            self::assertSame($r['iso_weekday'], $e->isoWeekday(), $m);
+            self::assertSame($r['quarter_number'], $e->quarterNumber(), $m);
+            ++$n;
+        }
+        self::assertSame(60, $n);
+    }
+
+    /** The draft-6 `recur_year` section. */
+    public function testRecurYear(): void
+    {
+        $n = 0;
+        foreach (self::vectors()['recur_year'] as $r) {
+            $e = Emt::nthWeekdayOfYear($r['week_year'], $r['n'], $r['iso_weekday']);
+            $m = json_encode($r);
+            self::assertSame($r['week_year'], $e->weekYear(), $m);
+            self::assertSame($r['day'], $e->day(), $m);
+            self::assertSame($r['iso_weekday'], $e->isoWeekday(), $m);
+            ++$n;
+        }
+        self::assertSame(25, $n);
+    }
+
+    /** The draft-6 `next_quarterly` section (instants as decimal strings). */
+    public function testNextQuarterly(): void
+    {
+        $n = 0;
+        foreach (self::vectors()['next_quarterly'] as $r) {
+            self::assertIsString($r['after_unix_ns']);
+            $next = Emt::fromUnixNs($r['after_unix_ns'])->nextQuarterly($r['n'], $r['iso_weekday']);
+            self::assertSame($r['next_unix_ns'], $next->unixNs(), json_encode($r));
+            ++$n;
+        }
+        self::assertSame(60, $n);
     }
 
     /**

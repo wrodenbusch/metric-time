@@ -1,17 +1,19 @@
 # Status — libs/php (`earthmetrictime/emt`)
 
-Tested on Linux x86-64 in Docker, 2026-12-10, against spec 1.0 draft 5 (`spec_version` `1.0-draft5` is asserted). Nothing here has been published to Packagist.
+Tested on Linux x86-64 in Docker on 2026-12-10 against spec 1.0 draft 6 (the suite asserts `spec_version` `1.0-draft6`): 64 tests and 881 263 assertions pass on PHP 8.1, 8.2, 8.3, 8.4 and 8.5, with every row of every section of `vectors/vectors.json` checked, including the draft-6 dates in words and recurrences. Not yet published to Packagist.
 
 ## What was run, and what passed
 
 | Run | PHP | PHPUnit | Carbon | Result |
 |---|---|---|---|---|
-| `composer install && vendor/bin/phpunit` in the `composer:2` image | 8.5.13 | 11.5.58 | 3.15.2 | 47 tests, 855 858 assertions, 0 failures, 0 warnings/deprecations/notices (re-run 2026-12-10 after the unixMillis/unixMicros and last-week-year fixes) |
-| the same test files in the `php:8.1-cli` image (dependencies resolved for PHP 8.1.0 in a vendor directory outside the repository) | 8.1.34 | 10.5.67 | 3.15.2 | 46 tests, 855 831 assertions, 0 failures (before the 2026-12-10 fixes; not re-run on 8.1 since) |
-| `php vendor/bin/phpunit` in the `php:8.2-cli`, `php:8.3-cli` and `php:8.4-cli` images, using the `vendor/` directory installed by the `composer:2` run above | 8.2.36, 8.3.37, 8.4.28 | 11.5.58 | 3.15.2 | each: 46 tests, 855 839 assertions, 0 failures (re-run 2026-12-10); after the last-week-year fix 8.2 and 8.4 re-run: 47 tests, 855 858 assertions, 0 failures |
+| `composer update && vendor/bin/phpunit` in the `composer:2` image | 8.5.13 | 11.5.58 | 3.15.2 | 64 tests, 881 263 assertions, 0 failures, 0 warnings |
+| dependencies resolved for PHP 8.1.0 (`composer config platform.php 8.1.0`) in a copy under `/tmp`, then `php vendor/bin/phpunit` in each of the `php:8.1-cli`, `php:8.2-cli`, `php:8.3-cli` and `php:8.4-cli` images | 8.1.34, 8.2.36, 8.3.37, 8.4.28 | 10.5.67 | 3.15.2 | each: 64 tests, 881 263 assertions, 0 failures |
+| differential fuzz against `reference/emt_ref.py` (PHP 8.4): 3 000 random days × random style through `toWords()`; 6 000 strings (the reference's output and a one-character mutation of it) through `parseWords()`; 2 000 each of `nthWeekdayOfQuarter`, `nthWeekdayOfYear` and `nextQuarterly` (instants up to ±10^20 ns) | 8.4.28 | – | – | 15 000 cases, 0 mismatches; 67 mutated strings name a year beyond ±999 999 999, which the reference accepts and this package rejects by design (see limits) |
 
-`composer validate --strict`: valid. Neither image has `bcmath` or `gmp` loaded on the 8.1 run, so
-the claim "no extensions required" was exercised, not assumed.
+`composer validate --strict`: valid. The 8.1 image has neither `bcmath` nor `gmp` loaded, so "no
+extensions required" was exercised, not assumed. The CI workflow (`.github/workflows/conformance.yml`)
+is configured to run the suite on PHP 8.1 and 8.4 on Linux and 8.4 on macOS and Windows; this file
+records only the runs above, made on this machine.
 
 ### Against `vectors/vectors.json` (read whole from the repository root; nothing copied)
 
@@ -47,6 +49,16 @@ the claim "no extensions required" was exercised, not assumed.
   `ns` to the given string, parses to the given `parsed_*`, and formats back to the same string; the
   first four parse back to `ns` exactly. In addition `format(parse(s)) === s` is checked at nine
   unit/precision combinations on all 209 `durations` + `duration_roundtrip` values.
+- **Draft 6, dates in words and recurrences: every row, counts pinned.** words 377/377: for each
+  row `isoWeek()`, `isoWeekday()`, `quarterNumber()` (null in the leap week), `weekOfQuarter()`,
+  `weekdayName()`, `isLeapWeek()` and all six `toWords()` styles equal the row; `parseWords()` of the
+  `day`, `quarter`, `season`, `year` and `week` strings (and of the season string with "Autumn" for
+  "Fall") returns that week-year and day at 00:00; the `display` string is refused. words_bad 17/17
+  rejected with `ParseException`. recur_quarter 60/60, recur_year 25/25, next_quarterly 60/60
+  (instants compared as decimal strings). On all 6 576 `instants` rows `quarterNumber()` and
+  `weekOfQuarter()` are also checked against the row's 0-based fields. `tests/WordsTest.php` adds the
+  spec's own examples, ordinal suffixes 1st–53rd and their wrong forms, negative and 9-digit years,
+  the leap week, argument range checks, and that `nextQuarterly()` is strictly after its instant.
 - **spoken (draft 4): 1000 of 1000 rows** through `Emt::spokenMillidays()` and through `$t->spoken()`
   on an instant in each milliday; values outside 0–999 throw.
 - **DateInterval adapter:** `toDateInterval(truncate: true)` then `fromDateInterval()` returns the
@@ -66,7 +78,7 @@ the claim "no extensions required" was exercised, not assumed.
   through `Asia/Tokyo` and `America/New_York` objects.
 - **Carbon 3.15.2:** all 6 576 rows through `Carbon` and `CarbonImmutable`; `setTestNow()`; the
   opt-in macros, and that they are absent until `registerMacros()` is called.
-- **SPEC §4 guards (asserted, both PHP versions):** `filter_var()` with `FILTER_VALIDATE_EMAIL`
+- **SPEC §4 guards (asserted on every PHP version above):** `filter_var()` with `FILTER_VALIDATE_EMAIL`
   (with and without `FILTER_FLAG_EMAIL_UNICODE`), `FILTER_VALIDATE_URL`,
   `FILTER_VALIDATE_DOMAIN|FILTER_FLAG_HOSTNAME` and `FILTER_VALIDATE_IP` all reject `2026@346.534`,
   `2026@046.534`, `2026@100.5` and three more stamps. The hazard in §4.2 is confirmed and pinned by
@@ -81,12 +93,16 @@ the claim "no extensions required" was exercised, not assumed.
   the middle of the target microsecond and checks what PHP stored, and throws if that ever differs; this
   was exercised on PHP 8.1.34 and 8.5.13 only. A `DateInterval` day is a calendar day: the conversion
   is exact for UTC values, not for a zone with daylight saving.
-- The package has no JSON serialisation (`JsonSerializable` is not implemented), so there is no
-  serialiser default to set; a caller who needs a lossless text form should write `format(18)`.
+- `json_encode()` writes an `Emt` as its 18-digit stamp and a `Duration` as days to 14 digits; both
+  parse back exactly (tested). There is no JSON *decoding* hook; call `Emt::parse()`/`Duration::parse()`.
 - Durations are limited to about ±7.3 × 10^11 days; a well-formed duration beyond that throws
-  `EmtException` (not `ParseException`).
-- PHP 8.2, 8.3 and 8.4 were run with the dependency set Composer resolved under 8.5 (see the table), not with a
-  separate `composer install` on each version. 32-bit PHP is unsupported and untested.
+  `ParseException`. Arithmetic beyond the range (`plusDays(PHP_INT_MAX)` and the like) throws
+  `EmtException`, never `TypeError` (tested).
+- PHP 8.2, 8.3 and 8.4 were run with the dependency set resolved for 8.1, not with a separate
+  `composer install` on each version. 32-bit PHP is unsupported and untested; `composer.json`
+  requires `php-64bit`, so Composer refuses to install on it.
+- `parseWords()` reads only the English forms of SPEC §3a, exactly as written by `toWords()`; it is
+  not a natural-language date parser.
 - Symfony Validator, Laravel's `email` rule and `egulias/email-validator` were **not** installed or
   tested; only PHP's built-in filters were. Treat those validators as unknown.
 - `Emt::now()` is tested only for "within the current second and microsecond-resolution".
@@ -111,8 +127,32 @@ the claim "no extensions required" was exercised, not assumed.
 
 ## Licence
 
-The owner has not chosen a licence. `composer.json` says `"license": "proprietary"` (Composer's
-value for "no licence granted") and there is no LICENSE file.
+Dual-licensed MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`); `composer.json` says
+`["MIT", "Apache-2.0"]`, which Composer reads as a choice. Both files are in the package and are not
+export-ignored, so they ship in the dist archive. Checked with `git archive` of the split commit
+(what GitHub serves Packagist as the dist zip): it holds `composer.json`, `README.md`, both licence
+files and `src/` only.
+
+## Publishing (not done; owner steps)
+
+Packagist reads `composer.json` and version tags from the root of a repository, so this package is
+published from a read-only split repository, not from the monorepo.
+
+- `tools/split-release.sh v0.1.0` builds the split commit: the history of `libs/php` plus
+  `tests/vectors.json` (a copy of the conformance vectors, so the suite also runs there; the suite
+  prefers the monorepo's `vectors/vectors.json` when present). Later releases pass the split
+  repository's previous `main` so each release is a fast-forward. It pushes nothing. Tested in a
+  throwaway clone under `/tmp`: the split commit pushed to a local bare repository, cloned, and
+  `composer validate --strict` (valid) and `composer install && vendor/bin/phpunit` there (PHP 8.5.13:
+  64 tests, 881 263 assertions, OK, reading `tests/vectors.json`); a second release built with the
+  first as its parent is a fast-forward of it.
+- **TODO(owner):** create the split repository (proposed name `wrodenbusch/emt-php`), push the commit
+  the script prints with tag `v0.1.0`, submit the repository on packagist.org (this claims the
+  `earthmetrictime` vendor name, which was free on 2026-12-10), and enable the Packagist GitHub hook.
+  Optionally run the script from CI on each release tag. Then change the README's install section from
+  "not yet published" to the plain `composer require` line.
+- `.gitattributes` keeps `tests/`, `tools/`, `phpunit.xml.dist`, `STATUS.md` and the dotfiles out of
+  the dist archive.
 
 ## Reproduce
 

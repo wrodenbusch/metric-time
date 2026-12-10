@@ -9,20 +9,28 @@ PHP 8.1+, 64-bit. No extensions required (no bcmath, no gmp), no runtime depende
 
 ## Install
 
+**Not yet published to Packagist.** Once it is, this will work:
+
     composer require earthmetrictime/emt
 
-(Not yet published to Packagist; until it is, add this directory as a
-[`path` repository](https://getcomposer.org/doc/05-repositories.md#path).)
+Until then, clone https://github.com/wrodenbusch/metric-time and add `libs/php` as a
+[`path` repository](https://getcomposer.org/doc/05-repositories.md#path):
+
+    composer config repositories.emt path /path/to/metric-time/libs/php
+    composer require earthmetrictime/emt:@dev
 
 ## Example
 
 ```php
 use EarthMetricTime\Emt;
+use EarthMetricTime\WordStyle;
 
 $t = Emt::fromDateTime(new DateTimeImmutable('2026-12-10T12:48:57.6Z'));
 echo $t->format(3);            // 2026@346.534
 echo $t->formatTime();         // 534emt
 echo Emt::parse('2026@346.534')->toDateTimeImmutable()->format(DATE_ATOM);   // 2026-12-10T12:48:57+00:00
+echo $t->toWords();            // the 11th Thursday of Q4 2026
+echo $t->toWords(WordStyle::Display);   // Thursday · week 50 · Q4
 echo Emt::now();               // e.g. 2026@346.53412
 ```
 
@@ -31,14 +39,60 @@ echo Emt::now();               // e.g. 2026@346.53412
 The year in a stamp is the **ISO 8601 week-numbering year**, which differs from the Gregorian year
 on a few days around most New Years: 1 January 2027 is `2026@368`. There is deliberately no `year()`
 accessor. Never copy `weekYear()` into a Gregorian date or the other way round — convert through
-the instant (`toDateTimeImmutable()`, `fromDateTime()`). Days, weeks, weekdays (0 = Monday) and
-quarters all count from 0; there are no months.
+the instant (`toDateTimeImmutable()`, `fromDateTime()`). Day numbers count from 0; there are no
+months. Weeks, weekdays and quarters are shown counted from 1 (below).
 
 ## Fields
 
-`weekYear()`, `day()`, `nsOfDay()`, `weekday()`, `week()`, `quarter()` (4 = the leap week),
-`isLeapWeek()`, `isLongYear()`, `mjdDay()`, plus `isoWeek()`, `isoWeekday()`, `milliday()`,
-`unixDay()`.
+`weekYear()`, `day()` (from 0), `nsOfDay()`, `isLeapWeek()`, `isLongYear()`, `mjdDay()`,
+`milliday()`, `unixDay()`.
+
+For display, weeks, weekdays and quarters are labels and count from 1, as on every calendar:
+
+| Accessor | Range | 2026@346 |
+|---|---|---|
+| `isoWeek()` | 1–53 (the ISO 8601 week number) | 50 |
+| `isoWeekday()` | 1 = Monday … 7 = Sunday | 4 |
+| `weekdayName()` | `"Monday"` … `"Sunday"` | `"Thursday"` |
+| `quarterNumber()` | 1–4; `null` in the leap week (days 364–370) | 4 |
+| `weekOfQuarter()` | 1–13; `null` in the leap week | 11 |
+
+For arithmetic, `week()`, `weekday()` (0 = Monday) and `quarter()` (4 = the leap week) count
+from 0. Show the 1-based ones to people: `Thursday · week 50 · Q4`, never "week 49".
+
+## Dates in words
+
+`toWords(WordStyle $style = WordStyle::Quarter)` writes the English forms of the specification,
+word for word; `Emt::parseWords()` reads them back strictly (exact casing and spacing, the right
+ordinal suffix, `Autumn` accepted for `Fall`) and returns 00:00 UTC of that day, or throws
+`ParseException` (`tryParseWords()` returns `null`).
+
+| `WordStyle` | 2026@346 | in the leap week (2026@367) |
+|---|---|---|
+| `Quarter` (default) | `the 11th Thursday of Q4 2026` | `leap Thursday 2026` |
+| `Season` (casual) | `the 11th Thursday of Fall 2026` | `leap Thursday 2026` |
+| `Year` | `the 50th Thursday of 2026` | `the 53rd Thursday of 2026` |
+| `Week` | `Thursday of week 50, 2026` | `Thursday of week 53, 2026` |
+| `Day` | `2026 day 346` | `2026 day 367` |
+| `Display` (never parsed) | `Thursday · week 50 · Q4` | `Thursday · leap week` |
+
+Season names are names for quarters (Q2 is "Spring"), not astronomical seasons; use Q1–Q4 in
+contracts, schedules and software.
+
+## Recurrences
+
+Every quarter is exactly 13 weeks, so "every third Monday of the quarter" is the same four day
+numbers every year (014, 105, 196, 287):
+
+```php
+Emt::nthWeekdayOfQuarter(2026, 4, 3, 1);       // 2026@287: 3rd Monday of Q4 (n = 1..13, or -1..-13 from the end)
+Emt::nthWeekdayOfQuarter(2026, 2, -1, 5);      // the last Friday of Q2, which is its 13th
+Emt::nthWeekdayOfYear(2026, 50, 4);            // 2026@346: the 50th Thursday (n = 1..52/53, or negative)
+$t->nextQuarterly(3, 1);                       // 00:00 UTC of the next 3rd Monday of a quarter after $t
+```
+
+Weekdays are ISO numbers, 1 = Monday … 7 = Sunday. All return an `Emt` at 00:00 UTC and throw
+`EmtException` for arguments out of range.
 
 ## Written forms
 
@@ -53,9 +107,11 @@ quarters all count from 0; there are no months.
 | Restricted | `formatRestricted(5)` | `Emt::parse()` | `2026emt346.53412` |
 | URL | `formatUrl(5)` | `Emt::parseUrl()` | `2026%40346.53412` |
 | Duration | `Duration::format('d'\|'md'\|'ud', 3)` | `Duration::parse()` | `0.062d`, `62.5md`, `62500ud` |
+| JSON | `json_encode($t)`, `json_encode($d)` | `Emt::parse()`, `Duration::parse()` | `"2026@346.534000000000000000"`, `"0.06250000000000d"` |
 
 Fractions are **truncated, never rounded**; precision is 0–18 digits. Parsing is strict (whole
-string, ASCII digits, the day must exist in that year) and throws `ParseException`;
+string, ASCII digits, the day must exist in that year) and throws `ParseException` (a subclass
+of `EmtException`, which every invalid argument throws, including arithmetic beyond the range);
 `Emt::tryParse()` returns `null` instead. A written value names an interval; parsing returns the earliest nanosecond inside it, so `format(parse($s), $p) === $s` and 14 or more digits carry a nanosecond exactly (write `format(14)`–`format(18)` when text must be lossless).
 
 ## Adapters
@@ -122,7 +178,15 @@ auto-linkers may not, so:
 - Keep machine logs on ISO 8601 UTC and add the stamp as an extra field; e-mail-redacting log
   scrubbers will otherwise delete it.
 
+`Emt` and `Duration` implement `JsonSerializable` with lossless text (18 digits for an instant, 14
+for a duration in days), and `unserialize()` re-validates its input.
+
 ## Range
 
 Week-years −999 999 999 to 999 999 999, to the nanosecond. See `STATUS.md` for exactly what has
-been tested.
+been tested. `Calendar` and everything under `EarthMetricTime\Internal` are internal helpers, not
+public API.
+
+## Licence
+
+MIT OR Apache-2.0, at your option (`LICENSE-MIT`, `LICENSE-APACHE`).

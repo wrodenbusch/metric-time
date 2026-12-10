@@ -324,12 +324,12 @@ final class CoreTest extends TestCase
             self::assertSame($w, $d->format($unit, $p), $w);
         }
         self::assertTrue(Emt::parse('2026@346.5')->plus(Duration::parse('62.5md'))->equals(Emt::parse('2026@346.5625')));
-        // in the grammar but outside the supported range: EmtException, not ParseException
+        // in the grammar but outside the supported range: ParseException, as Emt::parse() does (review item 10)
         try {
             Duration::parse('9999999999999d');
             self::fail('accepted a 13-digit day count');
-        } catch (EmtException $e) {
-            self::assertNotInstanceOf(ParseException::class, $e);
+        } catch (ParseException $e) {
+            self::assertStringContainsString('"9999999999999d"', $e->getMessage());
         }
         self::assertNull(Duration::tryParse('9999999999999d'));
         foreach (["1d\n", '1 d', '1µ', "1\u{3bc}d", '١d', '1.d', '00d', '1.0000000000000000001d', 'd', ''] as $bad) {
