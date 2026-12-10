@@ -19,7 +19,15 @@ DateTime(t)               # 2026-12-10T12:48:57.600
 
 The year of an EMT date is the ISO 8601 week-numbering year, **not** the Gregorian year:
 1 January 2027 is `2026@368`. The field is therefore `week_year` and nothing here is
-called plain `year`. Days, weeks, weekdays and quarters count from 0.
+called plain `year`. Day numbers count from 0 (they measure days elapsed), as do the
+arithmetic fields `week`, `weekday` and `quarter`; the display labels `iso_week`,
+`iso_weekday`, `quarter_number` and `week_of_quarter` count from 1 (SPEC section 3a):
+
+```julia
+words(t)                  # "the 11th Thursday of Q4 2026"
+words(t; style=:display)  # "Thursday · week 50 · Q4"
+parsewords("the 50th Thursday of 2026")   # (week_year = 2026, day = 346)
+```
 
 An [`EMTInstant`](@ref) wraps an `Int128` count of nanoseconds since the Unix epoch
 (POSIX time), so it is an `isbits` value with exact nanosecond resolution over

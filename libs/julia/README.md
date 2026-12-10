@@ -8,12 +8,22 @@ the `Dates` standard library.
 
 ## Install
 
+The package is **not yet registered** in Julia's General registry. Today, from a checkout of
+[the repository](https://github.com/wrodenbusch/metric-time):
+
 ```julia
 using Pkg
-Pkg.develop(path="libs/julia")      # not registered; from a checkout of the repository
+Pkg.develop(path="libs/julia")
 ```
 
-Requires Julia 1.9 or later.
+Once it is registered, this will work:
+
+```julia
+using Pkg
+Pkg.add("EarthMetricTime")          # not yet: works only after registration
+```
+
+Requires Julia 1.9 or later (tested on 1.9, 1.10 and 1.13).
 
 ## Example
 
@@ -24,7 +34,7 @@ t = parse(EMTInstant, "2026@346.534")        # strict; throws EMTFormatError
 println(t, "  ", stamp(t, 3), "  ", timeofday(t))   # 2026@346.53400  2026@346.534  534emt
 (t.week_year, t.day, t.weekday)              # (2026, 346, 3)     weekday 0 = Monday
 DateTime(t)                                  # 2026-12-10T12:48:57.600
-EMTInstant(now(UTC)), emtnow()               # from Dates, or straight from the system clock
+words(t), words(t; style=:display)          # "the 11th Thursday of Q4 2026", "Thursday · week 50 · Q4"
 ```
 
 ## `week_year` is not the Gregorian year
@@ -33,7 +43,35 @@ The year of an EMT date is the ISO 8601 week-numbering year. It differs from the
 few days around most New Years: **1 January 2027 is `2026@368`**. There is deliberately no `year`
 property (asking for `t.year` is an error that says so) — use `t.week_year`, and convert to and from
 other calendars through the instant (`DateTime(t)`, `EMTInstant(dt)`), never by copying the year
-number. Days, weeks, weekdays (0 = Monday, unlike `Dates.dayofweek`) and quarters all count from 0.
+number.
+
+## Weeks and quarters: labels count from 1
+
+Day numbers count from 0, because a day number measures days elapsed. The arithmetic fields
+`t.week` (0–52), `t.weekday` (0 = Monday, unlike `Dates.dayofweek`) and `t.quarter` (0–3, 4 in the
+leap week) also count from 0. For anything a person reads, use the display labels, which count
+from 1 like every calendar's: `t.iso_week` (1–53, the ISO week number), `t.iso_weekday`
+(1 = Monday), `t.quarter_number` (1–4) and `t.week_of_quarter` (1–13) — the last two are `nothing`
+in the leap week (days 364–370), which belongs to no quarter — and `t.weekday_name`.
+
+| `words(t; style=…)` | 2026@346 |
+|---|---|
+| `:day` | `2026 day 346` |
+| `:quarter` (default) | `the 11th Thursday of Q4 2026` |
+| `:season` | `the 11th Thursday of Fall 2026` |
+| `:year` | `the 50th Thursday of 2026` |
+| `:week` | `Thursday of week 50, 2026` |
+| `:display` | `Thursday · week 50 · Q4` |
+
+In the leap week the quarter and season styles give `leap Friday 2026`. `parsewords(s)` reads every
+form but `:display` back strictly (exact casing and spacing, the correct ordinal suffix, "Autumn"
+accepted for "Fall") and returns `(week_year, day)`; `tryparsewords` returns `nothing` instead of
+throwing.
+
+Recurrences: `nthweekdayofquarter(week_year, quarter_number, n, iso_weekday)` and
+`nthweekdayofyear(week_year, n, iso_weekday)` give a day number (`n` negative counts from the end;
+every quarter is 13 weeks, so "the third Monday of the quarter" is days 14, 105, 196 and 287 in every
+year), and `nextquarterly(t, n, iso_weekday)` gives the start of the next such day strictly after `t`.
 
 ## Adapters
 
@@ -45,6 +83,7 @@ number. Days, weeks, weekdays (0 = Monday, unlike `Dates.dayofweek`) and quarter
 | `Dates.Period` (`Day`, `Hour`, `Millisecond`, `Nanosecond`, …) | `t - u` → `Nanosecond` | `t + p`, `t - p` | `nsbetween(t, u)` gives an `Int128` when the difference exceeds 292 years. |
 | `Int128` Unix nanoseconds | `t.unix_ns` | `EMTInstant(unix_ns=n)` | the representation itself |
 | `String` | `string(t)`, `stamp`, `datestamp`, `restricted`, `urlstamp`, `shortstamp`, `timeofday`, `clockface`, `mjd`, `spoken` | `parse(EMTInstant, s)`, `tryparse`, `parseurl`, `parsetime` | fractions truncated, 0–18 digits; 18-digit stamps round-trip exactly |
+| dates in words | `words(t; style=:quarter)`, `labels(t)` | `parsewords(s)`, `tryparsewords(s)` → `(week_year, day)` | English only; exactly the reference's wording |
 | durations as text | `formatduration(ns; unit=:md, precision=1)` | `parseduration("62.5md")` → `Int128` ns | also accepts a `Dates.Period` |
 | `isless`, `==`, `hash`, broadcasting | yes | — | sorts, works in `Set`/`Dict`, `stamp.(ts, 3)` |
 
@@ -61,5 +100,15 @@ never rounded.
 classifying text as an address, host or mention, never auto-link a stamp, and in URLs use
 `urlstamp(t, 3)` (`2026%40346.534`) in the path or query — never directly after `//`. Where `@` is
 forbidden use `restricted(t, 3)` (`2026emt346.534`) and nothing else.
+
+## Command line
+
+`julia --project=libs/julia libs/julia/bin/emt.jl now -p 3` prints the current stamp;
+`… emt.jl words -style display now` prints `Thursday · week 50 · Q4`-style lines.
+
+## Licence
+
+MIT OR Apache-2.0, at your option: [LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE).
+Website: <https://earthmetrictime.com>. Bugs: <https://github.com/wrodenbusch/metric-time/issues>.
 
 See [STATUS.md](STATUS.md) for exactly what has been tested.
