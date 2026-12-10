@@ -25,7 +25,7 @@ cd "$root"
 case $tag in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "tag must look like v0.1.0" >&2; exit 2 ;; esac
 grep -q '"name": "earthmetrictime/emt"' libs/php/composer.json || { echo "libs/php/composer.json not found" >&2; exit 2; }
 
-split=$(git subtree split --prefix=libs/php HEAD)
+split=$(git subtree split -q --prefix=libs/php HEAD)
 spec=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["spec_version"])' vectors/vectors.json)
 
 index=$(mktemp)

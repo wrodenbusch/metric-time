@@ -1,13 +1,13 @@
 # Status — libs/php (`earthmetrictime/emt`)
 
-Tested on Linux x86-64 in Docker on 2026-12-10 against spec 1.0 draft 6 (the suite asserts `spec_version` `1.0-draft6`): 64 tests and 881 262 assertions pass on PHP 8.1, 8.2, 8.3, 8.4 and 8.5, with every row of every section of `vectors/vectors.json` checked, including the draft-6 dates in words and recurrences. Not yet published to Packagist.
+Tested on Linux x86-64 in Docker on 2026-12-10 against spec 1.0 draft 6 (the suite asserts `spec_version` `1.0-draft6`): 64 tests and 881 263 assertions pass on PHP 8.1, 8.2, 8.3, 8.4 and 8.5, with every row of every section of `vectors/vectors.json` checked, including the draft-6 dates in words and recurrences. Not yet published to Packagist.
 
 ## What was run, and what passed
 
 | Run | PHP | PHPUnit | Carbon | Result |
 |---|---|---|---|---|
-| `composer update && vendor/bin/phpunit` in the `composer:2` image | 8.5.13 | 11.5.58 | 3.15.2 | @@85@@ |
-| dependencies resolved for PHP 8.1.0 (`composer config platform.php 8.1.0`) in a copy under `/tmp`, then `php vendor/bin/phpunit` in each of the `php:8.1-cli`, `php:8.2-cli`, `php:8.3-cli` and `php:8.4-cli` images | 8.1.34, 8.2.36, 8.3.37, 8.4.28 | 10.5.67 | 3.15.2 | @@81@@ |
+| `composer update && vendor/bin/phpunit` in the `composer:2` image | 8.5.13 | 11.5.58 | 3.15.2 | 64 tests, 881 263 assertions, 0 failures, 0 warnings |
+| dependencies resolved for PHP 8.1.0 (`composer config platform.php 8.1.0`) in a copy under `/tmp`, then `php vendor/bin/phpunit` in each of the `php:8.1-cli`, `php:8.2-cli`, `php:8.3-cli` and `php:8.4-cli` images | 8.1.34, 8.2.36, 8.3.37, 8.4.28 | 10.5.67 | 3.15.2 | each: 64 tests, 881 263 assertions, 0 failures |
 | differential fuzz against `reference/emt_ref.py` (PHP 8.4): 3 000 random days × random style through `toWords()`; 6 000 strings (the reference's output and a one-character mutation of it) through `parseWords()`; 2 000 each of `nthWeekdayOfQuarter`, `nthWeekdayOfYear` and `nextQuarterly` (instants up to ±10^20 ns) | 8.4.28 | – | – | 15 000 cases, 0 mismatches; 67 mutated strings name a year beyond ±999 999 999, which the reference accepts and this package rejects by design (see limits) |
 
 `composer validate --strict`: valid. The 8.1 image has neither `bcmath` nor `gmp` loaded, so "no
@@ -129,7 +129,9 @@ records only the runs above, made on this machine.
 
 Dual-licensed MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`); `composer.json` says
 `["MIT", "Apache-2.0"]`, which Composer reads as a choice. Both files are in the package and are not
-export-ignored, so they ship in the dist archive (checked with `composer archive`).
+export-ignored, so they ship in the dist archive. Checked with `git archive` of the split commit
+(what GitHub serves Packagist as the dist zip): it holds `composer.json`, `README.md`, both licence
+files and `src/` only.
 
 ## Publishing (not done; owner steps)
 
@@ -140,7 +142,10 @@ published from a read-only split repository, not from the monorepo.
   `tests/vectors.json` (a copy of the conformance vectors, so the suite also runs there; the suite
   prefers the monorepo's `vectors/vectors.json` when present). Later releases pass the split
   repository's previous `main` so each release is a fast-forward. It pushes nothing. Tested in a
-  throwaway clone under `/tmp` (see below).
+  throwaway clone under `/tmp`: the split commit pushed to a local bare repository, cloned, and
+  `composer validate --strict` (valid) and `composer install && vendor/bin/phpunit` there (PHP 8.5.13:
+  64 tests, 881 263 assertions, OK, reading `tests/vectors.json`); a second release built with the
+  first as its parent is a fast-forward of it.
 - **TODO(owner):** create the split repository (proposed name `wrodenbusch/emt-php`), push the commit
   the script prints with tag `v0.1.0`, submit the repository on packagist.org (this claims the
   `earthmetrictime` vendor name, which was free on 2026-12-10), and enable the Packagist GitHub hook.
