@@ -1,0 +1,137 @@
+use strict;
+use warnings;
+use Test::More;
+use File::Basename qw(dirname);
+use lib dirname(__FILE__) . '/../lib';
+use File::Spec;
+require(File::Spec->rel2abs('lib.pl', dirname(__FILE__)));
+
+use Time::EarthMetric qw(parse_time format_duration year_start year_length is_long_year);
+
+my $v = load_vectors();
+
+# Section sizes are pinned so that a truncated or partly loaded file cannot pass.
+my %expect = (instants => 6576, parse_ok => 29, parse_bad => 41, parse_url_ok => 3, time_ok => 9,
+              time_bad => 17, years => 863, plus_years => 9, durations => 9);
+is(scalar @{ $v->{$_} }, $expect{$_}, "$_ has $expect{$_} cases") for sort keys %expect;
+
+subtest 'instants: every row, field for field' => sub {
+    require Math::BigInt;
+    my ($int64_max, $int64_min) = map { Math::BigInt->new($_) } '9223372036854775807', '-9223372036854775808';
+    my ($bad, $n, $beyond64) = (0, 0, 0);
+    for my $r (@{ $v->{instants} }) {
+        $n++;
+        $beyond64++ if $int64_max->bcmp($r->{unix_ns}) < 0 || $int64_min->bcmp($r->{unix_ns}) > 0;
+        my $t = Time::EarthMetric->from_unix_ns($r->{unix_ns});
+        my %got = (
+            unix_ns   => $t->unix_ns,
+            week_year => $t->week_year, day => $t->day, ns_of_day => $t->ns_of_day,
+            weekday   => $t->weekday, week => $t->week, quarter => $t->quarter,
+            leap_week => $t->leap_week, long_year => $t->long_year, mjd_day => $t->mjd_day,
+            date      => $t->date, stamp3 => $t->stamp(3), stamp5 => $t->stamp, stamp9 => $t->stamp(9),
+            restricted3 => $t->restricted(3), url3 => $t->url(3), short3 => $t->short,
+            time3 => $t->time, time5 => $t->time(5), clock3 => $t->clock, clock5 => $t->clock(5),
+            mjd0 => $t->mjd(0), mjd3 => $t->mjd(3), mjd5 => $t->mjd,
+        );
+        for my $k (sort keys %got) {
+            my $want = $r->{$k};
+            $want = $want ? 1 : 0 if $k eq 'leap_week' || $k eq 'long_year';
+            next if "$got{$k}" eq "$want";
+            $bad++;
+            diag("unix_ns $r->{unix_ns}: $k is '$got{$k}', expected '$want'") if $bad <= 20;
+        }
+        # the same instant through the other constructors
+        my $f = Time::EarthMetric->from_fields($r->{week_year}, $r->{day}, $r->{ns_of_day});
+        $bad++, diag("from_fields differs for $r->{unix_ns}") unless $f == $t && $f->unix_ns eq $r->{unix_ns};
+        # spec section 3: parse(format(t, p)) <= t < parse(format(t, p)) + 10^-p day
+        for my $form ($t->stamp(9), $t->restricted(9), $t->mjd(9)) {
+            my $p = Time::EarthMetric->parse($form);
+            my $d = $t->diff_ns($p);
+            $bad++, diag("parse('$form') is not within [0, 86400) ns below $r->{unix_ns}: $d")
+                unless $d >= 0 && $d < 86_400;
+        }
+        my $p0 = Time::EarthMetric->parse($r->{date});
+        $bad++, diag("parse('$r->{date}') is not the start of the day")
+            unless $p0->unix_day == $t->unix_day && $p0->ns_of_day == 0;
+        $bad++, diag("parse_url('$r->{url3}') disagrees with parse('$r->{stamp3}')")
+            unless Time::EarthMetric->parse_url($r->{url3}) == Time::EarthMetric->parse($r->{stamp3});
+    }
+    is($n, 6576, 'all 6576 rows were visited, none skipped');
+    is($beyond64, 1279, '1279 of them lie outside a signed 64-bit nanosecond count');
+    is($bad, 0, 'no mismatches');
+};
+
+subtest 'parse_ok' => sub {
+    for my $c (@{ $v->{parse_ok} }) {
+        my $t = eval { Time::EarthMetric->parse($c->{input}) };
+        is($t && $t->unix_ns, $c->{unix_ns}, "parse('$c->{input}')");
+    }
+};
+
+subtest 'parse_bad' => sub {
+    for my $s (@{ $v->{parse_bad} }) {
+        my $t = eval { Time::EarthMetric->parse($s) };
+        (my $shown = $s) =~ s/([^\x20-\x7e])/sprintf('\\x{%x}', ord $1)/ge;
+        ok(!defined $t && $@, "parse rejects '$shown'");
+    }
+};
+
+subtest 'parse_url_ok' => sub {
+    for my $c (@{ $v->{parse_url_ok} }) {
+        my $t = eval { Time::EarthMetric->parse_url($c->{input}) };
+        is($t && $t->unix_ns, $c->{unix_ns}, "parse_url('$c->{input}')");
+    }
+};
+
+subtest 'time_ok' => sub {
+    for my $c (@{ $v->{time_ok} }) {
+        is(eval { parse_time($c->{input}) }, $c->{ns_of_day}, "parse_time('$c->{input}')");
+        is(eval { Time::EarthMetric->parse_time($c->{input}) }, $c->{ns_of_day}, '... and as a class method');
+    }
+};
+
+subtest 'time_bad' => sub {
+    for my $s (@{ $v->{time_bad} }) {
+        my $r = eval { parse_time($s) };
+        ok(!defined $r && $@, "parse_time rejects '$s'");
+    }
+};
+
+subtest 'years' => sub {
+    my $bad = 0;
+    for my $y (@{ $v->{years} }) {
+        $bad++ unless year_start($y->{week_year}) == $y->{start_unix_day}
+            && year_length($y->{week_year}) == $y->{length}
+            && is_long_year($y->{week_year}) == ($y->{length} == 371 ? 1 : 0);
+    }
+    is($bad, 0, 'all 863 year starts and lengths');
+};
+
+subtest 'plus_years' => sub {
+    for my $c (@{ $v->{plus_years} }) {
+        my $t = Time::EarthMetric->from_fields($c->{week_year}, $c->{day}, 12_345);
+        my $u = $t->plus_years($c->{years});
+        is_deeply([$u->week_year, $u->day, $u->ns_of_day], [$c->{result_week_year}, $c->{result_day}, 12_345],
+            "$c->{week_year}\@$c->{day} + $c->{years} years");
+        my $strict = eval { $t->plus_years($c->{years}, overflow => 'error') };
+        if ($c->{clamped}) { ok(!defined $strict && $@ =~ /no such day/, '... dies in error mode') }
+        else               { ok($strict && $strict == $u, '... same in error mode') }
+    }
+};
+
+subtest 'durations' => sub {
+    require Math::BigInt;
+    for my $c (@{ $v->{durations} }) {
+        my %got = (d3 => format_duration($c->{ns}), d6 => format_duration($c->{ns}, 'd', 6),
+                   md1 => format_duration($c->{ns}, 'md', 1), md0 => format_duration($c->{ns}, 'md', 0),
+                   ud0 => format_duration($c->{ns}, 'ud', 0));
+        is($got{$_}, $c->{$_}, "$c->{ns} ns as $_") for sort keys %got;
+        # the Math::BigInt path must agree with the native path
+        my $big = Math::BigInt->new($c->{ns});
+        is(format_duration($big, 'd', 6), $c->{d6}, '... d6 via Math::BigInt');
+        is(format_duration($big, 'md', 1), $c->{md1}, '... md1 via Math::BigInt');
+        is(format_duration($big, 'ud', 0), $c->{ud0}, '... ud0 via Math::BigInt');
+    }
+};
+
+done_testing;
