@@ -1,11 +1,12 @@
 # STATUS: os/windows
 
 **Ran on Windows** (GitHub's hosted `windows-2025-vs2026` runner, Windows Server 2025 build
-26100, image 20261129.326, on 2026-12-10). The PowerShell module passed its Pester suite under
+26100, images 20261129.326 and 20261207.335, on 2026-12-10). The PowerShell module passed its Pester suite under
 PowerShell 7.6 and under Windows PowerShell 5.1 (39 passed, 1 skipped by design, each), the tray
 app's C# core passed 212 686 checks, the tray app started and created its notification icon,
 **`Set-EmtDate` really set the system clock** from a stamp, as did the tray app's own
-elevated `--set` path, and both were read back with `Get-EmtDate` and `Get-Date` and restored.
+elevated `--set` path, and both were read back with `Get-EmtDate` and `Get-Date` and restored;
+from a non-administrator token both refuse cleanly and change nothing.
 Weekly Task Scheduler triggers were wrong (Task Scheduler takes the day of week in local time)
 and are fixed. Never done: the tray app's menu, dialog, icon rendering and UAC prompt by a person
 at a screen, and anything on Windows 10/11 desktop editions or on ARM64.
