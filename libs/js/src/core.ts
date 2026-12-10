@@ -13,7 +13,7 @@ export const MS_PER_DAY = 86_400_000;
 /** MJD of 1970-01-01. */
 export const MJD_UNIX_EPOCH = 40_587;
 export const MAX_FRACTION_DIGITS = 18;
-export const SPEC_VERSION = "1.0-draft5";
+export const SPEC_VERSION = "1.0-draft6";
 export const WEEKDAY_NAMES = [
   "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
 ] as const;
@@ -461,6 +461,215 @@ export function spoken(millidays: number): string {
     : r < 20 ? ONES[r]!
     : TENS[Math.floor(r / 10)] + (r % 10 ? "-" + ONES[r % 10] : "");
   return `${ONES[h]} ${tail} E M T`;
+}
+
+// ---------- weeks, quarters and dates in words (SPEC section 3a, English) ----------
+
+/** Casual names of the quarters, Q1-Q4 (northern hemisphere; names, not astronomical seasons). */
+export const SEASON_NAMES = ["Winter", "Spring", "Summer", "Fall"] as const;
+
+/**
+ * 1-based display labels of a day (SPEC section 3a). The 0-based `week`, `weekday` and
+ * `quarter` fields remain the ones to do arithmetic with.
+ */
+export interface Labels {
+  /** ISO 8601 week number, 1-53. */
+  readonly isoWeek: number;
+  /** ISO 8601 weekday, 1 = Monday ... 7 = Sunday. */
+  readonly isoWeekday: number;
+  /** 1-4; `null` in the leap week, which belongs to no quarter. */
+  readonly quarterNumber: number | null;
+  /** 1-13; `null` in the leap week. */
+  readonly weekOfQuarter: number | null;
+  /** "Monday" ... "Sunday". */
+  readonly weekdayName: string;
+  /** Days 364-370 of a long year. */
+  readonly leapWeek: boolean;
+}
+
+/** The written-out styles of {@link words}. */
+export type WordsStyle = "day" | "quarter" | "season" | "year" | "week" | "display";
+export const WORDS_STYLES: readonly WordsStyle[] = ["day", "quarter", "season", "year", "week", "display"];
+
+function checkDay(weekYear: number, day: number): void {
+  int(weekYear, "weekYear");
+  int(day, "day");
+  if (Math.abs(weekYear) > MAX_WEEK_YEAR) throw new RangeError("week-year is outside the supported range");
+  if (!(day >= 0 && day < yearLength(weekYear))) {
+    throw new RangeError(`day ${day} out of range for week-year ${weekYear}`);
+  }
+}
+
+/** English ordinal: 1 -> "1st", 11 -> "11th", 22 -> "22nd". */
+export function ordinal(n: number): string {
+  int(n, "n");
+  const m100 = ((n % 100) + 100) % 100, m10 = m100 % 10;
+  const suf = m100 >= 10 && m100 <= 20 ? "th" : m10 === 1 ? "st" : m10 === 2 ? "nd" : m10 === 3 ? "rd" : "th";
+  return `${n}${suf}`;
+}
+
+/** 1-based display labels for a day of a week-year. */
+export function labels(weekYear: number, day: number): Labels {
+  checkDay(weekYear, day);
+  const leapWeek = day >= 364;
+  return {
+    isoWeek: fdiv(day, 7) + 1,
+    isoWeekday: (day % 7) + 1,
+    quarterNumber: leapWeek ? null : fdiv(day, 91) + 1,
+    weekOfQuarter: leapWeek ? null : fdiv(day % 91, 7) + 1,
+    weekdayName: WEEKDAY_NAMES[day % 7]!,
+    leapWeek,
+  };
+}
+
+/**
+ * English written-out form of a day (SPEC section 3a), for 2026@346:
+ *
+ * - `"day"`: "2026 day 346"
+ * - `"quarter"` (default): "the 11th Thursday of Q4 2026"
+ * - `"season"`: "the 11th Thursday of Fall 2026"
+ * - `"year"`: "the 50th Thursday of 2026"
+ * - `"week"`: "Thursday of week 50, 2026"
+ * - `"display"`: "Thursday · week 50 · Q4"
+ *
+ * In the leap week the quarter and season styles give "leap Thursday 2026" and the display
+ * line "Thursday · leap week".
+ */
+export function words(weekYear: number, day: number, style: WordsStyle = "quarter"): string {
+  const L = labels(weekYear, day);
+  const wd = L.weekdayName, y = formatWeekYear(weekYear);
+  switch (style) {
+    case "day":
+      return `${y} day ${pad3(day)}`;
+    case "display":
+      return L.leapWeek ? `${wd} · leap week` : `${wd} · week ${L.isoWeek} · Q${L.quarterNumber}`;
+    case "quarter":
+      return L.leapWeek ? `leap ${wd} ${y}` : `the ${ordinal(L.weekOfQuarter!)} ${wd} of Q${L.quarterNumber} ${y}`;
+    case "season":
+      return L.leapWeek ? `leap ${wd} ${y}`
+        : `the ${ordinal(L.weekOfQuarter!)} ${wd} of ${SEASON_NAMES[L.quarterNumber! - 1]} ${y}`;
+    case "year":
+      return `the ${ordinal(L.isoWeek)} ${wd} of ${y}`;
+    case "week":
+      return `${wd} of week ${L.isoWeek}, ${y}`;
+    default:
+      throw new RangeError(`unknown style: ${JSON.stringify(style)}`);
+  }
+}
+
+const W_YEAR = "(-?[0-9]{4,})";
+const W_WD = "(" + WEEKDAY_NAMES.join("|") + ")";
+const W_ORD = "([1-9][0-9]?)(st|nd|rd|th)";
+const W_PATTERNS: ReadonlyArray<[string, RegExp]> = [
+  ["day", new RegExp(`^${W_YEAR} day ([0-9]{3})$`)],
+  ["quarter", new RegExp(`^the ${W_ORD} ${W_WD} of Q([1-4]) ${W_YEAR}$`)],
+  ["season", new RegExp(`^the ${W_ORD} ${W_WD} of (Winter|Spring|Summer|Fall|Autumn) ${W_YEAR}$`)],
+  ["year", new RegExp(`^the ${W_ORD} ${W_WD} of ${W_YEAR}$`)],
+  ["week", new RegExp(`^${W_WD} of week ([1-9][0-9]?), ${W_YEAR}$`)],
+  ["leap", new RegExp(`^leap ${W_WD} ${W_YEAR}$`)],
+];
+
+function wordsYear(text: string, s: string): number {
+  const digits = text.replace(/^-/, "");
+  if ((text[0] === "-" && /^0+$/.test(digits)) || (digits.length > 4 && digits[0] === "0")) {
+    throw new EMTParseError(`non-canonical week-year: ${JSON.stringify(s)}`);
+  }
+  if (digits.length > 10) throw new EMTParseError(`week-year is outside the supported range: ${JSON.stringify(s)}`);
+  return text[0] === "-" ? -Number(digits) : Number(digits);
+}
+
+/**
+ * Strict inverse of {@link words}: returns the week-year and day. Exact casing and spacing are
+ * required, and the ordinal suffix must be the correct one for its number; "Autumn" is read as
+ * well as "Fall". Throws {@link EMTParseError}.
+ */
+export function parseWords(s: string): { weekYear: number; day: number } {
+  if (typeof s !== "string") throw new EMTParseError("not a string");
+  for (const [kind, rx] of W_PATTERNS) {
+    const m = rx.exec(s);
+    if (!m) continue;
+    const g = m.slice(1) as string[];
+    let weekYear: number, day: number;
+    if (kind === "day") {
+      weekYear = wordsYear(g[0]!, s);
+      day = Number(g[1]);
+    } else if (kind === "leap") {
+      weekYear = wordsYear(g[1]!, s);
+      day = 364 + WEEKDAY_NAMES.indexOf(g[0] as never);
+    } else if (kind === "week") {
+      weekYear = wordsYear(g[2]!, s);
+      day = (Number(g[1]) - 1) * 7 + WEEKDAY_NAMES.indexOf(g[0] as never);
+    } else {
+      const n = Number(g[0]);
+      if (ordinal(n) !== `${n}${g[1]}`) throw new EMTParseError(`wrong ordinal suffix: ${JSON.stringify(s)}`);
+      const w = WEEKDAY_NAMES.indexOf(g[2] as never);
+      if (kind === "year") {
+        weekYear = wordsYear(g[3]!, s);
+        day = (n - 1) * 7 + w;
+      } else {
+        const q = kind === "quarter" ? Number(g[3]) - 1 : g[3] === "Autumn" ? 3 : SEASON_NAMES.indexOf(g[3] as never);
+        weekYear = wordsYear(g[4]!, s);
+        if (n > 13) throw new EMTParseError(`a quarter has 13 weeks: ${JSON.stringify(s)}`);
+        day = q * 91 + (n - 1) * 7 + w;
+      }
+    }
+    if (!(day >= 0 && day < yearLength(weekYear))) {
+      throw new EMTParseError(`no such day in week-year ${weekYear}: ${JSON.stringify(s)}`);
+    }
+    return { weekYear, day };
+  }
+  throw new EMTParseError(`not an Earth Metric Time date in words: ${JSON.stringify(s)}`);
+}
+
+// ---------- recurrences ----------
+
+/**
+ * Day number of the nth given weekday (1 = Monday) of a quarter (1-4). `n` is 1-13, or -1..-13
+ * counting from the end (-1 is the last, the 13th). The answer does not depend on the week-year:
+ * "every third Monday of the quarter" is days 014, 105, 196 and 287 every year.
+ */
+export function nthWeekdayOfQuarter(weekYear: number, quarterNumber: number, n: number, isoWeekday: number): number {
+  int(weekYear, "weekYear");
+  int(quarterNumber, "quarterNumber");
+  int(n, "n");
+  int(isoWeekday, "isoWeekday");
+  if (quarterNumber < 1 || quarterNumber > 4 || isoWeekday < 1 || isoWeekday > 7 || n === 0 || n < -13 || n > 13) {
+    throw new RangeError("out of range: quarterNumber 1-4, n 1-13 or -1..-13, isoWeekday 1-7");
+  }
+  const week = n > 0 ? n - 1 : 13 + n;
+  return (quarterNumber - 1) * 91 + week * 7 + isoWeekday - 1;
+}
+
+/**
+ * Day number of the nth given weekday (1 = Monday) of a week-year. `n` is 1-52 (1-53 in a long
+ * year), or negative counting from the end. The nth weekday of the year is in ISO week n.
+ */
+export function nthWeekdayOfYear(weekYear: number, n: number, isoWeekday: number): number {
+  int(weekYear, "weekYear");
+  int(n, "n");
+  int(isoWeekday, "isoWeekday");
+  const weeks = yearLength(weekYear) / 7;
+  if (isoWeekday < 1 || isoWeekday > 7 || n === 0 || n < -weeks || n > weeks) {
+    throw new RangeError(`out of range: n 1-${weeks} or -1..-${weeks}, isoWeekday 1-7`);
+  }
+  const week = n > 0 ? n - 1 : weeks + n;
+  return week * 7 + isoWeekday - 1;
+}
+
+/**
+ * Start (00:00 UTC) of the next nth-weekday-of-the-quarter strictly after an instant, as Unix
+ * nanoseconds. `n` and `isoWeekday` as in {@link nthWeekdayOfQuarter}.
+ */
+export function nextQuarterly(afterUnixNs: bigint, n: number, isoWeekday: number): bigint {
+  if (typeof afterUnixNs !== "bigint") throw new TypeError("afterUnixNs must be a bigint");
+  const y = fromUnixNs(afterUnixNs).weekYear;
+  for (const yy of [y, y + 1]) {
+    for (let q = 1; q <= 4; q++) {
+      const t = toUnixNs(yy, nthWeekdayOfQuarter(yy, q, n, isoWeekday));
+      if (t > afterUnixNs) return t;
+    }
+  }
+  throw new Error("unreachable");
 }
 
 // ---------- ISO 8601 UTC text (exact to the nanosecond, any year) ----------

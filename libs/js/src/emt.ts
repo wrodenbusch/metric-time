@@ -1,6 +1,6 @@
 /** The {@link EMT} instant and {@link Duration} value types. */
 import * as c from "./core.js";
-import type { DurationUnit, Fields, YearOverflow } from "./core.js";
+import type { DurationUnit, Fields, Labels, WordsStyle, YearOverflow } from "./core.js";
 
 const NS_PER_MS = 1_000_000n;
 // Brands instead of `instanceof`: a program can hold two copies of this package (the ESM and the
@@ -212,6 +212,15 @@ export class EMT {
     return new EMT(c.parseUrl(text));
   }
 
+  /**
+   * 00:00 UTC of a date written in words (SPEC section 3a), read strictly:
+   * `EMT.fromWords("the 11th Thursday of Q4 2026").date()` is `'2026@346'`.
+   */
+  static fromWords(text: string): EMT {
+    const { weekYear, day } = c.parseWords(text);
+    return new EMT(c.toUnixNs(weekYear, day));
+  }
+
   /** From ISO 8601 / RFC 3339 text, exact to the nanosecond. No offset means UTC. */
   static fromIso(text: string): EMT {
     return new EMT(c.parseIso(text));
@@ -297,6 +306,21 @@ export class EMT {
     return c.WEEKDAY_NAMES[this.fields.weekday]!;
   }
 
+  /** Quarter label 1-4 (`quarter + 1`); `null` in the leap week, which belongs to no quarter. */
+  get quarterNumber(): number | null {
+    return this.fields.leapWeek ? null : this.fields.quarter + 1;
+  }
+
+  /** Week of the quarter, 1-13; `null` in the leap week. */
+  get weekOfQuarter(): number | null {
+    return this.fields.leapWeek ? null : Math.floor((this.fields.day % 91) / 7) + 1;
+  }
+
+  /** Every 1-based display label (SPEC section 3a) as a plain object. */
+  get labels(): Labels {
+    return c.labels(this.fields.weekYear, this.fields.day);
+  }
+
   /** Days in this week-year: 364 or 371. */
   get yearLength(): number {
     return this.fields.longYear ? 371 : 364;
@@ -342,6 +366,15 @@ export class EMT {
   /** `'mjd61384.53412'`: the labelled Modified Julian Date. */
   mjd(precision = 5): string {
     return c.formatMjd(this.unixNs, precision);
+  }
+
+  /**
+   * The day written out in English (SPEC section 3a). Default style `"quarter"`:
+   * `'the 11th Thursday of Q4 2026'`; also `"day"`, `"season"`, `"year"`, `"week"` and the
+   * `"display"` line `'Thursday · week 50 · Q4'`.
+   */
+  words(style: WordsStyle = "quarter"): string {
+    return c.words(this.fields.weekYear, this.fields.day, style);
   }
 
   /** The time of day as it is said in English: `'five thirty-four E M T'`. */
@@ -415,11 +448,13 @@ export class EMT {
 
   /** The duration from `earlier` to this instant (negative if this one is earlier). */
   since(earlier: EMT): Duration {
+    if (!EMT.isEMT(earlier)) throw new TypeError("since() needs an EMT");
     return new Duration(this.unixNs - earlier.unixNs);
   }
 
   /** The duration from this instant to `later`. */
   until(later: EMT): Duration {
+    if (!EMT.isEMT(later)) throw new TypeError("until() needs an EMT");
     return new Duration(later.unixNs - this.unixNs);
   }
 
@@ -448,6 +483,15 @@ export class EMT {
   /** Monday 00:00 UTC of this week. */
   startOfWeek(): EMT {
     return new EMT(BigInt(this.unixDay - this.fields.weekday) * c.NS_PER_DAY);
+  }
+
+  /**
+   * 00:00 UTC of the next nth given weekday of a quarter strictly after this instant:
+   * `t.nextQuarterly(3, 1)` is the next "third Monday of the quarter". `n` is 1-13 or
+   * -1..-13 (from the end); `isoWeekday` is 1 = Monday ... 7 = Sunday.
+   */
+  nextQuarterly(n: number, isoWeekday: number): EMT {
+    return new EMT(c.nextQuarterly(this.unixNs, n, isoWeekday));
   }
 
   /** Day 0 of this week-year. */

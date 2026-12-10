@@ -20,13 +20,16 @@ export type { MsFields, MsInput } from "./ms.js";
 export {
   EMTParseError,
   MAX_FRACTION_DIGITS, MJD_UNIX_EPOCH, MS_PER_DAY, NS_PER_DAY, NS_PER_MICRODAY, NS_PER_MILLIDAY,
-  SPEC_VERSION, WEEKDAY_NAMES,
+  SEASON_NAMES, SPEC_VERSION, WEEKDAY_NAMES, WORDS_STYLES,
   fromUnixNs, toUnixNs, yearStart, yearLength, isLongYear, plusYears,
   formatStamp, formatDate, formatRestricted, formatUrl, formatShort, formatTime, formatClock,
   formatMjd, formatDuration, formatIso,
   parse, parseUrl, parseTime, parseIso, parseDuration, parseTicks, earliest, isStamp, spoken,
   floorDiv, floorMod,
+  labels, ordinal, words, parseWords, nthWeekdayOfQuarter, nthWeekdayOfYear, nextQuarterly,
 } from "./core.js";
-export type { CalendarFields, DurationUnit, Fields, YearOverflow } from "./core.js";
+export type { CalendarFields, DurationUnit, Fields, Labels, WordsStyle, YearOverflow } from "./core.js";
 
-export const VERSION = "0.1.0";
+declare const __EMT_VERSION__: string;
+/** The package version, injected from package.json at build time. */
+export const VERSION: string = __EMT_VERSION__;
