@@ -49,7 +49,7 @@ test("convert, both directions", () => {
 
 test("explain", () => {
   const text = explain("2026@346.534");
-  for (const part of ["week-year   2026", "day         346", "3 = Thursday", "mjd61384.534",
+  for (const part of ["said        five thirty-four E M T", "week-year   2026", "day         346", "3 = Thursday", "mjd61384.534",
     "2026-12-10T12:48:57.6Z <= t < 2026-12-10T12:50:24Z"]) assert.ok(text.includes(part), part);
   assert.ok(!text.includes("NOTE"));
   const newYear = explain("2027-01-01T00:00:00Z");

@@ -270,16 +270,25 @@ test("property: text carries a Date exactly from 8 digits (the rule at milliseco
   assert.strictEqual(ms.parse(ms.stamp(d, 8)), d.getTime());
 });
 
-test("durations parse strictly and truncate toward zero", () => {
+test("durations parse strictly, and text round-trips", () => {
   assert.ok(Duration.parse("62.5md").equals(Duration.of({ millidays: 62, microdays: 500 })));
   assert.ok(Duration.parse("0.0625d").equals(Duration.parse("62.5md")));
   assert.strictEqual(Duration.parse("10µd").ns, 864_000_000n);
   assert.strictEqual(Duration.parse("-1.5d").ns, -129_600_000_000_000n);
   assert.strictEqual(Duration.parse("-0d").ns, 0n);
   assert.strictEqual(Duration.parse(Duration.DAY.format("ud", 0)).ns, Duration.DAY.ns);
-  // Pinned: durations still parse by truncation (draft 3), so unlike instants they can lose a
-  // nanosecond per format/parse cycle at high precision.
-  assert.strictEqual(Duration.parse(new Duration(86_399_999_999_999n).format("d", 18)).ns, 86_399_999_999_998n);
+  const rand = rng(6);
+  for (let i = 0; i < 3000; i++) {
+    const d = new Duration(randomBig(rand, [10n ** 6n, 10n ** 14n, 10n ** 20n][i % 3]));
+    for (const unit of ["d", "md", "ud"]) {
+      for (const p of [0, 3, 11, 14, 18]) {
+        const text = d.format(unit, p), back = Duration.parse(text);
+        assert.strictEqual(back.format(unit, p), text); // format(parse(s)) = s
+        if (p >= 14) assert.ok(back.equals(d), `${d.ns} ${text}`); // exact from 14 digits
+      }
+    }
+  }
+  assert.strictEqual(Duration.parse(new Duration(86_399_999_999_999n).format("d", 18)).ns, 86_399_999_999_999n);
   assert.throws(() => emt.parseDuration(5), emt.EMTParseError);
 });
 

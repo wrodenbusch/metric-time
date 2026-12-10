@@ -55,8 +55,8 @@ class Duration:
 
     @classmethod
     def parse(cls, text: str) -> "Duration":
-        """Strictly parse ``'0.0625d'``, ``'62.5md'``, ``'10ud'`` or ``'-1.5d'`` (truncated
-        toward zero to the nanosecond).
+        """Strictly parse ``'0.0625d'``, ``'62.5md'``, ``'10ud'`` or ``'-1.5d'``.
+        ``Duration.parse(d.format("d", 14)) == d`` for every nanosecond duration.
 
         >>> Duration.parse("62.5md") == Duration.of(millidays=62, microdays=500)
         True
@@ -452,6 +452,10 @@ class EMT:
     def mjd(self, precision: int = 5) -> str:
         """``'mjd61384.53412'``: the labelled Modified Julian Date."""
         return c.format_mjd(self._ns, precision)
+
+    def spoken(self) -> str:
+        """The time of day as it is said in English: ``'five thirty-four E M T'``."""
+        return c.spoken(self.millidays)
 
     def to_iso(self, precision: int = 9) -> str:
         """ISO 8601 UTC text, e.g. for the timestamp field of a log record."""

@@ -11,7 +11,8 @@
  *   precision  digits after the point; default 3 (for form="time": total digits, minimum 3)
  *   at         optional fixed instant (a stamp or ISO 8601 text) to show instead of now
  *
- * The element sleeps exactly until its text next changes, and stops entirely while the page
+ * Its accessible name (`aria-label`) is the spoken form, "five thirty-four E M T", updated
+ * once per milliday. The element sleeps exactly until its text next changes, and stops entirely while the page
  * is hidden or the element is detached. Importing this module registers the element when
  * `customElements` exists; in Node it is inert.
  */
@@ -32,6 +33,21 @@ export function renderClock(ms: number, form: ClockForm = "stamp", precision = 3
     case "restricted": return fast.restricted(ms, precision);
     default: return fast.stamp(ms, precision);
   }
+}
+
+/**
+ * What a screen reader should say for an `<emt-clock>`: the spoken form of SPEC section 3
+ * ("five thirty-four E M T"), preceded by the date where the form shows one. It changes once
+ * per milliday (86.4 s) whatever the visual precision.
+ */
+export function clockLabel(ms: number, form: ClockForm = "stamp"): string {
+  if (form === "mjd") return "M J D " + fast.mjd(ms, 3).slice(3);
+  const f = fast.fields(ms);
+  const day = `${f.weekYear} day ${f.day}`;
+  if (form === "date") return day;
+  const said = fast.spoken(ms);
+  if (form === "time" || form === "clock") return said;
+  return form === "short" ? `day ${f.day}, ${said}` : `${day}, ${said}`;
 }
 
 /** Milliseconds until the rendered text next changes. */
@@ -59,7 +75,6 @@ export class EmtClockElement extends Base {
   static readonly observedAttributes = ["form", "precision", "at"];
 
   #timer: Timer | undefined;
-  #frame: number | undefined;
   #onVisibility = (): void => this.#restart();
 
   /** stamp | date | time | clock | short | mjd | restricted */
@@ -81,7 +96,7 @@ export class EmtClockElement extends Base {
 
   /** True while a tick is scheduled (false when hidden, detached or showing a fixed instant). */
   get running(): boolean {
-    return this.#timer !== undefined || this.#frame !== undefined;
+    return this.#timer !== undefined;
   }
 
   connectedCallback(): void {
@@ -115,8 +130,7 @@ export class EmtClockElement extends Base {
 
   #stop(): void {
     if (this.#timer !== undefined) clearTimeout(this.#timer);
-    if (this.#frame !== undefined) cancelAnimationFrame(this.#frame);
-    this.#timer = this.#frame = undefined;
+    this.#timer = undefined;
   }
 
   #restart(): void {
@@ -133,18 +147,19 @@ export class EmtClockElement extends Base {
   #show(ms: number): void {
     const text = renderClock(ms, this.form, this.precision);
     if (this.textContent !== text) this.textContent = text;
+    const label = clockLabel(ms, this.form);
+    if (this.getAttribute("aria-label") !== label) this.setAttribute("aria-label", label);
   }
 
   #tick(): void {
-    this.#timer = this.#frame = undefined;
+    this.#timer = undefined;
     const now = Date.now();
     this.#show(now);
-    const delay = nextTickDelay(now, this.form, this.precision);
-    if (delay < 20 && typeof requestAnimationFrame === "function") {
-      this.#frame = requestAnimationFrame(() => this.#tick());
-    } else {
-      this.#timer = setTimeout(() => this.#tick(), delay);
-    }
+    // A timer, never requestAnimationFrame alone: frames stop in occluded or headless pages
+    // whose `document.hidden` is still false, and the clock would stall. Precisions that change
+    // faster than the screen refreshes are simply redrawn once per frame interval.
+    const delay = Math.max(nextTickDelay(now, this.form, this.precision), 16);
+    this.#timer = setTimeout(() => this.#tick(), delay);
   }
 }
 

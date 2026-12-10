@@ -12,10 +12,10 @@
  *     </script>
  */
 import * as api from "./index.js";
-import { CLOCK_FORMS, EmtClockElement, defineEmtClock, nextTickDelay, renderClock } from "./clock-element.js";
+import { CLOCK_FORMS, EmtClockElement, clockLabel, defineEmtClock, nextTickDelay, renderClock } from "./clock-element.js";
 
 const { EMT: EMTClass, ...rest } = api;
-const extras = { ...rest, CLOCK_FORMS, EmtClockElement, defineEmtClock, nextTickDelay, renderClock };
+const extras = { ...rest, CLOCK_FORMS, EmtClockElement, clockLabel, defineEmtClock, nextTickDelay, renderClock };
 for (const [key, value] of Object.entries(extras)) {
   // never shadow a static of the class: EMT.parse() returns an EMT, the function parse() a bigint
   if (!Object.prototype.hasOwnProperty.call(EMTClass, key)) {
@@ -29,6 +29,7 @@ export type BrowserGlobal = typeof api.EMT & Omit<typeof api, "EMT" | "parse" | 
   api: typeof api;
   CLOCK_FORMS: typeof CLOCK_FORMS;
   EmtClockElement: typeof EmtClockElement;
+  clockLabel: typeof clockLabel;
   defineEmtClock: typeof defineEmtClock;
   nextTickDelay: typeof nextTickDelay;
   renderClock: typeof renderClock;

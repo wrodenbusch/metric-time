@@ -59,7 +59,7 @@ export class Duration {
       bigintOf(parts.ns ?? 0n, "ns"));
   }
 
-  /** Strictly parse `'0.0625d'`, `'62.5md'`, `'10ud'` or `'-1.5d'` (truncated toward zero). */
+  /** Strictly parse `'0.0625d'`, `'62.5md'`, `'10ud'` or `'-1.5d'`; 14 digits of a day are exact. */
   static parse(text: string): Duration {
     return new Duration(c.parseDuration(text));
   }
@@ -342,6 +342,11 @@ export class EMT {
   /** `'mjd61384.53412'`: the labelled Modified Julian Date. */
   mjd(precision = 5): string {
     return c.formatMjd(this.unixNs, precision);
+  }
+
+  /** The time of day as it is said in English: `'five thirty-four E M T'`. */
+  spoken(): string {
+    return c.spoken(this.millidays);
   }
 
   /** ISO 8601 UTC text with 0-9 fraction digits, e.g. for the timestamp field of a log record. */

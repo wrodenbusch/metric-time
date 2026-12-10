@@ -141,6 +141,7 @@ def explain(text: str) -> str:
     lines.append(f"  weekday     {f.weekday} = {t.weekday_name}  (0 = Monday)")
     lines.append(f"  week        {f.week}  (ISO week {t.iso_week})")
     lines.append("  quarter     " + ("none: this is the leap week (value 4)" if f.leap_week else str(f.quarter)))
+    lines.append(f"  said        {t.spoken()}")
     lines.append(f"  time        {t.time(max(digits or 3, 3))}  ({c.format_duration(f.ns_of_day, 'd', max(digits or 5, 3))} of the UTC day elapsed)")
     if kind == "emt":
         width = c.NS_PER_DAY // 10**(digits or 0)

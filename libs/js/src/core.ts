@@ -13,7 +13,7 @@ export const MS_PER_DAY = 86_400_000;
 /** MJD of 1970-01-01. */
 export const MJD_UNIX_EPOCH = 40_587;
 export const MAX_FRACTION_DIGITS = 18;
-export const SPEC_VERSION = "1.0-draft3";
+export const SPEC_VERSION = "1.0-draft5";
 export const WEEKDAY_NAMES = [
   "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
 ] as const;
@@ -426,16 +426,41 @@ export function formatDuration(durationNs: bigint, unit: DurationUnit = "d", pre
 const DUR = /^(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|µd)$/;
 
 /**
- * `'0.0625d'`, `'62.5md'`, `'10ud'`, `'-1.5d'` -> signed nanoseconds, truncated toward zero.
- * Strict: no whitespace, no leading zeros beyond a single 0.
+ * `'0.0625d'`, `'62.5md'`, `'10ud'`, `'-1.5d'` -> signed nanoseconds: the smallest magnitude
+ * inside the written interval (the same rule as for instants), so format(parse(s)) equals s and
+ * 14 digits of a day carry a nanosecond exactly. Strict: no whitespace, no leading zeros beyond
+ * a single 0.
  */
 export function parseDuration(s: string): bigint {
   const m = typeof s === "string" ? DUR.exec(s) : null;
   if (!m) throw new EMTParseError(`not an Earth Metric Time duration: ${JSON.stringify(s)}`);
   const n = m[2]!, f = m[3] ?? "";
   if (n.length > 1 && n[0] === "0") throw new EMTParseError(`non-canonical duration: ${JSON.stringify(s)}`);
-  const out = (BigInt(n + f) * NS_PER_DAY) / (UNITS[m[4]!]! * POW10[f.length]!);
+  // the same rule as for instants, applied to the magnitude
+  const out = earliest(BigInt(n + f), UNITS[m[4]!]! * POW10[f.length]!);
   return m[1] ? -out : out;
+}
+
+const ONES = ("zero one two three four five six seven eight nine ten eleven twelve thirteen " +
+  "fourteen fifteen sixteen seventeen eighteen nineteen").split(" ");
+const TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
+
+/**
+ * English spoken form of a three-digit time: `534` -> `'five thirty-four E M T'`.
+ * First digit as a word, then the last two digits as a number: `00` is "hundred", `0n` is
+ * "oh n", a leading 0 is "zero". The suffix is always said.
+ */
+export function spoken(millidays: number): string {
+  if (typeof millidays !== "number" || !Number.isInteger(millidays)) {
+    throw new TypeError("millidays must be an integer");
+  }
+  if (millidays < 0 || millidays > 999) throw new RangeError("millidays out of range");
+  const h = Math.floor(millidays / 100), r = millidays % 100;
+  const tail = r === 0 ? "hundred"
+    : r < 10 ? "oh " + ONES[r]
+    : r < 20 ? ONES[r]!
+    : TENS[Math.floor(r / 10)] + (r % 10 ? "-" + ONES[r % 10] : "");
+  return `${ONES[h]} ${tail} E M T`;
 }
 
 // ---------- ISO 8601 UTC text (exact to the nanosecond, any year) ----------

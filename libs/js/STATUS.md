@@ -1,12 +1,12 @@
 # Status: libs/js (`earthmetrictime` 0.1.0)
 
 Everything below was run on the build machine (Linux x86-64) on 2026-12-10 against specification
-draft 3. Nothing here is published; nothing was uploaded to npm.
+draft 5. Nothing here is published; nothing was uploaded to npm.
 
 ## What was built
 
 `npm run build` (esbuild 0.25 + TypeScript 5): `dist/esm` and `dist/cjs` (one file per module,
-with `.d.ts` beside each), and `dist/emt.min.js` (18 465 bytes, IIFE, global `EMT`). `tsc`
+with `.d.ts` beside each), and `dist/emt.min.js` (19 290 bytes, IIFE, global `EMT`). `tsc`
 type-checks the sources in strict mode with `noUncheckedIndexedAccess` as part of the build.
 `dist/` is git-ignored by the repository; **`dist/emt.min.js` alone is force-added** so a static
 site can include it without a build step. Rebuild it with `npm ci && npm run build`.
@@ -15,15 +15,16 @@ site can include it without a build step. Rebuild it with `npm ci && npm run bui
 
 | Environment | Result |
 |---|---|
-| Node 22.21.1, `npm test` (node:test, 9 files) | **58 passed, 0 failed, 0 skipped** |
-| Bun 1.3.11, `bun test` (the same files) | **58 passed, 0 failed** |
-| Node 18.20.8 and Node 20.20.2 (`node:18-slim`, `node:20-slim`), running the artefacts built on Node 22 | **57 passed**, 1 skipped (no Chromium in the container) on each |
+| Node 22.21.1, `npm test` (node:test, 9 files) | **60 passed, 0 failed, 0 skipped** (the whole suite was also run 25 times in a row: 0 failures) |
+| Bun 1.3.11, `bun test` (the same files) | **60 passed, 0 failed** |
+| Node 18.20.8 and Node 20.20.2 (`node:18-slim`, `node:20-slim`), running the artefacts built on Node 22 | **59 passed**, 1 skipped (no Chromium in the container) on each |
 
 How the browser bundle was checked (both run as part of `npm test`):
 
 1. **jsdom 26**: `dist/emt.min.js` is loaded through a classic `<script>` element; the global,
    the full instant vectors through the minified code, element upgrade, every `form`, attribute
-   changes, ticking, pausing on `visibilitychange` with `document.hidden`, and stopping on removal.
+   changes, the spoken `aria-label`, ticking, pausing on `visibilitychange` with
+   `document.hidden`, and stopping on removal.
 2. **Real headless Chromium** (Playwright's `chrome-headless-shell` build found in the user
    cache; not a dependency): a file:// page loads the bundle, calls the API, and confirms that
    `<emt-clock>` renders and ticks. The test skips itself, visibly, when no binary is found.
@@ -41,7 +42,8 @@ Firefox, Safari, and any mobile browser: **never run**.
   milliseconds, and with the `bigint` core on the floored instant for the other 3 809.
 - `parse_ok` 29, `parse_bad` 41 (all rejected), `parse_url_ok` 3, `time_ok` 9, `time_bad` 17
   (all rejected), `years` 863, `plus_years` 9 (clamp and raise), `durations` 9,
-  `roundtrip` 407, `duration_ok` 17, `duration_bad` 20 (all rejected).
+  `roundtrip` 407, `duration_ok` 17, `duration_bad` 20 (all rejected), `duration_roundtrip` 200,
+  `spoken` 1 000 (functions, `EMT.spoken()` and the millisecond path).
 - Adapters: Temporal (through `@js-temporal/polyfill`, passed explicitly; neither Node 22 nor
   Bun 1.3 has a native `Temporal`) holds all 6 576 rows exactly to the nanosecond. Luxon,
   Day.js and Moment: all 6 576 rows at millisecond resolution, cross-checked against each
@@ -89,6 +91,11 @@ Firefox, Safari, and any mobile browser: **never run**.
 
 ## Notes
 
+- The clock element schedules with timers only. An earlier version used `requestAnimationFrame`
+  for fast precisions and stalled in headless Chromium, where frames are not produced although
+  `document.hidden` is false; the Chromium test caught it about one run in ten.
+- Screen readers were not used: the `aria-label` text is asserted, how assistive technology
+  announces it is **untested**.
 - Licence: the owner has not chosen one. `package.json` says `"license": "UNLICENSED"`; there
   is no LICENSE file.
 - Range: calendar numbers are JavaScript numbers, so week-years are limited to ten digits

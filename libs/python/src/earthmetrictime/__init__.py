@@ -43,6 +43,7 @@ from ._core import (
     parse_time,
     parse_url,
     plus_years,
+    spoken,
     to_unix_ns,
     year_length,
     year_start,
@@ -50,7 +51,7 @@ from ._core import (
 from ._instant import DAY, EMT, MICRODAY, MILLIDAY, WEEK, Duration, now, parse_datetime
 
 __version__ = "0.1.0"
-SPEC_VERSION = "1.0-draft3"
+SPEC_VERSION = "1.0-draft5"
 
 __all__ = [
     "EMT", "Duration", "Fields", "ParseError", "now",
@@ -60,5 +61,5 @@ __all__ = [
     "from_unix_ns", "to_unix_ns", "year_start", "year_length", "is_long_year", "plus_years",
     "format_stamp", "format_date", "format_restricted", "format_url", "format_short",
     "format_time", "format_clock", "format_mjd", "format_duration", "format_iso",
-    "parse", "parse_url", "parse_time", "parse_iso", "parse_duration", "parse_datetime", "is_stamp",
+    "parse", "parse_url", "parse_time", "parse_iso", "parse_duration", "parse_datetime", "is_stamp", "spoken",
 ]

@@ -96,6 +96,15 @@ test("jsdom: <emt-clock> upgrades, renders each form, reacts to attributes", () 
   assert.strictEqual($("i").running, false); // a fixed instant schedules nothing
   assert.strictEqual($("a").running, true);
   assert.strictEqual($("a").getAttribute("role"), "timer");
+  // the accessible name is the spoken form of SPEC section 3
+  assert.strictEqual($("i").getAttribute("aria-label"), "2026 day 346, five thirty-four E M T");
+  assert.strictEqual($("j").getAttribute("aria-label"), "2026 day 368, zero hundred E M T");
+  assert.match($("b").getAttribute("aria-label"), /^[a-z]+ [a-z -]+ E M T$/);
+  assert.match($("c").getAttribute("aria-label"), /^[a-z]+ [a-z -]+ E M T$/);
+  assert.match($("d").getAttribute("aria-label"), /^[0-9]{4} day [0-9]{1,3}$/);
+  assert.match($("e").getAttribute("aria-label"), /^day [0-9]{1,3}, [a-z]+ [a-z -]+ E M T$/);
+  assert.match($("f").getAttribute("aria-label"), /^M J D [0-9]{5}\.[0-9]{3}$/);
+  assert.strictEqual(window.EMT.clockLabel(1796906937600, "time"), "five thirty-four E M T");
   assert.strictEqual($("a").getAttribute("translate"), "no");
   $("a").setAttribute("form", "time");
   assert.match($("a").textContent, /^[0-9]{3}emt$/);
@@ -181,16 +190,21 @@ test("real headless Chromium: the bundle runs, the element ticks", (t) => {
     out.b0 = document.getElementById("b").textContent;
     out.running = document.getElementById("b").running;
   } catch (e) { out.errors.push(String(e)); }
-  setTimeout(() => {
+  // wait for the display to change (it steps every 86.4 ms), giving up after 4 s
+  const started = Date.now();
+  const poll = setInterval(() => {
     out.b1 = document.getElementById("b").textContent;
+    if (out.b1 === out.b0 && Date.now() - started < 4000) return;
+    clearInterval(poll);
+    out.label = document.getElementById("c").getAttribute("aria-label");
     const pre = document.createElement("pre");
     pre.id = "result";
     pre.textContent = JSON.stringify(out);
     document.body.append(pre);
-  }, 400);
+  }, 50);
 </script>`);
     const dom = execFileSync(chromium, ["--headless", "--no-sandbox", "--disable-gpu", "--dump-dom",
-      "--virtual-time-budget=2000", `file://${join(dir, "index.html")}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 60_000 });
+      "--virtual-time-budget=6000", `file://${join(dir, "index.html")}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 60_000 });
     const m = /<pre id="result">(.*?)<\/pre>/s.exec(dom);
     assert.ok(m, "the page produced no result:\n" + dom.slice(0, 500));
     const out = JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&"));
@@ -203,6 +217,7 @@ test("real headless Chromium: the bundle runs, the element ticks", (t) => {
     assert.strictEqual(out.defined, true);
     assert.match(out.a, /^[0-9]{4}@[0-9]{3}\.[0-9]{3}$/);
     assert.strictEqual(out.c, "2026@346.534");
+    assert.strictEqual(out.label, "2026 day 346, five thirty-four E M T");
     assert.strictEqual(out.running, true);
     assert.match(out.b0, /^\.[0-9]{6}$/);
     assert.notStrictEqual(out.b1, out.b0, "the element did not tick in Chromium");

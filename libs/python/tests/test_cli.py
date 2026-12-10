@@ -43,6 +43,7 @@ def test_explain(capsys):
     text = explain("2026@346.534")
     assert "week-year   2026" in text and "day         346" in text and "3 = Thursday" in text
     assert "2026-12-10T12:48:57.6Z <= t < 2026-12-10T12:50:24Z" in text and "mjd61384.534" in text
+    assert "said        five thirty-four E M T" in text
     assert "NOTE" not in text
     new_year = explain("2027-01-01T00:00:00Z")
     assert "week-year   2026" in new_year and "leap week" in new_year

@@ -11,7 +11,7 @@
  */
 import {
   MJD_UNIX_EPOCH, MS_PER_DAY, NS_PER_DAY, calendarOfUnixDay, checkPrecision, formatWeekYear,
-  parseTicks,
+  parseTicks, spoken as spokenMillidays,
 } from "./core.js";
 import type { CalendarFields } from "./core.js";
 
@@ -125,6 +125,11 @@ export function time(input: MsInput, precision = 3): string {
   checkPrecision(precision, 3);
   const d = frac(msOfDay(input), precision);
   return d.slice(0, 3) + (precision > 3 ? "." + d.slice(3) : "") + "emt";
+}
+
+/** The time of day as it is said in English: `'five thirty-four E M T'`. */
+export function spoken(input: MsInput): string {
+  return spokenMillidays(Math.floor(msOfDay(input) / 86_400));
 }
 
 /** `'.534'`: clock faces only. */

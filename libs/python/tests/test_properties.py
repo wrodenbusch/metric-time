@@ -82,18 +82,14 @@ def test_duration_text_agrees_with_reference(ref):
     for ns in _instants(10, 3000):
         d = Duration(ns)
         for unit in ("d", "md", "ud"):
-            for p in (0, 3, 11, 18):
+            for p in (0, 3, 11, 14, 18):
                 text = d.format(unit, p)
                 back = Duration.parse(text)
                 assert back.ns == ref.parse_duration(text)
                 assert abs(back.ns) <= abs(ns) and (back.ns == 0 or (back.ns < 0) == (ns < 0))
-                if p <= 3:   # the unit step is a whole number of nanoseconds: text is stable
-                    assert back.format(unit, p) == text or back.ns == 0
-        assert abs(ns - Duration.parse(d.format("d", 18)).ns) <= 1
-    # Pinned: durations still parse by truncation (draft 3), so unlike instants they can lose a
-    # nanosecond per format/parse cycle at high precision. Reported to the spec owner.
-    assert Duration.parse(Duration(86_399_999_999_999).format("d", 18)).ns == 86_399_999_999_998 \
-        == ref.parse_duration(ref.format_duration(86_399_999_999_999, "d", 18))
+                assert back.format(unit, p) == text          # format(parse(s)) == s
+                if p >= 14:
+                    assert back == d                         # exact from 14 digits
 
 
 def test_mutated_stamps_agree_with_reference_parser(ref):

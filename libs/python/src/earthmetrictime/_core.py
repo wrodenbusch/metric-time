@@ -312,8 +312,10 @@ _DUR = re.compile(r"\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|µd)\Z")
 
 
 def parse_duration(s: str) -> int:
-    """``'0.0625d'``, ``'62.5md'``, ``'10ud'``, ``'-1.5d'`` -> signed nanoseconds, truncated
-    toward zero. Strict: no whitespace, no leading zeros beyond a single 0."""
+    """``'0.0625d'``, ``'62.5md'``, ``'10ud'``, ``'-1.5d'`` -> signed nanoseconds: the smallest
+    magnitude inside the written interval (the same rule as for instants), so
+    ``format(parse(s)) == s`` and 14 digits of a day carry a nanosecond exactly.
+    Strict: no whitespace, no leading zeros beyond a single 0."""
     m = _DUR.match(s) if isinstance(s, str) else None
     if not m:
         raise ParseError(f"not an Earth Metric Time duration: {s!r}")
@@ -321,8 +323,34 @@ def parse_duration(s: str) -> int:
     f = f or ""
     if len(n) > 1 and n[0] == "0":
         raise ParseError(f"non-canonical duration: {s!r}")
-    ns = int(int(n + f) * NS_PER_DAY // (_UNITS[unit] * 10 ** len(f)))
+    ns = _earliest(int(n + f), _UNITS[unit] * 10 ** len(f))  # same rule as instants, on the magnitude
     return -ns if sign else ns
+
+
+_ONES = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
+         "fifteen sixteen seventeen eighteen nineteen").split()
+_TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+
+def spoken(millidays: int) -> str:
+    """English spoken form of a three-digit time: ``534`` -> ``'five thirty-four E M T'``.
+
+    First digit as a word, then the last two digits as a number: ``00`` is "hundred",
+    ``0n`` is "oh n", a leading 0 is "zero". The suffix is always said."""
+    if isinstance(millidays, bool) or not isinstance(millidays, int):
+        raise TypeError("millidays must be an int")
+    if not 0 <= millidays <= 999:
+        raise ValueError("millidays out of range")
+    h, r = divmod(millidays, 100)
+    if r == 0:
+        tail = "hundred"
+    elif r < 10:
+        tail = "oh " + _ONES[r]
+    elif r < 20:
+        tail = _ONES[r]
+    else:
+        tail = _TENS[r // 10] + ("-" + _ONES[r % 10] if r % 10 else "")
+    return f"{_ONES[h]} {tail} E M T"
 
 
 # ---------- ISO 8601 UTC text (exact to the nanosecond, any year) ----------

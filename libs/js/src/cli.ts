@@ -110,6 +110,7 @@ export function explain(text: string): string {
   lines.push(`  weekday     ${f.weekday} = ${t.weekdayName}  (0 = Monday)`);
   lines.push(`  week        ${f.week}  (ISO week ${t.isoWeek})`);
   lines.push("  quarter     " + (f.leapWeek ? "none: this is the leap week (value 4)" : String(f.quarter)));
+  lines.push(`  said        ${t.spoken()}`);
   lines.push(`  time        ${t.time(Math.max(digits || 3, 3))}  (${c.formatDuration(f.nsOfDay, "d", Math.max(digits || 5, 3))} of the UTC day elapsed)`);
   if (kind === "emt") {
     const d = digits ?? 0;

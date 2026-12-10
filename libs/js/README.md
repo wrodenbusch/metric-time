@@ -5,7 +5,7 @@ Earth: `2026@346.534` is week-year 2026, day 346, 53.4 % of the UTC day elapsed.
 converts between that and `Date`, `Temporal`, Luxon, date-fns, Day.js and Moment, and ships a
 ticking `<emt-clock>` element.
 
-Written in TypeScript, zero runtime dependencies, ESM + CommonJS + an 18 kB single-file browser
+Written in TypeScript, zero runtime dependencies, ESM + CommonJS + a 19 kB single-file browser
 build. Specification: <https://earthmetrictime.com>.
 
 ## Install
@@ -71,6 +71,7 @@ t.fields; // => { weekYear: 2026, day: 346, weekday: 3, week: 49, quarter: 3, le
 [t.stamp(), t.stamp(3), t.date()];                    // => ["2026@346.53412", "2026@346.534", "2026@346"]
 [t.time(), t.time(5), t.clock(), t.short()];          // => ["534emt", "534.12emt", ".534", "@346.534"]
 [t.mjd(3), t.restricted(3), t.url(3)];                // => ["mjd61384.534", "2026emt346.534", "2026%40346.534"]
+t.spoken();                                           // => "five thirty-four E M T"
 `${t}`;                                               // => "2026@346.53412"
 JSON.stringify({ at: t });                            // => "{\"at\":\"2026@346.53412\"}"
 
@@ -194,7 +195,9 @@ included in `emt.min.js`). Importing it registers the tag.
 It renders plain text into itself (style it like any inline element; `font-variant-numeric:
 tabular-nums` stops it jiggling), wakes exactly when its text next changes (every 86.4 s at the
 default precision), and schedules nothing while the page is hidden or the element is detached.
-For server rendering, `renderClock(Date.now(), "stamp", 3)` gives the same text.
+Its accessible name (`aria-label`) is the spoken form, "five thirty-four E M T" (with the day
+in front where the form shows one), and changes once per milliday. For server rendering,
+`renderClock(Date.now(), "stamp", 3)` and `clockLabel(Date.now(), "stamp")` give the same text.
 
 ## A stamp is not an e-mail address
 
@@ -240,7 +243,7 @@ Everything is also exported as functions on `bigint` nanoseconds, mirroring the 
 implementation: `fromUnixNs`, `toUnixNs`, `yearStart`, `yearLength`, `isLongYear`, `plusYears`,
 `formatStamp`, `formatDate`, `formatRestricted`, `formatUrl`, `formatShort`, `formatTime`,
 `formatClock`, `formatMjd`, `formatDuration`, `parse`, `parseUrl`, `parseTime`,
-`parseDuration`, `parseTicks` (parse at another resolution), plus
+`parseDuration`, `parseTicks` (parse at another resolution), `spoken`, plus
 `formatIso` / `parseIso`, `isStamp`, and the floor-division helpers `floorDiv` / `floorMod`.
 
 ## Limits worth knowing

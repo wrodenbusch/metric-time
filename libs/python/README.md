@@ -65,6 +65,8 @@ Fields(week_year=2026, day=346, ns_of_day=46147968000000, weekday=3, week=49, qu
 ('534emt', '534.12emt', '.534', '@346.534')
 >>> t.mjd(3), t.restricted(3), t.url(3)       # day count; where "@" is forbidden; inside URLs
 ('mjd61384.534', '2026emt346.534', '2026%40346.534')
+>>> t.spoken()                                # how it is said in English
+'five thirty-four E M T'
 >>> f"{t:.3} is {t:time} on {t:date}"         # format spec: [form][.digits]
 '2026@346.534 is 534emt on 2026@346'
 ```
@@ -225,7 +227,7 @@ Everything is also available as plain functions on integer nanoseconds, mirrorin
 implementation: `from_unix_ns`, `to_unix_ns`, `year_start`, `year_length`, `is_long_year`,
 `plus_years`, `format_stamp`, `format_date`, `format_restricted`, `format_url`, `format_short`,
 `format_time`, `format_clock`, `format_mjd`, `format_duration`, `parse`, `parse_url`,
-`parse_time`, `parse_duration`, plus `format_iso` / `parse_iso`, `parse_datetime` and `is_stamp`.
+`parse_time`, `parse_duration`, `spoken`, plus `format_iso` / `parse_iso`, `parse_datetime` and `is_stamp`.
 
 ## Limits worth knowing
 

@@ -1,17 +1,17 @@
 # Status: libs/python (`earthmetrictime` 0.1.0)
 
 Everything below was run on the build machine (Linux x86-64) on 2026-12-10 against specification
-draft 3. Nothing here is published; nothing was uploaded to PyPI.
+draft 5. Nothing here is published; nothing was uploaded to PyPI.
 
 ## What was run, and what passed
 
 | Environment | Result |
 |---|---|
-| Python 3.12.3 (local venv), numpy 2.5.5, pandas 3.1.2, arrow 1.4.0, pendulum 3.3.0, dateutil, plus email-validator, validators, Django, pydantic | **97 passed, 0 skipped** |
-| Python 3.9.25 (`python:3.9-slim`), core only, no optional dependency installed | **54 passed**, 22 skipped (the adapter tests) |
-| Python 3.9.25, oldest claimed extras: numpy 1.21.6, pandas 1.5.3, arrow 1.0.3, dateutil 2.8.2, pendulum 3.2.0 | **91 passed**, 6 skipped (Django and pydantic not installed there) |
-| Python 3.14.11 (`python:3.14-slim`), core only | **54 passed**, 22 skipped |
-| Python 3.14.11, current extras (numpy 2.5.5, pandas 3.1.2) | **91 passed**, 6 skipped |
+| Python 3.12.3 (local venv), numpy 2.5.5, pandas 3.1.2, arrow 1.4.0, pendulum 3.3.0, dateutil, plus email-validator, validators, Django, pydantic | **99 passed, 0 skipped** |
+| Python 3.9.25 (`python:3.9-slim`), core only, no optional dependency installed | **56 passed**, 22 skipped (the adapter tests) |
+| Python 3.9.25, oldest claimed extras: numpy 1.21.6, pandas 1.5.3, arrow 1.0.3, dateutil 2.8.2, pendulum 3.2.0 | **93 passed**, 6 skipped (Django and pydantic not installed there) |
+| Python 3.14.11 (`python:3.14-slim`), core only | **56 passed**, 22 skipped |
+| Python 3.14.11, current extras (numpy 2.5.5, pandas 3.1.2) | **93 passed**, 6 skipped |
 | `mypy --strict` over `src/earthmetrictime` (11 files), Python 3.12 | no issues. pandas, arrow, pendulum and dateutil are treated as untyped (`ignore_missing_imports`); the adapters' array types are `Any` |
 
 The Docker runs install the package with `pip install .` (so the wheel build, the `py.typed`
@@ -24,7 +24,7 @@ marker and the `emt-py` entry point are exercised) and run the suite against the
 - `parse_ok` 29, `parse_bad` 41 (all rejected), `parse_url_ok` 3, `time_ok` 9, `time_bad` 17
   (all rejected), `years` 863, `plus_years` 9 (clamp and raise), `durations` 9,
   `roundtrip` 407 (12, 14 and 18 digits, stamp and MJD, `time18`), `duration_ok` 17,
-  `duration_bad` 20 (all rejected).
+  `duration_bad` 20 (all rejected), `duration_roundtrip` 200, `spoken` 1 000.
 - Adapters with a narrower range test the rows they can hold and assert the count:
   - `datetime`, arrow, pendulum (microseconds, years 1–9999): 6 208 rows, compared after
     flooring to the microsecond; 368 rows are out of range.

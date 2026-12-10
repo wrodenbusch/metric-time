@@ -246,3 +246,30 @@ test("duration_ok: 17 cases; duration_bad: 20 strings are rejected", () => {
     assert.throws(() => Duration.parse(s), RangeError, JSON.stringify(s));
   }
 });
+
+test("duration_roundtrip: 200 rows; durations parse by the earliest-value rule on the magnitude", () => {
+  assert.strictEqual(vectors.duration_roundtrip.length, 200);
+  for (const row of vectors.duration_roundtrip) {
+    const d = new Duration(BigInt(row.ns));
+    for (const [key, unit, p] of [["d18", "d", 18], ["d14", "d", 14], ["md15", "md", 15], ["ud12", "ud", 12], ["d6", "d", 6]]) {
+      assert.strictEqual(d.format(unit, p), row[key], `${row.ns} ${key}`);
+      const back = Duration.parse(row[key]);
+      assert.strictEqual(back.ns, BigInt(row["parsed_" + key]), `${row.ns} ${key}`);
+      assert.strictEqual(back.format(unit, p), row[key]);
+    }
+    assert.ok(Duration.parse(row.d14).equals(d));
+  }
+});
+
+test("spoken: all 1000 three-digit times", () => {
+  assert.strictEqual(vectors.spoken.length, 1000);
+  for (const row of vectors.spoken) {
+    assert.strictEqual(emt.spoken(row.millidays), row.text);
+    assert.strictEqual(new EMT(BigInt(row.millidays) * 86_400_000_000n + 5n).spoken(), row.text);
+    assert.strictEqual(ms.spoken(row.millidays * 86_400 + 86_399), row.text);
+    assert.strictEqual(ms.spoken(row.millidays * 86_400 - 5 * 86_400_000), row.text); // before 1970
+  }
+  assert.throws(() => emt.spoken(1000), RangeError);
+  assert.throws(() => emt.spoken(-1), RangeError);
+  assert.throws(() => emt.spoken(5.5), TypeError);
+});

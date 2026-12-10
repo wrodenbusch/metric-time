@@ -188,3 +188,30 @@ def test_duration_bad(vectors):
             emt.parse_duration(text)
         with pytest.raises(ValueError):
             Duration.parse(text)
+
+
+def test_duration_roundtrip(vectors):
+    """Draft 5: durations parse by the same earliest-value rule, applied to the magnitude."""
+    assert len(vectors["duration_roundtrip"]) == 200
+    for row in vectors["duration_roundtrip"]:
+        ns = int(row["ns"])
+        d = Duration(ns)
+        for key, unit, p in (("d18", "d", 18), ("d14", "d", 14), ("md15", "md", 15),
+                             ("ud12", "ud", 12), ("d6", "d", 6)):
+            assert d.format(unit, p) == row[key], (row["ns"], key)
+            back = Duration.parse(row[key])
+            assert back.ns == int(row["parsed_" + key]) == emt.parse_duration(row[key]), (row["ns"], key)
+            assert back.format(unit, p) == row[key]
+        assert Duration.parse(row["d14"]) == d
+
+
+def test_spoken(vectors):
+    assert len(vectors["spoken"]) == 1000
+    for row in vectors["spoken"]:
+        assert emt.spoken(row["millidays"]) == row["text"]
+        assert EMT(row["millidays"] * emt.NS_PER_MILLIDAY + 5).spoken() == row["text"]
+    for bad in (-1, 1000):
+        with pytest.raises(ValueError):
+            emt.spoken(bad)
+    with pytest.raises(TypeError):
+        emt.spoken(534.0)
