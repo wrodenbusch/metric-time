@@ -99,15 +99,15 @@ mkdir -p screenshots
 
 # iPhone
 xcrun simctl boot "$IOS_SIM" ; open -a Simulator
-xcrun simctl install booted build/Build/Products/Debug-iphonesimulator/EMTPhone.app
-xcrun simctl launch booted com.earthmetrictime.app
-sleep 3 && xcrun simctl io booted screenshot screenshots/ios-clock-light.png
-xcrun simctl ui booted appearance dark
-sleep 1 && xcrun simctl io booted screenshot screenshots/ios-clock-dark.png
+xcrun simctl install "$IOS_SIM" build/Build/Products/Debug-iphonesimulator/EMTPhone.app
+xcrun simctl launch "$IOS_SIM" com.earthmetrictime.app
+sleep 3 && xcrun simctl io "$IOS_SIM" screenshot screenshots/ios-clock-light.png
+xcrun simctl ui "$IOS_SIM" appearance dark
+sleep 1 && xcrun simctl io "$IOS_SIM" screenshot screenshots/ios-clock-dark.png
 # largest Dynamic Type size
-xcrun simctl ui booted content_size accessibility-extra-extra-extra-large
-sleep 1 && xcrun simctl io booted screenshot screenshots/ios-clock-ax5.png
-xcrun simctl ui booted content_size large
+xcrun simctl ui "$IOS_SIM" content_size accessibility-extra-extra-extra-large
+sleep 1 && xcrun simctl io "$IOS_SIM" screenshot screenshots/ios-clock-ax5.png
+xcrun simctl ui "$IOS_SIM" content_size large
 
 # Watch
 xcrun simctl boot "$WATCH_SIM"
