@@ -15,7 +15,7 @@
  * is hidden or the element is detached. Importing this module registers the element when
  * `customElements` exists; in Node it is inert.
  */
-import { parse, parseIso } from "./core.js";
+import { floorDiv, parse, parseIso } from "./core.js";
 import * as fast from "./ms.js";
 
 export const CLOCK_FORMS = ["stamp", "date", "time", "clock", "short", "mjd", "restricted"] as const;
@@ -106,7 +106,8 @@ export class EmtClockElement extends Base {
     try {
       let ns: bigint;
       try { ns = parse(at); } catch { ns = parseIso(at); }
-      return Number(ns / 1_000_000n);
+      const ms = Number(floorDiv(ns, 1_000_000n));
+      return Math.abs(ms) <= 8.64e15 ? ms : undefined; // beyond Date's range: fall back to now
     } catch {
       return undefined;
     }

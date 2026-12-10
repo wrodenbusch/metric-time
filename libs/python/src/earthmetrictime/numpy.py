@@ -238,6 +238,19 @@ def _year_text(wy: Any) -> Any:
     return np.char.add(np.where(wy < 0, "-", ""), out)
 
 
+def _digit_table(k: int) -> Any:
+    """Row i holds the k ASCII digits of i, zero-padded: lets k digits be written per lookup."""
+    table = np.empty((10**k, k), dtype=np.uint8)
+    v = np.arange(10**k)
+    for j in range(k - 1, -1, -1):
+        v, d = np.divmod(v, 10)
+        table[:, j] = d + 48
+    return table
+
+
+_TABLES = {k: _digit_table(k) for k in (1, 2, 3, 4)}
+
+
 def _assemble(shape: Tuple[int, ...], parts: Any) -> Any:
     """Build a fixed-width string array from (literal, int array or None, digit width) parts."""
     width = sum(len(lit) + w for lit, _, w in parts)
@@ -252,11 +265,20 @@ def _assemble(shape: Tuple[int, ...], parts: Any) -> Any:
             col += 1
         if vals is not None:
             v = vals.reshape(n)
-            for k in range(w - 1, -1, -1):
-                v, d = np.divmod(v, 10)
-                buf[:, col + k] = d + 48
+            end = col + w
+            left = w
+            while left:  # four digits per table lookup, from the right
+                k = min(left, 4)
+                if left > 4:
+                    v, chunk = np.divmod(v, 10**k)
+                else:
+                    chunk = v
+                buf[:, end - k:end] = _TABLES[k][chunk]
+                end -= k
+                left -= k
             col += w
-    return buf.view(f"S{width}").reshape(shape).astype(f"U{width}")
+    # widen ASCII bytes to UCS-4 code units and reinterpret: ten times faster than S -> U astype
+    return buf.astype(np.uint32).view(f"U{width}").reshape(shape)
 
 
 def _need_no_nat(cal: _Cal) -> _Cal:
@@ -373,11 +395,16 @@ def parse(strings: Any, errors: str = "raise") -> "np.ndarray[Any, Any]":
     """Strictly parse an array of stamps / restricted forms / day counts -> ``datetime64[ns]``.
 
     ``errors="coerce"`` turns invalid strings (and instants outside the 64-bit nanosecond range,
-    1677-2262) into ``NaT`` instead of raising. Uses the scalar parser per element."""
+    1677-2262) into ``NaT`` instead of raising. A column of same-length stamps (what
+    ``format_stamp`` writes) is parsed in bulk; anything else goes through the strict scalar
+    parser element by element. Both give identical results."""
     if errors not in ("raise", "coerce"):
         raise ValueError("errors must be 'raise' or 'coerce'")
     a = np.asarray(strings, dtype=object)
     flat = a.reshape(-1)
+    fast = _parse_uniform_stamps(flat)
+    if fast is not None:
+        return fast.view("datetime64[ns]").reshape(a.shape)  # type: ignore[no-any-return]
     out = np.empty(flat.shape, dtype=_I8)
     nat = np.iinfo(_I8).min
     for i, s in enumerate(flat):
@@ -393,3 +420,54 @@ def parse(strings: Any, errors: str = "raise") -> "np.ndarray[Any, Any]":
             ns = nat
         out[i] = ns
     return out.view("datetime64[ns]").reshape(a.shape)
+
+
+def _parse_uniform_stamps(flat: Any) -> Any:
+    """Fast path for the usual column: every element a valid ``YYYY@DDD[.f]`` stamp of the same
+    length (what ``format_stamp`` writes), at most 11 fraction digits, inside the nanosecond
+    range. Returns int64 nanoseconds, or ``None`` to send the whole array down the strict scalar
+    path, which then accepts the other forms or produces the precise error."""
+    n = len(flat)
+    if n < 64 or set(map(type, flat)) != {str}:
+        return None
+    lengths = set(map(len, flat))
+    if len(lengths) != 1:
+        return None
+    width = lengths.pop()
+    digits = width - 9
+    if not (width == 8 or 1 <= digits <= 11):
+        return None
+    try:
+        text = np.array(flat, dtype=f"U{width}")
+    except (ValueError, TypeError):
+        return None
+    codes = text.view(np.uint32).reshape(n, width)
+    if (codes[:, 4] != 64).any() or (width > 8 and (codes[:, 8] != 46).any()):
+        return None
+
+    def number(first: int, last: int) -> Any:
+        """Columns first..last-1 as one integer per row, or None if any is not an ASCII digit."""
+        acc = np.zeros(n, dtype=_I8)
+        for j in range(first, last):
+            digit = codes[:, j] - np.uint32(48)  # unsigned: anything below '0' wraps far above 9
+            if (digit > 9).any():
+                return None
+            acc = acc * 10 + digit
+        return acc
+
+    week_year, day = number(0, 4), number(5, 8)
+    frac = number(9, width) if width > 8 else None
+    if week_year is None or day is None or (width > 8 and frac is None):
+        return None
+    start = _year_start(week_year)
+    if (day >= _year_start(week_year + 1) - start).any():
+        return None
+    unix_day = start + day
+    if (unix_day < -106751).any() or (unix_day > 106750).any():
+        return None  # outside datetime64[ns]: let the scalar path report it
+    out = unix_day * _DAY
+    if frac is not None:
+        # NS_PER_DAY = 2**16 * 3**3 * 5**11, so it is divisible by 10**digits up to 11 digits:
+        # the floor in the specification is exact here and no rounding can occur
+        out = out + frac * (_DAY // 10**digits)
+    return out

@@ -157,3 +157,52 @@ def test_parse_and_from_fields(vectors):
         emt_np.from_fields([2026], [0], [emt.NS_PER_DAY])
     with pytest.raises(OverflowError):
         emt_np.from_fields([9999], [0])
+
+
+def test_bulk_parse_path_equals_scalar_parser(vectors):
+    """The same-length fast path must be indistinguishable from the strict scalar parser:
+    same values on valid columns, same rejection on any column containing a bad string."""
+    rng = random.Random(21)
+    ints = [rng.randint(-(2**62), 2**62) for _ in range(5000)] + [0, -1, 1]
+    for p in list(range(0, 13)) + [18]:
+        texts = [emt.format_stamp(n, p) for n in ints]
+        want = [emt.parse(t) for t in texts]
+        got = emt_np.parse(texts)
+        assert got.view("int64").tolist() == want, p
+        assert emt_np._parse_uniform_stamps(np.asarray(texts, dtype=object)) is not None or p > 11
+    base = [emt.format_stamp(n, 3) for n in ints[:200]]
+    assert emt_np._parse_uniform_stamps(np.asarray(base, dtype=object)) is not None
+    alphabet = "0123456789@.-+ emtMJDjd%Z\n\x00٣３"
+    rejected = 0
+    for trial in range(1500):
+        col = list(base)
+        i = rng.randrange(len(col))
+        chars = list(col[i])
+        k = rng.randrange(len(chars))
+        chars[k] = rng.choice(alphabet)
+        col[i] = "".join(chars)
+        try:
+            want = emt.parse(col[i])
+        except ValueError:
+            rejected += 1
+            with pytest.raises(ValueError):
+                emt_np.parse(col)
+            coerced = emt_np.parse(col, errors="coerce")
+            assert np.isnat(coerced[i]) and not np.isnat(np.delete(coerced, i)).any()
+        else:
+            if -I64 < want < I64:
+                assert emt_np.parse(col).view("int64")[i] == want
+            else:   # a valid stamp, but outside what datetime64[ns] can hold
+                with pytest.raises(OverflowError):
+                    emt_np.parse(col)
+                assert np.isnat(emt_np.parse(col, errors="coerce")[i])
+    assert rejected > 1000
+    # things that must not take the fast path by accident
+    for bad in ("2025@364.000", "2026@371.000", "1600@000.000", "2026@346.53\x00", "2026＠346.534"):
+        col = base[:100] + [bad]
+        with pytest.raises((ValueError, OverflowError)):
+            emt_np.parse(col)
+    assert np.isnat(emt_np.parse(base[:100] + [None], errors="coerce")[-1])
+    assert np.isnat(emt_np.parse(base[:100] + [b"2026@346.534"], errors="coerce")[-1])
+    mixed = base[:100] + ["mjd61384.534", "2026emt346.534", "2026@346"]
+    assert emt_np.parse(mixed).view("int64").tolist() == [emt.parse(t) for t in mixed]

@@ -243,8 +243,8 @@ implementation: `fromUnixNs`, `toUnixNs`, `yearStart`, `yearLength`, `isLongYear
 
 - `EMT.now()` has the resolution of `Date.now()` (milliseconds). With Temporal,
   `now()` from `earthmetrictime/temporal` uses the runtime's full clock resolution.
-- `Date` covers about ±273 000 years at millisecond resolution; `EMT` is nanosecond-exact over
-  ±96 billion years. `toDate()` floors to the millisecond and throws outside Date's range.
+- `Date` covers about ±273 000 years at millisecond resolution; `EMT` is nanosecond-exact for
+  week-years of up to ten digits (about ±10 billion years). `toDate()` floors to the millisecond and throws outside Date's range.
 - A stamp with *n* digits names an interval and parsing gives its start, floored. So text does
   not round-trip exactly: `EMT.parse(t.stamp(18))` can be 1 ns early, and
   `ms.parse(ms.stamp(d, 18))` can be 1 ms early. Store `unixNs` (or the ISO text) when you need

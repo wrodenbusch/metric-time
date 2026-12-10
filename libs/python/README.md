@@ -147,10 +147,11 @@ True
 ```
 
 Time-zone-aware columns convert through the instant and naive columns are taken as UTC. `NaT`
-becomes `<NA>` (nullable `Int64` / `boolean`, never float) or `None` in string results. The
-formatting path is vectorised int64 arithmetic: about 0.4 s for a million stamps on the machine
-this was built on, roughly ten times a Python loop (figures in `STATUS.md`). `parse` uses the
-strict scalar parser per element (about 4 s per million).
+becomes `<NA>` (nullable `Int64` / `boolean`, never float) or `None` in string results. Both
+directions are vectorised int64 arithmetic: on the machine this was built on, a million stamps
+format in about 0.3 s and parse back in about 0.3 s, against roughly 4 s for a Python loop
+(figures in `STATUS.md`). Parsing takes the bulk path when the column holds same-length stamps,
+which is what `.emt.stamp()` writes, and the strict scalar parser otherwise; results are identical.
 
 ### NumPy
 

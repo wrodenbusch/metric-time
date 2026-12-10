@@ -110,6 +110,20 @@ test("Date adapter", () => {
   assert.throws(() => ms.stamp(8.64e15 + 1), RangeError);
 });
 
+test("range limits: ten-digit week-years, refused cleanly beyond", () => {
+  const far = EMT.parse("9999999999@000");
+  assert.strictEqual(far.weekYear, 9999999999);
+  assert.strictEqual(far.stamp(0), "9999999999@000");
+  assert.strictEqual(EMT.parse("-9999999999@000").plusDays(1).day, 1);
+  assert.strictEqual(EMT.fromIso(far.toIso()).unixNs, far.unixNs);
+  assert.throws(() => EMT.parse("10000000000@000"), emt.EMTParseError);
+  assert.throws(() => EMT.parse("mjd99999999999999"), emt.EMTParseError);
+  assert.throws(() => EMT.of(10000000000, 0), RangeError);
+  assert.throws(() => far.plusYears(1), RangeError);
+  assert.throws(() => new EMT(10n ** 30n), RangeError);
+  assert.strictEqual(EMT.parse("mjd3650000000000").mjdDay, 3650000000000);
+});
+
 test("precision limits", () => {
   assert.strictEqual(T.stamp(18), "2026@346.534120000000000000");
   assert.strictEqual(ms.stamp(T.toUnixMs(), 18), "2026@346.534120000000000000");

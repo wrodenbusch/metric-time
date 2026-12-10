@@ -18,8 +18,12 @@ export const WEEKDAY_NAMES = [
   "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
 ] as const;
 
-/** Day numbers beyond this (about 96 billion years either side of 1970) are refused. */
-const MAX_UNIX_DAY = 2 ** 45;
+/**
+ * Calendar numbers are JavaScript numbers, so the range is finite: week-years of at most ten
+ * digits (about ±10 billion years), which keeps every intermediate value an exact integer.
+ */
+const MAX_WEEK_YEAR = 9_999_999_999;
+const MAX_UNIX_DAY = 3_660_000_000_000;
 
 /** A string is not a valid Earth Metric Time form (parsing is strict). */
 export class EMTParseError extends RangeError {
@@ -173,7 +177,7 @@ export function toUnixNs(weekYear: number, day: number, nsOfDay: bigint = 0n): b
   int(weekYear, "weekYear");
   int(day, "day");
   ns(nsOfDay, "nsOfDay");
-  if (Math.abs(weekYear) > 1e11) throw new RangeError("week-year is outside the supported range");
+  if (Math.abs(weekYear) > MAX_WEEK_YEAR) throw new RangeError("week-year is outside the supported range");
   if (!(day >= 0 && day < yearLength(weekYear))) {
     throw new RangeError(`day ${day} out of range for week-year ${weekYear}`);
   }
@@ -315,7 +319,7 @@ export function parse(s: string): bigint {
     if ((y.length > 4 && y[0] === "0") || (sign && /^0+$/.test(y))) {
       throw new EMTParseError(`non-canonical year: ${JSON.stringify(s)}`);
     }
-    if (y.length > 11) throw new EMTParseError(`year outside the supported range: ${JSON.stringify(s)}`);
+    if (y.length > 10) throw new EMTParseError(`year outside the supported range: ${JSON.stringify(s)}`);
     const weekYear = sign ? -Number(y) : Number(y);
     const day = Number(d);
     if (day >= yearLength(weekYear)) {
@@ -334,7 +338,12 @@ export function parse(s: string): bigint {
       if (units === 0n) throw new EMTParseError(`negative zero: ${JSON.stringify(s)}`);
       units = -units;
     }
-    return floorDiv(units * NS_PER_DAY, POW10[f.length]!) - BigInt(MJD_UNIX_EPOCH) * NS_PER_DAY;
+    if (n.length > 13) throw new EMTParseError(`day count outside the supported range: ${JSON.stringify(s)}`);
+    const out = floorDiv(units * NS_PER_DAY, POW10[f.length]!) - BigInt(MJD_UNIX_EPOCH) * NS_PER_DAY;
+    if (out > BigInt(MAX_UNIX_DAY) * NS_PER_DAY || out < -BigInt(MAX_UNIX_DAY) * NS_PER_DAY) {
+      throw new EMTParseError(`day count outside the supported range: ${JSON.stringify(s)}`);
+    }
+    return out;
   }
   throw new EMTParseError(`not an Earth Metric Time string: ${JSON.stringify(s)}`);
 }
@@ -408,7 +417,7 @@ const ISO = new RegExp(
  */
 export function parseIso(s: string): bigint {
   const m = typeof s === "string" ? ISO.exec(s) : null;
-  if (!m || m[2]!.length > 11) throw new RangeError(`not an ISO 8601 date-time: ${JSON.stringify(s)}`);
+  if (!m || m[2]!.length > 10) throw new RangeError(`not an ISO 8601 date-time: ${JSON.stringify(s)}`);
   const y = m[1] === "-" ? -Number(m[2]) : Number(m[2]);
   const mon = Number(m[3]), d = Number(m[4]);
   if (m[1] === "-" && y === 0) throw new RangeError(`not an ISO 8601 date-time: ${JSON.stringify(s)}`);
