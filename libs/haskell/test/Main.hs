@@ -1,8 +1,14 @@
--- | Test suite: loads the shared vectors (path as the first argument, or the default
--- relative to libs/haskell) and checks every section, then properties and behaviour.
+-- | Test suite: loads the shared vectors (path as the first argument, or the verbatim
+-- copy test/vectors.json that ships in the package) and checks every section, then
+-- properties and behaviour. In the repository layout it also checks that the copy is
+-- byte-for-byte the same as ../../vectors/vectors.json.
 module Main (main) where
 
 import Control.Exception (ErrorCall, evaluate, try)
+import qualified Data.ByteString as B
+import Data.Maybe (isNothing)
+import Data.Time.Clock (diffUTCTime, getCurrentTime)
+import System.Directory (doesFileExist)
 import Control.Monad (forM_, unless, when)
 import Data.IORef
 import Data.List (isInfixOf, isPrefixOf)
@@ -28,7 +34,7 @@ main = do
   args <- getArgs
   let path = case args of
         (p : _) -> p
-        [] -> "../../vectors/vectors.json"
+        [] -> "test/vectors.json"
   h <- openFile path ReadMode
   hSetEncoding h utf8
   v <- parseJson <$> hGetContents h
@@ -46,6 +52,14 @@ main = do
         let list = arr (v .: key)
         eq (length list) n ("number of " ++ key ++ " cases")
         return list
+
+  -- The copy must not drift from the shared file (checked only where the repository is).
+  repo <- doesFileExist "../../vectors/vectors.json"
+  when (null args && repo) $ do
+    same <- (==) <$> B.readFile "test/vectors.json" <*> B.readFile "../../vectors/vectors.json"
+    check same "test/vectors.json is a verbatim copy of ../../vectors/vectors.json"
+    putStrLn "vectors: test/vectors.json is identical to ../../vectors/vectors.json"
+  eq (str (v .: "spec_version")) "1.0-draft6" "spec_version"
 
   -- ---------- instants ----------
   instants <- rows "instants" 6576
@@ -83,13 +97,16 @@ main = do
     check (either (const False) (<= nsOfDay want) (parseTime (s "time5"))) ("parseTime " ++ s "time5")
     -- The time package: exact both ways, and its own ISO week calendar agrees on every row.
     let utc = toUTCTime t
-        (isoYear, isoWeek, isoDow) = toWeekDate (utctDay utc)
+        (isoY, isoW, isoD) = toWeekDate (utctDay utc)
     eq (fromUTCTime utc) (Right t) (ident ++ " UTCTime round trip")
-    eq (isoYear, isoWeek - 1, isoDow - 1) (weekYear want, week want, weekday want) (ident ++ " toWeekDate")
+    eq (isoY, isoW - 1, isoD - 1) (weekYear want, week want, weekday want) (ident ++ " toWeekDate")
     eq (toDay t) (utctDay utc) (ident ++ " toDay")
     eq (toModifiedJulianDay (toDay t)) (mjdDay want) (ident ++ " Day is the MJD day")
     eq (fromDay (toDay t)) (fromUnixDay (unixDay t) 0) (ident ++ " fromDay")
     eq (parseInstant (show t)) (Right t) (ident ++ " show round-trips")
+    let l = instantLabels t
+    eq (isoWeek l, isoWeekday l, isLeapWeek l) (week want + 1, weekday want + 1, leapWeek want) (ident ++ " labels")
+    eq (quarterNumber l) (if leapWeek want then Nothing else Just (quarter want + 1)) (ident ++ " quarterNumber")
   putStrLn ("instants: " ++ show (length instants) ++ " rows checked field-for-field, 0 skipped; all also checked against Data.Time (toWeekDate, UTCTime, Day)")
 
   -- ---------- parsing ----------
@@ -170,6 +187,44 @@ main = do
     eq (timeOfDay 18 t) (str (c .: "time18")) "time18"
     eq (parseTime (str (c .: "time18"))) (Right (nsOfDay (fields t))) "parse(time18)"
     eq (parseInstant (show t)) (Right t) "show round-trips"
+
+  -- ---------- words (SPEC section 3a) ----------
+  ws <- rows "words" 377
+  let styles = [(DayNumber, "day"), (Quarter, "quarter"), (Season, "season"), (OfYear, "year"), (OfWeek, "week"), (Display, "display")]
+      maybeInt j = if j == Null then Nothing else Just (fromInteger (int j))
+  forM_ ws $ \c -> do
+    let y = int (c .: "week_year")
+        wantLabels =
+          Labels
+            { isoWeek = fromInteger (int (c .: "iso_week")), isoWeekday = fromInteger (int (c .: "iso_weekday"))
+            , quarterNumber = maybeInt (c .: "quarter_number"), weekOfQuarter = maybeInt (c .: "week_of_quarter")
+            , weekdayName = str (c .: "weekday_name"), isLeapWeek = bool (c .: "leap_week")
+            }
+        d = (isoWeek wantLabels - 1) * 7 + isoWeekday wantLabels - 1
+        ident = show y ++ "@" ++ show d
+    eq (labels y d) (Right wantLabels) (ident ++ " labels")
+    forM_ styles $ \(style, key) -> do
+      eq (dateInWords style y d) (Right (str (c .: key))) (ident ++ " words " ++ key)
+      -- every written form except the display line reads back to the same day
+      unless (style == Display) $ eq (parseWords (str (c .: key))) (Right (y, d)) ("parseWords " ++ show (str (c .: key)))
+    eq (instantInWords Quarter (ok (fromWeekYearDay y d 1))) (str (c .: "quarter")) (ident ++ " instantInWords")
+  wbad <- rows "words_bad" 17
+  forM_ wbad $ \c -> check (either (`elem` [SyntaxError, OutOfRange]) (const False) (parseWords (str c))) ("words_bad " ++ show (str c))
+  putStrLn ("words: " ++ show (length ws) ++ " days in six styles, written and read back; " ++ show (length wbad) ++ " bad forms rejected")
+
+  -- ---------- recurrences ----------
+  rq <- rows "recur_quarter" 60
+  forM_ rq $ \c -> do
+    let i key = fromInteger (int (c .: key)) :: Int
+    eq (nthWeekdayOfQuarter (int (c .: "week_year")) (i "quarter_number") (i "n") (i "iso_weekday")) (Right (i "day")) ("recur_quarter " ++ show (i "quarter_number", i "n", i "iso_weekday"))
+  ry <- rows "recur_year" 25
+  forM_ ry $ \c -> do
+    let i key = fromInteger (int (c .: key)) :: Int
+    eq (nthWeekdayOfYear (int (c .: "week_year")) (i "n") (i "iso_weekday")) (Right (i "day")) ("recur_year " ++ show (int (c .: "week_year"), i "n", i "iso_weekday"))
+  nq <- rows "next_quarterly" 60
+  forM_ nq $ \c -> do
+    let i key = fromInteger (int (c .: key)) :: Int
+    eq (fmap unixNanos (nextQuarterly (i "n") (i "iso_weekday") (inst (str (c .: "after_unix_ns"))))) (Right (read (str (c .: "next_unix_ns")))) ("next_quarterly after " ++ str (c .: "after_unix_ns"))
 
   -- ---------- spoken ----------
   sp <- rows "spoken" 1000
@@ -272,6 +327,38 @@ main = do
   eq (urlStamp 3 g) "2026%40046.534" "URL form"
   check ('@' `notElem` urlStamp 18 g && '@' `notElem` restricted 18 g && "2026emt" `isPrefixOf` restricted 3 g) "no @ in URL or restricted forms"
   eq (parseUrl (urlStamp 3 g)) (Right g) "URL round trip"
+
+  -- ---------- SPEC section 3a beyond the vectors ----------
+  eq (map ordinal [1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101, 111, 112, 113]) (words "1st 2nd 3rd 4th 11th 12th 13th 21st 22nd 23rd 101st 111th 112th 113th") "ordinal"
+  eq (parseWords "the 1st Thursday of Spring 2026") (Right (2026, 94)) "the first Thursday of Spring 2026 is 2026@094"
+  eq (parseWords "the 11th Thursday of Autumn 2026", parseWords "the 11th Thursday of Fall 2026") (Right (2026, 346), Right (2026, 346)) "Autumn is accepted"
+  eq (map (\q -> nthWeekdayOfQuarter 2026 q 3 1) [1 .. 4]) (map Right [14, 105, 196, 287]) "every third Monday of the quarter"
+  eq (nthWeekdayOfQuarter 2026 1 (-1) 5) (nthWeekdayOfQuarter 2026 1 13 5) "the last Friday is the 13th"
+  forM_ [(0, 1, 1), (14, 1, 1), (-14, 1, 1), (1, 0, 1), (1, 8, 1), (1, 1, 0), (1, 1, 5)] $ \(n, w, q) ->
+    eq (nthWeekdayOfQuarter 2026 q n w) (Left OutOfRange) ("nthWeekdayOfQuarter " ++ show (q, n, w))
+  eq (nthWeekdayOfYear 2026 53 4, nthWeekdayOfYear 2025 53 4, nthWeekdayOfYear 2025 (-52) 1) (Right 367, Left OutOfRange, Right 0) "nthWeekdayOfYear range"
+  eq (dateInWords Quarter 2025 364, labels 2026 371, dateInWords OfWeek 1000000000 0) (Left OutOfRange, Left OutOfRange, Left OutOfRange) "words of a day that does not exist"
+  eq (dateInWords Display 2026 367, dateInWords Season 2026 367) (Right "Thursday \183 leap week", Right "leap Thursday 2026") "the leap week in words"
+  check (isNothing (quarterNumber (ok (labels 2026 370)))) "the leap week has no quarter"
+  forM_ ["2026 day 346\n", "the 11th Thursday of Q4 2026\n", "2026 day 34\1638", "the 11th Thursday of Q4 2\1638\&026", "leap Thursday 2026 ", "the 011th Thursday of Q4 2026"
+        , "Thursday of week 050, 2026", "Thursday of week 54, 2026", "the 100th Thursday of 2026", "the 12nd Monday of 2026", "the 2th Monday of 2026", "Thursday \183 week 50 \183 Q4"
+        , "-0001 day 364", "1000000000 day 000", "0000 day 000x", "the 11th Thursday of Q4"] $ \bad ->
+    check (either (const True) (const False) (parseWords bad)) ("parseWords rejects " ++ show bad)
+  eq (parseWords "-0001 day 000", parseWords "-12345 day 000", parseWords "the 52nd Sunday of 0000") (Right (-1, 0), Right (-12345, 0), Right (0, 363)) "years in words"
+  eq (fmap dateStamp (nextQuarterly 3 1 =<< parseInstant "2026@287")) (Right "2027@014") "next_quarterly is strictly after"
+  eq (fmap dateStamp (nextQuarterly 3 1 =<< parseInstant "2026@286.999")) (Right "2026@287") "next_quarterly the same day"
+  eq (nextQuarterly 0 1 t, nextQuarterly 1 8 t, nextQuarterly 1 1 maxInstant) (Left OutOfRange, Left OutOfRange, Left OutOfRange) "next_quarterly errors"
+
+  -- ---------- long untrusted input returns at once (review S1: was quadratic) ----------
+  let long = replicate 1000000 '7'
+  t0 <- getCurrentTime
+  eq (parseDuration (long ++ "d"), parseDuration ("-" ++ long ++ ".5md")) (Left OutOfRange, Left OutOfRange) "a 10^6-digit duration"
+  eq (parseInstant ("mjd-" ++ long), parseInstant ("mjd" ++ long), parseInstant (long ++ "@000")) (Left OutOfRange, Left OutOfRange, Left OutOfRange) "a 10^6-digit instant"
+  eq (parseWords (long ++ " day 000"), parseWords ("the 1st Monday of " ++ long)) (Left OutOfRange, Left OutOfRange) "a 10^6-digit year in words"
+  t1 <- getCurrentTime
+  check (diffUTCTime t1 t0 < 2) ("10^6-digit inputs rejected in " ++ show (diffUTCTime t1 t0) ++ " (must be well under 2 s)")
+  eq (parseDuration (replicate 40 '9' ++ "d")) (Right (10 ^ (40 :: Int) * nanosPerDay - nanosPerDay)) "40 integer digits still parse"
+  eq (parseDuration ('1' : replicate 40 '0' ++ "d")) (Left OutOfRange) "41 integer digits are out of range"
 
   n <- readIORef checks
   bad <- readIORef failures

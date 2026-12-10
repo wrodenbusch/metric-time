@@ -1,0 +1,5 @@
+-- Local builds (this repository, CI, the cross-language check) also build the emt tool.
+-- A user who installs the package from Hackage does not get an executable on PATH.
+packages: .
+package earthmetrictime
+  flags: +cli
