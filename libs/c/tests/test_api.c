@@ -343,6 +343,39 @@ int main(void)
         CHECK(emt_now(NULL) == EMT_EINVAL);
     }
 
+    /* --- review S8: version macros agree with the linked library --- */
+    STR_EQ(emt_version(), EMT_VERSION_STRING);
+    CHECK(EMT_VERSION_NUMBER == EMT_VERSION_MAJOR * 10000 + EMT_VERSION_MINOR * 100 + EMT_VERSION_PATCH);
+    sprintf(b, "%d.%d.%d", EMT_VERSION_MAJOR, EMT_VERSION_MINOR, EMT_VERSION_PATCH);
+    STR_EQ(b, EMT_VERSION_STRING);
+    STR_EQ(emt_strerror(EMT_ESYS), "system call failed");
+
+    /* --- review S9: NUL-terminated URL parser for the wide range --- */
+    CHECK(emt_parse_url_wide("2026%40346.534", &w) == EMT_OK && emt_parse_wide("2026@346.534", &w2) == EMT_OK &&
+          emt_wide_cmp(w, w2) == 0);
+    CHECK(emt_parse_url_wide("10000%40000", &w) == EMT_OK);
+    CHECK(emt_parse_url_wide(NULL, &w) == EMT_EINVAL);
+
+    /* --- review S10: emt_wide_valid accepts exactly what the formatters accept --- */
+    {
+        emt_wide_t e, o;
+        e.ns_of_day = 0;
+        e.unix_day = INT64_C(365900000000); /* about week-year 1.0018e9: was valid=1 but unformattable */
+        CHECK(!emt_wide_valid(e));
+        e.unix_day = EMT_WIDE_UNIX_DAY_MAX;
+        CHECK(emt_wide_valid(e) && emt_format_wide(b, sizeof b, EMT_FORM_STAMP, e, 0) > 0);
+        STR_EQ(b, "999999999@363");
+        CHECK(emt_wide_add_days(e, 1, &o) == EMT_ERANGE);
+        CHECK(emt_wide_add_ns(e, EMT_NS_PER_DAY, &o) == EMT_ERANGE);
+        e.unix_day = EMT_WIDE_UNIX_DAY_MIN;
+        CHECK(emt_wide_valid(e) && emt_format_wide(b, sizeof b, EMT_FORM_STAMP, e, 0) > 0);
+        STR_EQ(b, "-999999999@000");
+        CHECK(emt_wide_add_ns(e, -1, &o) == EMT_ERANGE);
+        CHECK(emt_wide_add_days(e, -1, &o) == EMT_ERANGE);
+        e.unix_day = EMT_WIDE_UNIX_DAY_MAX + 1;
+        CHECK(!emt_wide_valid(e) && emt_format_wide(b, sizeof b, EMT_FORM_STAMP, e, 0) == EMT_ERANGE);
+    }
+
     /* --- review S7: the public Gregorian helpers are checked (UBSan found overflow before) --- */
     {
         int64_t gy, ud = 0;

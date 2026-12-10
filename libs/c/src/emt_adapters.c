@@ -159,7 +159,7 @@ int emt_now(int64_t *unix_ns)
     if (!unix_ns)
         return EMT_EINVAL;
     if (clock_gettime(CLOCK_REALTIME, &ts) != 0)
-        return EMT_ERANGE;
+        return EMT_ESYS;
     return emt_from_timespec(&ts, unix_ns);
 #endif
 }

@@ -25,9 +25,17 @@
  *   week_of_quarter.  Show those to people: "Thursday - week 50 - Q4".
  *
  * RETURN VALUES
- *   Formatters return the number of characters written (excluding the NUL), like
- *   snprintf, or a negative emt_err.  On error the buffer holds "" (if size > 0).
+ *   Formatters return the number of characters written (excluding the NUL), or a
+ *   negative emt_err.  Unlike snprintf they never truncate: if the buffer is too
+ *   small they return EMT_ENOSPC and write "".  On any error the buffer holds ""
+ *   (if size > 0).  A buffer of EMT_BUFSIZE always suffices.
  *   Everything else returns EMT_OK (0) or a negative emt_err.
+ *
+ * VERSIONS AND ABI
+ *   EMT_VERSION_* describe the header; emt_version() the library actually linked.
+ *   During 0.x every minor release may change the ABI (structs passed by pointer may
+ *   grow): the shared library's SONAME carries major.minor (libemt.so.0.1), so a
+ *   program built against 0.1 never silently loads 0.2.
  */
 #ifndef EMT_H
 #define EMT_H
@@ -39,7 +47,12 @@
 extern "C" {
 #endif
 
+#define EMT_VERSION_MAJOR 0
+#define EMT_VERSION_MINOR 1
+#define EMT_VERSION_PATCH 0
 #define EMT_VERSION_STRING "0.1.0"
+/* major * 10000 + minor * 100 + patch, for #if */
+#define EMT_VERSION_NUMBER (EMT_VERSION_MAJOR * 10000 + EMT_VERSION_MINOR * 100 + EMT_VERSION_PATCH)
 #define EMT_SPEC_VERSION "1.0-draft6"
 
 #define EMT_NS_PER_DAY INT64_C(86400000000000)
@@ -47,6 +60,11 @@ extern "C" {
 #define EMT_MAX_FRACTION_DIGITS 18
 #define EMT_WEEK_YEAR_MIN INT64_C(-999999999)
 #define EMT_WEEK_YEAR_MAX INT64_C(999999999)
+/* The unix_day range of emt_wide_t: day 0 of week-year -999 999 999 to the last day of
+ * week-year 999 999 999.  emt_wide_valid() accepts exactly this range, so every valid
+ * emt_wide_t can be formatted. */
+#define EMT_WIDE_UNIX_DAY_MIN INT64_C(-365243219162)
+#define EMT_WIDE_UNIX_DAY_MAX INT64_C(365241780473)
 
 /* A buffer of this size holds any single written form at any precision. */
 #define EMT_BUFSIZE 48
@@ -57,10 +75,13 @@ typedef enum emt_err {
     EMT_ERANGE = -2,  /* instant or result outside the representable range */
     EMT_ESYNTAX = -3, /* string is not a valid Earth Metric Time form */
     EMT_ENODAY = -4,  /* well-formed, but that day does not exist in that week-year */
-    EMT_ENOSPC = -5   /* output buffer too small */
+    EMT_ENOSPC = -5,  /* output buffer too small */
+    EMT_ESYS = -6     /* the operating system call failed (emt_now) */
 } emt_err;
 
 const char *emt_strerror(int err);
+/* The version of the library linked at run time, e.g. "0.1.0"; compare with EMT_VERSION_STRING. */
+const char *emt_version(void);
 
 /* Extended-range instant.  0 <= ns_of_day < EMT_NS_PER_DAY. */
 typedef struct emt_wide_t {
@@ -207,6 +228,7 @@ int emt_parse_wide_n(const char *s, size_t len, emt_wide_t *out);
 /* As emt_parse, and also accepts "%40" in place of "@". */
 int emt_parse_url(const char *s, int64_t *unix_ns);
 int emt_parse_url_n(const char *s, size_t len, int64_t *unix_ns);
+int emt_parse_url_wide(const char *s, emt_wide_t *out);
 int emt_parse_url_wide_n(const char *s, size_t len, emt_wide_t *out);
 
 /* "534emt", "534.12emt", "534 EMT" -> nanoseconds of day.  A time alone is not an instant. */

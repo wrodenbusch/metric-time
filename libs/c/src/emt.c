@@ -8,8 +8,6 @@
 #include <string.h>
 
 #define NS_PER_DAY EMT_NS_PER_DAY
-/* |unix_day| limit of emt_wide_t: generously covers week-years +-999 999 999. */
-#define UNIX_DAY_LIMIT INT64_C(366000000000)
 
 /* ---------- integer helpers ---------- */
 
@@ -64,6 +62,8 @@ static int checked_mul(int64_t a, int64_t b, int64_t *out)
     return EMT_OK;
 }
 
+const char *emt_version(void) { return EMT_VERSION_STRING; }
+
 const char *emt_strerror(int err)
 {
     switch (err) {
@@ -73,6 +73,7 @@ const char *emt_strerror(int err)
     case EMT_ESYNTAX: return "not an Earth Metric Time string";
     case EMT_ENODAY: return "no such day in that week-year";
     case EMT_ENOSPC: return "buffer too small";
+    case EMT_ESYS: return "system call failed";
     default: return "unknown error";
     }
 }
@@ -259,8 +260,8 @@ emt_wide_t emt_wide_from_unix_ns(int64_t unix_ns)
 
 int emt_wide_valid(emt_wide_t t)
 {
-    return t.ns_of_day >= 0 && t.ns_of_day < NS_PER_DAY && t.unix_day >= -UNIX_DAY_LIMIT &&
-           t.unix_day <= UNIX_DAY_LIMIT;
+    return t.ns_of_day >= 0 && t.ns_of_day < NS_PER_DAY && t.unix_day >= EMT_WIDE_UNIX_DAY_MIN &&
+           t.unix_day <= EMT_WIDE_UNIX_DAY_MAX;
 }
 
 int emt_wide_cmp(emt_wide_t a, emt_wide_t b)
@@ -1013,6 +1014,11 @@ int emt_parse_wide_n(const char *s, size_t len, emt_wide_t *out)
 int emt_parse_wide(const char *s, emt_wide_t *out)
 {
     return s ? parse_any(s, strlen(s), 0, out) : EMT_EINVAL;
+}
+
+int emt_parse_url_wide(const char *s, emt_wide_t *out)
+{
+    return s ? emt_parse_url_wide_n(s, strlen(s), out) : EMT_EINVAL;
 }
 
 int emt_parse_url_wide_n(const char *s, size_t len, emt_wide_t *out)
