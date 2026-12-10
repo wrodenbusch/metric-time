@@ -219,6 +219,12 @@ int main(void)
     CHECK(emt_parse_duration("106752d", &r) == EMT_ERANGE);
     CHECK(emt_parse_duration("106751.999999999999999999d", &r) == EMT_ERANGE);
     CHECK(emt_parse_duration("9999999999999999999d", &r) == EMT_ERANGE);
+    /* INT64_MIN is a valid negative duration; its positive mirror is out of range */
+    CHECK(emt_parse_duration("-106751991167.30064592ud", &r) == EMT_OK && r == INT64_MIN);
+    CHECK(emt_parse_duration("-106751.991167300645926d", &r) == EMT_OK && r == INT64_MIN);
+    CHECK(emt_parse_duration("106751991167.30064592ud", &r) == EMT_ERANGE);
+    CHECK(emt_parse_duration("106751.991167300645926d", &r) == EMT_ERANGE);
+    CHECK(emt_parse_duration("-106751991167.30064593ud", &r) == EMT_ERANGE);
     {
         static const char *const bad[] = {"", "d", "5", "5 d", "5D", "5md ", " 5md", "+5md", "5.md", ".5md",
                                           "05md", "5kd", "5.1234567890123456789d", "5cd", "5dd", "1e3d"};
@@ -228,7 +234,7 @@ int main(void)
     }
     {
         /* 14 or more digits of a day carry a nanosecond duration exactly */
-        static const int64_t v[] = {0, 1, -1, 86400, 123456789012345, -123456789012345, INT64_MAX, INT64_MIN + 1};
+        static const int64_t v[] = {0, 1, -1, 86400, 123456789012345, -123456789012345, INT64_MAX, INT64_MIN + 1, INT64_MIN};
         size_t i;
         for (i = 0; i < sizeof v / sizeof *v; i++) {
             CHECK(emt_format_duration(b, sizeof b, v[i], EMT_UNIT_DAY, 18) > 0);

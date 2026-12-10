@@ -1083,7 +1083,8 @@ int emt_parse_duration_n(const char *s, size_t len, int64_t *ns)
     size_t i = 0, ws, wn, fn, k, rest;
     const char *fs;
     int neg = 0, exp10;
-    int64_t whole = 0, per, total, frac;
+    int64_t whole = 0, per, frac;
+    uint64_t limit, mag;
 
     if (!s || !ns)
         return EMT_EINVAL;
@@ -1116,12 +1117,21 @@ int emt_parse_duration_n(const char *s, size_t len, int64_t *ns)
     for (k = 0; k < wn; k++)
         whole = whole * 10 + (s[ws + k] - '0');
     per = 864 * (int64_t)POW10[exp10]; /* nanoseconds per unit */
-    if (checked_mul(whole, per, &total))
+    /* Build the magnitude unsigned: a negative duration may reach 2^63 ns (INT64_MIN). */
+    limit = neg ? (uint64_t)INT64_MAX + 1u : (uint64_t)INT64_MAX;
+    if ((uint64_t)whole > limit / (uint64_t)per)
         return EMT_ERANGE;
+    mag = (uint64_t)whole * (uint64_t)per;
     frac = fn ? earliest_magnitude(fs, fn, exp10) : 0; /* the same rule, on the magnitude */
-    if (checked_add(total, frac, &total))
+    if ((uint64_t)frac > limit - mag)
         return EMT_ERANGE;
-    *ns = neg ? -total : total;
+    mag += (uint64_t)frac;
+    if (!neg)
+        *ns = (int64_t)mag;
+    else if (mag > (uint64_t)INT64_MAX)
+        *ns = INT64_MIN;
+    else
+        *ns = -(int64_t)mag;
     return EMT_OK;
 }
 
