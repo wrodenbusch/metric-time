@@ -10,10 +10,14 @@
  * (this very file is loaded by the tests). The EMT_* functions after it are thin wrappers
  * for Sheets: they accept one cell or a range and convert cell values to an instant.
  *
- * Specification 1.0 draft 5. https://earthmetrictime.com
+ * Specification 1.0 draft 6. https://earthmetrictime.com
+ * Source: https://github.com/wrodenbusch/metric-time (libs/spreadsheets/google-sheets)
+ * SPDX-License-Identifier: MIT OR Apache-2.0 (see LICENSE-MIT and LICENSE-APACHE there)
  *
  * The year number is the ISO 8601 week-numbering year, so it is always called week_year.
- * There is deliberately no EMT_YEAR. Days, weeks, weekdays and quarters count from 0.
+ * There is deliberately no EMT_YEAR. Day numbers count from 0. Weeks, weekdays and quarters
+ * exist twice: from 0 for arithmetic (EMT_WEEK, EMT_WEEKDAY, EMT_QUARTER) and from 1 for
+ * display (EMT_ISO_WEEK, EMT_ISO_WEEKDAY, EMT_QUARTER_NUMBER, EMT_WEEK_OF_QUARTER).
  */
 
 var EMT = (function () {
@@ -351,6 +355,158 @@ var EMT = (function () {
     return ONES[h] + ' ' + tail + ' E M T';
   }
 
+  // ---------- weeks, quarters and dates in words (SPEC 3a, English) ----------
+
+  var WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  var SEASONS = ['Winter', 'Spring', 'Summer', 'Fall'];
+  var STYLES = ['day', 'quarter', 'season', 'year', 'week', 'display'];
+
+  function ordinal(n) {
+    var r100 = n % 100;
+    var suf = (r100 >= 10 && r100 <= 20) ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th');
+    return n + suf;
+  }
+
+  function dayNumber(day, what) {
+    if (typeof day !== 'number' || !Number.isInteger(day)) throw new Error('EMT: ' + (what || 'day') + ' must be a whole number');
+    return day;
+  }
+
+  // 1-based display labels of a day of a week-year. quarter_number and week_of_quarter are null
+  // in the leap week, which belongs to no quarter.
+  function labels(weekYear, day) {
+    day = dayNumber(day);
+    if (day < 0 || day >= yearLength(weekYear)) throw new Error('EMT: day out of range for year');
+    var leap = day >= 364;
+    return {
+      iso_week: Math.floor(day / 7) + 1,
+      iso_weekday: day % 7 + 1,
+      quarter_number: leap ? null : Math.floor(day / 91) + 1,
+      week_of_quarter: leap ? null : Math.floor((day % 91) / 7) + 1,
+      weekday_name: WEEKDAYS[day % 7],
+      leap_week: leap
+    };
+  }
+
+  // English written-out form. style: day | quarter (default) | season | year | week | display.
+  function words(weekYear, day, style) {
+    style = (style === undefined || style === null || style === '') ? 'quarter' : style;
+    if (STYLES.indexOf(style) < 0) throw new Error('EMT: unknown style "' + style + '" (use ' + STYLES.join(', ') + ')');
+    var L = labels(weekYear, day);
+    var wd = L.weekday_name;
+    var y = fmtYear(Number(toBig(weekYear, 'week_year')));
+    if (style === 'day') return y + ' day ' + pad(day, 3);
+    if (style === 'display') {
+      return L.leap_week ? wd + ' \u00b7 leap week' : wd + ' \u00b7 week ' + L.iso_week + ' \u00b7 Q' + L.quarter_number;
+    }
+    if (L.leap_week && (style === 'quarter' || style === 'season')) return 'leap ' + wd + ' ' + y;
+    if (style === 'quarter') return 'the ' + ordinal(L.week_of_quarter) + ' ' + wd + ' of Q' + L.quarter_number + ' ' + y;
+    if (style === 'season') return 'the ' + ordinal(L.week_of_quarter) + ' ' + wd + ' of ' + SEASONS[L.quarter_number - 1] + ' ' + y;
+    if (style === 'year') return 'the ' + ordinal(L.iso_week) + ' ' + wd + ' of ' + y;
+    return wd + ' of week ' + L.iso_week + ', ' + y;
+  }
+
+  var W_YEAR = '(-?[0-9]{4,})';
+  var W_WD = '(' + WEEKDAYS.join('|') + ')';
+  var W_ORD = '([1-9][0-9]?)(st|nd|rd|th)';
+  var W_PATTERNS = [
+    ['day', new RegExp('^' + W_YEAR + ' day ([0-9]{3})$')],
+    ['quarter', new RegExp('^the ' + W_ORD + ' ' + W_WD + ' of Q([1-4]) ' + W_YEAR + '$')],
+    ['season', new RegExp('^the ' + W_ORD + ' ' + W_WD + ' of (Winter|Spring|Summer|Fall|Autumn) ' + W_YEAR + '$')],
+    ['year', new RegExp('^the ' + W_ORD + ' ' + W_WD + ' of ' + W_YEAR + '$')],
+    ['week', new RegExp('^' + W_WD + ' of week ([1-9][0-9]?), ' + W_YEAR + '$')],
+    ['leap', new RegExp('^leap ' + W_WD + ' ' + W_YEAR + '$')]
+  ];
+
+  function wordsYear(s) {
+    var digits = s.charAt(0) === '-' ? s.slice(1) : s;
+    if ((s.charAt(0) === '-' && /^0+$/.test(digits)) || (digits.length > 4 && digits.charAt(0) === '0')) {
+      throw new Error('EMT: non-canonical year in "' + s + '"');
+    }
+    if (digits.length > 9) throw new Error('EMT: week_year out of range');
+    return Number(s);
+  }
+
+  // Strict inverse of words(): { week_year, day }. Exact casing and spacing; the ordinal suffix
+  // must be the right one for the number. "Autumn" is accepted as well as "Fall".
+  function parseWords(s) {
+    if (typeof s !== 'string') throw new Error('EMT: not an Earth Metric Time date in words');
+    for (var i = 0; i < W_PATTERNS.length; i++) {
+      var kind = W_PATTERNS[i][0];
+      var m = W_PATTERNS[i][1].exec(s);
+      if (!m) continue;
+      var y, d;
+      if (kind === 'day') {
+        y = wordsYear(m[1]); d = Number(m[2]);
+      } else if (kind === 'leap') {
+        y = wordsYear(m[2]); d = 364 + WEEKDAYS.indexOf(m[1]);
+      } else if (kind === 'week') {
+        y = wordsYear(m[3]); d = (Number(m[2]) - 1) * 7 + WEEKDAYS.indexOf(m[1]);
+      } else {
+        var n = Number(m[1]);
+        if (ordinal(n) !== n + m[2]) throw new Error('EMT: wrong ordinal suffix in "' + s + '"');
+        var w = WEEKDAYS.indexOf(m[3]);
+        if (kind === 'year') {
+          y = wordsYear(m[4]); d = (n - 1) * 7 + w;
+        } else {
+          var q = kind === 'quarter' ? Number(m[4]) - 1 : (m[4] === 'Autumn' ? 3 : SEASONS.indexOf(m[4]));
+          y = wordsYear(m[5]);
+          if (n > 13) throw new Error('EMT: a quarter has 13 weeks: "' + s + '"');
+          d = q * 91 + (n - 1) * 7 + w;
+        }
+      }
+      if (d < 0 || d >= yearLength(y)) throw new Error('EMT: no such day in that year: "' + s + '"');
+      return { week_year: y, day: d };
+    }
+    throw new Error('EMT: not an Earth Metric Time date in words: "' + s + '"');
+  }
+
+  // ---------- recurrences ----------
+
+  function checkWeekday(isoWeekday) {
+    if (typeof isoWeekday !== 'number' || !Number.isInteger(isoWeekday) || isoWeekday < 1 || isoWeekday > 7) {
+      throw new Error('EMT: weekday must be a whole number from 1 (Monday) to 7 (Sunday)');
+    }
+  }
+
+  // Day number of the nth (1..13, or -1..-13 from the end) weekday (1 = Monday) of a quarter (1..4).
+  function nthWeekdayOfQuarter(weekYear, quarterNumber, n, isoWeekday) {
+    toBig(weekYear, 'week_year');
+    checkWeekday(isoWeekday);
+    if (typeof quarterNumber !== 'number' || !Number.isInteger(quarterNumber) || quarterNumber < 1 || quarterNumber > 4) {
+      throw new Error('EMT: quarter must be a whole number from 1 to 4');
+    }
+    if (typeof n !== 'number' || !Number.isInteger(n) || n === 0 || n < -13 || n > 13) {
+      throw new Error('EMT: n must be a whole number from 1 to 13 or -1 to -13');
+    }
+    var week = n > 0 ? n - 1 : 13 + n;
+    return (quarterNumber - 1) * 91 + week * 7 + isoWeekday - 1;
+  }
+
+  // Day number of the nth (1..52/53, or negative from the end) weekday of a week-year.
+  function nthWeekdayOfYear(weekYear, n, isoWeekday) {
+    var weeks = yearLength(weekYear) / 7;
+    checkWeekday(isoWeekday);
+    if (typeof n !== 'number' || !Number.isInteger(n) || n === 0 || n < -weeks || n > weeks) {
+      throw new Error('EMT: n must be a whole number from 1 to ' + weeks + ' or -1 to -' + weeks + ' in this week-year');
+    }
+    var week = n > 0 ? n - 1 : weeks + n;
+    return week * 7 + isoWeekday - 1;
+  }
+
+  // Start (00:00 UTC) of the next nth-weekday-of-the-quarter strictly after an instant -> unix ns (BigInt).
+  function nextQuarterly(afterNs, n, isoWeekday) {
+    var after = toBig(afterNs, 'unix_ns');
+    var y = fields(after).week_year;
+    for (var yy = y; yy <= y + 1; yy++) {
+      for (var q = 1; q <= 4; q++) {
+        var t = toUnixNs(yy, nthWeekdayOfQuarter(yy, q, n, isoWeekday));
+        if (t > after) return t;
+      }
+    }
+    throw new Error('EMT: unreachable');
+  }
+
   return {
     NS_PER_DAY: NS_PER_DAY,
     MS_PER_DAY: MS_PER_DAY,
@@ -375,7 +531,15 @@ var EMT = (function () {
     isValid: isValid,
     formatDuration: formatDuration,
     parseDuration: parseDuration,
-    spoken: spoken
+    spoken: spoken,
+    WEEKDAYS: WEEKDAYS,
+    ordinal: ordinal,
+    labels: labels,
+    words: words,
+    parseWords: parseWords,
+    nthWeekdayOfQuarter: nthWeekdayOfQuarter,
+    nthWeekdayOfYear: nthWeekdayOfYear,
+    nextQuarterly: nextQuarterly
   };
 })();
 
@@ -748,6 +912,157 @@ function EMT_SPOKEN(value) {
   });
 }
 
+/** The 1-based labels (SPEC 3a) of the day an instant falls on. */
+function emtLabels_(v) {
+  var f = EMT.fields(emtToNs_(v));
+  return EMT.labels(f.week_year, f.day);
+}
+
+/** A single whole-number argument (not a range). */
+function emtScalar_(v, what) {
+  if (Array.isArray(v)) throw new Error('EMT: ' + what + ' must be a single value, not a range');
+  return v;
+}
+
+/**
+ * The ISO week number, counted from 1 (1 to 53): the week as people say it ("week 50"). EMT_WEEK is the same minus one, for arithmetic.
+ *
+ * @param {Date|string|number} datetime A date-time cell or range, a serial number, or a stamp.
+ * @return The week number, 1 to 53.
+ * @customfunction
+ */
+function EMT_ISO_WEEK(datetime) {
+  return emtMap_(datetime, function (v) { return emtLabels_(v).iso_week; });
+}
+
+/**
+ * The weekday counted from 1: 1 = Monday ... 7 = Sunday (UTC). EMT_WEEKDAY is the same minus one.
+ *
+ * @param {Date|string|number} datetime A date-time cell or range, a serial number, or a stamp.
+ * @return The weekday number, 1 to 7.
+ * @customfunction
+ */
+function EMT_ISO_WEEKDAY(datetime) {
+  return emtMap_(datetime, function (v) { return emtLabels_(v).iso_weekday; });
+}
+
+/**
+ * The quarter counted from 1 (1 to 4), as in "Q4". Empty in the leap week, which belongs to no quarter.
+ *
+ * @param {Date|string|number} datetime A date-time cell or range, a serial number, or a stamp.
+ * @return The quarter number, 1 to 4, or empty.
+ * @customfunction
+ */
+function EMT_QUARTER_NUMBER(datetime) {
+  return emtMap_(datetime, function (v) {
+    var q = emtLabels_(v).quarter_number;
+    return q === null ? '' : q;
+  });
+}
+
+/**
+ * The week of the quarter counted from 1 (1 to 13). Empty in the leap week.
+ *
+ * @param {Date|string|number} datetime A date-time cell or range, a serial number, or a stamp.
+ * @return The week of the quarter, 1 to 13, or empty.
+ * @customfunction
+ */
+function EMT_WEEK_OF_QUARTER(datetime) {
+  return emtMap_(datetime, function (v) {
+    var w = emtLabels_(v).week_of_quarter;
+    return w === null ? '' : w;
+  });
+}
+
+/**
+ * The weekday name in English (UTC), e.g. Thursday.
+ *
+ * @param {Date|string|number} datetime A date-time cell or range, a serial number, or a stamp.
+ * @return The weekday name.
+ * @customfunction
+ */
+function EMT_WEEKDAY_NAME(datetime) {
+  return emtMap_(datetime, function (v) { return emtLabels_(v).weekday_name; });
+}
+
+/**
+ * The date in words, e.g. "the 11th Thursday of Q4 2026".
+ *
+ * @param {Date|string|number} datetime A date-time cell or range, a serial number, or a stamp.
+ * @param {string} style [OPTIONAL] "quarter" (default), "season" (the 11th Thursday of Fall 2026), "year" (the 50th Thursday of 2026), "week" (Thursday of week 50, 2026), "day" (2026 day 346) or "display" (Thursday, week 50, Q4).
+ * @return The words as text.
+ * @customfunction
+ */
+function EMT_WORDS(datetime, style) {
+  emtScalar_(style, 'style');
+  return emtMap_(datetime, function (v) {
+    var f = EMT.fields(emtToNs_(v));
+    return EMT.words(f.week_year, f.day, style);
+  });
+}
+
+/**
+ * Reads a date written in words (any form EMT_WORDS writes, "Autumn" as well as "Fall") into a date at 00:00 UTC. Strict: exact casing, spacing and ordinal suffix.
+ *
+ * @param {string} text The text to read, or a range of texts.
+ * @return A date-time.
+ * @customfunction
+ */
+function EMT_PARSE_WORDS(text) {
+  return emtMap_(text, function (v) {
+    var r = EMT.parseWords(v);
+    return emtMsToDate_(EMT.toUnixNs(r.week_year, r.day) / 1000000n);
+  });
+}
+
+/**
+ * The date (00:00 UTC) of the nth given weekday of a quarter, e.g. the 3rd Monday of Q1 2026.
+ *
+ * @param {number} week_year The week-year.
+ * @param {number} quarter The quarter, 1 to 4.
+ * @param {number} n Which one: 1 to 13, or -1 (the last) to -13 counting from the end.
+ * @param {number} weekday The weekday: 1 = Monday ... 7 = Sunday.
+ * @return A date-time.
+ * @customfunction
+ */
+function EMT_NTH_WEEKDAY_OF_QUARTER(week_year, quarter, n, weekday) {
+  var y = emtScalar_(week_year, 'week_year');
+  var day = EMT.nthWeekdayOfQuarter(y, emtScalar_(quarter, 'quarter'), emtScalar_(n, 'n'), emtScalar_(weekday, 'weekday'));
+  return emtMsToDate_(EMT.toUnixNs(y, day) / 1000000n);
+}
+
+/**
+ * The date (00:00 UTC) of the nth given weekday of a week-year, e.g. the 50th Thursday of 2026.
+ *
+ * @param {number} week_year The week-year.
+ * @param {number} n Which one: 1 to 52 (53 in a long year), or negative counting from the end.
+ * @param {number} weekday The weekday: 1 = Monday ... 7 = Sunday.
+ * @return A date-time.
+ * @customfunction
+ */
+function EMT_NTH_WEEKDAY_OF_YEAR(week_year, n, weekday) {
+  var y = emtScalar_(week_year, 'week_year');
+  var day = EMT.nthWeekdayOfYear(y, emtScalar_(n, 'n'), emtScalar_(weekday, 'weekday'));
+  return emtMsToDate_(EMT.toUnixNs(y, day) / 1000000n);
+}
+
+/**
+ * The date (00:00 UTC) of the next nth given weekday of a quarter strictly after an instant, e.g. the next "third Monday of the quarter".
+ *
+ * @param {Date|string|number} datetime A date-time cell or range, a serial number, or a stamp.
+ * @param {number} n Which one: 1 to 13, or -1 (the last) to -13 counting from the end.
+ * @param {number} weekday The weekday: 1 = Monday ... 7 = Sunday.
+ * @return A date-time.
+ * @customfunction
+ */
+function EMT_NEXT_QUARTERLY(datetime, n, weekday) {
+  var nn = emtScalar_(n, 'n');
+  var wd = emtScalar_(weekday, 'weekday');
+  return emtMap_(datetime, function (v) {
+    return emtMsToDate_(EMT.nextQuarterly(emtToNs_(v), nn, wd) / 1000000n);
+  });
+}
+
 /**
  * The stamp of the current instant. Sheets recalculates custom functions only when an argument changes or on its own schedule.
  *
@@ -769,6 +1084,10 @@ if (typeof module !== 'undefined' && module.exports) {
     EMT_QUARTER: EMT_QUARTER, EMT_LEAP_WEEK: EMT_LEAP_WEEK, EMT_LONG_YEAR: EMT_LONG_YEAR, EMT_MJD_DAY: EMT_MJD_DAY,
     EMT_UNIX_MS: EMT_UNIX_MS, EMT_PARSE: EMT_PARSE, EMT_PARSE_TIME: EMT_PARSE_TIME,
     EMT_IS_VALID: EMT_IS_VALID, EMT_IS_STAMP: EMT_IS_STAMP,
-    EMT_DURATION: EMT_DURATION, EMT_PARSE_DURATION: EMT_PARSE_DURATION, EMT_SPOKEN: EMT_SPOKEN, EMT_NOW: EMT_NOW
+    EMT_DURATION: EMT_DURATION, EMT_PARSE_DURATION: EMT_PARSE_DURATION, EMT_SPOKEN: EMT_SPOKEN, EMT_NOW: EMT_NOW,
+    EMT_ISO_WEEK: EMT_ISO_WEEK, EMT_ISO_WEEKDAY: EMT_ISO_WEEKDAY, EMT_QUARTER_NUMBER: EMT_QUARTER_NUMBER,
+    EMT_WEEK_OF_QUARTER: EMT_WEEK_OF_QUARTER, EMT_WEEKDAY_NAME: EMT_WEEKDAY_NAME, EMT_WORDS: EMT_WORDS,
+    EMT_PARSE_WORDS: EMT_PARSE_WORDS, EMT_NTH_WEEKDAY_OF_QUARTER: EMT_NTH_WEEKDAY_OF_QUARTER,
+    EMT_NTH_WEEKDAY_OF_YEAR: EMT_NTH_WEEKDAY_OF_YEAR, EMT_NEXT_QUARTERLY: EMT_NEXT_QUARTERLY
   };
 }
