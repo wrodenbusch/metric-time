@@ -1,0 +1,16 @@
+name: earthmetrictime_flutter_example
+description: The smallest app that shows the Earth Metric Time face.
+publish_to: none
+
+environment:
+  sdk: ^3.6.0
+  flutter: ">=3.27.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  earthmetrictime_flutter:
+    path: ../
+
+dev_dependencies:
+  flutter_lints: ^5.0.0

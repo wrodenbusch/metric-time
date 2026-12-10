@@ -34,9 +34,10 @@ class Rng {
 
 void main() {
   final v = loadVectors();
-  final day = BigInt.from(nanosPerDay);
+  final day = BigInt.from(emtNanosPerDay);
 
-  test('vectors are draft 4 or later ($platformName)', () {
+  test('vectors are draft 6 ($platformName)', () {
+    expect(v['spec_version'], '1.0-draft6');
     expect(
         v.keys,
         containsAll([
@@ -44,7 +45,12 @@ void main() {
           'roundtrip',
           'duration_ok',
           'duration_bad',
-          'spoken'
+          'spoken',
+          'words',
+          'words_bad',
+          'recur_quarter',
+          'recur_year',
+          'next_quarterly'
         ]));
   });
 
@@ -61,6 +67,12 @@ void main() {
       expect(t.weekday, r['weekday'], reason: why);
       expect(t.week, r['week'], reason: why);
       expect(t.quarter, r['quarter'], reason: why);
+      // The 1-based display labels derive from the 0-based fields (SPEC 3a).
+      expect(t.isoWeek, (r['week'] as int) + 1, reason: why);
+      expect(t.isoWeekday, (r['weekday'] as int) + 1, reason: why);
+      expect(t.quarterNumber,
+          r['leap_week'] as bool ? null : (r['quarter'] as int) + 1,
+          reason: why);
       expect(t.leapWeek, r['leap_week'], reason: why);
       expect(t.longYear, r['long_year'], reason: why);
       expect(t.mjdDay, r['mjd_day'], reason: why);
@@ -94,7 +106,7 @@ void main() {
       expect(EmtInstant.tryParse(r['url3'] as String), isNull);
       expect(EmtInstant.parseUrl(r['url3'] as String),
           EmtInstant.parse(r['stamp3'] as String));
-      expect(parseTime(r['time5'] as String) <= t.nsOfDay, isTrue);
+      expect(emtParseTime(r['time5'] as String) <= t.nsOfDay, isTrue);
 
       // DateTime: exact to its resolution, and its own calendar agrees on the weekday.
       final dt = t.toDateTime();
@@ -130,11 +142,12 @@ void main() {
           big(c['unix_ns']));
     }
     for (final c in rows(v, 'time_ok', 9)) {
-      expect(BigInt.from(parseTime(c['input'] as String)), big(c['ns_of_day']),
+      expect(
+          BigInt.from(emtParseTime(c['input'] as String)), big(c['ns_of_day']),
           reason: '${c['input']}');
     }
     for (final s in strings(v, 'time_bad', 17)) {
-      expect(() => parseTime(s), throwsA(isA<EmtFormatException>()),
+      expect(() => emtParseTime(s), throwsA(isA<EmtFormatException>()),
           reason: jsonEncode(s));
     }
   });
@@ -142,12 +155,13 @@ void main() {
   test('years and plus_years', () {
     for (final c in rows(v, 'years', 863)) {
       final y = c['week_year'] as int, length = c['length'] as int;
-      expect(yearStart(y), c['start_unix_day']);
-      expect(yearLength(y), length);
-      expect(isLongYear(y), length == 371);
+      expect(emtYearStart(y), c['start_unix_day']);
+      expect(emtYearLength(y), length);
+      expect(emtIsLongYear(y), length == 371);
       final first = EmtInstant.fromWeekYearDay(y, 0);
       expect([first.unixDay, first.weekday], [c['start_unix_day'], 0]);
-      final last = EmtInstant.fromWeekYearDay(y, length - 1, nanosPerDay - 1);
+      final last =
+          EmtInstant.fromWeekYearDay(y, length - 1, emtNanosPerDay - 1);
       expect([last.weekYear, last.day, last.weekday], [y, length - 1, 6]);
       expect(() => EmtInstant.fromWeekYearDay(y, length), throwsRangeError);
     }
@@ -155,13 +169,14 @@ void main() {
       final y = c['week_year'] as int,
           d = c['day'] as int,
           n = c['years'] as int;
-      final r = plusYears(y, d, n);
+      final r = emtPlusYears(y, d, n);
       expect([r.weekYear, r.day, r.clamped],
           [c['result_week_year'], c['result_day'], c['clamped']]);
       if (c['clamped'] as bool) {
-        expect(() => plusYears(y, d, n, clamp: false), throwsRangeError);
+        expect(() => emtPlusYears(y, d, n, clamp: false),
+            throwsA(isA<EmtRangeException>()));
       } else {
-        expect(plusYears(y, d, n, clamp: false).day, c['result_day']);
+        expect(emtPlusYears(y, d, n, clamp: false).day, c['result_day']);
       }
       final to = EmtInstant.fromWeekYearDay(y, d, 46137600000000).plusYears(n);
       expect([to.weekYear, to.day, to.nsOfDay],
@@ -172,25 +187,28 @@ void main() {
   test('durations, duration_ok, duration_bad', () {
     for (final c in rows(v, 'durations', 9)) {
       final ns = big(c['ns']);
-      expect(formatDuration(ns), c['d3']);
-      expect(formatDuration(ns, precision: 6), c['d6']);
-      expect(formatDuration(ns, unit: DurationUnit.millidays, precision: 1),
+      expect(emtFormatDuration(ns), c['d3']);
+      expect(emtFormatDuration(ns, precision: 6), c['d6']);
+      expect(
+          emtFormatDuration(ns, unit: EmtDurationUnit.millidays, precision: 1),
           c['md1']);
-      expect(formatDuration(ns, unit: DurationUnit.millidays, precision: 0),
+      expect(
+          emtFormatDuration(ns, unit: EmtDurationUnit.millidays, precision: 0),
           c['md0']);
-      expect(formatDuration(ns, unit: DurationUnit.microdays, precision: 0),
+      expect(
+          emtFormatDuration(ns, unit: EmtDurationUnit.microdays, precision: 0),
           c['ud0']);
     }
     for (final c in rows(v, 'duration_ok', 17)) {
-      expect(parseDuration(c['input'] as String), big(c['ns']),
+      expect(emtParseDuration(c['input'] as String), big(c['ns']),
           reason: '${c['input']}');
     }
     for (final s in strings(v, 'duration_bad', 20)) {
-      expect(() => parseDuration(s), throwsA(isA<EmtFormatException>()),
+      expect(() => emtParseDuration(s), throwsA(isA<EmtFormatException>()),
           reason: jsonEncode(s));
     }
     expect(
-        formatDuration(durationToNanoseconds(const Duration(minutes: 90)),
+        emtFormatDuration(emtDurationToNanoseconds(const Duration(minutes: 90)),
             precision: 4),
         '0.0625d');
   });
@@ -199,16 +217,16 @@ void main() {
     for (final c in rows(v, 'duration_roundtrip', 200)) {
       final ns = big(c['ns']);
       for (final (key, unit, p) in [
-        ('d18', DurationUnit.days, 18),
-        ('d14', DurationUnit.days, 14),
-        ('md15', DurationUnit.millidays, 15),
-        ('ud12', DurationUnit.microdays, 12),
-        ('d6', DurationUnit.days, 6),
+        ('d18', EmtDurationUnit.days, 18),
+        ('d14', EmtDurationUnit.days, 14),
+        ('md15', EmtDurationUnit.millidays, 15),
+        ('ud12', EmtDurationUnit.microdays, 12),
+        ('d6', EmtDurationUnit.days, 6),
       ]) {
         final text = c[key] as String, want = big(c['parsed_$key']);
-        expect(formatDuration(ns, unit: unit, precision: p), text);
-        expect(parseDuration(text), want, reason: text);
-        final again = formatDuration(want, unit: unit, precision: p);
+        expect(emtFormatDuration(ns, unit: unit, precision: p), text);
+        expect(emtParseDuration(text), want, reason: text);
+        final again = emtFormatDuration(want, unit: unit, precision: p);
         expect(again == text || '-$again' == text, isTrue, reason: text);
         if (key != 'd6') expect(want, ns, reason: text);
       }
@@ -230,9 +248,144 @@ void main() {
         if (p >= 14) expect(want, t);
       }
       expect(t.time(18), c['time18']);
-      expect(parseTime(c['time18'] as String), t.nsOfDay);
+      expect(emtParseTime(c['time18'] as String), t.nsOfDay);
       expect(EmtInstant.parse(jsonDecode(jsonEncode(t)) as String), t);
     }
+  });
+
+  test('words: every row, every style, labels and strict reading back', () {
+    const styles = {
+      'day': EmtWordsStyle.day,
+      'quarter': EmtWordsStyle.quarter,
+      'season': EmtWordsStyle.season,
+      'year': EmtWordsStyle.year,
+      'week': EmtWordsStyle.week,
+      'display': EmtWordsStyle.display,
+    };
+    for (final r in rows(v, 'words', 377)) {
+      final y = r['week_year'] as int, dayText = r['day'] as String;
+      final d = int.parse(dayText.substring(dayText.length - 3));
+      final why = dayText;
+      final l = emtLabels(y, d);
+      expect(l.isoWeek, r['iso_week'], reason: why);
+      expect(l.isoWeekday, r['iso_weekday'], reason: why);
+      expect(l.quarterNumber, r['quarter_number'], reason: why);
+      expect(l.weekOfQuarter, r['week_of_quarter'], reason: why);
+      expect(l.weekdayName, r['weekday_name'], reason: why);
+      expect(l.leapWeek, r['leap_week'], reason: why);
+      final t = EmtInstant.fromWeekYearDay(y, d, emtNanosPerDay - 1);
+      expect(t.labels, l, reason: why);
+      expect([t.isoWeek, t.isoWeekday, t.quarterNumber, t.weekOfQuarter],
+          [l.isoWeek, l.isoWeekday, l.quarterNumber, l.weekOfQuarter]);
+      expect(t.weekdayName, l.weekdayName);
+      for (final e in styles.entries) {
+        final text = r[e.key] as String;
+        expect(emtWords(y, d, e.value), text, reason: why);
+        expect(t.words(e.value), text, reason: why);
+        if (e.value != EmtWordsStyle.display) {
+          expect(emtParseWords(text), (weekYear: y, day: d), reason: text);
+          expect(EmtInstant.parseWords(text), t.startOfDay, reason: text);
+        }
+      }
+      expect(t.words(), r['quarter']);
+      if (r['quarter_number'] == 4 && !(r['leap_week'] as bool)) {
+        final autumn = (r['season'] as String).replaceFirst('Fall', 'Autumn');
+        expect(emtParseWords(autumn), (weekYear: y, day: d), reason: autumn);
+      }
+    }
+    for (final s in strings(v, 'words_bad', 17)) {
+      expect(() => emtParseWords(s), throwsA(isA<EmtFormatException>()),
+          reason: jsonEncode(s));
+    }
+    // Spec examples, and the edges of the ordinal rule.
+    expect(emtWords(2026, 94, EmtWordsStyle.season),
+        'the 1st Thursday of Spring 2026');
+    expect(EmtInstant.parseWords('the 1st Thursday of Spring 2026').date(),
+        '2026@094');
+    expect(
+        [1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 52, 53, 101, 111, 112]
+            .map(emtOrdinal),
+        [
+          '1st',
+          '2nd',
+          '3rd',
+          '4th',
+          '11th',
+          '12th',
+          '13th',
+          '21st',
+          '22nd',
+          '23rd',
+          '52nd',
+          '53rd',
+          '101st',
+          '111th',
+          '112th'
+        ]);
+    for (final bad in [
+      'the 13st Monday of Q1 2026',
+      'the 22th Monday of 2026',
+      '1000000000 day 000',
+      'the 1st Monday of Q1 -0000',
+      'leap Monday 2025',
+      'Monday of week 53, 2025',
+      'the 1st Monday of Q1 2026\n',
+      '',
+    ]) {
+      expect(() => emtParseWords(bad), throwsA(isA<EmtFormatException>()),
+          reason: jsonEncode(bad));
+    }
+    expect(() => emtWords(2025, 364), throwsRangeError);
+  });
+
+  test('recur_quarter, recur_year, next_quarterly', () {
+    for (final r in rows(v, 'recur_quarter', 60)) {
+      expect(
+          emtNthWeekdayOfQuarter(
+              r['week_year'] as int,
+              r['quarter_number'] as int,
+              r['n'] as int,
+              r['iso_weekday'] as int),
+          r['day'],
+          reason: '$r');
+    }
+    for (final r in rows(v, 'recur_year', 25)) {
+      expect(
+          emtNthWeekdayOfYear(
+              r['week_year'] as int, r['n'] as int, r['iso_weekday'] as int),
+          r['day'],
+          reason: '$r');
+    }
+    for (final r in rows(v, 'next_quarterly', 60)) {
+      final after = EmtInstant.fromUnixNanoseconds(big(r['after_unix_ns']));
+      final n = r['n'] as int, wd = r['iso_weekday'] as int;
+      expect(emtNextQuarterly(after, n, wd).unixNanoseconds,
+          big(r['next_unix_ns']),
+          reason: '$r');
+      expect(
+          after.nextQuarterly(n, wd).unixNanoseconds, big(r['next_unix_ns']));
+    }
+    // "Every third Monday of the quarter" falls on days 014, 105, 196, 287 (SPEC 3a).
+    expect([for (var q = 1; q <= 4; q++) emtNthWeekdayOfQuarter(2031, q, 3, 1)],
+        [14, 105, 196, 287]);
+    expect(emtNthWeekdayOfQuarter(2026, 2, -1, 5),
+        emtNthWeekdayOfQuarter(2026, 2, 13, 5));
+    for (final bad in [
+      () => emtNthWeekdayOfQuarter(2026, 0, 1, 1),
+      () => emtNthWeekdayOfQuarter(2026, 5, 1, 1),
+      () => emtNthWeekdayOfQuarter(2026, 1, 0, 1),
+      () => emtNthWeekdayOfQuarter(2026, 1, 14, 1),
+      () => emtNthWeekdayOfQuarter(2026, 1, -14, 1),
+      () => emtNthWeekdayOfQuarter(2026, 1, 1, 0),
+      () => emtNthWeekdayOfQuarter(2026, 1, 1, 8),
+      () => emtNthWeekdayOfYear(2025, 53, 1),
+      () => emtNthWeekdayOfYear(2025, -53, 1),
+      () => emtNthWeekdayOfYear(2025, 0, 1),
+    ]) {
+      expect(bad, throwsRangeError);
+    }
+    expect(emtNthWeekdayOfYear(2026, 53, 1), 364);
+    expect(emtNthWeekdayOfYear(2026, -53, 1), 0);
   });
 
   test('spoken', () {
@@ -240,7 +393,7 @@ void main() {
       final md = c['millidays'] as int;
       expect(emtSpoken(md), c['text']);
       final t = EmtInstant.fromUnixDay(
-          20000, md * (nanosPerDay ~/ 1000) + 86399999999);
+          20000, md * (emtNanosPerDay ~/ 1000) + 86399999999);
       expect([t.millidays, t.spoken()], [md, c['text']]);
     }
     expect(() => emtSpoken(-1), throwsRangeError);
@@ -259,7 +412,8 @@ void main() {
         case 1:
           unixDay = -2600000 + rng.below(9200000);
         case 2:
-          unixDay = (rng.below(2) == 0 ? 0 : -mjdUnixEpoch) + rng.below(7) - 3;
+          unixDay =
+              (rng.below(2) == 0 ? 0 : -emtMjdUnixEpoch) + rng.below(7) - 3;
         default:
           unixDay = first + rng.below(span);
       }
@@ -268,11 +422,11 @@ void main() {
         case 0:
           tod = 0;
         case 1:
-          tod = nanosPerDay - 1 - rng.below(3);
+          tod = emtNanosPerDay - 1 - rng.below(3);
         case 2:
           tod = rng.below(86400) * 1000000000;
         default:
-          tod = rng.below(nanosPerDay);
+          tod = rng.below(emtNanosPerDay);
       }
       final t = EmtInstant.fromUnixDay(unixDay, tod);
       final p = rng.below(19);
@@ -287,7 +441,8 @@ void main() {
       expect(EmtInstant.fromUnixNanoseconds(t.unixNanoseconds), t);
       expect(EmtInstant.fromWeekYearDay(t.weekYear, t.day, t.nsOfDay), t);
       // The reference formula for the MJD: floor((ns + epoch) * 10^p / day).
-      final num = (t.unixNanoseconds + BigInt.from(mjdUnixEpoch) * day) * pow;
+      final num =
+          (t.unixNanoseconds + BigInt.from(emtMjdUnixEpoch) * day) * pow;
       final units = (num - num % day) ~/ day;
       final mag = units.abs();
       final want =
@@ -304,12 +459,14 @@ void main() {
                 : (text.contains('@') ? back.stamp(p) : back.restricted(p)),
             text);
       }
-      expect(isStamp(stamp), isTrue);
+      expect(emtIsStamp(stamp), isTrue);
       expect(
-          isStamp(t.restricted(p)) || isStamp(t.short(p)) || isStamp(t.mjd(p)),
+          emtIsStamp(t.restricted(p)) ||
+              emtIsStamp(t.short(p)) ||
+              emtIsStamp(t.mjd(p)),
           isFalse);
       if (p >= 3) {
-        final back = parseTime(t.time(p));
+        final back = emtParseTime(t.time(p));
         expect(back <= tod && (p < 14 || back == tod), isTrue,
             reason: t.time(p));
       }
@@ -346,7 +503,7 @@ void main() {
     expect(() => EmtInstant.min.addDays(-1), throwsRangeError);
     expect(
         [EmtInstant.min.weekYear, EmtInstant.min.day, EmtInstant.max.weekYear],
-        [minWeekYear, 0, maxWeekYear]);
+        [emtMinWeekYear, 0, emtMaxWeekYear]);
     expect(EmtInstant.max.stamp(18), '999999999@363.999999999999988425');
     expect(
         EmtInstant.parse('999999999@363.999999999999999999'), EmtInstant.max);
@@ -381,9 +538,14 @@ void main() {
       52
     ]);
     expect(newYear.plusYears(1).date(), '2027@363');
-    expect(() => newYear.plusYears(1, clamp: false), throwsRangeError);
+    // Review item 10: an expected condition is an Exception, not an Error.
+    expect(() => newYear.plusYears(1, clamp: false),
+        throwsA(isA<EmtRangeException>()));
+    expect(() => newYear.plusYears(1, clamp: false), isNot(throwsRangeError));
+    // Review item 12: fromJson is the inverse of toJson.
+    expect(EmtInstant.fromJson(t.toJson()), t);
     expect(
-        [for (var y = 2000; y < 2400; y++) isLongYear(y)]
+        [for (var y = 2000; y < 2400; y++) emtIsLongYear(y)]
             .where((x) => x)
             .length,
         71);
@@ -402,7 +564,7 @@ void main() {
   // SPEC section 4: a stamp must not be classified as an e-mail address, URL, host or mention.
   test('interoperability guards', () {
     for (final s in ['2026@346.534', '2026@046.534', '2026@100.5']) {
-      expect(isStamp(s), isTrue);
+      expect(emtIsStamp(s), isTrue);
       // Dart's own URI parser reads a stamp after "//" as userinfo and host.
       expect(Uri.parse('http://$s/').userInfo, '2026');
     }
@@ -416,7 +578,7 @@ void main() {
       '',
       '2026@346.534 '
     ]) {
-      expect(isStamp(s), isFalse, reason: s);
+      expect(emtIsStamp(s), isFalse, reason: s);
     }
     final t = EmtInstant.parse('2026@046.534');
     expect(t.url(3), Uri.encodeQueryComponent(t.stamp(3)));

@@ -2,16 +2,15 @@ import 'package:earthmetrictime/earthmetrictime.dart';
 
 /// Text for user interfaces. Everything here is display text; machine-readable forms
 /// are the methods of [EmtInstant] itself (`stamp`, `restricted`, `url`, ...).
+///
+/// Week and quarter numbers here are the 1-based display labels of SPEC section 3a
+/// (`isoWeek`, `quarterNumber`), never the 0-based arithmetic fields.
 abstract final class EmtFormatter {
-  static const List<String> _weekdays = [
-    'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday' //
-  ];
-
-  /// The English name of the weekday (`weekday` 0 is Monday).
-  static String weekdayName(EmtInstant t) => _weekdays[t.weekday];
+  /// The English name of the weekday, `Thursday`.
+  static String weekdayName(EmtInstant t) => t.weekdayName;
 
   /// The three-letter English weekday, `Thu`.
-  static String weekdayShort(EmtInstant t) => _weekdays[t.weekday].substring(0, 3);
+  static String weekdayShort(EmtInstant t) => t.weekdayName.substring(0, 3);
 
   /// The clock-face reading, `.534` or `.53412`. For display only.
   static String face(EmtInstant t, [int precision = 3]) => t.clock(precision);
@@ -19,26 +18,28 @@ abstract final class EmtFormatter {
   /// The digits of the reading without the point: `534`, or `53412` at precision 5.
   static String digits(EmtInstant t, [int precision = 3]) => t.clock(precision).substring(1);
 
-  /// The calendar line under the stamp: `Thursday · week 49 · quarter 3`. Weeks and
-  /// quarters count from 0, as the specification does; in the leap week the last part
-  /// reads `leap week`.
-  static String calendarLine(EmtInstant t) =>
-      '${weekdayName(t)} · week ${t.week} · ${t.leapWeek ? 'leap week' : 'quarter ${t.quarter}'}';
+  /// The calendar line under the stamp, the specification's display line:
+  /// `Thursday · week 50 · Q4`, or `Friday · leap week` in the leap week.
+  static String calendarLine(EmtInstant t) => t.words(EmtWordsStyle.display);
 
-  /// The compact calendar line for small surfaces: `Thu · W49 · Q3` (`Thu · W52 · leap`).
+  /// The compact calendar line for small surfaces: `Thu · W50 · Q4` (`Fri · W53 · leap`).
   static String calendarLineShort(EmtInstant t) =>
-      '${weekdayShort(t)} · W${t.week} · ${t.leapWeek ? 'leap' : 'Q${t.quarter}'}';
+      '${weekdayShort(t)} · W${t.isoWeek} · ${t.leapWeek ? 'leap' : 'Q${t.quarterNumber}'}';
 
-  /// What a screen reader should say for the face: the spoken time, then the date read
-  /// digit group by digit group, e.g. `five thirty-four E M T, 2026 at day 346, Thursday`.
-  static String semanticsLabel(EmtInstant t) =>
-      '${t.spoken()}, ${t.weekYear} at day ${t.day}, ${weekdayName(t)}';
+  /// The date in words (SPEC section 3a): `the 11th Thursday of Q4 2026` by default, or
+  /// `leap Friday 2026` in the leap week. Other styles: see [EmtWordsStyle].
+  static String words(EmtInstant t, [EmtWordsStyle style = EmtWordsStyle.quarter]) => t.words(style);
+
+  /// What a screen reader should say for the face: the spoken time, the day number,
+  /// then the date in words, e.g.
+  /// `five thirty-four E M T, 2026 day 346, the 11th Thursday of Q4 2026`.
+  static String semanticsLabel(EmtInstant t) => '${t.spoken()}, ${t.weekYear} day ${t.day}, ${t.words()}';
 
   /// How long until the reading at [precision] digits next changes: the time to the
   /// next multiple of 10^-precision day. Never zero.
   static Duration untilNextChange(EmtInstant t, int precision) {
     RangeError.checkValueInInterval(precision, 1, 9, 'precision');
-    var step = nanosPerDay;
+    var step = emtNanosPerDay;
     for (var k = 0; k < precision; k++) {
       step ~/= 10;
     }

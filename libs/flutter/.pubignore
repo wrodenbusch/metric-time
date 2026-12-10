@@ -1,0 +1,8 @@
+# Local development only (points the core package at ../dart).
+pubspec_overrides.yaml
+example/pubspec_overrides.yaml
+# The tests read ../../vectors/vectors.json from the repository, outside this package.
+test/
+.dart_tool/
+pubspec.lock
+build/

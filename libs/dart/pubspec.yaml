@@ -4,11 +4,18 @@ description: >-
   (2026@346.534). Pure Dart; works on the VM, in Flutter and on the web.
 version: 0.1.0
 homepage: https://earthmetrictime.com
-# No licence has been chosen by the project owner yet; do not publish.
-publish_to: none
+repository: https://github.com/wrodenbusch/metric-time/tree/main/libs/dart
+issue_tracker: https://github.com/wrodenbusch/metric-time/issues
+topics:
+  - time
+  - calendar
+  - date
+  - clock
+  - iso8601
 
 environment:
-  sdk: ^3.0.0
+  # The oldest SDK the dev dependencies allow; the suite has been run on 3.5.x and 3.14.3.
+  sdk: ^3.5.0
 
 dev_dependencies:
   lints: ^5.0.0
