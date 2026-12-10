@@ -619,7 +619,10 @@ defmodule EarthMetricTime do
 
   @doc """
   Parses a duration written in decimal days (`"0.0625d"`), millidays (`"62.5md"`) or
-  microdays (`"10ud"`, also `"10µd"`) into signed nanoseconds, truncated toward zero.
+  microdays (`"10ud"`, also `"10µd"`) into signed nanoseconds. The magnitude is the
+  smallest one inside the interval the digits name (else truncated toward zero), so a
+  formatted duration parses back to a value that formats identically, and 14 fraction
+  digits of a day carry a nanosecond duration exactly.
   Strict: an optional `-`, digits with no leading zeros beyond a single `0`, an optional
   `.` with 1 to 18 digits, then the unit; no white space.
 
@@ -636,7 +639,8 @@ defmodule EarthMetricTime do
           {:error, :invalid_format}
         else
           scale = if unit == "d", do: 1, else: if(unit == "md", do: 1_000, else: 1_000_000)
-          ns = div(String.to_integer(whole <> frac) * @ns_per_day, scale * Integer.pow(10, byte_size(frac)))
+          # the same rule as for instants, applied to the magnitude
+          ns = earliest(String.to_integer(whole <> frac), scale * Integer.pow(10, byte_size(frac)))
           {:ok, if(sign == "-", do: -ns, else: ns)}
         end
 

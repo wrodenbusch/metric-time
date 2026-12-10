@@ -13,7 +13,7 @@ for 0.17.1 and will probably need changes on other versions.
 | What | How | Result |
 |---|---|---|
 | Formatting | `zig fmt --check src build.zig build.zig.zon` | clean |
-| Shared vectors, read at run time from `../../vectors/vectors.json` (or `$EMT_VECTORS`) with `std.json` | `zig build test --summary all` (Debug mode, so integer overflow and out-of-bounds are checked) | **6576 of 6576 instants pass field-for-field, 0 skipped**; all 29 `parse_ok`, 41 `parse_bad`, 3 `parse_url_ok`, 9 `time_ok`, 17 `time_bad`, 863 `years`, 9 `plus_years`, 9 `durations`, 407 `roundtrip`, 17 `duration_ok`, 20 `duration_bad`, 1000 `spoken` pass. 9 tests, all passing. |
+| Shared vectors, read at run time from `../../vectors/vectors.json` (or `$EMT_VECTORS`) with `std.json` | `zig build test --summary all` (Debug mode, so integer overflow and out-of-bounds are checked) | **6576 of 6576 instants pass field-for-field, 0 skipped**; all 29 `parse_ok`, 41 `parse_bad`, 3 `parse_url_ok`, 9 `time_ok`, 17 `time_bad`, 863 `years`, 9 `plus_years`, 9 `durations`, 407 `roundtrip`, 17 `duration_ok`, 20 `duration_bad`, 200 `duration_roundtrip` (SPEC draft 5), 1000 `spoken` pass. 10 tests, all passing. |
 | Properties | same run | 200,000 random instants × random precision 0–18: stamp fraction digits and durations equal the reference formulas in `u128`; parse(format) lands in the interval, exactly from 14 digits; format(parse(s)) == s. |
 | Ranges, errors, guards | same run | range and precision errors, `i128` edges of duration parsing and formatting, `isStamp` on the spec examples, `std.Uri` reading a stamp after `//` as user and host. |
 | Command-line tool | `zig build -Doptimize=ReleaseSafe` (also `-Dtarget=x86_64-linux-musl` for a static binary), run by hand | works |

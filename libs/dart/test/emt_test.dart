@@ -195,6 +195,26 @@ void main() {
         '0.0625d');
   });
 
+  test('duration_roundtrip: the smallest magnitude in the named interval', () {
+    for (final c in rows(v, 'duration_roundtrip', 200)) {
+      final ns = big(c['ns']);
+      for (final (key, unit, p) in [
+        ('d18', DurationUnit.days, 18),
+        ('d14', DurationUnit.days, 14),
+        ('md15', DurationUnit.millidays, 15),
+        ('ud12', DurationUnit.microdays, 12),
+        ('d6', DurationUnit.days, 6),
+      ]) {
+        final text = c[key] as String, want = big(c['parsed_$key']);
+        expect(formatDuration(ns, unit: unit, precision: p), text);
+        expect(parseDuration(text), want, reason: text);
+        final again = formatDuration(want, unit: unit, precision: p);
+        expect(again == text || '-$again' == text, isTrue, reason: text);
+        if (key != 'd6') expect(want, ns, reason: text);
+      }
+    }
+  });
+
   test('roundtrip: the earliest nanosecond in the named interval', () {
     for (final c in rows(v, 'roundtrip', 407)) {
       final t = EmtInstant.fromUnixNanoseconds(big(c['unix_ns']));

@@ -637,8 +637,10 @@ function emt.format_duration(ns, unit, precision)
 end
 
 --- Parses a duration written in decimal days ("0.0625d"), millidays ("62.5md") or
--- microdays ("10ud", also with the micro sign) into signed nanoseconds, truncated
--- toward zero. Returns the nanoseconds as an exact decimal string and, second, as a
+-- microdays ("10ud", also with the micro sign) into signed nanoseconds. The magnitude
+-- is the smallest one inside the interval the digits name (else truncated toward zero),
+-- so a formatted duration parses back to a value that formats identically, and 14
+-- fraction digits of a day carry a nanosecond duration exactly. Returns the nanoseconds as an exact decimal string and, second, as a
 -- number when a double can hold them exactly (up to 2^53; otherwise nil). On error
 -- returns nil and a message. Strict: an optional "-", digits with no leading zeros
 -- beyond a single 0, an optional "." with 1 to 18 digits, then the unit; no white space.
@@ -661,13 +663,18 @@ function emt.parse_duration(s)
   if not whole or (#whole > 1 and whole:sub(1, 1) == "0") then return nil, bad end
   local frac = optional_fraction(tail, MAX_PRECISION)
   if not frac then return nil, bad end
-  -- |ns| = whole * 864 * 10^e + floor(frac * 864 * 10^e / 10^len), each part below 2^53.
+  -- |ns| = whole * 864 * 10^e + (frac * 864 * 10^e / 10^len), each part below 2^53.
   local len, part = #frac, 0
   if len > 0 and len <= e then
     part = tonumber(frac) * 864 * 10 ^ (e - len)
   elseif len > e then
     local hi = e > 0 and tonumber(frac:sub(1, e)) or 0
-    part = hi * 864 + div(tonumber(frac:sub(e + 1)) * 864, 10 ^ (len - e))
+    -- The same rule as for instants: the digits name an interval 864 / p ns wide that
+    -- starts at ... + rem / p; take the smallest whole nanosecond inside it, else the floor.
+    local p = 10 ^ (len - e)
+    local lo = tonumber(frac:sub(e + 1)) * 864
+    local rem = mod(lo, p)
+    part = hi * 864 + div(lo, p) + ((rem ~= 0 and p - rem < 864) and 1 or 0)
   end
   local mag = big_add(big_mul_small(whole, 864) .. string.rep("0", e), int(part))
   local text = (sign == "-" and mag ~= "0") and ("-" .. mag) or mag

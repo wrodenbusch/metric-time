@@ -179,6 +179,22 @@ defmodule EarthMetricTime.VectorsTest do
     for s <- rows("duration_bad", 20), do: assert(E.parse_duration(s) == {:error, :invalid_format}, inspect(s))
   end
 
+  test "duration_roundtrip: the smallest magnitude in the named interval" do
+    for c <- rows("duration_roundtrip", 200) do
+      ns = int(c["ns"])
+
+      for {key, unit, p} <- [{"d18", :d, 18}, {"d14", :d, 14}, {"md15", :md, 15}, {"ud12", :ud, 12}, {"d6", :d, 6}] do
+        text = c[key]
+        want = int(c["parsed_" <> key])
+        assert E.format_duration(ns, unit, p) == text
+        assert E.parse_duration(text) == {:ok, want}, text
+        again = E.format_duration(want, unit, p)
+        assert again == text or "-" <> again == text
+        if key != "d6", do: assert(want == ns, text)
+      end
+    end
+  end
+
   test "roundtrip: the earliest nanosecond in the named interval" do
     for c <- rows("roundtrip", 407) do
       t = E.from_unix_ns!(int(c["unix_ns"]))

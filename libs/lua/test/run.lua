@@ -158,6 +158,18 @@ for _, s in ipairs(rows("duration_bad", 20)) do
   check(emt.parse_duration(s) == nil, string.format("duration_bad %q", s))
 end
 
+-- ---------- duration_roundtrip ----------
+for _, c in ipairs(rows("duration_roundtrip", 200)) do
+  for _, f in ipairs({ { "d18", "d", 18 }, { "d14", "d", 14 }, { "md15", "md", 15 }, { "ud12", "ud", 12 }, { "d6", "d", 6 } }) do
+    local text, want = c[f[1]], c["parsed_" .. f[1]]
+    eq(emt.format_duration(c.ns, f[2], f[3]), text, "format " .. f[1] .. " of " .. c.ns)
+    eq((emt.parse_duration(text)), want, "parse_duration " .. text)
+    local again = emt.format_duration(want, f[2], f[3])
+    check(again == text or "-" .. again == text, "format(parse(s)) == s for " .. text)
+    if f[1] ~= "d6" then eq(want, c.ns, text .. " carries the duration exactly") end
+  end
+end
+
 -- ---------- roundtrip ----------
 for _, c in ipairs(rows("roundtrip", 407)) do
   local t = emt.from_unix_ns(c.unix_ns)

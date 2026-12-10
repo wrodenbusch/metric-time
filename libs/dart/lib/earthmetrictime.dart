@@ -552,7 +552,10 @@ String formatDuration(BigInt nanoseconds,
 }
 
 /// Parses a duration written in decimal days (`0.0625d`), millidays (`62.5md`) or
-/// microdays (`10ud`, also `10µd`) into signed nanoseconds, truncated toward zero.
+/// microdays (`10ud`, also `10µd`) into signed nanoseconds. The magnitude is the smallest
+/// one inside the interval the digits name (else truncated toward zero), so a formatted
+/// duration parses back to a value that formats identically, and 14 fraction digits of
+/// a day carry a nanosecond duration exactly.
 /// Strict: an optional `-`, digits with no leading zeros beyond a single `0`, an
 /// optional `.` with 1 to 18 digits, then the unit; no white space.
 BigInt parseDuration(String s) {
@@ -563,9 +566,10 @@ BigInt parseDuration(String s) {
   if (n.length > 1 && n.startsWith('0'))
     throw EmtFormatException('non-canonical duration', s);
   final perDay = unit == 'd' ? 1 : (unit == 'md' ? 1000 : 1000000);
-  final ns = BigInt.parse(n + f) *
-      _nsPerDay ~/
-      (BigInt.from(perDay) * BigInt.from(10).pow(f.length));
+  // The same rule as for instants, applied to the magnitude: the smallest whole
+  // nanosecond inside the interval the digits name, else the floor of its start.
+  final ns = _earliest(
+      BigInt.parse(n + f), BigInt.from(perDay) * BigInt.from(10).pow(f.length));
   return m[1]!.isEmpty ? ns : -ns;
 }
 

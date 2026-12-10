@@ -160,31 +160,34 @@ fn durations_against_the_reference_formula() {
             );
         }
     }
-    // |parse(format(d))| <= |d|, short by less than one unit of the last digit plus the
-    // nanosecond that truncation can cost; same sign.
+    // |parse(format(d))| <= |d| and within one unit of the last digit; the same sign;
+    // format(parse(s)) == s; exact once the last digit is finer than a nanosecond.
     for _ in 0..100_000 {
         let p = (rng.next() % 19) as u8;
         let ns = rng.below(1 << 100) as i128 - (1 << 99);
-        for (unit, scale) in [
-            (Unit::Days, 1i128),
-            (Unit::Millidays, 1_000),
-            (Unit::Microdays, 1_000_000),
+        for (unit, scale, exact_from) in [
+            (Unit::Days, 1i128, 14),
+            (Unit::Millidays, 1_000, 11),
+            (Unit::Microdays, 1_000_000, 8),
         ] {
             let text = Duration::from_nanos(ns).format(unit, p).unwrap();
-            let back = Duration::parse(&text)
-                .unwrap_or_else(|e| panic!("{}: {e}", &*text))
-                .as_nanos();
-            let diff = ns.abs() - back.abs();
+            let back = Duration::parse(&text).unwrap_or_else(|e| panic!("{}: {e}", &*text));
+            let diff = ns.abs() - back.as_nanos().abs();
             assert!(
-                diff >= 0 && (back == 0 || (back < 0) == (ns < 0)),
+                diff >= 0 && (back.as_nanos() == 0 || back.is_negative() == (ns < 0)),
                 "{}",
                 &*text
             );
-            // diff - 1 < day / (scale * 10^p), compared without overflow
+            // diff < day / (scale * 10^p), compared without overflow
+            let width = DAY / scale / 10i128.pow(p.into());
+            assert!(diff <= width, "{} -> {back:?} for {ns}", &*text);
+            assert!(p < exact_from || diff == 0, "{} is not exact", &*text);
+            let again = back.format(unit, p).unwrap();
             assert!(
-                diff - 1 < DAY / scale / 10i128.pow(p.into()) + 1,
-                "{} -> {back} for {ns}",
-                &*text
+                again == text || text.strip_prefix('-') == Some(again.as_str()),
+                "{} -> {}",
+                &*text,
+                &*again
             );
         }
     }

@@ -7,7 +7,7 @@ dependencies resolved by `Pkg.test()`: JSON and TimesDates (`Manifest.toml` is n
 
 | What | How | Result |
 |---|---|---|
-| Shared vectors, read from `../../vectors/vectors.json` | `julia --project=. -e 'using Pkg; Pkg.test()'` | **6576 of 6576 instants pass field-for-field, 0 skipped**; all 29 `parse_ok`, 41 `parse_bad`, 3 `parse_url_ok`, 9 `time_ok`, 17 `time_bad`, 863 `years`, 9 `plus_years`, 9 `durations`, 407 `roundtrip`, 17 `duration_ok`, 20 `duration_bad`, 1000 `spoken` pass. 312 test assertions, all passing (the big sections are one assertion over all rows). |
+| Shared vectors, read from `../../vectors/vectors.json` | `julia --project=. -e 'using Pkg; Pkg.test()'` | **6576 of 6576 instants pass field-for-field, 0 skipped**; all 29 `parse_ok`, 41 `parse_bad`, 3 `parse_url_ok`, 9 `time_ok`, 17 `time_bad`, 863 `years`, 9 `plus_years`, 9 `durations`, 407 `roundtrip`, 17 `duration_ok`, 20 `duration_bad`, 200 `duration_roundtrip` (SPEC draft 5), 1000 `spoken` pass. 315 test assertions, all passing (the big sections are one assertion over all rows). |
 | `Dates.DateTime`, `Dates.Date` | same run | all 6576 instants convert and come back within a millisecond; `Dates.dayofweek` and the Gregorian year of the week's Thursday agree with `weekday` and `week_year` on every row. |
 | `Dates.week` | same run | agrees on the 6401 rows with week-year ≥ 1. **Not compared for the 175 rows in year 0 or earlier**: there `Dates.week` returns values that contradict the ISO rule (e.g. week 19 for an instant in week 34 of −4981) while this package matches the vectors and every other implementation. |
 | `TimesDates.TimeDate` extension | same run | all 6576 instants round-trip exactly, to the nanosecond. |

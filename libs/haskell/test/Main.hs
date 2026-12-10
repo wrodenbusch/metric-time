@@ -141,6 +141,20 @@ main = do
   dbad <- rows "duration_bad" 20
   forM_ dbad $ \c -> eq (parseDuration (str c)) (Left SyntaxError) ("duration_bad " ++ show (str c))
 
+  -- ---------- duration_roundtrip ----------
+  drt <- rows "duration_roundtrip" 200
+  forM_ drt $ \c -> do
+    let ns = read (str (c .: "ns")) :: Integer
+    forM_ [("d18", Days, 18), ("d14", Days, 14), ("md15", Millidays, 15), ("ud12", Microdays, 12), ("d6", Days, 6)] $
+      \(key, u, p) -> do
+        let text = str (c .: key)
+            want = read (str (c .: ("parsed_" ++ key))) :: Integer
+            again = ok (formatDuration u p want)
+        eq (formatDuration u p ns) (Right text) ("format " ++ key)
+        eq (parseDuration text) (Right want) ("parseDuration " ++ text)
+        check (again == text || '-' : again == text) ("format(parse(s)) == s for " ++ text)
+        when (key /= "d6") $ eq want ns (text ++ " carries the duration exactly")
+
   -- ---------- roundtrip ----------
   rt <- rows "roundtrip" 407
   forM_ rt $ \c -> do
@@ -198,12 +212,14 @@ main = do
                 && (p < 3 || either (const False) (\b -> b <= nsOfDay f && (p < 14 || b == nsOfDay f)) (parseTime (timeOfDay p t)))
                 && fromWeekYearDay (weekYear f) (day f) (nsOfDay f) == Right t
                 && parseInstant (show t) == Right t
-                -- durations: parse(format(d)) is the reference formula applied twice
+                -- durations: |parse(format(d))| <= |d|, exact once a digit is finer than a
+                -- nanosecond, and format(parse(s)) == s
                 && and
                   [ let text = ok (formatDuration u p raw)
-                        units = abs raw * sc * 10 ^ p `quot` nanosPerDay
-                     in fmap abs (parseDuration text) == Right (units * nanosPerDay `quot` (sc * 10 ^ p))
-                  | (u, sc) <- [(Days, 1), (Millidays, 1000), (Microdays, 1000000)]
+                        back = ok (parseDuration text)
+                        again = ok (formatDuration u p back)
+                     in abs back <= abs raw && (p < exactFrom || back == raw) && (again == text || '-' : again == text)
+                  | (u, exactFrom) <- [(Days, 14), (Millidays, 11), (Microdays, 8)]
                   ]
         unless good $ when (bad < 5) $ hPutStrLn stderr ("FAIL: property for " ++ show (unixNanos t) ++ " at precision " ++ show p)
         modifyIORef' checks (+ 1)

@@ -309,3 +309,34 @@ fn spoken_english() {
     assert_eq!(spoken(1000), Err(Error::Range));
     assert_eq!(spoken(u16::MAX), Err(Error::Range));
 }
+
+/// The `duration_roundtrip` section pins the draft-5 rule: parsing a duration returns
+/// the smallest magnitude inside the interval its digits name.
+#[test]
+fn duration_roundtrip() {
+    let v = vectors();
+    for c in list(&v, "duration_roundtrip", 200) {
+        let d = Duration::from_nanos(big(c, "ns"));
+        for (key, unit, p) in [
+            ("d18", Unit::Days, 18u8),
+            ("d14", Unit::Days, 14),
+            ("md15", Unit::Millidays, 15),
+            ("ud12", Unit::Microdays, 12),
+            ("d6", Unit::Days, 6),
+        ] {
+            let text = s(c, key);
+            let want = Duration::from_nanos(big(c, &format!("parsed_{key}")));
+            assert_eq!(d.format(unit, p).unwrap(), text, "{c}");
+            assert_eq!(Duration::parse(text), Ok(want), "{text}");
+            let again = want.format(unit, p).unwrap();
+            assert!(
+                again == text || text.strip_prefix('-') == Some(again.as_str()),
+                "{text}"
+            );
+            assert!(
+                key == "d6" || want == d,
+                "{text} does not carry the duration exactly"
+            );
+        }
+    }
+}
