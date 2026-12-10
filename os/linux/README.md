@@ -19,7 +19,7 @@ Everything needed to live on the decimal clock on a Linux machine, from one `mak
     sudo make install         # PREFIX=/usr/local by default
     # or
     make deb && sudo dpkg -i build/emt_0.1.0_amd64.deb
-    make deb-arm64            # cross-built in a container; built but never run on arm64
+    make deb-arm64            # cross-built in a container; installed and run on an arm64 CI runner
 
 Build needs a C99 compiler and make; the tests also need python3, bash and (for the desktop
 JavaScript) node. Nothing in the build or the tests ever sets the system clock.

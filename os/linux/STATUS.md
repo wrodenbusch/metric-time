@@ -7,6 +7,7 @@ development machine and on GitHub's hosted `ubuntu-24.04` runner (image 20261129
 `date -u`, and restored (see "On GitHub's runners"). **The GNOME Shell extension loaded and ran
 in a real GNOME Shell 46** (headless, ubuntu-24.04) and **the Plasma applet loaded in Plasma 6.6**
 (`plasmoidviewer`, Fedora 42 container); neither has been seen on a physical screen by a person.
+The arm64 `.deb` was installed and run on GitHub's `ubuntu-24.04-arm` runner, clock set included.
 The waybar/polybar/i3 snippets remain untested in the bars themselves.
 
 Licence: none chosen by the project owner. No LICENSE file. The Plasma `metadata.json` needs a
@@ -48,7 +49,7 @@ virtual machines (`../ci/clock-set.sh`, which refuses to run anywhere else).
 | KDE Plasma applet | **loaded in Plasma 6.6.4** (Qt 6.10.2, Fedora 42 container on the ubuntu-24.04 runner) | `ci/plasma.sh`: `qmllint` on all three QML files: no errors (warnings: unqualified access to `root`/`cfg_form`, one unused import); `kpackagetool6` installs, lists and removes it; `plasmoidviewer -a com.earthmetrictime.clock` (offscreen) kept running with the applet for 20 s and logged no QML error naming the applet's files. Not placed on a real panel; the configuration page and the clock's visual output were not inspected. |
 | desktop JS core | verified | `desktop/js/emt-core.js` in node on all 6 576 vector instants (floored to the millisecond) and 863 years, 120 103 checks; both packaged copies are byte-identical to it (GNOME's plus an export line) |
 | `make install` / `uninstall` | verified | into a `DESTDIR`: 16 expected files present, binary runs, uninstall leaves no file |
-| `.deb` | verified | built with `dpkg-deb`; in an `ubuntu:24.04` container: `dpkg -i`, tool, man page, shim, completions, `dpkg -r` leaves nothing. Not lintian-clean and not a Debian source package. **arm64:** `make deb-arm64` cross-compiles the package in a container (gcc-aarch64-linux-gnu); the binaries are verified to be AArch64 ELF files needing at most GLIBC_2.38, and the package metadata is right, but it has **never been installed or run** (no arm64 machine or emulation here). To check it on an arm64 Debian/Ubuntu 24.04 machine: `sudo dpkg -i emt_0.1.0_arm64.deb && emt -d 2026-12-10T12:48:57.6Z` (expect `2026@346.534`), then `make -C os/cli test` from a checkout. |
+| `.deb` | verified | built with `dpkg-deb`; in an `ubuntu:24.04` container: `dpkg -i`, tool, man page, shim, completions, `dpkg -r` leaves nothing. Not lintian-clean and not a Debian source package. **arm64:** `make deb-arm64` cross-compiles the package in a container (gcc-aarch64-linux-gnu). On GitHub's `ubuntu-24.04-arm` runner (image 20261129.199) that cross-built package was **installed and run**: `dpkg -i`, the binary is AArch64 ELF and gives `2026@346.534`, the `emt` test suite against the packaged binary passed 497 of 497, the packaged preload shim rewrote Python's `strftime`, the real clock set passed with it (+258.96 s, read back 2 ms after, restored within 0 ms), and `dpkg -r` removes it. A native arm64 build passed `libs/c` `make check` (831 111 checks, 0 failures) and the `emt` suite. |
 
 ## On GitHub's runners (workflow `.github/workflows/os.yml`, job "Linux (ubuntu-24.04)")
 
@@ -63,6 +64,8 @@ preload 400 082 + 49, `tests/run-tests.sh` 59 with 0 skipped). In addition:
 | `emt cron` lines in the runner's own crontab | Ubuntu cron 3.0pl1-184ubuntu2, zone UTC: daily sub-minute job fired 2 ms after its instant, the `emt is`-guarded week-year job 1 ms after, the other-day job did not fire, `%` survived (4/4) |
 | `emt timer` units as **system** units | `systemd-analyze verify` passes; a daily timer and a day-of-week-year timer fired 10 and 13 ms after the instant; the timer for another day did not fire (`ci/timer.sh`) |
 | **real clock set** (`../ci/clock-set.sh`) | chrony stopped and `timedatectl set-ntp false`; unprivileged `emt --set` fails with EPERM and changes nothing; `--dry-run` changes nothing; `sudo emt --set <stamp 3 md ahead>` stepped the clock by +259.02 s (measured against the monotonic clock), `emt` read the target back 1 ms after, `date -u` agreed; the step held for 5 s; `sudo emt -s <time alone>` kept the date and stepped again; restored from the monotonic clock to within 17 ms (1 ms since the restore became a relative `emt --set=-<offset>d`); chrony restarted |
+| settimeofday variant (`-DEMT_USE_SETTIMEOFDAY`) | the same real clock set passed with it (read back 2 ms after the target, restored within 3 ms). Its dry run had wrongly printed `clock_settime(...)`; it now prints the `settimeofday` call it will make |
+| arm64 | see the `.deb` row above |
 | GNOME Shell extension, Plasma applet | see the table above |
 
 ## Commands to check the desktop pieces on a real desktop

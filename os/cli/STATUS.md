@@ -46,7 +46,7 @@ What those checks are:
 ## Not verified
 
 - The clock has been set by this program only on throw-away CI virtual machines (above). The
-  `settimeofday` variant (`-DEMT_USE_SETTIMEOFDAY`, compiled only) is unexecuted.
+  `settimeofday` variant also ran there (Linux and both Macs).
 - `emt at --atd`: at(1) is not installed here; the job text is only printed and inspected.
 - `emt cron` under crons other than the two tested (Ubuntu's cron 3.0pl1 and cronie 1.7.1), e.g. busybox crond, fcron, macOS cron.
 - The BSDs; macOS's own cron; `emt at --wait` across sleep on a laptop.
