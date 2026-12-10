@@ -9,7 +9,10 @@
 #![no_std]
 
 use core::cell::UnsafeCell;
-use earthmetrictime::{parse_time_of_day, spoken, Duration, Emt, Error, Form, Overflow, Unit};
+use earthmetrictime::{
+    nth_weekday_of_quarter, nth_weekday_of_year, parse_time_of_day, parse_words, spoken, words,
+    Duration, Emt, Error, Form, Overflow, Unit, WordStyle,
+};
 
 const SIZE: usize = 256;
 
@@ -125,13 +128,15 @@ pub extern "C" fn emt_parse_time(len: u32) -> i32 {
     )
 }
 
-/// Writes nine little-endian `i64` fields into the buffer: week_year, day, ns_of_day,
-/// weekday, week, quarter, leap_week, long_year, mjd_day.
+/// Writes thirteen little-endian `i64` fields into the buffer: week_year, day, ns_of_day,
+/// weekday, week, quarter, leap_week, long_year, mjd_day, then the 1-based labels
+/// iso_week, iso_weekday, quarter_number and week_of_quarter (0 in the leap week).
 #[no_mangle]
 pub extern "C" fn emt_fields(lo: u64, hi: i64) -> i32 {
     done(instant(lo, hi).map(|t| {
         let f = t.fields();
-        let values: [i64; 9] = [
+        let l = f.labels();
+        let values: [i64; 13] = [
             f.week_year.into(),
             f.day.into(),
             f.ns_of_day as i64,
@@ -141,6 +146,10 @@ pub extern "C" fn emt_fields(lo: u64, hi: i64) -> i32 {
             f.leap_week.into(),
             f.long_year.into(),
             f.mjd_day,
+            l.iso_week.into(),
+            l.iso_weekday.into(),
+            l.quarter_number.unwrap_or(0).into(),
+            l.week_of_quarter.unwrap_or(0).into(),
         ];
         for (k, v) in values.iter().enumerate() {
             buf()[k * 8..k * 8 + 8].copy_from_slice(&v.to_le_bytes());
@@ -210,4 +219,77 @@ pub extern "C" fn emt_range() -> i32 {
     buf()[..16].copy_from_slice(&Emt::MIN.unix_nanos().to_le_bytes());
     buf()[16..32].copy_from_slice(&Emt::MAX.unix_nanos().to_le_bytes());
     0
+}
+
+fn style(n: u32) -> Option<WordStyle> {
+    Some(match n {
+        0 => WordStyle::Day,
+        1 => WordStyle::Quarter,
+        2 => WordStyle::Season,
+        3 => WordStyle::Year,
+        4 => WordStyle::Week,
+        5 => WordStyle::Display,
+        _ => return None,
+    })
+}
+
+/// A day of a week-year in words. `style`: 0 day, 1 quarter, 2 season, 3 year, 4 week,
+/// 5 display. Returns the length of the UTF-8 text now in the buffer.
+#[no_mangle]
+pub extern "C" fn emt_words(week_year: i32, day: u32, style_code: u32) -> i32 {
+    let (Some(st), Ok(day)) = (style(style_code), u16::try_from(day)) else {
+        return if style(style_code).is_none() { -5 } else { -2 };
+    };
+    done(words(week_year, day, st).map(|s| put_text(&s)))
+}
+
+/// Reads a date in words; on success the buffer holds two `i64`: week_year and day.
+#[no_mangle]
+pub extern "C" fn emt_parse_words(len: u32) -> i32 {
+    done(text(len).and_then(parse_words).map(|(y, d)| {
+        buf()[..8].copy_from_slice(&i64::from(y).to_le_bytes());
+        buf()[8..16].copy_from_slice(&i64::from(d).to_le_bytes());
+        0
+    }))
+}
+
+/// The day number of the nth weekday (1 = Monday) of a quarter (1-4); n is 1-13 or -1..-13.
+#[no_mangle]
+pub extern "C" fn emt_nth_weekday_of_quarter(
+    week_year: i32,
+    quarter: u32,
+    n: i32,
+    weekday: u32,
+) -> i32 {
+    let (Ok(q), Ok(n), Ok(wd)) = (
+        u8::try_from(quarter),
+        i8::try_from(n),
+        u8::try_from(weekday),
+    ) else {
+        return -2;
+    };
+    done(nth_weekday_of_quarter(week_year, q, n, wd).map(i32::from))
+}
+
+/// The day number of the nth weekday of a week-year; n is 1-52/53 or negative.
+#[no_mangle]
+pub extern "C" fn emt_nth_weekday_of_year(week_year: i32, n: i32, weekday: u32) -> i32 {
+    let (Ok(n), Ok(wd)) = (i8::try_from(n), u8::try_from(weekday)) else {
+        return -2;
+    };
+    done(nth_weekday_of_year(week_year, n, wd).map(i32::from))
+}
+
+/// The start of the next nth-weekday-of-the-quarter after an instant; on success the
+/// buffer holds its Unix nanoseconds.
+#[no_mangle]
+pub extern "C" fn emt_next_quarterly(lo: u64, hi: i64, n: i32, weekday: u32) -> i32 {
+    let (Ok(n), Ok(wd)) = (i8::try_from(n), u8::try_from(weekday)) else {
+        return -2;
+    };
+    done(
+        instant(lo, hi)
+            .and_then(|t| t.next_quarterly(n, wd))
+            .map(|t| put_i128(t.unix_nanos())),
+    )
 }

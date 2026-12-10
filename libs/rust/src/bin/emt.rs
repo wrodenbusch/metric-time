@@ -6,11 +6,17 @@
 //! emt parse STRING                     stamp, restricted or MJD form -> Unix nanoseconds
 //! emt time STRING                      a time alone ("534emt") -> nanoseconds of the day
 //! emt fields UNIX_NS                   every field, one per line
+//! emt words [-style S] UNIX_NS         the day in words (S: day, quarter, season, year,
+//!                                      week, display; default: all six, one per line)
+//! emt parsewords TEXT                  a date in words -> the date stamp (2026@346)
 //! emt batch                            one tab-separated request per line on stdin
 //! ```
 //! Forms: stamp, date, restricted, url, short, time, clock, mjd.
 
-use earthmetrictime::{parse_time_of_day, Duration, Emt, Form, Overflow, Unit};
+use earthmetrictime::{
+    nth_weekday_of_quarter, nth_weekday_of_year, parse_time_of_day, parse_words, words, Duration,
+    Emt, Form, Overflow, Unit, WordStyle,
+};
 use std::io::{BufRead, Write};
 use std::process::ExitCode;
 
@@ -26,6 +32,19 @@ fn form(name: &str) -> Option<Form> {
         "mjd" => Form::Mjd,
         _ => return None,
     })
+}
+
+const STYLES: [(&str, WordStyle); 6] = [
+    ("day", WordStyle::Day),
+    ("quarter", WordStyle::Quarter),
+    ("season", WordStyle::Season),
+    ("year", WordStyle::Year),
+    ("week", WordStyle::Week),
+    ("display", WordStyle::Display),
+];
+
+fn style(name: &str) -> Option<WordStyle> {
+    STYLES.iter().find(|(n, _)| *n == name).map(|&(_, s)| s)
 }
 
 /// A canonical decimal integer: no '+', no white space.
@@ -100,15 +119,51 @@ fn request(line: &str) -> Option<String> {
                 .unix_nanos()
                 .to_string()
         }
+        ["words", st, y, d] => words(
+            i32::try_from(integer(y)?).ok()?,
+            u16::try_from(integer(d)?).ok()?,
+            style(st)?,
+        )
+        .ok()?
+        .to_string(),
+        ["parsewords", s] => {
+            let (y, d) = parse_words(s).ok()?;
+            format!("{y} {d}")
+        }
+        ["nthquarter", y, q, n, wd] => nth_weekday_of_quarter(
+            i32::try_from(integer(y)?).ok()?,
+            u8::try_from(integer(q)?).ok()?,
+            i8::try_from(integer(n)?).ok()?,
+            u8::try_from(integer(wd)?).ok()?,
+        )
+        .ok()?
+        .to_string(),
+        ["nthyear", y, n, wd] => nth_weekday_of_year(
+            i32::try_from(integer(y)?).ok()?,
+            i8::try_from(integer(n)?).ok()?,
+            u8::try_from(integer(wd)?).ok()?,
+        )
+        .ok()?
+        .to_string(),
+        ["nextquarterly", ns, n, wd] => instant(ns)?
+            .next_quarterly(
+                i8::try_from(integer(n)?).ok()?,
+                u8::try_from(integer(wd)?).ok()?,
+            )
+            .ok()?
+            .unix_nanos()
+            .to_string(),
         _ => return None,
     })
 }
 
 fn run(args: &[String]) -> Result<(), String> {
-    let usage =
-        || "usage: emt now|format|parse|time|fields|batch [-p N] [-form F] [ARG]".to_string();
+    let usage = || {
+        "usage: emt now|format|parse|time|fields|words|parsewords|batch [-p N] [-form F] [-style S] [ARG]".to_string()
+    };
     let mut precision: Option<u8> = None;
     let mut form_name = "stamp";
+    let mut style_name: Option<&str> = None;
     let mut rest: Vec<&str> = Vec::new();
     let mut k = 1;
     while k < args.len() {
@@ -119,6 +174,10 @@ fn run(args: &[String]) -> Result<(), String> {
             }
             "-form" | "--form" if k + 1 < args.len() => {
                 form_name = &args[k + 1];
+                k += 1;
+            }
+            "-style" | "--style" if k + 1 < args.len() => {
+                style_name = Some(&args[k + 1]);
                 k += 1;
             }
             other => rest.push(other),
@@ -149,9 +208,42 @@ fn run(args: &[String]) -> Result<(), String> {
         }
         (Some("fields"), [ns]) => {
             let f = need_instant(ns)?.fields();
+            let l = f.labels();
+            let show = |v: Option<u8>| v.map_or("none".to_string(), |v| v.to_string());
             println!(
                 "week_year={}\nday={}\nns_of_day={}\nweekday={}\nweek={}\nquarter={}\nleap_week={}\nlong_year={}\nmjd_day={}",
                 f.week_year, f.day, f.ns_of_day, f.weekday, f.week, f.quarter, f.leap_week, f.long_year, f.mjd_day
+            );
+            println!(
+                "iso_week={}\niso_weekday={}\nweekday_name={}\nquarter_number={}\nweek_of_quarter={}",
+                l.iso_week, l.iso_weekday, l.weekday_name, show(l.quarter_number), show(l.week_of_quarter)
+            );
+            Ok(())
+        }
+        (Some("words"), [ns]) => {
+            let t = need_instant(ns)?;
+            match style_name {
+                Some(name) => {
+                    println!(
+                        "{}",
+                        t.words(style(name).ok_or(format!("unknown style {name:?}"))?)
+                    )
+                }
+                None => {
+                    for (_, st) in STYLES {
+                        println!("{}", t.words(st));
+                    }
+                }
+            }
+            Ok(())
+        }
+        (Some("parsewords"), [s]) => {
+            let (y, d) = parse_words(s).map_err(|e| e.to_string())?;
+            println!(
+                "{}",
+                Emt::from_week_year_day(y, d, 0)
+                    .map_err(|e| e.to_string())?
+                    .date()
             );
             Ok(())
         }

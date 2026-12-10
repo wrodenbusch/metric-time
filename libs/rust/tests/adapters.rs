@@ -7,7 +7,7 @@ use earthmetrictime::{Duration, Emt, Error};
 /// The instants of the shared vectors, with their expected week-year, week and weekday.
 #[allow(dead_code)]
 fn vector_instants() -> Vec<(Emt, i64, i64, i64)> {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../vectors/vectors.json");
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/vectors.json");
     let v: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     v["instants"]
@@ -60,7 +60,10 @@ fn system_time() {
                 #[cfg(windows)]
                 {
                     let back = Emt::try_from(st).unwrap();
-                    assert!((back.unix_nanos() - e.unix_nanos()).abs() < 100, "{e} came back as {back}");
+                    assert!(
+                        (back.unix_nanos() - e.unix_nanos()).abs() < 100,
+                        "{e} came back as {back}"
+                    );
                 }
                 #[cfg(not(windows))]
                 assert_eq!(Emt::try_from(st), Ok(e));

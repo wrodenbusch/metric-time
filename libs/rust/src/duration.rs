@@ -6,7 +6,21 @@ use core::fmt;
 
 /// A unit for writing durations. Decidays and centidays are always written as words, so
 /// they have no unit here.
+///
+/// Non-exhaustive: units may be added in a minor release, so a `match` needs a `_` arm.
+///
+/// ```compile_fail
+/// # use earthmetrictime::Unit;
+/// fn suffix(u: Unit) -> &'static str {
+///     match u {
+///         Unit::Days => "d",
+///         Unit::Millidays => "md",
+///         Unit::Microdays => "ud",
+///     }
+/// }
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum Unit {
     /// Days, suffix `d`.
     Days,
@@ -216,6 +230,12 @@ impl core::str::FromStr for Duration {
     }
 }
 
+/// Decimal days, `{}` with 3 fraction digits, `{:.4}` with 4.
+///
+/// # Panics
+///
+/// A precision above 18 makes `fmt` return `fmt::Error`, which `format!` and `to_string`
+/// turn into a panic. Use [`Duration::format`] to get an [`Error::Precision`] instead.
 impl fmt::Display for Duration {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let precision = u8::try_from(f.precision().unwrap_or(3)).map_err(|_| fmt::Error)?;

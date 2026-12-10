@@ -1,4 +1,4 @@
-//! Database type mappings (features `sqlx-postgres`, `sqlx-sqlite`, `diesel-postgres`).
+//! Database type mappings (features `sqlx09-postgres`, `sqlx09-sqlite`, `diesel-postgres`).
 //!
 //! An [`Emt`] is stored as the database's **native timestamp**, so that the column
 //! sorts, compares and indexes as a time and other tools can read it:
@@ -59,7 +59,7 @@ fn floor_to_micros(e: Emt) -> Emt {
     Emt::from_unix_nanos(ns - ns.rem_euclid(1_000)).unwrap_or(e)
 }
 
-#[cfg(any(feature = "sqlx-postgres", feature = "sqlx-sqlite"))]
+#[cfg(any(feature = "sqlx09-postgres", feature = "sqlx09-sqlite"))]
 mod sqlx_impls {
     use super::*;
     use chrono::{DateTime, NaiveDateTime, Utc};
@@ -150,16 +150,16 @@ mod sqlx_impls {
         }
     }
 
-    #[cfg(feature = "sqlx-postgres")]
+    #[cfg(feature = "sqlx09-postgres")]
     backend!(sqlx::Postgres);
-    #[cfg(feature = "sqlx-postgres")]
+    #[cfg(feature = "sqlx09-postgres")]
     impl sqlx::postgres::PgHasArrayType for Emt {
         fn array_type_info() -> sqlx::postgres::PgTypeInfo {
             <DateTime<Utc> as sqlx::postgres::PgHasArrayType>::array_type_info()
         }
     }
 
-    #[cfg(feature = "sqlx-sqlite")]
+    #[cfg(feature = "sqlx09-sqlite")]
     backend!(sqlx::Sqlite);
 }
 

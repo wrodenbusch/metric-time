@@ -1,14 +1,18 @@
-//! Loads the shared test suite `vectors/vectors.json` from the repository root and checks
-//! every case in it.
+//! Loads the shared test suite `vectors/vectors.json` and checks every case in it.
+//!
+//! `tests/data/vectors.json` is a symbolic link to the repository's `vectors/vectors.json`;
+//! `cargo package` stores the file's contents, so the published crate carries its own copy
+//! and these tests run from the `.crate` too.
 
 use earthmetrictime::{
-    is_long_year, parse_time_of_day, plus_years, spoken, year_length, year_start, Duration, Emt,
-    Error, Fields, Overflow, Unit, NANOS_PER_DAY,
+    is_long_year, labels, nth_weekday_of_quarter, nth_weekday_of_year, parse_time_of_day,
+    parse_words, plus_years, spoken, words, year_length, year_start, Duration, Emt, Error, Fields,
+    Overflow, Unit, WordStyle, NANOS_PER_DAY,
 };
 use serde_json::Value;
 
 fn vectors() -> Value {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../vectors/vectors.json");
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/vectors.json");
     let text = std::fs::read_to_string(path).expect("vectors/vectors.json is readable");
     serde_json::from_str(&text).expect("vectors.json is JSON")
 }
@@ -39,6 +43,22 @@ fn list<'a>(v: &'a Value, key: &str, expected: usize) -> &'a Vec<Value> {
     rows
 }
 
+type FieldTuple = (i32, u16, u64, u8, u8, u8, bool, bool, i64);
+
+fn field_tuple(f: &Fields) -> FieldTuple {
+    (
+        f.week_year,
+        f.day,
+        f.ns_of_day,
+        f.weekday,
+        f.week,
+        f.quarter,
+        f.leap_week,
+        f.long_year,
+        f.mjd_day,
+    )
+}
+
 #[test]
 fn instants() {
     let v = vectors();
@@ -48,31 +68,41 @@ fn instants() {
         let ns = big(r, "unix_ns");
         let e = Emt::from_unix_nanos(ns).expect("in range");
         assert_eq!(e.unix_nanos(), ns);
-        let want = Fields {
-            week_year: int(r, "week_year") as i32,
-            day: int(r, "day") as u16,
-            ns_of_day: big(r, "ns_of_day") as u64,
-            weekday: int(r, "weekday") as u8,
-            week: int(r, "week") as u8,
-            quarter: int(r, "quarter") as u8,
-            leap_week: r["leap_week"].as_bool().unwrap(),
-            long_year: r["long_year"].as_bool().unwrap(),
-            mjd_day: int(r, "mjd_day"),
-        };
-        assert_eq!(e.fields(), want, "{ns}");
-        let single = Fields {
-            week_year: e.week_year(),
-            day: e.day(),
-            ns_of_day: e.ns_of_day(),
-            weekday: e.weekday(),
-            week: e.week(),
-            quarter: e.quarter(),
-            leap_week: e.leap_week(),
-            long_year: e.long_year(),
-            mjd_day: e.mjd_day(),
-        };
+        let want = (
+            int(r, "week_year") as i32,
+            int(r, "day") as u16,
+            big(r, "ns_of_day") as u64,
+            int(r, "weekday") as u8,
+            int(r, "week") as u8,
+            int(r, "quarter") as u8,
+            r["leap_week"].as_bool().unwrap(),
+            r["long_year"].as_bool().unwrap(),
+            int(r, "mjd_day"),
+        );
+        assert_eq!(field_tuple(&e.fields()), want, "{ns}");
+        let single = (
+            e.week_year(),
+            e.day(),
+            e.ns_of_day(),
+            e.weekday(),
+            e.week(),
+            e.quarter(),
+            e.leap_week(),
+            e.long_year(),
+            e.mjd_day(),
+        );
         assert_eq!(single, want, "{ns}");
-        assert_eq!(e.unix_day(), want.mjd_day - 40_587);
+        assert_eq!(e.unix_day(), want.8 - 40_587);
+        let want = e.fields();
+        // SPEC §3a: the 1-based labels are the 0-based fields plus one.
+        let l = e.labels();
+        assert_eq!(l, want.labels());
+        assert_eq!(l.iso_week, want.week + 1);
+        assert_eq!(l.iso_weekday, want.weekday + 1);
+        assert_eq!(
+            l.quarter_number,
+            (want.quarter < 4).then(|| want.quarter + 1)
+        );
 
         assert_eq!(e.date(), s(r, "date"), "{ns}");
         assert_eq!(e.stamp(0), s(r, "date"), "{ns}");
@@ -338,5 +368,105 @@ fn duration_roundtrip() {
                 "{text} does not carry the duration exactly"
             );
         }
+    }
+}
+
+fn opt_u8(v: &Value, key: &str) -> Option<u8> {
+    if v[key].is_null() {
+        None
+    } else {
+        Some(int(v, key) as u8)
+    }
+}
+
+/// SPEC §3a: labels and every written-out style, and reading each back.
+#[test]
+fn words_section() {
+    let v = vectors();
+    let rows = list(&v, "words", 377);
+    for c in rows {
+        let y = int(c, "week_year") as i32;
+        let day_text = s(c, "day");
+        let day: u16 = day_text[day_text.len() - 3..].parse().unwrap();
+        let l = labels(y, day).unwrap();
+        assert_eq!(l.iso_week, int(c, "iso_week") as u8, "{c}");
+        assert_eq!(l.iso_weekday, int(c, "iso_weekday") as u8, "{c}");
+        assert_eq!(l.quarter_number, opt_u8(c, "quarter_number"), "{c}");
+        assert_eq!(l.week_of_quarter, opt_u8(c, "week_of_quarter"), "{c}");
+        assert_eq!(l.weekday_name, s(c, "weekday_name"), "{c}");
+        assert_eq!(l.leap_week, c["leap_week"].as_bool().unwrap(), "{c}");
+        let e = Emt::from_week_year_day(y, day, 12_345).unwrap();
+        assert_eq!(e.labels(), l);
+        for (key, style) in [
+            ("day", WordStyle::Day),
+            ("quarter", WordStyle::Quarter),
+            ("season", WordStyle::Season),
+            ("year", WordStyle::Year),
+            ("week", WordStyle::Week),
+            ("display", WordStyle::Display),
+        ] {
+            assert_eq!(words(y, day, style).unwrap(), s(c, key), "{key} {c}");
+            assert_eq!(e.words(style), s(c, key), "{key} {c}");
+            if key != "display" {
+                assert_eq!(parse_words(s(c, key)), Ok((y, day)), "{}", s(c, key));
+            }
+        }
+        if s(c, "season").contains(" of Fall ") {
+            let autumn = s(c, "season").replace(" of Fall ", " of Autumn ");
+            assert_eq!(parse_words(&autumn), Ok((y, day)), "{autumn}");
+        }
+    }
+    assert_eq!(words(2025, 364, WordStyle::Day), Err(Error::Range));
+    println!(
+        "words: {} of {} rows pass in all six styles",
+        rows.len(),
+        rows.len()
+    );
+}
+
+#[test]
+fn words_bad_section() {
+    let v = vectors();
+    for c in list(&v, "words_bad", 17) {
+        let input = c.as_str().unwrap();
+        assert!(parse_words(input).is_err(), "accepted {input:?}");
+    }
+}
+
+#[test]
+fn recurrences() {
+    let v = vectors();
+    for c in list(&v, "recur_quarter", 60) {
+        assert_eq!(
+            nth_weekday_of_quarter(
+                int(c, "week_year") as i32,
+                int(c, "quarter_number") as u8,
+                int(c, "n") as i8,
+                int(c, "iso_weekday") as u8
+            ),
+            Ok(int(c, "day") as u16),
+            "{c}"
+        );
+    }
+    for c in list(&v, "recur_year", 25) {
+        assert_eq!(
+            nth_weekday_of_year(
+                int(c, "week_year") as i32,
+                int(c, "n") as i8,
+                int(c, "iso_weekday") as u8
+            ),
+            Ok(int(c, "day") as u16),
+            "{c}"
+        );
+    }
+    for c in list(&v, "next_quarterly", 60) {
+        let after = Emt::from_unix_nanos(big(c, "after_unix_ns")).unwrap();
+        assert_eq!(
+            after
+                .next_quarterly(int(c, "n") as i8, int(c, "iso_weekday") as u8)
+                .map(Emt::unix_nanos),
+            Ok(big(c, "next_unix_ns")),
+            "{c}"
+        );
     }
 }

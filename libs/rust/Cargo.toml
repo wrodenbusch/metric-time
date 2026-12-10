@@ -2,16 +2,18 @@
 name = "earthmetrictime"
 version = "0.1.0"
 edition = "2021"
-# Verified: the library (default features, no default features, and the `cli` binary)
-# builds with Rust 1.63. The optional chrono, time, jiff and serde integrations need
-# whatever those crates need, and the test suite needs a current toolchain.
+# rust-version applies to the library used as a dependency with default features or with
+# no default features (verified with Rust 1.63 and 1.70). Developing the crate itself,
+# and the serde/chrono/time/jiff/database features, need a current toolchain.
 rust-version = "1.63"
 description = "Earth Metric Time: one decimal clock and calendar for the whole Earth (2026@346.534)"
 homepage = "https://earthmetrictime.com"
+repository = "https://github.com/wrodenbusch/metric-time"
+documentation = "https://docs.rs/earthmetrictime"
 authors = ["Earth Metric Time contributors"]
 readme = "README.md"
 keywords = ["time", "date", "calendar", "decimal", "no_std"]
-categories = ["date-and-time", "no-std"]
+categories = ["date-and-time", "no-std", "no-std::no-alloc"]
 license = "MIT OR Apache-2.0"
 
 [features]
@@ -28,11 +30,14 @@ time = ["dep:time"]
 jiff = ["dep:jiff"]
 # The `emt` command-line tool.
 cli = ["std"]
-# Store instants in PostgreSQL / SQLite through sqlx (as native timestamps, via chrono).
-sqlx-postgres = ["dep:sqlx", "sqlx/postgres", "sqlx/chrono", "chrono", "std"]
-sqlx-sqlite = ["dep:sqlx", "sqlx/sqlite", "sqlx/chrono", "chrono", "std"]
-# Store instants in PostgreSQL through diesel (needs libpq, as diesel does).
-diesel-postgres = ["dep:diesel", "diesel/postgres", "std"]
+# Store instants in PostgreSQL / SQLite through sqlx 0.9 (as native timestamps, via
+# chrono). The version is in the feature name because sqlx is pre-1.0: support for a later
+# sqlx will be a new feature, not a breaking change to these. Enable a sqlx runtime feature
+# (e.g. sqlx/runtime-tokio) in your own manifest.
+sqlx09-postgres = ["dep:sqlx", "sqlx?/postgres", "sqlx?/chrono", "chrono", "std"]
+sqlx09-sqlite = ["dep:sqlx", "sqlx?/sqlite", "sqlx?/chrono", "chrono", "std"]
+# Store instants in PostgreSQL through diesel 2 (needs libpq, as diesel does).
+diesel-postgres = ["dep:diesel", "diesel?/postgres", "std"]
 
 [dependencies]
 serde = { version = "1", default-features = false, optional = true }

@@ -23,6 +23,9 @@ test("instants: every row, field for field", () => {
     assert.deepEqual(emt.fields(ns), {
       weekYear: r.week_year, day: r.day, nsOfDay: BigInt(r.ns_of_day), weekday: r.weekday, week: r.week,
       quarter: r.quarter, leapWeek: r.leap_week, longYear: r.long_year, mjdDay: r.mjd_day,
+      isoWeek: r.week + 1, isoWeekday: r.weekday + 1, quarterNumber: r.leap_week ? null : r.quarter + 1,
+      weekOfQuarter: r.leap_week ? null : Math.floor((r.day % 91) / 7) + 1,
+      weekdayName: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][r.weekday],
     }, r.unix_ns);
     const got = {
       date: emt.format(ns, { form: "date" }),
@@ -167,4 +170,38 @@ test("the JavaScript boundary: types, ranges, long and odd strings", () => {
   assert.deepEqual([url.username, url.hostname], ["2026", "38.0.2.22"]);
   for (const s of ["user@example.com", "a@b", "@346.534", "2025@364", "", null, 5]) assert.equal(emt.isStamp(s), false);
   assert.equal(emt.format(emt.parse("2026@046.534"), { form: "url", precision: 3 }), encodeURIComponent("2026@046.534"));
+});
+
+test("words: labels, every style, and reading back (SPEC 3a)", () => {
+  for (const c of rows("words", 377)) {
+    const day = Number(c.day.slice(-3));
+    const ns = emt.parse(`${c.day.split(" ")[0]}@${c.day.slice(-3)}.5`);
+    const f = emt.fields(ns);
+    assert.deepEqual(
+      [f.isoWeek, f.isoWeekday, f.quarterNumber, f.weekOfQuarter, f.weekdayName, f.leapWeek],
+      [c.iso_week, c.iso_weekday, c.quarter_number, c.week_of_quarter, c.weekday_name, c.leap_week], c.day);
+    for (const style of ["day", "quarter", "season", "year", "week", "display"]) {
+      assert.equal(emt.wordsOfDay(c.week_year, day, { style }), c[style], `${style} ${c.day}`);
+      assert.equal(emt.words(ns, { style }), c[style], `${style} ${c.day}`);
+      if (style !== "display") assert.deepEqual(emt.parseWords(c[style]), { weekYear: c.week_year, day }, c[style]);
+    }
+  }
+  assert.equal(emt.words(emt.parse("2026@346.534")), "the 11th Thursday of Q4 2026");
+  throwsCode(() => emt.wordsOfDay(2025, 364), "range");
+  throwsCode(() => emt.words(0n, { style: "Quarter" }), "argument");
+});
+
+test("words_bad: every string is rejected", () => {
+  for (const s of rows("words_bad", 17)) throwsCode(() => emt.parseWords(s), ["syntax", "range"]);
+});
+
+test("recurrences: recur_quarter, recur_year, next_quarterly", () => {
+  for (const c of rows("recur_quarter", 60))
+    assert.equal(emt.nthWeekdayOfQuarter(c.week_year, c.quarter_number, c.n, c.iso_weekday), c.day, JSON.stringify(c));
+  for (const c of rows("recur_year", 25))
+    assert.equal(emt.nthWeekdayOfYear(c.week_year, c.n, c.iso_weekday), c.day, JSON.stringify(c));
+  for (const c of rows("next_quarterly", 60))
+    assert.equal(emt.nextQuarterly(BigInt(c.after_unix_ns), c.n, c.iso_weekday), BigInt(c.next_unix_ns), JSON.stringify(c));
+  throwsCode(() => emt.nthWeekdayOfQuarter(2026, 4, 14, 1), "range");
+  throwsCode(() => emt.nthWeekdayOfYear(2025, 53, 1), "range");
 });

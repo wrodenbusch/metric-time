@@ -22,8 +22,22 @@
 //! The year of an EMT date is the ISO 8601 week-numbering year, **not** the Gregorian
 //! year: 1 January 2027 is `2026@368`. That is why the accessor is [`Emt::week_year`]
 //! and nothing in this crate is called plain `year`. Days, weeks, weekdays and quarters
-//! count from 0. Convert to and from other calendars through the instant, never by
-//! copying the year number.
+//! count from 0 for arithmetic; for display, [`Emt::labels`] gives the ISO week (1–53),
+//! the weekday (1 = Monday), the quarter (1–4) and the week of the quarter (1–13). Convert
+//! to and from other calendars through the instant, never by copying the year number.
+//!
+//! # Dates in words and recurrences
+//!
+//! ```
+//! use earthmetrictime::{nth_weekday_of_quarter, parse_words, Emt, WordStyle};
+//!
+//! let t: Emt = "2026@346.534".parse()?;
+//! assert_eq!(t.words(WordStyle::Display), "Thursday · week 50 · Q4");
+//! assert_eq!(t.words(WordStyle::Quarter), "the 11th Thursday of Q4 2026");
+//! assert_eq!(parse_words("Thursday of week 50, 2026")?, (2026, 346));
+//! assert_eq!(nth_weekday_of_quarter(2026, 4, -1, 5)?, 361);   // the last Friday of Q4
+//! # Ok::<(), earthmetrictime::Error>(())
+//! ```
 //!
 //! # Representation
 //!
@@ -46,7 +60,7 @@
 //! | `chrono` | conversions with `chrono::DateTime` |
 //! | `time` | conversions with `time::OffsetDateTime` |
 //! | `jiff` | conversions with `jiff::Timestamp` |
-//! | `sqlx-postgres`, `sqlx-sqlite` | `sqlx` `Type`/`Encode`/`Decode` (native timestamps) and [`db::UnixNanos`] |
+//! | `sqlx09-postgres`, `sqlx09-sqlite` | `sqlx` 0.9 `Type`/`Encode`/`Decode` (native timestamps) and [`db::UnixNanos`]; enable a sqlx runtime feature yourself |
 //! | `diesel-postgres` | `diesel` `ToSql`/`FromSql` for `Timestamptz`/`Timestamp`, and [`db::UnixNanos`] for `BigInt` |
 //! | `cli` | the `emt` binary |
 //!
@@ -70,8 +84,8 @@ struct ReadmeDoctests;
 
 mod adapters;
 #[cfg(any(
-    feature = "sqlx-postgres",
-    feature = "sqlx-sqlite",
+    feature = "sqlx09-postgres",
+    feature = "sqlx09-sqlite",
     feature = "diesel-postgres"
 ))]
 pub mod db;
@@ -80,10 +94,15 @@ mod format;
 mod parse;
 #[cfg(feature = "serde")]
 pub mod serde;
+mod words;
 
 pub use duration::{Duration, Unit};
 pub use format::{spoken, Form, Formatted};
 pub use parse::{is_stamp, parse_time_of_day};
+pub use words::{
+    labels, nth_weekday_of_quarter, nth_weekday_of_year, ordinal, parse_words, words, Labels,
+    WordStyle, SEASON_NAMES, WEEKDAY_NAMES,
+};
 
 use core::fmt;
 
@@ -164,11 +183,11 @@ const fn year_start_raw(week_year: i64) -> i64 {
     jan4 - weekday_of_unix_day(jan4)
 }
 
-const fn year_length_raw(week_year: i64) -> i64 {
+pub(crate) const fn year_length_raw(week_year: i64) -> i64 {
     year_start_raw(week_year + 1) - year_start_raw(week_year)
 }
 
-const fn week_year_ok(y: i64) -> bool {
+pub(crate) const fn week_year_ok(y: i64) -> bool {
     y >= MIN_WEEK_YEAR as i64 && y <= MAX_WEEK_YEAR as i64
 }
 
@@ -239,7 +258,11 @@ pub const fn plus_years(
 }
 
 /// Every EMT field of an instant. Returned by [`Emt::fields`].
+///
+/// These are the 0-based fields used for arithmetic. For display, use
+/// [`Fields::labels`]: weeks, weekdays and quarters counted from 1 (SPEC §3a).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct Fields {
     /// The ISO 8601 week-numbering year. Not the Gregorian year.
     pub week_year: i32,
@@ -249,7 +272,8 @@ pub struct Fields {
     pub ns_of_day: u64,
     /// 0 = Monday … 6 = Sunday.
     pub weekday: u8,
-    /// Week of the week-year, counting from 0. The ISO week number is `week + 1`.
+    /// Week of the week-year, counting from 0. The ISO week number is `week + 1`
+    /// ([`Labels::iso_week`]).
     pub week: u8,
     /// The 91-day quarter, 0–3; 4 means the leap week, which belongs to no quarter.
     pub quarter: u8,

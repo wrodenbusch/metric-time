@@ -38,6 +38,18 @@ function request(line) {
     case "plusyears/4":
       if (p[3] !== "clamp" && p[3] !== "error") throw new Error("mode");
       return String(emt.plusYears(int(p[1]), Number(int(p[2])), { strict: p[3] === "error" }));
+    case "words/4":
+      return emt.wordsOfDay(Number(int(p[2])), Number(int(p[3])), { style: p[1] });
+    case "parsewords/2": {
+      const w = emt.parseWords(p[1]);
+      return `${w.weekYear} ${w.day}`;
+    }
+    case "nthquarter/5":
+      return String(emt.nthWeekdayOfQuarter(Number(int(p[1])), Number(int(p[2])), Number(int(p[3])), Number(int(p[4]))));
+    case "nthyear/4":
+      return String(emt.nthWeekdayOfYear(Number(int(p[1])), Number(int(p[2])), Number(int(p[3]))));
+    case "nextquarterly/4":
+      return String(emt.nextQuarterly(int(p[1]), Number(int(p[2])), Number(int(p[3]))));
   }
   throw new Error("bad request");
 }
