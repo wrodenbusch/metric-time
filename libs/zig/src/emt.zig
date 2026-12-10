@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Earth Metric Time (https://earthmetrictime.com): one decimal clock and one calendar
 //! for the whole Earth.
 //!
@@ -12,7 +13,9 @@
 //!
 //! The year of an EMT date is the ISO 8601 week-numbering year, NOT the Gregorian year:
 //! 1 January 2027 is 2026@368. The field is therefore `week_year` and nothing here is
-//! called plain `year`. Days, weeks, weekdays and quarters count from 0.
+//! called plain `year`. In `Fields`, days, weeks, weekdays and quarters count from 0 (for
+//! arithmetic); `labels()` gives the 1-based display labels (ISO week 1-53, weekday
+//! 1 = Monday, Q1-Q4, week of the quarter 1-13) and `words()` writes dates out in English.
 //!
 //! An `Instant` wraps an `i128` count of nanoseconds since the Unix epoch (POSIX time),
 //! so it is exact over week-years -999,999,999 to 999,999,999 (`i64` nanoseconds would
@@ -27,6 +30,10 @@ pub const ns_per_day: i64 = 86_400_000_000_000;
 pub const mjd_unix_epoch: i64 = 40_587;
 /// The largest number of fraction digits that can be formatted or parsed.
 pub const max_precision: u8 = 18;
+/// The default number of fraction digits for stamps, restricted, URL and MJD forms (SPEC 3).
+pub const default_precision: u8 = 5;
+/// The default number of fraction digits for a time alone, the clock and the short form.
+pub const default_time_precision: u8 = 3;
 /// The supported range of week-years.
 pub const min_week_year: i64 = -999_999_999;
 pub const max_week_year: i64 = 999_999_999;
@@ -44,6 +51,15 @@ pub const Error = error{
     /// `plusYears` with `.fail` hit a leap-week day in a short year.
     NoSuchDay,
 };
+
+/// What the parsers can return (a subset of `Error`).
+pub const ParseError = error{ Syntax, Range };
+/// What the constructors and instant arithmetic can return (a subset of `Error`).
+pub const RangeError = error{Range};
+/// What formatting can return (a subset of `Error`).
+pub const PrecisionError = error{Precision};
+/// What `plusYears` can return (a subset of `Error`).
+pub const PlusYearsError = error{ Range, NoSuchDay };
 
 const ns128: i128 = ns_per_day;
 const ns_u64: u64 = 86_400_000_000_000; // the same value, for unsigned arithmetic
@@ -93,13 +109,13 @@ const max_unix_day: i64 = yearStartRaw(max_week_year + 1) - 1;
 
 /// The Unix day (days since 1970-01-01) of day 0 of a week-year: the Monday of the week
 /// containing 4 January of that Gregorian year.
-pub fn yearStart(week_year: i64) Error!i64 {
+pub fn yearStart(week_year: i64) RangeError!i64 {
     if (!weekYearOk(week_year)) return error.Range;
     return yearStartRaw(week_year);
 }
 
 /// The number of days in a week-year: 364, or 371 in a long year.
-pub fn yearLength(week_year: i64) Error!u16 {
+pub fn yearLength(week_year: i64) RangeError!u16 {
     if (!weekYearOk(week_year)) return error.Range;
     return @intCast(yearLengthRaw(week_year));
 }
@@ -121,7 +137,7 @@ pub const Overflow = enum {
 pub const WeekYearDay = struct { week_year: i64, day: u16, clamped: bool };
 
 /// The same day number `n` week-years on.
-pub fn plusYears(week_year: i64, day: u16, n: i64, overflow: Overflow) Error!WeekYearDay {
+pub fn plusYears(week_year: i64, day: u16, n: i64, overflow: Overflow) PlusYearsError!WeekYearDay {
     if (!weekYearOk(week_year) or day >= yearLengthRaw(week_year)) return error.Range;
     if (n > 2 * max_week_year or n < 2 * min_week_year) return error.Range;
     const y = week_year + n;
@@ -151,6 +167,17 @@ pub const Fields = struct {
     long_year: bool,
     /// Whole Modified Julian Date.
     mjd_day: i64,
+};
+
+/// The result of `Instant.order`; the same tags as `std.math.Order`.
+pub const Order = enum { lt, eq, gt };
+
+/// The result of `Instant.toUnixSeconds`.
+pub const UnixSeconds = struct {
+    /// Whole POSIX seconds, floored (so negative before 1970 even within a second).
+    seconds: i64,
+    /// 0-999,999,999.
+    nanoseconds: u32,
 };
 
 /// The written forms of SPEC section 3.
@@ -232,8 +259,11 @@ const Out = struct {
 
 /// A point on the POSIX time scale with nanosecond resolution, read as Earth Metric Time.
 pub const Instant = struct {
-    /// Nanoseconds since 1970-01-01T00:00:00Z. Construct with the functions below so
-    /// that the value is known to be in range.
+    /// Nanoseconds since 1970-01-01T00:00:00Z. Construct with the functions below
+    /// (`fromUnixNs` and friends), which check the range. An `Instant` written directly
+    /// as `.{ .unix_ns = x }` with `x` outside `[min.unix_ns, max.unix_ns]` is not
+    /// illegal behaviour, but it is read as `min` or `max` by every method (its value is
+    /// clamped), so it never traps; `addNs` and `order` still see the raw value.
     unix_ns: i128,
 
     /// The earliest and latest representable instants.
@@ -243,47 +273,54 @@ pub const Instant = struct {
     pub const unix_epoch: Instant = .{ .unix_ns = 0 };
 
     /// From nanoseconds since the Unix epoch.
-    pub fn fromUnixNs(ns: i128) Error!Instant {
+    pub fn fromUnixNs(ns: i128) RangeError!Instant {
         if (ns < min.unix_ns or ns > max.unix_ns) return error.Range;
         return .{ .unix_ns = ns };
     }
 
     /// From a Unix day number and the nanoseconds elapsed in that day.
-    pub fn fromUnixDay(unix_day_number: i64, ns_of_day: u64) Error!Instant {
+    pub fn fromUnixDay(unix_day_number: i64, ns_of_day: u64) RangeError!Instant {
         if (unix_day_number < min_unix_day or unix_day_number > max_unix_day or ns_of_day >= ns_u64)
             return error.Range;
         return .{ .unix_ns = @as(i128, unix_day_number) * ns128 + ns_of_day };
     }
 
     /// From EMT fields. `day` counts from 0 and must exist in the week-year.
-    pub fn fromWeekYearDay(week_year: i64, day: u16, ns_of_day: u64) Error!Instant {
+    pub fn fromWeekYearDay(week_year: i64, day: u16, ns_of_day: u64) RangeError!Instant {
         if (!weekYearOk(week_year) or day >= yearLengthRaw(week_year)) return error.Range;
         return fromUnixDay(yearStartRaw(week_year) + day, ns_of_day);
     }
 
     /// From POSIX seconds and nanoseconds (0..999,999,999), e.g. the two members of a
     /// `timespec` from `clock_gettime(CLOCK_REALTIME)`.
-    pub fn fromUnixSeconds(seconds: i64, nanoseconds: u32) Error!Instant {
+    pub fn fromUnixSeconds(seconds: i64, nanoseconds: u32) RangeError!Instant {
         if (nanoseconds > 999_999_999) return error.Range;
         return fromUnixNs(@as(i128, seconds) * 1_000_000_000 + nanoseconds);
     }
 
+    /// `unix_ns` clamped to the supported range (see the field's comment).
+    fn clamped(self: Instant) i128 {
+        if (self.unix_ns < min.unix_ns) return min.unix_ns;
+        if (self.unix_ns > max.unix_ns) return max.unix_ns;
+        return self.unix_ns;
+    }
+
     /// POSIX seconds (floored) and the remaining nanoseconds.
-    pub fn toUnixSeconds(self: Instant) struct { seconds: i64, nanoseconds: u32 } {
+    pub fn toUnixSeconds(self: Instant) UnixSeconds {
         return .{
-            .seconds = @intCast(@divFloor(self.unix_ns, 1_000_000_000)),
-            .nanoseconds = @intCast(@mod(self.unix_ns, 1_000_000_000)),
+            .seconds = @intCast(@divFloor(self.clamped(), 1_000_000_000)),
+            .nanoseconds = @intCast(@mod(self.clamped(), 1_000_000_000)),
         };
     }
 
     /// The day number counted from 1970-01-01 (negative before it).
     pub fn unixDay(self: Instant) i64 {
-        return @intCast(@divFloor(self.unix_ns, ns128));
+        return @intCast(@divFloor(self.clamped(), ns128));
     }
 
     /// Nanoseconds since the day began at 00:00 UTC.
     pub fn nsOfDay(self: Instant) u64 {
-        return @intCast(@mod(self.unix_ns, ns128));
+        return @intCast(@mod(self.clamped(), ns128));
     }
 
     /// The thousandths of the day elapsed, 0-999, truncated.
@@ -291,7 +328,7 @@ pub const Instant = struct {
         return @intCast(self.nsOfDay() / (ns_u64 / 1000));
     }
 
-    /// Every field at once.
+    /// Every field at once. Counts start at 0; see `labels` for the 1-based labels.
     pub fn fields(self: Instant) Fields {
         const ud = self.unixDay();
         const wd = weekdayOfUnixDay(ud);
@@ -312,32 +349,46 @@ pub const Instant = struct {
 
     // ----- arithmetic -----
 
-    /// The instant `ns` nanoseconds later (earlier if negative); `error.Range` beyond the range.
-    pub fn addNs(self: Instant, ns: i128) Error!Instant {
-        const sum = @addWithOverflow(self.unix_ns, ns);
+    /// The 1-based display labels of the instant's day (SPEC 3a).
+    pub fn labels(self: Instant) Labels {
+        const f = self.fields();
+        return labelsOf(f.day);
+    }
+
+    /// The instant's day written out in English (SPEC 3a), e.g. "the 11th Thursday of
+    /// Q4 2026" for `.quarter`. See `words`.
+    pub fn words(self: Instant, buf: *Buffer, style: WordsStyle) []const u8 {
+        const f = self.fields();
+        return writeWords(buf, f.week_year, f.day, style);
+    }
+
+    /// The instant `delta` nanoseconds later (earlier if negative); `error.Range` beyond the range.
+    pub fn addNs(self: Instant, delta: i128) RangeError!Instant {
+        const sum = @addWithOverflow(self.unix_ns, delta);
         if (sum[1] != 0) return error.Range;
         return fromUnixNs(sum[0]);
     }
 
     /// The instant `n` days later (earlier if negative), at the same time of day.
-    pub fn addDays(self: Instant, n: i64) Error!Instant {
+    pub fn addDays(self: Instant, n: i64) RangeError!Instant {
         return self.addNs(@as(i128, n) * ns128);
     }
 
-    /// `self - other` in nanoseconds. Never overflows.
+    /// `self - other` in nanoseconds (of the clamped values). Never overflows.
     pub fn diffNs(self: Instant, other: Instant) i128 {
-        return self.unix_ns - other.unix_ns;
+        return self.clamped() - other.clamped();
     }
 
     /// The same day number and time of day `n` week-years on. There is no year-length
     /// duration unit.
-    pub fn plusYears(self: Instant, n: i64, overflow: Overflow) Error!Instant {
+    pub fn plusYears(self: Instant, n: i64, overflow: Overflow) PlusYearsError!Instant {
         const f = self.fields();
         const r = try emtPlusYears(f.week_year, f.day, n, overflow);
         return fromWeekYearDay(r.week_year, r.day, f.ns_of_day);
     }
 
-    pub fn order(self: Instant, other: Instant) enum { lt, eq, gt } {
+    /// Which instant is earlier. `Order` has the same tags as `std.math.Order`.
+    pub fn order(self: Instant, other: Instant) Order {
         if (self.unix_ns < other.unix_ns) return .lt;
         if (self.unix_ns > other.unix_ns) return .gt;
         return .eq;
@@ -391,7 +442,7 @@ pub const Instant = struct {
     /// Formats the instant in any form into `buf` and returns the text. `precision` is
     /// the number of fraction digits: 0-18 for stamp, restricted, URL, short and MJD;
     /// 3-18 for `.time`; 1-18 for `.clock`; ignored for `.date`.
-    pub fn format(self: Instant, buf: *Buffer, form: Form, precision: u8) Error![]const u8 {
+    pub fn render(self: Instant, buf: *Buffer, form: Form, precision: u8) PrecisionError![]const u8 {
         const p: u8 = if (form == .date) 0 else precision;
         const lo: u8 = switch (form) {
             .time => 3,
@@ -425,46 +476,54 @@ pub const Instant = struct {
         return out.slice();
     }
 
+    /// The hook for `std.fmt`'s `{f}`: writes the stamp with the default 5 digits, so
+    /// `std.debug.print("{f}", .{t})` prints "2026@346.53400". `w` is any writer with
+    /// `writeAll` (a `*std.Io.Writer`); taking `anytype` keeps this file free of `std`.
+    pub fn format(self: Instant, w: anytype) !void {
+        var b: Buffer = undefined;
+        try w.writeAll(self.render(&b, .stamp, default_precision) catch unreachable);
+    }
+
     /// "2026@346.53412" for precision 5; precision 0 gives the date. With 14 or more
     /// digits a stamp carries the instant exactly.
-    pub fn stamp(self: Instant, buf: *Buffer, precision: u8) Error![]const u8 {
-        return self.format(buf, .stamp, precision);
+    pub fn stamp(self: Instant, buf: *Buffer, precision: u8) PrecisionError![]const u8 {
+        return self.render(buf, .stamp, precision);
     }
 
     /// "2026@346".
     pub fn date(self: Instant, buf: *Buffer) []const u8 {
-        return self.format(buf, .date, 0) catch unreachable;
+        return self.render(buf, .date, 0) catch unreachable;
     }
 
     /// "2026emt346.53412": the only fallback where '@' is not allowed.
-    pub fn restricted(self: Instant, buf: *Buffer, precision: u8) Error![]const u8 {
-        return self.format(buf, .restricted, precision);
+    pub fn restricted(self: Instant, buf: *Buffer, precision: u8) PrecisionError![]const u8 {
+        return self.render(buf, .restricted, precision);
     }
 
     /// "2026%40346.53412", for a URL path or query. Never place a stamp directly after
     /// "//": "http://2026@046.534/" is user 2026 at host 38.0.2.22.
-    pub fn url(self: Instant, buf: *Buffer, precision: u8) Error![]const u8 {
-        return self.format(buf, .url, precision);
+    pub fn url(self: Instant, buf: *Buffer, precision: u8) PrecisionError![]const u8 {
+        return self.render(buf, .url, precision);
     }
 
     /// "@346.534": DISPLAY ONLY (the year is implied). Never stored or parsed.
-    pub fn short(self: Instant, buf: *Buffer, precision: u8) Error![]const u8 {
-        return self.format(buf, .short, precision);
+    pub fn short(self: Instant, buf: *Buffer, precision: u8) PrecisionError![]const u8 {
+        return self.render(buf, .short, precision);
     }
 
     /// The time alone: "534emt" for precision 3, "534.12emt" for precision 5.
-    pub fn time(self: Instant, buf: *Buffer, precision: u8) Error![]const u8 {
-        return self.format(buf, .time, precision);
+    pub fn time(self: Instant, buf: *Buffer, precision: u8) PrecisionError![]const u8 {
+        return self.render(buf, .time, precision);
     }
 
     /// ".534": clock faces only.
-    pub fn clock(self: Instant, buf: *Buffer, precision: u8) Error![]const u8 {
-        return self.format(buf, .clock, precision);
+    pub fn clock(self: Instant, buf: *Buffer, precision: u8) PrecisionError![]const u8 {
+        return self.render(buf, .clock, precision);
     }
 
     /// The labelled Modified Julian Date, "mjd61384.53412", truncated toward minus infinity.
-    pub fn mjd(self: Instant, buf: *Buffer, precision: u8) Error![]const u8 {
-        return self.format(buf, .mjd, precision);
+    pub fn mjd(self: Instant, buf: *Buffer, precision: u8) PrecisionError![]const u8 {
+        return self.render(buf, .mjd, precision);
     }
 
     /// The spoken English form of the time of day, e.g. "five thirty-four E M T".
@@ -487,7 +546,7 @@ const tens = [_][]const u8{ "", "", "twenty", "thirty", "forty", "fifty", "sixty
 /// The spoken English form of a three-digit time, 0-999 millidays: 534 is
 /// "five thirty-four E M T". The first digit is said as a word, then the last two digits
 /// as a number; a final 00 is "hundred", 0n is "oh n", and the suffix is always said.
-pub fn spoken(buf: *Buffer, md: u16) Error![]const u8 {
+pub fn spoken(buf: *Buffer, md: u16) RangeError![]const u8 {
     if (md > 999) return error.Range;
     const h = md / 100;
     const r = md % 100;
@@ -576,7 +635,7 @@ fn fracToNsNegative(digits: []const u8) u64 {
 }
 
 /// "" or "." followed by 1..max digits -> the digits.
-fn optionalFraction(s: []const u8, max: usize) Error![]const u8 {
+fn optionalFraction(s: []const u8, max: usize) ParseError![]const u8 {
     if (s.len == 0) return s;
     if (s[0] != '.') return error.Syntax;
     const digits = s[1..];
@@ -585,7 +644,7 @@ fn optionalFraction(s: []const u8, max: usize) Error![]const u8 {
     return digits;
 }
 
-fn parseStamp(input: []const u8, allow_url: bool) Error!Instant {
+fn parseStamp(input: []const u8, allow_url: bool) ParseError!Instant {
     var s = input;
     const neg = s.len > 0 and s[0] == '-';
     if (neg) s = s[1..];
@@ -609,7 +668,7 @@ fn parseStamp(input: []const u8, allow_url: bool) Error!Instant {
     return Instant.fromWeekYearDay(if (neg) -y else y, @intCast(smallInt(day)), fracToNs(frac));
 }
 
-fn parseMjd(input: []const u8) Error!Instant {
+fn parseMjd(input: []const u8) ParseError!Instant {
     var s = if (startsWith(input, "MJD ")) input[4..] else input[3..];
     const neg = s.len > 0 and s[0] == '-';
     if (neg) s = s[1..];
@@ -627,7 +686,7 @@ fn parseMjd(input: []const u8) Error!Instant {
     return Instant.fromUnixDay(-m - mjd_unix_epoch, 0);
 }
 
-fn parseAny(s: []const u8, allow_url: bool) Error!Instant {
+fn parseAny(s: []const u8, allow_url: bool) ParseError!Instant {
     if (startsWith(s, "mjd") or startsWith(s, "MJD")) return parseMjd(s);
     return parseStamp(s, allow_url);
 }
@@ -644,18 +703,18 @@ fn parseAny(s: []const u8, allow_url: bool) Error!Instant {
 /// sign on non-negative years, ASCII digits only, and the day must exist in that
 /// week-year. The short form ("@346.534"), the clock form (".534"), a time alone
 /// ("534emt") and the URL form (see `parseUrl`) are `error.Syntax`.
-pub fn parse(s: []const u8) Error!Instant {
+pub fn parse(s: []const u8) ParseError!Instant {
     return parseAny(s, false);
 }
 
 /// `parse` that also accepts the URL spelling "2026%40346.534".
-pub fn parseUrl(s: []const u8) Error!Instant {
+pub fn parseUrl(s: []const u8) ParseError!Instant {
     return parseAny(s, true);
 }
 
 /// Parses a time alone ("534emt", "534.12emt", or the prose form "534 EMT") into
 /// nanoseconds since the start of the day. A time alone is not an instant.
-pub fn parseTime(input: []const u8) Error!u64 {
+pub fn parseTime(input: []const u8) ParseError!u64 {
     var s = input;
     if (endsWith(s, " EMT")) {
         s = s[0 .. s.len - 4];
@@ -670,7 +729,9 @@ pub fn parseTime(input: []const u8) Error!u64 {
     return fracToNs(digits[0 .. 3 + decimals.len]);
 }
 
-/// Whether `s` is a valid stamp or date in the '@' form ("2026@346.534").
+/// Whether `s` is a valid stamp or date in the '@' form ("2026@346.534"). This is a
+/// semantic check: a stamp-shaped string naming a day that does not exist ("2025@364") or
+/// a year beyond the supported range returns false.
 ///
 /// A stamp has the shape of an e-mail address and of user@host, and e-mail validators
 /// accept it. Check this first wherever text is classified as an address, a host or a
@@ -707,7 +768,7 @@ pub const Unit = enum {
 
 /// Writes a duration in nanoseconds as decimal days ("0.062d"), millidays ("62.5md") or
 /// microdays ("62500ud") with `precision` fraction digits (0-18), truncated toward zero.
-pub fn formatDuration(buf: *Buffer, ns: i128, unit: Unit, precision: u8) Error![]const u8 {
+pub fn formatDuration(buf: *Buffer, ns: i128, unit: Unit, precision: u8) PrecisionError![]const u8 {
     if (precision > max_precision) return error.Precision;
     const per: u128 = unit.nsPer();
     const a: u128 = @abs(ns);
@@ -733,7 +794,7 @@ pub fn formatDuration(buf: *Buffer, ns: i128, unit: Unit, precision: u8) Error![
 /// 14 fraction digits of a day carry a nanosecond duration exactly. Strict: an optional '-', digits with no leading zeros beyond a single
 /// 0, an optional '.' with 1 to 18 digits, then the unit; no white space. A value that
 /// does not fit `i128` is `error.Range`.
-pub fn parseDuration(input: []const u8) Error!i128 {
+pub fn parseDuration(input: []const u8) ParseError!i128 {
     var s = input;
     var per: u128 = undefined;
     if (endsWith(s, "md")) {
@@ -776,4 +837,298 @@ pub fn parseDuration(input: []const u8) Error!i128 {
     if (total[1] != 0 or total[0] > (1 << 127) - 1) return error.Range;
     const magnitude: i128 = @intCast(total[0]);
     return if (neg) -magnitude else magnitude;
+}
+
+// ---------- weeks, quarters and dates in words (SPEC section 3a, English) ----------
+
+/// English weekday names, indexed by the 0-based weekday (0 = Monday).
+pub const weekday_names = [7][]const u8{ "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" };
+/// Casual names for the quarters (northern hemisphere), indexed by quarter_number - 1.
+/// They name quarters, not astronomical seasons; use Q1-Q4 in contracts and software.
+pub const season_names = [4][]const u8{ "Winter", "Spring", "Summer", "Fall" };
+
+/// The 1-based display labels of a day (SPEC 3a). Weeks, weekdays and quarters are
+/// labels and count from 1; the 0-based fields of `Fields` are for arithmetic.
+pub const Labels = struct {
+    /// 1-53, equal to the ISO 8601 week number.
+    iso_week: u8,
+    /// 1 = Monday ... 7 = Sunday.
+    iso_weekday: u8,
+    /// 1-4; null in the leap week, which belongs to no quarter.
+    quarter_number: ?u8,
+    /// 1-13; null in the leap week.
+    week_of_quarter: ?u8,
+    /// "Monday" ... "Sunday".
+    weekday_name: []const u8,
+    /// Days 364-370.
+    leap_week: bool,
+};
+
+fn labelsOf(day: u16) Labels {
+    const leap = day >= 364;
+    return .{
+        .iso_week = @intCast(day / 7 + 1),
+        .iso_weekday = @intCast(day % 7 + 1),
+        .quarter_number = if (leap) null else @as(u8, @intCast(day / 91 + 1)),
+        .week_of_quarter = if (leap) null else @as(u8, @intCast((day % 91) / 7 + 1)),
+        .weekday_name = weekday_names[day % 7],
+        .leap_week = leap,
+    };
+}
+
+/// The 1-based display labels of a day of a week-year. `error.Range` if the day does not
+/// exist in that week-year.
+pub fn labels(week_year: i64, day: u16) RangeError!Labels {
+    if (!weekYearOk(week_year) or day >= yearLengthRaw(week_year)) return error.Range;
+    return labelsOf(day);
+}
+
+/// The written-out forms of SPEC 3a, shown here for 2026@346.
+pub const WordsStyle = enum {
+    /// "2026 day 346"
+    day,
+    /// "the 11th Thursday of Q4 2026"; in the leap week "leap Thursday 2026"
+    quarter,
+    /// "the 11th Thursday of Fall 2026"; in the leap week "leap Thursday 2026"
+    season,
+    /// "the 50th Thursday of 2026" (the ordinal is the ISO week)
+    year,
+    /// "Thursday of week 50, 2026"
+    week,
+    /// "Thursday · week 50 · Q4"; in the leap week "Thursday · leap week"
+    display,
+};
+
+/// A day of a week-year, as returned by `parseWords`.
+pub const YearDay = struct { week_year: i64, day: u16 };
+
+fn writeOrdinal(out: *Out, n: u16) void {
+    out.uint(n, 1);
+    const tail = n % 100;
+    out.text(if (tail >= 10 and tail <= 20) "th" else switch (n % 10) {
+        1 => "st",
+        2 => "nd",
+        3 => "rd",
+        else => "th",
+    });
+}
+
+fn writeYear(out: *Out, week_year: i64) void {
+    if (week_year < 0) out.byte('-');
+    out.uint(@abs(week_year), 4);
+}
+
+fn writeWords(buf: *Buffer, week_year: i64, day: u16, style: WordsStyle) []const u8 {
+    const l = labelsOf(day);
+    var out = Out{ .buf = buf };
+    const leap_form = l.leap_week and (style == .quarter or style == .season);
+    switch (style) {
+        .day => {
+            writeYear(&out, week_year);
+            out.text(" day ");
+            out.uint(day, 3);
+        },
+        .display => {
+            out.text(l.weekday_name);
+            if (l.leap_week) {
+                out.text(" \xC2\xB7 leap week"); // U+00B7 middle dot
+            } else {
+                out.text(" \xC2\xB7 week ");
+                out.uint(l.iso_week, 1);
+                out.text(" \xC2\xB7 Q");
+                out.uint(l.quarter_number.?, 1);
+            }
+        },
+        .quarter, .season => if (leap_form) {
+            out.text("leap ");
+            out.text(l.weekday_name);
+            out.byte(' ');
+            writeYear(&out, week_year);
+        } else {
+            out.text("the ");
+            writeOrdinal(&out, l.week_of_quarter.?);
+            out.byte(' ');
+            out.text(l.weekday_name);
+            out.text(" of ");
+            if (style == .quarter) {
+                out.byte('Q');
+                out.uint(l.quarter_number.?, 1);
+            } else out.text(season_names[l.quarter_number.? - 1]);
+            out.byte(' ');
+            writeYear(&out, week_year);
+        },
+        .year => {
+            out.text("the ");
+            writeOrdinal(&out, l.iso_week);
+            out.byte(' ');
+            out.text(l.weekday_name);
+            out.text(" of ");
+            writeYear(&out, week_year);
+        },
+        .week => {
+            out.text(l.weekday_name);
+            out.text(" of week ");
+            out.uint(l.iso_week, 1);
+            out.text(", ");
+            writeYear(&out, week_year);
+        },
+    }
+    return out.slice();
+}
+
+/// Writes a day of a week-year out in English with exactly the reference's wording
+/// (SPEC 3a) into `buf`. `error.Range` if the day does not exist in that week-year.
+pub fn words(buf: *Buffer, week_year: i64, day: u16, style: WordsStyle) RangeError![]const u8 {
+    if (!weekYearOk(week_year) or day >= yearLengthRaw(week_year)) return error.Range;
+    return writeWords(buf, week_year, day, style);
+}
+
+/// A tiny cursor for the strict word grammar.
+const Scan = struct {
+    s: []const u8,
+
+    fn lit(self: *Scan, prefix: []const u8) bool {
+        if (!startsWith(self.s, prefix)) return false;
+        self.s = self.s[prefix.len..];
+        return true;
+    }
+
+    /// One of `names`, matched exactly; its index.
+    fn oneOf(self: *Scan, names: []const []const u8) ?usize {
+        for (names, 0..) |name, k| if (self.lit(name)) return k;
+        return null;
+    }
+
+    /// [1-9][0-9]? -> 1..99
+    fn small(self: *Scan) ?u16 {
+        const n = digitRun(self.s);
+        if (n == 0 or n > 2 or self.s[0] == '0') return null;
+        const v: u16 = @intCast(smallInt(self.s[0..n]));
+        self.s = self.s[n..];
+        return v;
+    }
+
+    /// An ordinal "1st", "11th", "22nd" ... with the correct suffix for the number.
+    fn ordinal(self: *Scan) ParseError!u16 {
+        const n = self.small() orelse return error.Syntax;
+        var b: Buffer = undefined;
+        var o = Out{ .buf = &b };
+        writeOrdinal(&o, n);
+        if (!startsWith(self.s, o.slice()[o.len - 2 ..])) return error.Syntax;
+        self.s = self.s[2..];
+        return n;
+    }
+
+    /// -?[0-9]{4,} that ends the string, canonical (no "-0000", no leading zero beyond
+    /// four digits); more than nine digits is `error.Range`.
+    fn yearAtEnd(self: *Scan) ParseError!i64 {
+        var t = self.s;
+        const neg = t.len > 0 and t[0] == '-';
+        if (neg) t = t[1..];
+        const n = digitRun(t);
+        if (n < 4 or n != t.len) return error.Syntax;
+        if ((n > 4 and t[0] == '0') or (neg and allZero(t))) return error.Syntax;
+        if (n > 9) return error.Range;
+        const y: i64 = @intCast(smallInt(t));
+        self.s = t[n..];
+        return if (neg) -y else y;
+    }
+};
+
+fn checkedDay(week_year: i64, day: u32) ParseError!YearDay {
+    if (!weekYearOk(week_year) or day >= yearLengthRaw(week_year)) return error.Range;
+    return .{ .week_year = week_year, .day = @intCast(day) };
+}
+
+/// Reads exactly the forms `words` writes (and "Autumn" for "Fall") back into a day of a
+/// week-year. Strict: exact casing and single spaces, the correct ordinal suffix, no
+/// surrounding white space, a canonical year. Free-form language is out of scope.
+/// `error.Syntax` if the text is not one of the forms; `error.Range` if it names a day
+/// that does not exist ("leap Thursday 2025", "2026 day 371").
+pub fn parseWords(input: []const u8) ParseError!YearDay {
+    var c = Scan{ .s = input };
+    if (c.lit("the ")) {
+        // "the Nth Weekday of " then "Q4 2026", "Fall 2026" or "2026"
+        const n = try c.ordinal();
+        if (!c.lit(" ")) return error.Syntax;
+        const wd = c.oneOf(&weekday_names) orelse return error.Syntax;
+        if (!c.lit(" of ")) return error.Syntax;
+        var quarter: ?u32 = null;
+        if (c.lit("Q")) {
+            if (c.s.len == 0 or c.s[0] < '1' or c.s[0] > '4') return error.Syntax;
+            quarter = c.s[0] - '1';
+            c.s = c.s[1..];
+            if (!c.lit(" ")) return error.Syntax;
+        } else if (c.oneOf(&[_][]const u8{ "Winter ", "Spring ", "Summer ", "Fall ", "Autumn " })) |k| {
+            quarter = @intCast(@min(k, 3));
+        }
+        const y = try c.yearAtEnd();
+        if (quarter) |q| {
+            if (n > 13) return error.Range; // a quarter has 13 weeks
+            return checkedDay(y, q * 91 + (n - 1) * 7 + @as(u32, @intCast(wd)));
+        }
+        return checkedDay(y, (@as(u32, n) - 1) * 7 + @as(u32, @intCast(wd)));
+    }
+    if (c.lit("leap ")) {
+        const wd = c.oneOf(&weekday_names) orelse return error.Syntax;
+        if (!c.lit(" ")) return error.Syntax;
+        return checkedDay(try c.yearAtEnd(), 364 + @as(u32, @intCast(wd)));
+    }
+    if (c.oneOf(&weekday_names)) |wd| {
+        // "Thursday of week 50, 2026"
+        if (!c.lit(" of week ")) return error.Syntax;
+        const w = c.small() orelse return error.Syntax;
+        if (!c.lit(", ")) return error.Syntax;
+        return checkedDay(try c.yearAtEnd(), (@as(u32, w) - 1) * 7 + @as(u32, @intCast(wd)));
+    }
+    // "2026 day 346"
+    const sp = indexOfByte(input, ' ') orelse return error.Syntax;
+    var head = Scan{ .s = input[0..sp] };
+    const y = try head.yearAtEnd();
+    c.s = input[sp..];
+    if (!c.lit(" day ") or c.s.len != 3 or digitRun(c.s) != 3) return error.Syntax;
+    return checkedDay(y, @intCast(smallInt(c.s)));
+}
+
+fn indexOfByte(s: []const u8, b: u8) ?usize {
+    for (s, 0..) |c, k| if (c == b) return k;
+    return null;
+}
+
+// ----- recurrences -----
+
+/// The day number of the `n`th given weekday of a quarter: `n` = 1..13, or -1..-13
+/// counting from the end (the last Friday of a quarter is its 13th). `quarter_number` is
+/// 1-4 and `iso_weekday` 1 = Monday ... 7 = Sunday. The answer is the same every year:
+/// "every third Monday of the quarter" is days 014, 105, 196 and 287.
+pub fn nthWeekdayOfQuarter(week_year: i64, quarter_number: u8, n: i8, iso_weekday: u8) RangeError!u16 {
+    if (!weekYearOk(week_year) or quarter_number < 1 or quarter_number > 4 or
+        iso_weekday < 1 or iso_weekday > 7 or n == 0 or n < -13 or n > 13) return error.Range;
+    const week: u16 = @intCast(if (n > 0) n - 1 else 13 + n);
+    return (@as(u16, quarter_number) - 1) * 91 + week * 7 + iso_weekday - 1;
+}
+
+/// The day number of the `n`th given weekday of a week-year: `n` = 1..52 (53 in a long
+/// year), or negative counting from the end. The `n`th Thursday is in ISO week `n`.
+pub fn nthWeekdayOfYear(week_year: i64, n: i8, iso_weekday: u8) RangeError!u16 {
+    if (!weekYearOk(week_year)) return error.Range;
+    const weeks: i16 = @intCast(@divFloor(yearLengthRaw(week_year), 7));
+    if (iso_weekday < 1 or iso_weekday > 7 or n == 0 or n < -weeks or n > weeks) return error.Range;
+    const week: u16 = @intCast(if (n > 0) n - 1 else weeks + n);
+    return week * 7 + iso_weekday - 1;
+}
+
+/// The start (00:00 UTC) of the next `n`th-`iso_weekday`-of-the-quarter strictly after
+/// `after`, e.g. the next "third Monday of the quarter". `error.Range` for bad arguments
+/// or if the answer lies beyond the supported range.
+pub fn nextQuarterly(after: Instant, n: i8, iso_weekday: u8) RangeError!Instant {
+    const wy = after.fields().week_year;
+    for ([_]i64{ wy, wy + 1 }) |y| {
+        var q: u8 = 1;
+        while (q <= 4) : (q += 1) {
+            const t = try Instant.fromWeekYearDay(y, try nthWeekdayOfQuarter(y, q, n, iso_weekday), 0);
+            if (t.unix_ns > after.clamped()) return t;
+        }
+    }
+    unreachable; // a quarter later always exists within two week-years
 }

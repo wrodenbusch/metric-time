@@ -1,19 +1,21 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! emt: converts between Unix nanoseconds and Earth Metric Time.
 //!
-//!     emt now|format|parse|time|batch [-p N] [-form F] [ARG]
+//!     emt now|format|parse|time|words|parsewords|batch [-p N] [-form F] [-style S] [ARG]
 //!
-//! Forms: stamp, date, restricted, url, short, time, clock, mjd. `batch` answers the
-//! tab-separated protocol shared by every language's tool, one request per line.
+//! Forms: stamp, date, restricted, url, short, time, clock, mjd. Styles for `words`
+//! (`now` or a Unix-nanosecond ARG): day, quarter, season, year, week, display.
+//! `batch` answers the tab-separated protocol shared by every language's tool, one
+//! request per line.
 //!
 //! Input and output go through libc (read, write, clock_gettime), so this file does not
-//! depend on the standard library's I/O layer.
+//! depend on the standard library's I/O layer. `std.c.timespec` follows the target, so
+//! the 32-bit `time_t` of i386 / 32-bit ARM glibc is read correctly.
 const std = @import("std");
 const emt = @import("emt");
 
 extern "c" fn read(fd: c_int, buf: [*]u8, n: usize) isize;
 extern "c" fn write(fd: c_int, buf: [*]const u8, n: usize) isize;
-const timespec = extern struct { sec: i64, nsec: i64 };
-extern "c" fn clock_gettime(clock: c_int, ts: *timespec) c_int;
 
 const Failure = error{Bad};
 
@@ -76,7 +78,7 @@ fn request(line: []const u8, out: *[256]u8) ![]const u8 {
     if (std.mem.eql(u8, op, "format") and count == 4) {
         const precision = try integer(u8, p[2]);
         const t = try emt.Instant.fromUnixNs(try integer(i128, p[3]));
-        text = try t.format(&b, try formNamed(p[1]), precision);
+        text = try t.render(&b, try formNamed(p[1]), precision);
     } else if (std.mem.eql(u8, op, "parse") and count == 2) {
         text = decimal(&num, (try emt.parse(p[1])).unix_ns);
     } else if (std.mem.eql(u8, op, "parseurl") and count == 2) {
@@ -105,6 +107,19 @@ fn request(line: []const u8, out: *[256]u8) ![]const u8 {
         // the shared protocol answers in int64 nanoseconds
         if (ns < std.math.minInt(i64) or ns > std.math.maxInt(i64)) return error.Bad;
         text = decimal(&num, ns);
+    } else if (std.mem.eql(u8, op, "yearinfo") and count == 2) {
+        const y = try integer(i64, p[1]);
+        const start = decimal(&num, try emt.yearStart(y));
+        var len: usize = start.len;
+        @memcpy(out[0..len], start);
+        out[len] = ' ';
+        len += 1;
+        const length = decimal(&num, try emt.yearLength(y));
+        @memcpy(out[len .. len + length.len], length);
+        return out[0 .. len + length.len];
+    } else if (std.mem.eql(u8, op, "fromfields") and count == 4) {
+        const t = try emt.Instant.fromWeekYearDay(try integer(i64, p[1]), try integer(u16, p[2]), try integer(u64, p[3]));
+        text = decimal(&num, t.unix_ns);
     } else if (std.mem.eql(u8, op, "spoken") and count == 2) {
         text = try emt.spoken(&b, try integer(u16, p[1]));
     } else if (std.mem.eql(u8, op, "plusyears") and count == 4) {
@@ -121,6 +136,7 @@ fn batch() void {
     const input = allocator.alloc(u8, 1 << 16) catch return;
     var line = allocator.alloc(u8, 1 << 20) catch return;
     var line_len: usize = 0;
+    var too_long = false; // a line longer than the buffer is answered ERR, not truncated
     var output = allocator.alloc(u8, 1 << 16) catch return;
     var out_len: usize = 0;
     var answer: [256]u8 = undefined;
@@ -132,11 +148,12 @@ fn batch() void {
                 if (line_len < line.len) {
                     line[line_len] = c;
                     line_len += 1;
-                }
+                } else too_long = true;
                 continue;
             }
-            const text = request(line[0..line_len], &answer) catch "ERR";
+            const text = if (too_long) "ERR" else request(line[0..line_len], &answer) catch "ERR";
             line_len = 0;
+            too_long = false;
             if (out_len + text.len + 1 > output.len) {
                 writeAll(1, output[0..out_len]);
                 out_len = 0;
@@ -162,7 +179,7 @@ pub fn main(init: std.process.Init.Minimal) u8 {
     }
     const args = args_buf[0..argc];
     return run(args) catch |err| {
-        writeAll(2, if (err == error.Usage) "usage: emt now|format|parse|time|batch [-p N] [-form F] [ARG]\n" else "emt: invalid input\n");
+        writeAll(2, if (err == error.Usage) "usage: emt now|format|parse|time|words|parsewords|batch [-p N] [-form F] [-style S] [ARG]\n" else "emt: invalid input\n");
         return if (err == error.Usage) 2 else 1;
     };
 }
@@ -171,6 +188,7 @@ fn run(args: []const []const u8) !u8 {
     if (args.len == 0) return error.Usage;
     var precision: ?u8 = null;
     var form_name: []const u8 = "stamp";
+    var style_name: []const u8 = "display";
     var rest: [4][]const u8 = undefined;
     var rest_len: usize = 0;
     var k: usize = 1;
@@ -181,26 +199,34 @@ fn run(args: []const []const u8) !u8 {
         } else if ((std.mem.eql(u8, args[k], "-form") or std.mem.eql(u8, args[k], "--form")) and k + 1 < args.len) {
             form_name = args[k + 1];
             k += 1;
+        } else if ((std.mem.eql(u8, args[k], "-style") or std.mem.eql(u8, args[k], "--style")) and k + 1 < args.len) {
+            style_name = args[k + 1];
+            k += 1;
         } else if (rest_len < rest.len) {
             rest[rest_len] = args[k];
             rest_len += 1;
         }
     }
     const form = try formNamed(form_name);
+    const style = std.meta.stringToEnum(emt.WordsStyle, style_name) orelse return error.Usage;
     const p: u8 = precision orelse switch (form) {
-        .time, .clock, .short => 3,
-        else => 5,
+        .time, .clock, .short => emt.default_time_precision,
+        else => emt.default_precision,
     };
     var b: emt.Buffer = undefined;
     var num: [48]u8 = undefined;
     const cmd = args[0];
     var text: []const u8 = undefined;
     if (std.mem.eql(u8, cmd, "now") and rest_len == 0) {
-        var ts: timespec = undefined;
-        if (clock_gettime(0, &ts) != 0) return error.Bad; // CLOCK_REALTIME
-        text = try (try emt.Instant.fromUnixSeconds(ts.sec, @intCast(ts.nsec))).format(&b, form, p);
+        text = try (try now()).render(&b, form, p);
     } else if (std.mem.eql(u8, cmd, "format") and rest_len == 1) {
-        text = try (try emt.Instant.fromUnixNs(try integer(i128, rest[0]))).format(&b, form, p);
+        text = try (try emt.Instant.fromUnixNs(try integer(i128, rest[0]))).render(&b, form, p);
+    } else if (std.mem.eql(u8, cmd, "words") and rest_len <= 1) {
+        const t = if (rest_len == 0) try now() else try emt.Instant.fromUnixNs(try integer(i128, rest[0]));
+        text = t.words(&b, style);
+    } else if (std.mem.eql(u8, cmd, "parsewords") and rest_len == 1) {
+        const yd = try emt.parseWords(rest[0]);
+        text = (try emt.Instant.fromWeekYearDay(yd.week_year, yd.day, 0)).date(&b);
     } else if (std.mem.eql(u8, cmd, "parse") and rest_len == 1) {
         text = decimal(&num, (try emt.parse(rest[0])).unix_ns);
     } else if (std.mem.eql(u8, cmd, "time") and rest_len == 1) {
@@ -212,4 +238,11 @@ fn run(args: []const []const u8) !u8 {
     writeAll(1, text);
     writeAll(1, "\n");
     return 0;
+}
+
+/// The current time from CLOCK_REALTIME.
+fn now() !emt.Instant {
+    var ts: std.c.timespec = undefined;
+    if (std.c.clock_gettime(std.c.CLOCK.REALTIME, &ts) != 0) return error.Bad;
+    return emt.Instant.fromUnixSeconds(@intCast(ts.sec), @intCast(ts.nsec));
 }
