@@ -1,0 +1,5 @@
+# Local development only: use the core package from this repository instead of pub.dev.
+# Excluded from the published archive by .pubignore.
+dependency_overrides:
+  earthmetrictime:
+    path: ../dart

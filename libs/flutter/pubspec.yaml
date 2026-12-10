@@ -4,18 +4,25 @@ description: >-
   stamps and a formatter, on top of the pure-Dart earthmetrictime package.
 version: 0.1.0
 homepage: https://earthmetrictime.com
-# No licence has been chosen by the project owner yet; do not publish.
-publish_to: none
+repository: https://github.com/wrodenbusch/metric-time/tree/main/libs/flutter
+issue_tracker: https://github.com/wrodenbusch/metric-time/issues
+topics:
+  - time
+  - calendar
+  - clock
+  - widget
 
 environment:
-  sdk: ^3.0.0
+  # Flutter 3.27 (Color.withValues) ships Dart 3.6; only 3.44 has been run.
+  sdk: ^3.6.0
   flutter: ">=3.27.0"
 
 dependencies:
   flutter:
     sdk: flutter
-  earthmetrictime:
-    path: ../dart
+  # The published core. In this repository pubspec_overrides.yaml points it at ../dart
+  # (that file is left out of the published archive by .pubignore).
+  earthmetrictime: ^0.1.0
 
 dev_dependencies:
   flutter_test:
