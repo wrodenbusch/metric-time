@@ -24,12 +24,12 @@ public enum EMTExplainer {
             example: ".534", spokenExample: "point five three four"),
         Section(
             id: "say", title: "Saying and writing it",
-            body: "On its own, a time is written with the suffix emt and said \u{201C}five thirty-four E-M-T\u{201D}. A hundred millidays is a deciday (2 hours 24 minutes); ten is a centiday (about a quarter of an hour).",
-            example: "534emt", spokenExample: "five thirty-four E-M-T"),
+            body: "On its own, a time is written with the suffix emt and said \u{201C}five thirty-four E M T\u{201D}. A hundred millidays is a deciday (2 hours 24 minutes); ten is a centiday (about a quarter of an hour).",
+            example: "534emt", spokenExample: "five thirty-four E M T"),
         Section(
             id: "date", title: "The date is a year and a day number",
             body: "Days are counted from 0 through the year. There are no months. Every year starts on a Monday, so the day number alone tells you the weekday, the week and the quarter.",
-            example: "2026@346.534", spokenExample: "2026 at day 346, five thirty-four E-M-T"),
+            example: "2026@346.534", spokenExample: "2026 at day 346, five thirty-four E M T"),
         Section(
             id: "weekyear", title: "The year number can differ for a few days",
             body: "The year is the ISO week-numbering year: 364 days, or 371 in a year with a leap week. Around New Year it can differ from the ordinary calendar year. 1 January 2027, for example, is day 368 of 2026.",

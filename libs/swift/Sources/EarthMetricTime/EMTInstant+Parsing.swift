@@ -1,6 +1,8 @@
 // Strict parsing (SPEC §3). The whole string must match: no surrounding whitespace, no other
 // separators, ASCII digits only, canonical years, and the day must exist in its year.
-// A parsed value is the START of the interval it names, floored to the nanosecond.
+// A written value names an interval; a parsed value is the EARLIEST nanosecond inside it
+// (and, only if the interval is narrower than a nanosecond and holds none, the floor of its
+// start). So format(parse(s), p) == s always, and 14 or more digits round-trip exactly.
 
 /// A cursor over the UTF-8 bytes of a candidate string. Working on bytes makes "ASCII digits
 /// only" automatic: a full-width `＠` or a Devanagari digit is simply not the expected byte.
@@ -48,7 +50,8 @@ private func integer(_ digits: ArraySlice<UInt8>) -> Int64? {
 
 extension EMTInstant {
     /// Parses a stamp (`2026@346.534`), the restricted form (`2026emt346.534`) or a day count
-    /// (`mjd61384.534`, `MJD 61384.534`). The result is the start of the named interval.
+    /// (`mjd61384.534`, `MJD 61384.534`). The result is the earliest nanosecond inside the
+    /// interval the text names — for up to 11 fraction digits, simply its start.
     ///
     /// Strict: the display-only forms (`@346.534`, `.534`), a time alone (`534emt`), the URL
     /// spelling, surrounding whitespace, non-ASCII digits and days that do not exist
@@ -145,12 +148,59 @@ extension EMTInstant {
                 unixDay: days - EMT.mjdOfUnixEpoch, nanosecondOfDay: Wide.fractionToNanoseconds(fraction))
         }
         if days == 0 && fraction.allSatisfy({ $0 == 48 }) { throw EMTError.invalidFormat(string) }  // negative zero
-        // −(days + f) floored to the nanosecond: the fraction's nanoseconds round UP in magnitude.
-        let ceiling = Wide.fractionToNanosecondsCeiling(fraction)  // 0 … 1 day inclusive
-        if ceiling == 0 {
+        // The earliest nanosecond of the interval that −(days + f) names.
+        let below = Wide.fractionToNanosecondsBelowZero(fraction)  // 0 … 1 day inclusive
+        if below == 0 {
             return try EMTInstant(unixDay: -days - EMT.mjdOfUnixEpoch, nanosecondOfDay: 0)
         }
         return try EMTInstant(
-            unixDay: -days - 1 - EMT.mjdOfUnixEpoch, nanosecondOfDay: EMT.nanosecondsPerDay - ceiling)
+            unixDay: -days - 1 - EMT.mjdOfUnixEpoch, nanosecondOfDay: EMT.nanosecondsPerDay - below)
+    }
+}
+
+extension EMTDuration {
+    /// Parses a written duration: `0.0625d`, `62.5md`, `10ud`, `-1.5d` (and `10µd`, with the
+    /// micro sign U+00B5, which is the same unit as `ud`).
+    ///
+    /// Strict, as SPEC §3 requires: `-?DIGITS[.DIGITS](d|md|ud|µd)` with no white space, no
+    /// `+`, no leading zeros beyond a single `0`, and at most 18 fraction digits. The value is
+    /// truncated toward zero to the nanosecond.
+    /// - Throws: `EMTError.invalidFormat`, or `outOfSupportedRange` beyond `dayLimit`.
+    public init(parsing string: String) throws {
+        var cursor = ByteCursor(string)
+        let negative = cursor.eat(45)  // "-"
+        let whole = cursor.digits()
+        guard !whole.isEmpty else { throw EMTError.invalidFormat(string) }
+        var fraction: ArraySlice<UInt8> = []
+        if cursor.eat(46) {  // "."
+            fraction = cursor.digits()
+            guard (1...EMT.maxFractionDigits).contains(fraction.count) else { throw EMTError.invalidFormat(string) }
+        }
+        let unit: Unit
+        if cursor.eat("md") {
+            unit = .millidays
+        } else if cursor.eat("ud") || cursor.eat("\u{00B5}d") {
+            unit = .microdays
+        } else if cursor.eat("d") {
+            unit = .days
+        } else {
+            throw EMTError.invalidFormat(string)
+        }
+        guard cursor.atEnd else { throw EMTError.invalidFormat(string) }
+        if whole.count > 1 && whole.first == 48 { throw EMTError.invalidFormat(string) }
+        guard let count = integer(whole) else { throw EMTError.outOfSupportedRange }
+
+        // One unit is a whole number of nanoseconds (86.4e12, 86.4e9 or 86.4e6), so
+        // |value| = count · unit + floor(fraction · unit), with no rounding in the first term.
+        let unitNanos = UInt64(EMT.nanosecondsPerDay) / unit.perDay
+        let perDay = Int64(unit.perDay)
+        let days = count / perDay
+        guard days <= EMTDuration.dayLimit else { throw EMTError.outOfSupportedRange }
+        var nanos = (count % perDay) * Int64(unitNanos)
+        if !fraction.isEmpty {
+            nanos += Int64(Wide.mulDiv(Wide.value(fraction), unitNanos, Wide.pow10[fraction.count]).quotient)
+        }
+        let magnitude = EMTDuration(uncheckedWholeDays: days, nanos: nanos)
+        self = negative ? -magnitude : magnitude
     }
 }

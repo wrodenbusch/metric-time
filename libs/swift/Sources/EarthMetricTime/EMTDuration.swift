@@ -96,13 +96,13 @@ public struct EMTDuration: Sendable, Hashable {
         /// Microdays, `10ud`. (`µd` is the same unit; it is always written `ud` on output.)
         case microdays = "ud"
 
-        /// The unit for a written suffix: `d`, `md`, `ud`, or `µd` (with either the micro sign
-        /// U+00B5 or the Greek letter mu U+03BC), which is the same unit as `ud`.
+        /// The unit for a written suffix: `d`, `md`, `ud`, or `µd` (with the micro sign U+00B5,
+        /// as in the specification), which is the same unit as `ud`.
         public init?(symbol: String) {
             switch symbol {
             case "d": self = .days
             case "md": self = .millidays
-            case "ud", "\u{00B5}d", "\u{03BC}d": self = .microdays
+            case "ud", "\u{00B5}d": self = .microdays
             default: return nil
             }
         }

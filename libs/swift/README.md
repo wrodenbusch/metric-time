@@ -29,7 +29,7 @@ import EarthMetricTime
 import Foundation
 
 Date.now.formatted(.emt)                                  // "2026@346.53412"
-let t = try EMTInstant(parsing: "2026@346.534")           // strict; the start of that milliday
+let t = try EMTInstant(parsing: "2026@346.534")           // strict; the first instant of that milliday
 t.timeAlone()                                             // "534emt"
 (t.weekYear, t.day, t.weekday, t.week, t.quarter)         // (2026, 346, 3, 49, 3) — all count from 0
 (t + .millidays(466)).stamp(precision: 3)                 // "2026@347.000"
@@ -49,9 +49,9 @@ between EMT and another calendar — convert the instant (`EMTInstant(date)`, `D
 | `EMTInstant` | An instant to the nanosecond. `Sendable`, `Hashable`, `Comparable`, `Codable`. |
 | Fields | `weekYear`, `day`, `nanosecondOfDay`, `weekday` (0 = Monday), `week`, `quarter` (4 = leap week), `isLeapWeek`, `isLongYear`, `mjdDay`; or all at once with `fields`. |
 | Formatting | `stamp(precision:)` `2026@346.53412` · `dateStamp` `2026@346` · `timeAlone()` `534emt` · `clockFace()` `.534` · `shortStamp()` `@346.534` · `mjdStamp()` `mjd61384.53412` · `restrictedStamp()` `2026emt346.53412` · `urlStamp()` `2026%40346.53412` |
-| Parsing | `EMTInstant(parsing:)` (stamp, restricted, day count) · `EMTInstant(parsingURLForm:)` · `EMTInstant.nanosecondOfDay(parsingTimeAlone:)`. Strict: everything in the vectors' `parse_bad` and `time_bad` is rejected. |
+| Parsing | `EMTInstant(parsing:)` (stamp, restricted, day count) · `EMTInstant(parsingURLForm:)` · `EMTInstant.nanosecondOfDay(parsingTimeAlone:)` · `EMTDuration(parsing:)`. Strict: everything in the vectors' `parse_bad`, `time_bad` and `duration_bad` is rejected. A written value names an interval and parses to the earliest nanosecond inside it, so `format(parse(s), p) == s`, and **14 or more fraction digits carry a nanosecond exactly**; a shorter stamp is a reading, not a lossless encoding. |
 | Arithmetic | `+`/`-` with `EMTDuration`; `distance(to:)`; `adding(days:)`, `adding(weeks:)`; `adding(weekYears:overflow:)` (clamps a leap-week day to day 363, or throws with `.reject`); `startOfDay`, `startOfWeek`, `startOfWeekYear`; `truncated(toFractionDigits:)`, `nextBoundary(fractionDigits:)`. |
-| `EMTDuration` | `.days(1)`, `.millidays(62)`, `.microdays(10)`, `.weeks(2)`; `formatted(.millidays, precision: 1)` → `62.5md`. No year-length unit. |
+| `EMTDuration` | `.days(1)`, `.millidays(62)`, `.microdays(10)`, `.weeks(2)`; `formatted(.millidays, precision: 1)` → `62.5md`; `EMTDuration(parsing: "62.5md")` (also `µd`; output is always `ud`). Truncated toward zero both ways. No year-length unit. |
 | `EMT` | `startUnixDay(ofWeekYear:)`, `length(ofWeekYear:)`, `isLongYear(_:)`, `plusYears(...)`, constants. |
 
 Fractions are **truncated, never rounded**, and all arithmetic is in integers with floor
@@ -99,7 +99,8 @@ carry the stamp as an extra field.
 
 A second library in the same package holds everything the Apple apps need that is not user
 interface, so it can be tested without an Apple SDK: `EMTReading` (the strings on a face),
-`EMTSpoken` (accessibility wording), `EMTTickSequence` (when to redraw),
+`EMTSpoken` (the specification's spoken form, "five thirty-four E M T", checked against its
+1 000 `spoken` vectors), `EMTTickSequence` (when to redraw),
 `EMTWidgetTimelinePlanner` (which widget timeline entries to create — see its documentation
 for the trade-off), `EMTConverter`, `MyDay`, `EMTExplainer`, and `ClockSetCommand` (builds,
 and on request runs, the macOS command that sets the system clock). It is app plumbing

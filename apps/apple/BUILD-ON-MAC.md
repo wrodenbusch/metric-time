@@ -28,8 +28,11 @@ swift test 2>&1 | grep -E "EMT-|Executed|error"
 cd ../..
 ```
 
-Expected: `Executed 69 tests, with 0 failures`, and nine `EMT-VECTORS` lines, the first
-reading `instants: 6576 rows passed field-for-field, 0 skipped`.
+Expected: the last `Executed` line reads `Executed 73 tests, with 0 failures`, and there are
+thirteen `EMT-VECTORS` lines (instants, parse_ok, parse_bad, parse_url_ok, time_ok, time_bad,
+years, plus_years, durations, roundtrip, duration_ok, duration_bad, spoken), the first of
+which reads `instants: 6576 rows passed field-for-field, 0 skipped`. If the count differs,
+the specification has moved on since this was written: trust the vectors, not this number.
 
 One test (`testWithoutPrivilegesTheSystemRefusesAndTheClockDoesNotMove`) runs
 `/bin/date -u <time>` **without** privileges and asserts that macOS refuses. It skips itself
@@ -121,7 +124,7 @@ Set Clock**.
 - The point is a sun-coloured disc sitting on the baseline in front of the digits.
 - The digits do not shift sideways when they change (tabular figures).
 - At the largest Dynamic Type size nothing is clipped; the face scrolls if it must.
-- VoiceOver reads the face as "five thirty-four E-M-T. Thursday, day 346 of 2026, …", and
+- VoiceOver reads the face as "five thirty-four E M T. Thursday, day 346 of 2026, …", and
   reads a stamp from its spoken form rather than character by character.
 - No stamp anywhere is underlined or tappable as a link or e-mail address.
 - Leave a Home Screen widget alone for ten minutes: the digits must advance every 86.4 s
@@ -218,7 +221,17 @@ if the first attempt does not compile.
 14. **Mixed `CGFloat`/`Double` arithmetic in `DayLine` (`Shared/ClockFace.swift`).** Made
     explicit after review; if the type checker still complains or is slow, split the
     expressions into `let`s.
-15. **Small API details I believe but could not compile:** `.onChange(of:) { _, new in }`
+15. **Size of the widget timeline.** The standard plan is about 350 entries (the calm one
+    about 130). Widget extensions have roughly 30 MB of memory; confirm on a device that the
+    timeline is accepted and the extension is not killed while building it. If it is, lower
+    `preciseMillidays` in `EMTWidgetTimelinePlanner.standard` (and keep `reloadAfterMillidays`
+    at about two thirds of it).
+16. **"My Day" re-renders once a minute** (`iOS/MyDayScreen.swift`). Open a time picker and
+    leave it open across a minute boundary: it must not be dismissed. If it is, move the
+    `TimelineView` so it wraps only the day line and the sentence under it.
+17. **Toggling three/five digits** (`iOS/ClockScreen.swift`): the `TimelineView` has
+    `.id(digits)` so the new schedule starts at once; confirm the tick rate changes immediately.
+18. **Small API details I believe but could not compile:** `.onChange(of:) { _, new in }`
     (iOS 17 two-parameter form); `TextField(_:text:prompt:)`; `Text(date, format:)`;
     `.contentTransition(.numericText())`; `.containerBackground(for: .widget) { … }`;
     `AccessoryWidgetBackground()`; `.widgetAccentable()`; `Timer(fire:interval:repeats:block:)`;

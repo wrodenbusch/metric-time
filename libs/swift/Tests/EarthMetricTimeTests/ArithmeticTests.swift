@@ -136,7 +136,7 @@ final class ArithmeticTests: XCTestCase {
         XCTAssertEqual(EMTDuration.Unit.allCases.map(\.rawValue), ["d", "md", "ud"])
         // "µd" is accepted as a name for microdays and always written back as "ud".
         XCTAssertEqual(EMTDuration.Unit(symbol: "\u{00B5}d"), .microdays)
-        XCTAssertEqual(EMTDuration.Unit(symbol: "\u{03BC}d"), .microdays)
+        XCTAssertNil(EMTDuration.Unit(symbol: "\u{03BC}d"), "Greek mu is not the micro sign")
         XCTAssertEqual(EMTDuration.Unit(symbol: "md"), .millidays)
         XCTAssertNil(EMTDuration.Unit(symbol: "cd"))
         XCTAssertEqual(EMTDuration.microdays(10).formatted(EMTDuration.Unit(symbol: "\u{00B5}d")!, precision: 0), "10ud")

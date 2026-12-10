@@ -25,7 +25,7 @@ screenshot it on a Mac, and a ranked list of the places most likely to need fixi
    That catches unbalanced braces and malformed declarations. It does not resolve a single
    import, type or method, so it says nothing about whether the SwiftUI/WidgetKit calls exist.
 2. **The logic underneath the views.** Everything that is not layout was moved into the
-   `EMTKit` library in `libs/swift` and is tested there on Linux (69 tests passing; see
+   `EMTKit` library in `libs/swift` and is tested there on Linux (73 tests passing; see
    `libs/swift/STATUS.md`): the strings on the face, accessibility wording, when the app
    redraws, which widget timeline entries are created and what each may show, the converter,
    the "My Day" mapping, the explainer text, and the clock-setting command. The views are

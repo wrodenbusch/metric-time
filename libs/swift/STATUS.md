@@ -12,7 +12,7 @@ docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/w -w /w/libs/swif
 ```
 
 Result on the last run before this file was written (2026-12-10): `swift build` completed
-with no warnings; **69 tests, 0 failures.** The package is in Swift 6 language mode, so
+with no warnings; **73 tests, 0 failures**, against specification draft 4. The package is in Swift 6 language mode, so
 complete strict-concurrency checking is on and its violations are errors.
 
 ### The shared vectors (`vectors/vectors.json`, read from the repository root, in full)
@@ -28,8 +28,14 @@ complete strict-concurrency checking is on and its violations are errors.
 | `years` | 863 | pass (start day, length, long-year flag) |
 | `plus_years` | 9 | pass, in both clamp and reject modes |
 | `durations` | 9 | pass (5 formats each) |
+| `roundtrip` | 407 | pass: stamps and day counts at 12, 14 and 18 digits parse to the stated instant and format back identically; `time18` parses to the exact nanosecond of the day |
+| `duration_ok` | 17 | pass |
+| `duration_bad` | 20 | all rejected |
+| `spoken` (optional for libraries) | 1 000 | pass, in `EMTKit` |
 
 ### Beyond the vectors
+
+- The draft-2 parse rule (earliest instant in the named interval) is additionally checked on all 6 576 instants at every precision from 1 to 18: `format(parse(s), p) == s`, `parse(format(t, p)) ≤ t`, equality from 14 digits, and stamp and day-count forms agreeing.
 
 - The hand-written wide arithmetic is cross-checked against native `Int128` on every vector instant.
 - `Date` → `EMTInstant` is checked against 73 values computed with exact rational arithmetic in Python (including subnormals, negative zero-crossings and dates 30 million years out).
@@ -67,8 +73,9 @@ changed at any point, and nothing was run with `--privileged` or `CAP_SYS_TIME`.
   overflow does (`adding(_:)` throws instead).
 - **Out-of-range precision** in the direct formatters is a `precondition` failure, where the
   reference raises `ValueError`. `EMTFormatStyle` clamps instead.
-- **Spoken forms** beyond the specification's one example ("five thirty-four E-M-T") are
-  this package's own: see `EMTSpoken`.
+- **Spoken forms**: the three-digit time is the specification's (draft 4) and passes its
+  vectors. Readings with more or fewer than three digits ("… point one two E M T", "point
+  five three E M T") are this package's own extension: see `EMTSpoken`.
 - **Licence**: none chosen by the owner. No `LICENSE` file; SwiftPM manifests have no
   licence field.
 - Not published to any registry.

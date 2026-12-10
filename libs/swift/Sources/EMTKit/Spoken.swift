@@ -2,16 +2,16 @@ import EarthMetricTime
 
 /// Spoken English forms, for accessibility labels and anywhere a reading is read aloud.
 ///
-/// SPEC §3 fixes one example — `534emt` is "five thirty-four E-M-T", and the suffix is always
-/// said. The rest of the scheme here follows from that example the way spoken English treats
-/// three-digit groups (flight numbers, room numbers), and is this package's own choice:
+/// The three-digit time follows SPEC §3 and is checked against all 1 000 `spoken` vectors:
+/// the first digit as a word, then the last two digits as a number, then the letters E, M, T.
 ///
-///     534  five thirty-four          500  five hundred
-///     505  five oh five              041  zero forty-one
-///     005  zero oh five              000  zero hundred
+///     534  five thirty-four E M T     500  five hundred E M T
+///     505  five oh five E M T         041  zero forty-one E M T
+///     005  zero oh five E M T         000  zero hundred E M T
 ///
-/// Further decimals are read digit by digit after "point": `534.12emt` is
-/// "five thirty-four point one two E-M-T".
+/// The rest is this package's own extension of that rule: further decimals are read digit by
+/// digit after "point" (`534.12emt` is "five thirty-four point one two E M T"), and a reading
+/// of fewer than three digits is read as a decimal fraction ("point five three E M T").
 public enum EMTSpoken {
     static let ones = [
         "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
@@ -40,19 +40,19 @@ public enum EMTSpoken {
         digits.compactMap { $0.wholeNumberValue }.map { ones[$0] }.joined(separator: " ")
     }
 
-    /// The time of day aloud. Three digits or more: `five thirty-four E-M-T`. A coarser
+    /// The time of day aloud. Three digits or more: `five thirty-four E M T`. A coarser
     /// reading (a widget that cannot promise three digits) is read as a decimal fraction of the
-    /// day: `point five three E-M-T`. With no digits there is no time to say, and the result is empty.
+    /// day: `point five three E M T`. With no digits there is no time to say, and the result is empty.
     public static func time(_ instant: EMTInstant, fractionDigits: Int = 3) -> String {
         guard fractionDigits > 0 else { return "" }
         let digits = instant.clockFace(precision: min(fractionDigits, EMT.maxFractionDigits)).dropFirst()
-        guard digits.count >= 3 else { return "point " + digitByDigit(digits) + " E-M-T" }
+        guard digits.count >= 3 else { return "point " + digitByDigit(digits) + " E M T" }
         let head = millidays(Int(digits.prefix(3))!)
         let tail = digits.dropFirst(3)
-        return head + (tail.isEmpty ? "" : " point " + digitByDigit(tail)) + " E-M-T"
+        return head + (tail.isEmpty ? "" : " point " + digitByDigit(tail)) + " E M T"
     }
 
-    /// The time alone for a nanosecond of the day: `five thirty-four E-M-T`.
+    /// The time alone for a nanosecond of the day: `five thirty-four E M T`.
     public static func time(nanosecondOfDay: Int64, fractionDigits: Int = 3) -> String {
         guard let instant = try? EMTInstant(unixDay: 0, nanosecondOfDay: nanosecondOfDay) else { return "" }
         return time(instant, fractionDigits: fractionDigits)
@@ -66,7 +66,7 @@ public enum EMTSpoken {
     }
 
     /// The stamp aloud, following the specification's own gloss ("2026 at day 346.534"):
-    /// `2026 at day 346, five thirty-four E-M-T`.
+    /// `2026 at day 346, five thirty-four E M T`.
     public static func stamp(_ instant: EMTInstant, fractionDigits: Int = 3) -> String {
         let f = instant.fields
         let time = time(instant, fractionDigits: fractionDigits)
@@ -74,7 +74,7 @@ public enum EMTSpoken {
     }
 
     /// A whole clock face aloud:
-    /// `five thirty-four E-M-T. Thursday, day 346 of 2026, week 49, quarter 3.`
+    /// `five thirty-four E M T. Thursday, day 346 of 2026, week 49, quarter 3.`
     public static func face(_ reading: EMTReading) -> String {
         let f = reading.instant.fields
         let time = time(reading.instant, fractionDigits: reading.fractionDigits)

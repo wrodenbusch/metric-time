@@ -208,16 +208,17 @@ public struct EMTInstant: Sendable, Hashable {
 
     // MARK: Reading intervals
 
-    /// The start of the interval that a reading with `fractionDigits` digits names:
-    /// exactly `parse(format(self, fractionDigits))`. With 3 digits, the start of the milliday.
+    /// The instant that a reading of this one with `fractionDigits` digits parses back to:
+    /// exactly `parse(format(self, fractionDigits))`, the earliest nanosecond of the interval
+    /// the reading names. With 3 digits, the start of the milliday; with 14 or more, `self`.
     public func truncated(toFractionDigits fractionDigits: Int) -> EMTInstant {
         precondition((0...EMT.maxFractionDigits).contains(fractionDigits), "0…18 fraction digits")
         guard fractionDigits > 0 else { return startOfDay }
         let perDay = UInt64(EMT.nanosecondsPerDay)
         let scale = Wide.pow10[fractionDigits]
         let reading = Wide.mulDiv(UInt64(nanosecondOfDay), scale, perDay).quotient
-        let start = Wide.mulDiv(reading, perDay, scale).quotient
-        return EMTInstant(uncheckedUnixDay: unixDay, nanosecondOfDay: Int64(start))
+        let start = Wide.earliest(units: reading, scale: scale).nanos
+        return EMTInstant(uncheckedUnixDay: unixDay, nanosecondOfDay: start)
     }
 
     /// The first instant at which a reading with `fractionDigits` digits shows a different

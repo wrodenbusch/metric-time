@@ -167,8 +167,8 @@ final class TimelineTests: XCTestCase {
         XCTAssertEqual(reading.dayFractionForDrawing, 0.53412, accuracy: 1e-9)
         XCTAssertEqual(reading.dayInterval.lowerBound, try now("2026@346").date())
         XCTAssertEqual(reading.dayInterval.upperBound.timeIntervalSince(reading.dayInterval.lowerBound), 86_400, accuracy: 1e-6)
-        XCTAssertEqual(reading.spokenTime, "five thirty-four E-M-T")
-        XCTAssertEqual(reading.spokenFace, "five thirty-four E-M-T. Thursday, day 346 of 2026, week 49, quarter 3.")
+        XCTAssertEqual(reading.spokenTime, "five thirty-four E M T")
+        XCTAssertEqual(reading.spokenFace, "five thirty-four E M T. Thursday, day 346 of 2026, week 49, quarter 3.")
 
         let coarse = EMTReading(try now("2026@346.53412"), fractionDigits: 0)
         XCTAssertEqual(coarse.digits, "")
@@ -192,11 +192,11 @@ final class TimelineTests: XCTestCase {
         XCTAssertEqual(EMTWidgetText.stampLine(milli), "2026@346.534")
         XCTAssertEqual(EMTWidgetText.dateAndWeekdayLine(milli), "2026@346 · Thu")
         XCTAssertEqual(EMTWidgetText.inline(milli), ".534 · 2026@346")
-        XCTAssertEqual(EMTWidgetText.spoken(milli), "five thirty-four E-M-T. Thursday, day 346 of 2026, week 49, quarter 3.")
+        XCTAssertEqual(EMTWidgetText.spoken(milli), "five thirty-four E M T. Thursday, day 346 of 2026, week 49, quarter 3.")
         let centi = plan.entries[240]
         XCTAssertEqual(EMTWidgetText.headline(centi), "77")
         XCTAssertEqual(EMTWidgetText.inline(centi), ".77 · 2026@346")
-        XCTAssertEqual(EMTWidgetText.spoken(centi), "point seven seven E-M-T. Thursday, day 346 of 2026, week 49, quarter 3.")
+        XCTAssertEqual(EMTWidgetText.spoken(centi), "point seven seven E M T. Thursday, day 346 of 2026, week 49, quarter 3.")
         let deci = plan.entries.first { $0.reading.fractionDigits == 1 }!
         XCTAssertEqual(EMTWidgetText.headline(deci), "5")
         XCTAssertEqual(EMTWidgetText.stampLine(deci), "2026@347.5")

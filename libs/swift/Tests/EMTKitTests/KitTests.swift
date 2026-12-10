@@ -6,7 +6,28 @@ import XCTest
 
 final class SpokenTests: XCTestCase {
     func testTheSpecExample() throws {
-        XCTAssertEqual(EMTSpoken.time(try EMTInstant(parsing: "2026@346.534")), "five thirty-four E-M-T")
+        XCTAssertEqual(EMTSpoken.time(try EMTInstant(parsing: "2026@346.534")), "five thirty-four E M T")
+    }
+
+    /// SPEC §3 (draft 4): applications that speak a time must match the `spoken` vectors.
+    func testEverySpokenVector() throws {
+        var url = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { url.deleteLastPathComponent() }
+        struct File: Decodable {
+            struct Row: Decodable {
+                let millidays: Int
+                let text: String
+            }
+            let spoken: [Row]
+        }
+        let file = try JSONDecoder().decode(File.self, from: Data(contentsOf: url.appendingPathComponent("vectors/vectors.json")))
+        XCTAssertEqual(file.spoken.count, 1000)
+        for row in file.spoken {
+            let nanos = Int64(row.millidays) * EMT.nanosecondsPerMilliday
+            XCTAssertEqual(EMTSpoken.time(nanosecondOfDay: nanos), row.text, "\(row.millidays)")
+            XCTAssertEqual(EMTSpoken.time(nanosecondOfDay: nanos + EMT.nanosecondsPerMilliday - 1), row.text, "truncated, not rounded")
+        }
+        print("EMT-VECTORS spoken: \(file.spoken.count) passed")
     }
 
     func testMillidays() {
@@ -24,13 +45,13 @@ final class SpokenTests: XCTestCase {
 
     func testOtherPrecisions() throws {
         let t = try EMTInstant(parsing: "2026@346.53412")
-        XCTAssertEqual(EMTSpoken.time(t, fractionDigits: 5), "five thirty-four point one two E-M-T")
-        XCTAssertEqual(EMTSpoken.time(t, fractionDigits: 2), "point five three E-M-T")
-        XCTAssertEqual(EMTSpoken.time(t, fractionDigits: 1), "point five E-M-T")
+        XCTAssertEqual(EMTSpoken.time(t, fractionDigits: 5), "five thirty-four point one two E M T")
+        XCTAssertEqual(EMTSpoken.time(t, fractionDigits: 2), "point five three E M T")
+        XCTAssertEqual(EMTSpoken.time(t, fractionDigits: 1), "point five E M T")
         XCTAssertEqual(EMTSpoken.time(t, fractionDigits: 0), "")
-        XCTAssertEqual(EMTSpoken.time(nanosecondOfDay: 46_137_600_000_000), "five thirty-four E-M-T")
+        XCTAssertEqual(EMTSpoken.time(nanosecondOfDay: 46_137_600_000_000), "five thirty-four E M T")
         XCTAssertEqual(EMTSpoken.time(nanosecondOfDay: -1), "")
-        XCTAssertEqual(EMTSpoken.stamp(t), "2026 at day 346, five thirty-four E-M-T")
+        XCTAssertEqual(EMTSpoken.stamp(t), "2026 at day 346, five thirty-four E M T")
         XCTAssertEqual(EMTSpoken.stamp(t, fractionDigits: 0), "2026 at day 346")
         XCTAssertEqual(EMTSpoken.date(t), "day 346 of 2026")
     }
@@ -114,7 +135,7 @@ final class ConverterTests: XCTestCase {
         XCTAssertEqual(rows.map(\.value), [
             "2026@346.534", "534emt", "2026@346", "Thursday · week 49 · quarter 3", "mjd61384.534", "2026emt346.534",
         ])
-        XCTAssertEqual(rows[0].spoken, "2026 at day 346, five thirty-four E-M-T")
+        XCTAssertEqual(rows[0].spoken, "2026 at day 346, five thirty-four E M T")
         XCTAssertEqual(rows[4].spoken, "Modified Julian Date 61384.534")
         XCTAssertEqual(EMTConverter.emtRows(for: now, precision: 5).map(\.value).prefix(2), ["2026@346.53412", "534.12emt"])
         XCTAssertEqual(EMTConverter.emtRows(for: now, precision: 0).map(\.value).prefix(2), ["2026@346", "534emt"])
@@ -190,8 +211,8 @@ final class MyDayTests: XCTestCase {
         XCTAssertEqual(rows.map(\.dateStamp), ["2026@346", "2026@346", "2026@346", "2026@346", "2026@347", "2026@347"])
         XCTAssertEqual(rows[0].timeAlone, "541emt")
         XCTAssertEqual(rows[0].date, date("2026-12-10T13:00:00Z"))
-        XCTAssertEqual(rows[0].spoken, "five forty-one E-M-T")
-        XCTAssertEqual(rows[4].spoken, "zero forty-one E-M-T, the next E-M-T day")
+        XCTAssertEqual(rows[0].spoken, "five forty-one E M T")
+        XCTAssertEqual(rows[4].spoken, "zero forty-one E M T, the next E M T day")
         XCTAssertEqual(MyDay.dateChange(on: date("2026-12-10T18:00:00Z"), timeZone: chicago), date("2026-12-11T00:00:00Z"))
     }
 
@@ -205,7 +226,7 @@ final class MyDayTests: XCTestCase {
         let rows = MyDay.rows(for: DayAnchor.defaults, on: date("2026-12-10T03:00:00Z"), timeZone: tokyo)
         XCTAssertEqual(rows[0].clockFace, ".916")  // 07:00 JST is 22:00 UTC the day before
         XCTAssertEqual(rows.map(\.dayOffset), [-1, 0, 0, 0, 0, 0])
-        XCTAssertEqual(rows[0].spoken, "nine sixteen E-M-T, the previous E-M-T day")
+        XCTAssertEqual(rows[0].spoken, "nine sixteen E M T, the previous E M T day")
         XCTAssertEqual(MyDay.dateChange(on: date("2026-12-10T03:00:00Z"), timeZone: tokyo), date("2026-12-10T00:00:00Z"))
     }
 

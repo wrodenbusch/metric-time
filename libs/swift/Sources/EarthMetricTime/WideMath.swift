@@ -31,22 +31,42 @@ enum Wide {
         return padded(q, width: precision)
     }
 
-    /// The value of ASCII decimal digits as a fraction of a day, floored to the nanosecond.
-    /// At most 18 digits.
-    static func fractionToNanoseconds<S: Collection>(_ digits: S) -> Int64 where S.Element == UInt8 {
-        guard !digits.isEmpty else { return 0 }
-        var value: UInt64 = 0
-        for c in digits { value = value * 10 + UInt64(c - 48) }
-        return Int64(mulDiv(value, UInt64(EMT.nanosecondsPerDay), pow10[digits.count]).quotient)
+    /// SPEC §3: a written value with `scale = 10^p` names the interval
+    /// `[units, units + 1) / scale` of a day. This returns the EARLIEST whole nanosecond inside
+    /// that interval; only if the interval is narrower than a nanosecond and contains none does
+    /// it return the floor of the interval's start. (`_earliest` in the reference, for
+    /// `0 ≤ units < scale`.) The second value says which case applied.
+    static func earliest(units: UInt64, scale: UInt64) -> (nanos: Int64, roundedUp: Bool) {
+        let perDay = UInt64(EMT.nanosecondsPerDay)
+        let (q, r) = mulDiv(units, perDay, scale)  // floor of the interval start, and what is left over
+        if r == 0 { return (Int64(q), false) }
+        // The ceiling, q + 1, is inside the interval iff (q + 1)·scale < (units + 1)·perDay,
+        // which simplifies to scale − r < perDay.
+        return scale - r < perDay ? (Int64(q) + 1, true) : (Int64(q), false)
     }
 
-    /// As `fractionToNanoseconds`, but rounded up (needed to floor a negative day count).
-    static func fractionToNanosecondsCeiling<S: Collection>(_ digits: S) -> Int64 where S.Element == UInt8 {
-        guard !digits.isEmpty else { return 0 }
+    static func value<S: Collection>(_ digits: S) -> UInt64 where S.Element == UInt8 {
         var value: UInt64 = 0
         for c in digits { value = value * 10 + UInt64(c - 48) }
-        let (q, r) = mulDiv(value, UInt64(EMT.nanosecondsPerDay), pow10[digits.count])
-        return Int64(q) + (r == 0 ? 0 : 1)
+        return value
+    }
+
+    /// ASCII decimal digits (at most 18) as a fraction of a day: the earliest nanosecond in
+    /// the interval they name.
+    static func fractionToNanoseconds<S: Collection>(_ digits: S) -> Int64 where S.Element == UInt8 {
+        guard !digits.isEmpty else { return 0 }
+        return earliest(units: value(digits), scale: pow10[digits.count]).nanos
+    }
+
+    /// For a NEGATIVE day count −(n + f): how many nanoseconds beyond n whole days the earliest
+    /// instant of the named interval lies below zero. The interval start is −(n·day + f·day/scale);
+    /// its ceiling drops the leftover, and is inside the interval iff the leftover is under a day's
+    /// worth of scale units; otherwise the floor (one nanosecond further from zero) is used.
+    static func fractionToNanosecondsBelowZero<S: Collection>(_ digits: S) -> Int64 where S.Element == UInt8 {
+        guard !digits.isEmpty else { return 0 }
+        let perDay = UInt64(EMT.nanosecondsPerDay)
+        let (q, r) = mulDiv(value(digits), perDay, pow10[digits.count])
+        return Int64(q) + (r < perDay ? 0 : 1)
     }
 
     /// Decimal string of `days · 86 400 000 000 000 + nanos`, where `0 ≤ nanos < 1 day`

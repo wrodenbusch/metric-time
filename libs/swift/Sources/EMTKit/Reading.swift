@@ -79,10 +79,10 @@ public struct EMTReading: Sendable, Hashable, Codable {
         return start.date(rounding: .up)...max(start.date(rounding: .up), end.date(rounding: .up))
     }
 
-    /// What VoiceOver should say for the time: `five thirty-four E-M-T`.
+    /// What VoiceOver should say for the time: `five thirty-four E M T`.
     public var spokenTime: String { EMTSpoken.time(instant, fractionDigits: fractionDigits) }
 
     /// What VoiceOver should say for the whole face:
-    /// `five thirty-four E-M-T. Thursday, day 346 of 2026, week 49, quarter 3.`
+    /// `five thirty-four E M T. Thursday, day 346 of 2026, week 49, quarter 3.`
     public var spokenFace: String { EMTSpoken.face(self) }
 }

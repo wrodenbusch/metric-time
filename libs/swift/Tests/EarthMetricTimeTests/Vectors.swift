@@ -42,6 +42,15 @@ struct Vectors: Decodable {
         let d3, d6, md1, md0, ud0: String
     }
 
+    struct RoundtripRow: Decodable {
+        let unix_ns: String
+        let stamp12, mjd12, parsed12, stamp14, mjd14, parsed14, stamp18, mjd18, parsed18, time18: String
+    }
+    struct DurationParseRow: Decodable {
+        let input: String
+        let ns: String
+    }
+
     let spec_version: String
     let instants: [InstantRow]
     let parse_ok: [ParseRow]
@@ -52,6 +61,9 @@ struct Vectors: Decodable {
     let years: [YearRow]
     let plus_years: [PlusYearsRow]
     let durations: [DurationRow]
+    let roundtrip: [RoundtripRow]
+    let duration_ok: [DurationParseRow]
+    let duration_bad: [String]
 
     static let url: URL = {
         var url = URL(fileURLWithPath: #filePath)

@@ -56,9 +56,9 @@ public enum MyDay {
         public let dayOffset: Int
         public var id: String { anchor.id }
 
-        /// `five forty-two E-M-T`, plus `, the next E-M-T day` where that applies.
+        /// `five forty-two E M T`, plus `, the next E M T day` where that applies.
         public var spoken: String {
-            EMTSpoken.time(instant) + (dayOffset == 0 ? "" : dayOffset > 0 ? ", the next E-M-T day" : ", the previous E-M-T day")
+            EMTSpoken.time(instant) + (dayOffset == 0 ? "" : dayOffset > 0 ? ", the next E M T day" : ", the previous E M T day")
         }
     }
 

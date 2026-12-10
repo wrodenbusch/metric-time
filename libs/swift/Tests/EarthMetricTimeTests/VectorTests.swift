@@ -7,7 +7,7 @@ final class VectorTests: XCTestCase {
     let v = Vectors.shared
 
     func testVectorFileIsTheFullSuite() {
-        XCTAssertEqual(v.spec_version, "1.0-draft")
+        XCTAssertTrue(v.spec_version.hasPrefix("1.0-draft"), v.spec_version)
         XCTAssertEqual(v.instants.count, 6576)
         XCTAssertEqual(v.parse_ok.count, 29)
         XCTAssertEqual(v.parse_bad.count, 41)
@@ -17,6 +17,87 @@ final class VectorTests: XCTestCase {
         XCTAssertEqual(v.years.count, 863)
         XCTAssertEqual(v.plus_years.count, 9)
         XCTAssertEqual(v.durations.count, 9)
+        XCTAssertEqual(v.roundtrip.count, 407)
+        XCTAssertEqual(v.duration_ok.count, 17)
+        XCTAssertEqual(v.duration_bad.count, 20)
+    }
+
+    /// Draft 2: a parsed value is the earliest nanosecond inside the interval it names.
+    func testRoundtrip() throws {
+        for row in v.roundtrip {
+            let t = try EMTInstant(unixNanosecondsString: row.unix_ns)
+            for (p, stamp, mjd, parsed) in [
+                (12, row.stamp12, row.mjd12, row.parsed12), (14, row.stamp14, row.mjd14, row.parsed14),
+                (18, row.stamp18, row.mjd18, row.parsed18),
+            ] {
+                XCTAssertEqual(t.stamp(precision: p), stamp, row.unix_ns)
+                XCTAssertEqual(t.mjdStamp(precision: p), mjd, row.unix_ns)
+                let back = try EMTInstant(parsing: stamp)
+                XCTAssertEqual(back.unixNanosecondsString, parsed, stamp)
+                XCTAssertEqual(try EMTInstant(parsing: mjd).unixNanosecondsString, parsed, mjd)
+                XCTAssertEqual(try EMTInstant(parsingURLForm: t.urlStamp(precision: p)), back, stamp)
+                XCTAssertEqual(try EMTInstant(parsing: t.restrictedStamp(precision: p)), back, stamp)
+                // format(parse(s), p) == s, and parse(format(t, p)) <= t
+                XCTAssertEqual(back.stamp(precision: p), stamp, stamp)
+                XCTAssertEqual(back.mjdStamp(precision: p), mjd, mjd)
+                XCTAssertLessThanOrEqual(back, t, stamp)
+                XCTAssertEqual(t.truncated(toFractionDigits: p), back, stamp)
+                if p >= 14 { XCTAssertEqual(back, t, "14 or more digits carry a nanosecond exactly") }
+            }
+            XCTAssertEqual(t.timeAlone(precision: 18), row.time18, row.unix_ns)
+            XCTAssertEqual(try EMTInstant.nanosecondOfDay(parsingTimeAlone: row.time18), t.nanosecondOfDay, row.time18)
+        }
+        // The same properties on every instant of the main table, at every precision.
+        for row in v.instants {
+            let t = try EMTInstant(unixNanosecondsString: row.unix_ns)
+            for p in 1...18 {
+                let stamp = t.stamp(precision: p)
+                let back = try EMTInstant(parsing: stamp)
+                XCTAssertEqual(back.stamp(precision: p), stamp)
+                XCTAssertLessThanOrEqual(back, t, stamp)
+                let mjd = t.mjdStamp(precision: p)
+                let backMJD = try EMTInstant(parsing: mjd)
+                XCTAssertEqual(backMJD.mjdStamp(precision: p), mjd)
+                XCTAssertEqual(backMJD, back, mjd)
+                if p >= 14 { XCTAssertEqual(back, t, stamp) }
+            }
+        }
+        print("EMT-VECTORS roundtrip: \(v.roundtrip.count) passed")
+    }
+
+    func testDurationOK() throws {
+        for row in v.duration_ok {
+            let d = try EMTDuration(parsing: row.input)
+            XCTAssertEqual(d.nanosecondsString, row.ns, row.input)
+            XCTAssertEqual(d, try EMTDuration(nanosecondsString: row.ns), row.input)
+        }
+        // Formatting writes "ud", never "µd", and what is written parses back.
+        for row in v.durations {
+            let d = try EMTDuration(nanosecondsString: row.ns)
+            for text in [row.d3, row.d6, row.md1, row.md0, row.ud0] {
+                XCTAssertFalse(text.contains("\u{00B5}"))
+                XCTAssertLessThanOrEqual(try EMTDuration(parsing: text).magnitude, d.magnitude, text)
+            }
+            // Durations truncate toward zero in both directions (unlike instants, they have no
+            // "earliest instant" rule), so 18 digits come back at most a nanosecond short.
+            let back = try EMTDuration(parsing: d.formatted(.days, precision: 18))
+            XCTAssertLessThanOrEqual((d - back).magnitude, EMTDuration(nanoseconds: 1), row.ns)
+        }
+        print("EMT-VECTORS duration_ok: \(v.duration_ok.count) passed")
+    }
+
+    func testDurationBad() {
+        for input in v.duration_bad {
+            XCTAssertThrowsError(try EMTDuration(parsing: input), "accepted \(String(reflecting: input))")
+        }
+        XCTAssertThrowsError(try EMTDuration(parsing: "1\u{03BC}d"), "Greek mu is not the micro sign")
+        XCTAssertThrowsError(try EMTDuration(parsing: "99999999999999999999d")) {
+            XCTAssertEqual($0 as? EMTError, .outOfSupportedRange)
+        }
+        XCTAssertThrowsError(try EMTDuration(parsing: "4000000000001d"))
+        XCTAssertEqual(try EMTDuration(parsing: "4000000000000d"), .days(4_000_000_000_000))
+        XCTAssertEqual(try EMTDuration(parsing: "-4000000000000000000ud"), .days(-4_000_000_000_000))
+        print("EMT-VECTORS duration_bad: \(v.duration_bad.count) rejected")
     }
 
     func testInstantsFieldForField() throws {
