@@ -77,8 +77,10 @@ extension EMT {
         /// `the 11th Thursday of Fall 2026` — casual; the quarter called by its season name.
         /// In the leap week: `leap Thursday 2026`.
         case season
-        /// `the 50th Thursday of 2026` — the nth weekday of the year (n is the ISO week).
-        case year
+        /// `the 50th Thursday of 2026` — the nth weekday of the week-year (n is the ISO week).
+        /// Raw value `"year"`, the reference's name for the style; the case is not called plain
+        /// `year` because nothing in this package is (see `weekYear`).
+        case ofYear = "year"
         /// `Thursday of week 50, 2026`.
         case week
         /// `Thursday · week 50 · Q4`, or `Monday · leap week` — the display line.
@@ -105,7 +107,7 @@ extension EMT {
             guard let q = l.quarterNumber, let n = l.weekOfQuarter else { return "leap \(wd) \(y)" }
             let name = style == .quarter ? "Q\(q)" : seasonNames[q - 1]
             return "the \(ordinal(n)) \(wd) of \(name) \(y)"
-        case .year:
+        case .ofYear:
             return "the \(ordinal(l.isoWeek)) \(wd) of \(y)"
         case .week:
             return "\(wd) of week \(l.isoWeek), \(y)"
@@ -121,7 +123,7 @@ extension EMT {
         let bytes = Array(string.utf8)
         for pattern in WordsPattern.allCases {
             guard let m = pattern.match(bytes) else { continue }
-            let weekYear = try weekYearValue(m.year, string)
+            let weekYear = try weekYearValue(m.weekYearText, string)
             let day: Int
             switch pattern {
             case .day:
@@ -130,9 +132,9 @@ extension EMT {
                 day = 364 + m.weekday
             case .week:
                 day = (m.number - 1) * 7 + m.weekday
-            case .year, .quarter, .season:
+            case .ofYear, .quarter, .season:
                 guard ordinal(m.number) == "\(m.number)\(m.suffix)" else { throw EMTError.invalidFormat(string) }
-                if pattern == .year {
+                if pattern == .ofYear {
                     day = (m.number - 1) * 7 + m.weekday
                 } else {
                     guard m.number <= 13 else { throw EMTError.invalidFormat(string) }  // a quarter has 13 weeks
@@ -269,10 +271,10 @@ extension EMTFields {
 /// The six written forms, tried in the reference's order. Matching works on UTF-8 bytes,
 /// so "ASCII digits only" and exact casing come for free.
 private enum WordsPattern: CaseIterable {
-    case day, quarter, season, year, week, leap
+    case day, quarter, season, ofYear, week, leap
 
     struct Match {
-        var year: ArraySlice<UInt8> = []
+        var weekYearText: ArraySlice<UInt8> = []
         var number = 0  // the ordinal, the week, or the day number
         var suffix = ""
         var weekday = 0  // 0 = Monday
@@ -285,10 +287,10 @@ private enum WordsPattern: CaseIterable {
         switch self {
         case .day:
             // Y day DDD
-            guard let y = c.year(), c.eat(" day "), let d = c.digits(exactly: 3) else { return nil }
-            m.year = y
+            guard let y = c.weekYearDigits(), c.eat(" day "), let d = c.digits(exactly: 3) else { return nil }
+            m.weekYearText = y
             m.number = d
-        case .quarter, .season, .year:
+        case .quarter, .season, .ofYear:
             // the ORD WD of (Q[1-4] |SEASON |)Y
             guard c.eat("the "), let n = c.smallNumber(), let suf = c.suffix(), c.eat(" "),
                 let wd = c.weekday(), c.eat(" of ")
@@ -303,20 +305,20 @@ private enum WordsPattern: CaseIterable {
                 guard let s = c.season(), c.eat(" ") else { return nil }
                 m.quarterIndex = s
             }
-            guard let y = c.year() else { return nil }
-            m.year = y
+            guard let y = c.weekYearDigits() else { return nil }
+            m.weekYearText = y
         case .week:
             // WD of week N, Y
-            guard let wd = c.weekday(), c.eat(" of week "), let n = c.smallNumber(), c.eat(", "), let y = c.year()
+            guard let wd = c.weekday(), c.eat(" of week "), let n = c.smallNumber(), c.eat(", "), let y = c.weekYearDigits()
             else { return nil }
             m.weekday = wd
             m.number = n
-            m.year = y
+            m.weekYearText = y
         case .leap:
             // leap WD Y
-            guard c.eat("leap "), let wd = c.weekday(), c.eat(" "), let y = c.year() else { return nil }
+            guard c.eat("leap "), let wd = c.weekday(), c.eat(" "), let y = c.weekYearDigits() else { return nil }
             m.weekday = wd
-            m.year = y
+            m.weekYearText = y
         }
         return c.atEnd ? m : nil
     }
@@ -338,7 +340,7 @@ private enum WordsPattern: CaseIterable {
         }
 
         /// `-?[0-9]{4,}` (greedy).
-        mutating func year() -> ArraySlice<UInt8>? {
+        mutating func weekYearDigits() -> ArraySlice<UInt8>? {
             let start = index
             if index < bytes.count && bytes[index] == UInt8(ascii: "-") { index += 1 }
             let digitStart = index

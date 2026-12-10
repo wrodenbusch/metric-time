@@ -207,6 +207,8 @@ extension EMTDuration {
                 units: Wide.value(fraction), scale: Wide.pow10[fraction.count], whole: unitNanos
             ).nanos
         }
+        // Symmetric range: a magnitude above dayLimit days could not be negated (it trapped).
+        guard EMTDuration.inRange(wholeDays: days, nanos: nanos) else { throw EMTError.outOfSupportedRange }
         let magnitude = EMTDuration(uncheckedWholeDays: days, nanos: nanos)
         self = negative ? -magnitude : magnitude
     }

@@ -8,9 +8,13 @@ extension EMTDuration {
     public init?(exactly duration: Duration) {
         let (seconds, attoseconds) = duration.components  // same sign
         let days = seconds / 86_400  // toward zero; the remainder keeps the sign
-        guard days.magnitude < UInt64(EMTDuration.dayLimit) else { return nil }
+        guard days.magnitude <= UInt64(EMTDuration.dayLimit) else { return nil }
         let nanoseconds = (seconds % 86_400) * 1_000_000_000 + attoseconds / 1_000_000_000
-        self = EMTDuration.days(days) + EMTDuration(nanoseconds: nanoseconds)
+        // Same boundary as parsing: at most dayLimit days either way, checked before combining.
+        let rest = EMTDuration(nanoseconds: nanoseconds)  // |rest| < 1 day
+        let wholeDays = days + rest.wholeDays  // rest.wholeDays is 0 or -1
+        guard EMTDuration.inRange(wholeDays: wholeDays, nanos: rest.nanos) else { return nil }
+        self.init(uncheckedWholeDays: wholeDays, nanos: rest.nanos)
     }
 
     /// A Swift `Duration`, truncated toward zero to the nanosecond.

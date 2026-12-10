@@ -43,7 +43,7 @@ final class WordsTests: XCTestCase {
             XCTAssertEqual(f.weekdayName, row.weekday_name)
 
             let expected: [(EMT.WordsStyle, String)] = [
-                (.day, row.day), (.quarter, row.quarter), (.season, row.season), (.year, row.year),
+                (.day, row.day), (.quarter, row.quarter), (.season, row.season), (.ofYear, row.year),
                 (.week, row.week), (.display, row.display),
             ]
             for (style, text) in expected {
@@ -106,7 +106,7 @@ final class WordsTests: XCTestCase {
         let t = try EMTInstant(parsing: "2026@346.534")
         XCTAssertEqual(t.words(.day), "2026 day 346")
         XCTAssertEqual(t.words(), "the 11th Thursday of Q4 2026")
-        XCTAssertEqual(t.words(.year), "the 50th Thursday of 2026")
+        XCTAssertEqual(t.words(.ofYear), "the 50th Thursday of 2026")
         XCTAssertEqual(t.words(.week), "Thursday of week 50, 2026")
         XCTAssertEqual(t.words(.display), "Thursday · week 50 · Q4")
         XCTAssertEqual(try EMT.parseWords("the first Thursday of Spring 2026".replacingOccurrences(of: "first", with: "1st")).day, 94)

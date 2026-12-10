@@ -124,8 +124,8 @@ public enum EMT {
     public static func plusYears(
         weekYear: Int, day: Int, years: Int, overflow: YearOverflow = .clamp
     ) throws -> (weekYear: Int, day: Int) {
-        let target = Int64(weekYear) + Int64(years)
-        guard isSupported(weekYear: target) else { throw EMTError.outOfSupportedRange }
+        let (target, wrapped) = Int64(weekYear).addingReportingOverflow(Int64(years))
+        guard !wrapped, isSupported(weekYear: target) else { throw EMTError.outOfSupportedRange }
         if Int64(day) >= yearLength(target) {
             guard overflow == .clamp else { throw EMTError.noSuchDay(weekYear: Int(target), day: day) }
             return (Int(target), 363)
