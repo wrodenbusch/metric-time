@@ -1,0 +1,50 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{105B7920-30EC-4EE7-9348-0B736D519E3D}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EarthMetricTime", "src\EarthMetricTime\EarthMetricTime.csproj", "{85F8BDD8-A9AB-482F-B6FE-4D0E2D4C543B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EarthMetricTime.NodaTime", "src\EarthMetricTime.NodaTime\EarthMetricTime.NodaTime.csproj", "{1CCA8F4B-70F4-4A82-B042-60A5F8CE2E83}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{3B98906E-4687-4C25-9818-0B818AABD7C8}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EarthMetricTime.Tests", "tests\EarthMetricTime.Tests\EarthMetricTime.Tests.csproj", "{BE5FF429-BA18-48E5-8050-E689D2C6BFF0}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EarthMetricTime.NetStandard20.Tests", "tests\EarthMetricTime.NetStandard20.Tests\EarthMetricTime.NetStandard20.Tests.csproj", "{364605CF-FAAC-42F9-BDB4-0DD06058E367}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{85F8BDD8-A9AB-482F-B6FE-4D0E2D4C543B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{85F8BDD8-A9AB-482F-B6FE-4D0E2D4C543B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{85F8BDD8-A9AB-482F-B6FE-4D0E2D4C543B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{85F8BDD8-A9AB-482F-B6FE-4D0E2D4C543B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1CCA8F4B-70F4-4A82-B042-60A5F8CE2E83}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1CCA8F4B-70F4-4A82-B042-60A5F8CE2E83}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1CCA8F4B-70F4-4A82-B042-60A5F8CE2E83}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1CCA8F4B-70F4-4A82-B042-60A5F8CE2E83}.Release|Any CPU.Build.0 = Release|Any CPU
+		{BE5FF429-BA18-48E5-8050-E689D2C6BFF0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BE5FF429-BA18-48E5-8050-E689D2C6BFF0}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BE5FF429-BA18-48E5-8050-E689D2C6BFF0}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BE5FF429-BA18-48E5-8050-E689D2C6BFF0}.Release|Any CPU.Build.0 = Release|Any CPU
+		{364605CF-FAAC-42F9-BDB4-0DD06058E367}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{364605CF-FAAC-42F9-BDB4-0DD06058E367}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{364605CF-FAAC-42F9-BDB4-0DD06058E367}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{364605CF-FAAC-42F9-BDB4-0DD06058E367}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{85F8BDD8-A9AB-482F-B6FE-4D0E2D4C543B} = {105B7920-30EC-4EE7-9348-0B736D519E3D}
+		{1CCA8F4B-70F4-4A82-B042-60A5F8CE2E83} = {105B7920-30EC-4EE7-9348-0B736D519E3D}
+		{BE5FF429-BA18-48E5-8050-E689D2C6BFF0} = {3B98906E-4687-4C25-9818-0B818AABD7C8}
+		{364605CF-FAAC-42F9-BDB4-0DD06058E367} = {3B98906E-4687-4C25-9818-0B818AABD7C8}
+	EndGlobalSection
+EndGlobal

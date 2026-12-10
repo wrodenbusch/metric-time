@@ -1,0 +1,93 @@
+# Status — libs/ruby (`earthmetrictime` gem 0.1.0)
+
+Verified on 2026-12-10 in official Docker images on Linux x86_64, against vectors `1.0-draft5`
+(earliest-instant parsing from draft 2; duration parsing from draft 3; spoken form from draft 4;
+earliest rule for durations from draft 5). Nothing was published.
+
+## What was run
+
+| Command (from `libs/ruby`, repo root mounted) | Ruby | Result |
+|---|---|---|
+| `bundle install && bundle exec rake test` | 3.3, minitest 5.27.0, activesupport + activemodel + activerecord + railties 8.1.4.1, sqlite3 2.10.2 | 61 runs, 481 534 assertions, 0 failures, 0 errors, 0 skips |
+| `ruby -w -Ilib -Itest -e 'Dir["test/*_test.rb"].sort.each { \|f\| require "./" + f }'` (no Bundler, no gems) | 2.7 | 61 runs, 448 328 assertions, 0 failures, 0 errors, **15 skips** (the 6 ActiveSupport/ActiveModel tests and the 9 attribute-type/Railtie tests: gems absent) |
+| `gem build earthmetrictime.gemspec`, `gem install --local`, a script using the installed gem outside the source tree (stamp, time, `spoken`, `parse_duration`) | 3.3 | built, installed, printed the expected output; `EarthMetricTime::Railtie` is not defined outside Rails |
+
+## Vector coverage (`../../vectors/vectors.json`, read from the file, nothing copied)
+
+- `instants`: **6 576 of 6 576 rows, none skipped**, all 10 fields and all 14 written forms compared
+  row-for-row; plus `parse(format(t, p)) <= t < parse(...) + 10^-p day` on every row for 8 forms.
+- `roundtrip` (spec draft 2): **407 of 407 rows** at 12, 14 and 18 digits: `stamp`/`mjd` format equal
+  to the row, `parse` of the stamp, MJD, restricted and URL forms equal to `parsedN`,
+  `format(parse(s), p) == s`, and `time18` formatted and parsed back to the row's `ns_of_day`.
+  In addition, on all 6 576 `instants` rows: `parse(format(t, p)) == t` at 14 and 18 digits (stamp,
+  MJD, restricted, URL, time alone) and `format(parse(s), p) == s` at 12 and 13 digits. The core and
+  `Time` are nanosecond resolution and every parser returns an `Instant`, so the rule is applied at
+  nanosecond resolution only; no coarser-resolution variant exists in this gem.
+- `parse_ok` 29/29, `parse_bad` 41/41 rejected, `parse_url_ok` 3/3, `time_ok` 9/9, `time_bad` 17/17
+  rejected, `years` 863/863, `plus_years` 9/9 (clamp mode, and the raise mode on the 2 clamped rows),
+  `durations` 9/9. The test asserts each of these counts, so a truncated file fails.
+- `duration_ok` (spec draft 3): **17/17** parse to the row's nanoseconds (also when the same text
+  arrives in ISO-8859-1 or UTF-16); `duration_bad`: **20/20** rejected with `ParseError`. Every
+  string in `durations` parses back to the same reading, and each of its 9 values parses back
+  exactly from 14 or more fraction digits of a day.
+- `duration_roundtrip` (spec draft 5): **200/200 rows**, five forms each (`d18`, `d14`, `md15`,
+  `ud12`, `d6`): format equals the row, parse equals `parsed_*`, `format(parse(s)) == s`.
+- `spoken` (spec draft 4): **1000/1000**, through `EarthMetricTime.spoken(millidays)` and through
+  `Instant#spoken` on an instant inside each milliday.
+- `ActiveSupport::Duration` (Ruby 3.3 run only): `to_active_support` then `from_active_support`
+  gives back the same nanoseconds on all 200 `duration_roundtrip` rows and all 17 `duration_ok` rows.
+- Adapters, on all 6 576 rows each: `Time` round trip; `Date` round trip (to the UTC day);
+  `DateTime` round trip (also via a +05:45 offset); `ActiveSupport::TimeWithZone` round trip
+  (Ruby 3.3 only).
+- Independent cross-check on all 6 576 rows: `week_year`, `week + 1`, `weekday + 1` equal Ruby's own
+  `Time#strftime("%G %V %u")` and `Date#cwyear/cweek/cwday`; `mjd_day` equals `Date#mjd`.
+
+## Rails attribute type and Railtie — what was exercised
+
+- `EarthMetricTime::InstantType` (`:emt_instant`), in-process, ActiveModel and ActiveRecord 8.1.4.1
+  with in-memory SQLite: registration in both registries; casting from `Instant`, stamp, restricted
+  and MJD strings, `Time` (UTC and offset), `DateTime`, `Date`; non-EMT strings become `nil`; bare
+  numbers raise; `where`, `order`, `pluck`, dirty tracking, `nil`; `default_timezone = :local` with
+  `TZ=Asia/Kathmandu` does not move the instant.
+- Precision, on **all 6 576 vector instants** written and read back through both storages:
+  `storage: :string` returns every instant exactly (nanoseconds); `storage: :time` on a
+  `datetime(6)` column returns the instant **floored to the microsecond** on every row (2 769 rows
+  are whole microseconds and come back exactly). The raw column values are asserted too.
+- The Railtie was exercised in a **really booted minimal Rails 8.1.4.1 application** (a child
+  process: `rails`, `active_model/railtie`, `active_record/railtie`, then the gem; `initialize!`;
+  SQLite via `DATABASE_URL`): the type is not loaded before boot, is registered in both registries
+  after it, a record round-trips, and neither `Time` nor `TimeWithZone` gains `to_emt`.
+- Not exercised: a generated full Rails app (`rails new`), `Bundler.require` ordering in such an
+  app, eager loading in production mode, form helpers, migrations/schema dumps with the type,
+  fixtures, and any database other than SQLite.
+
+## SPEC §4 guards — what the tests found
+
+- **`URI::MailTo::EMAIL_REGEXP` accepts `2026@346.534`, `2026@046.534` and `2026@100.5`** (Ruby 2.7.8
+  and 3.3.14). This cannot be fixed from a gem; the test asserts the hazard exists (so it fails
+  loudly if Ruby ever changes) and asserts that `EarthMetricTime.stamp_like?` catches all three.
+- ActiveModel 8.1 ships no e-mail validator. `validates :email, format: { with: URI::MailTo::EMAIL_REGEXP }`
+  accepts the three stamps (asserted); adding the gem's `not_emt_stamp: true` rejects them (asserted).
+- `URI.parse("http://2026@046.534/")` yields userinfo `2026`, host `046.534` (asserted); the `url`
+  form placed in a path or query yields no userinfo and round-trips through `parse_url` (asserted).
+
+## Not verified / not done
+
+- Ruby versions other than 2.7.8 and 3.3.14 were not run (3.0–3.2, 3.4+, JRuby, TruffleRuby).
+  `required_ruby_version` is `>= 2.7` on the strength of the 2.7.8 run.
+- The ActiveSupport/ActiveModel/ActiveRecord integration ran only on Ruby 3.3 with version 8.1.4.1
+  and only against SQLite. Older Rails versions, PostgreSQL and MySQL were not run (on those the
+  `:time` storage should behave the same, microseconds floored, but that is an expectation).
+- No JSON serializer is provided. A lossless text encoding is `stamp(14)` or more digits (18
+  maximum); the default `to_s` is 5 digits and is a reading, not a lossless encoding.
+- `to_active_support` builds a seconds-only `ActiveSupport::Duration` holding an Integer or a
+  Rational. Arithmetic with it was checked only as `Time + duration` on one case; how every
+  ActiveSupport API treats a Rational-valued duration was not explored.
+- `spoken` is English only.
+- Not published to rubygems.org; the install line in the README is therefore untested against the
+  registry.
+
+## Licence
+
+The owner has not chosen a licence. The gemspec says `license = "Nonstandard"` (RubyGems' value for
+"not an SPDX licence") and no LICENSE file is included.

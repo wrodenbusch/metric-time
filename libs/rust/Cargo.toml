@@ -1,0 +1,50 @@
+[package]
+name = "earthmetrictime"
+version = "0.1.0"
+edition = "2021"
+# Verified: the library (default features, no default features, and the `cli` binary)
+# builds with Rust 1.63. The optional chrono, time, jiff and serde integrations need
+# whatever those crates need, and the test suite needs a current toolchain.
+rust-version = "1.63"
+description = "Earth Metric Time: one decimal clock and calendar for the whole Earth (2026@346.534)"
+homepage = "https://earthmetrictime.com"
+authors = ["Earth Metric Time contributors"]
+readme = "README.md"
+keywords = ["time", "date", "calendar", "decimal", "no_std"]
+categories = ["date-and-time", "no-std"]
+# No licence has been chosen by the project owner yet, so there is no `license` field
+# and the crate must not be published.
+publish = false
+
+[features]
+default = ["std"]
+# SystemTime conversions, Emt::now() and std::error::Error.
+std = []
+# Serialize/Deserialize as a stamp string; see the `serde` module docs for exactness.
+serde = ["dep:serde"]
+# Conversions with chrono::DateTime.
+chrono = ["dep:chrono"]
+# Conversions with time::OffsetDateTime.
+time = ["dep:time"]
+# Conversions with jiff::Timestamp.
+jiff = ["dep:jiff"]
+# The `emt` command-line tool.
+cli = ["std"]
+
+[dependencies]
+serde = { version = "1", default-features = false, optional = true }
+chrono = { version = "0.4.31", default-features = false, optional = true }
+time = { version = "0.3", default-features = false, optional = true }
+jiff = { version = "1", default-features = false, optional = true }
+
+[dev-dependencies]
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+
+[[bin]]
+name = "emt"
+path = "src/bin/emt.rs"
+required-features = ["cli"]
+
+[package.metadata.docs.rs]
+all-features = true
