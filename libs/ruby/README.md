@@ -93,9 +93,12 @@ EarthMetricTime.parse_time("534.12emt")       # -> integer ns of day (not an ins
 ```
 
 Fractions are truncated, never rounded. Parsing is strict and raises `EarthMetricTime::ParseError`
-(an `ArgumentError`). A parsed value is the **start** of the interval the string names, so
-`parse(t.stamp(p)) <= t`; no precision makes `parse(t.stamp)` equal `t` for every nanosecond, so
-store `t.unix_ns` (or a `Time`) when you need the exact instant back.
+(an `ArgumentError`). A written value names an interval of `10^-p` day and parsing returns the
+**earliest nanosecond inside it**, so `parse(s).stamp(p) == s` and `parse(t.stamp(p)) <= t`.
+With **14 or more fraction digits a stamp carries the nanosecond exactly**
+(`parse(t.stamp(14)) == t`); with fewer it is a reading, not a lossless encoding. To serialise
+without loss write `t.stamp(14)` (18 is the maximum), or store `t.unix_ns` / a `Time` and carry
+the stamp beside it.
 
 ## Arithmetic and durations
 

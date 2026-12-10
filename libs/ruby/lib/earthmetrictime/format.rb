@@ -61,10 +61,19 @@ module EarthMetricTime
       "mjd#{sign}#{whole}" + (precision.zero? ? "" : ".#{frac.to_s.rjust(precision, '0')}")
     end
 
+    # The earliest whole nanosecond inside [units/scale, (units+1)/scale) days; if that
+    # interval is narrower than a nanosecond and contains none, the floor of its start.
+    # (SPEC section 3, draft 2.) Hence format(parse(s), p) == s, and parse(format(t, p)) == t
+    # once p >= 14.
+    def earliest(units, scale)
+      c = -((-units * NS_PER_DAY) / scale) # ceiling of the interval start (Integer#/ floors)
+      c * scale < (units + 1) * NS_PER_DAY ? c : units * NS_PER_DAY / scale
+    end
+
     def frac_to_ns(digits)
       return 0 if digits.nil? || digits.empty?
 
-      Integer(digits, 10) * NS_PER_DAY / 10**digits.length
+      earliest(Integer(digits, 10), 10**digits.length)
     end
 
     def string!(s)
@@ -74,7 +83,8 @@ module EarthMetricTime
       s
     end
 
-    # Stamp, restricted form or MJD -> unix ns of the START of the named interval.
+    # Stamp, restricted form or MJD -> unix ns: the earliest nanosecond inside the named
+    # interval (see #earliest).
     def parse(s)
       string!(s)
       if (m = STAMP.match(s))
@@ -101,7 +111,7 @@ module EarthMetricTime
 
           units = -units
         end
-        return units * NS_PER_DAY / 10**f.length - MJD_UNIX_EPOCH * NS_PER_DAY
+        return earliest(units, 10**f.length) - MJD_UNIX_EPOCH * NS_PER_DAY
       end
       raise ParseError, "not an Earth Metric Time string: #{s.inspect}"
     end

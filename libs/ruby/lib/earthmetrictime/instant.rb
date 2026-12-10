@@ -59,7 +59,8 @@ module EarthMetricTime
       end
 
       # Stamp ("2026@346.534"), restricted ("2026emt346.534") or day count ("mjd61384.534").
-      # The result is the START of the interval the string names.
+      # The result is the earliest nanosecond inside the interval the string names, so
+      # parse(t.stamp(p)) == t for p >= 14 and parse(s).stamp(p) == s.
       def parse(string)
         new(Format.parse(string))
       end

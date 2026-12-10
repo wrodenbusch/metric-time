@@ -12,4 +12,8 @@ module Vectors
   def self.[](key)
     DATA.fetch(key)
   end
+
+  def self.fetch(key)
+    DATA.fetch(key)
+  end
 end

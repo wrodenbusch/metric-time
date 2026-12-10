@@ -132,4 +132,60 @@ class VectorsTest < Minitest::Test
       assert_equal c["ud0"], d.format("µd", 0)
     end
   end
+  # SPEC draft 2: parsing returns the earliest nanosecond inside the named interval.
+  def test_roundtrip_section
+    rows = Vectors["roundtrip"]
+    assert_equal 407, rows.size
+    rows.each do |r|
+      ns = Integer(r["unix_ns"], 10)
+      t = E::Instant.from_unix_ns(ns)
+      [12, 14, 18].each do |p|
+        stamp = r["stamp#{p}"]
+        mjd = r["mjd#{p}"]
+        parsed = Integer(r["parsed#{p}"], 10)
+        assert_equal stamp, t.stamp(p)
+        assert_equal mjd, t.mjd(p)
+        assert_equal parsed, E.parse(stamp).unix_ns, stamp
+        assert_equal parsed, E.parse(mjd).unix_ns, mjd
+        assert_equal parsed, E.parse(t.restricted(p)).unix_ns
+        assert_equal parsed, E.parse_url(t.url(p)).unix_ns
+        # format(parse(s), p) == s
+        assert_equal stamp, E.parse(stamp).stamp(p)
+        assert_equal mjd, E.parse(mjd).mjd(p)
+      end
+      assert_equal ns, Integer(r["parsed14"], 10)
+      assert_equal ns, Integer(r["parsed18"], 10)
+      assert_equal r["time18"], t.time(18)
+      assert_equal t.ns_of_day, E.parse_time(r["time18"])
+      assert_equal r["time18"], E.format_time(E.parse_time(r["time18"]), 18)
+    end
+  end
+
+  # 14 or more digits carry a nanosecond exactly; any precision satisfies format(parse(s)) == s.
+  def test_instants_are_lossless_from_14_digits
+    Vectors["instants"].each do |r|
+      ns = Integer(r["unix_ns"], 10)
+      t = E::Instant.from_unix_ns(ns)
+      [14, 18].each do |p|
+        assert_equal ns, E.parse(t.stamp(p)).unix_ns
+        assert_equal ns, E.parse(t.mjd(p)).unix_ns
+        assert_equal ns, E.parse(t.restricted(p)).unix_ns
+        assert_equal ns, E.parse_url(t.url(p)).unix_ns
+      end
+      [12, 13].each do |p|
+        s = t.stamp(p)
+        back = E.parse(s)
+        assert_operator back.unix_ns, :<=, ns
+        assert_equal s, back.stamp(p)
+        m = t.mjd(p)
+        assert_equal m, E.parse(m).mjd(p)
+      end
+      assert_equal t.ns_of_day, E.parse_time(t.time(17)) # 17 digits of a day, >= 14
+      assert_equal t.ns_of_day, E.parse_time(t.time(18))
+    end
+  end
+
+  def test_spec_version
+    assert_equal "1.0-draft2", Vectors.fetch("spec_version")
+  end
 end
