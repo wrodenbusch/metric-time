@@ -1,5 +1,4 @@
-;; #emt "2026@346.534" reads as a com.earthmetrictime.EmtInstant, once earthmetrictime.core is loaded.
-;; The qualified tag #emt/instant is the same thing, for code bases that keep to the convention
-;; that unqualified tags belong to Clojure itself.
-{emt         earthmetrictime.core/read-emt
- emt/instant earthmetrictime.core/read-emt}
+;; #emt/instant "2026@346.534" reads as a com.earthmetrictime.EmtInstant, once earthmetrictime.core
+;; is loaded. Only the namespace-qualified tag is registered: unqualified tags are reserved for
+;; Clojure itself. For a REPL-only short form see the README ("The #emt/instant tag").
+{emt/instant earthmetrictime.core/read-emt}

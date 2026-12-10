@@ -12,14 +12,41 @@
   of-epoch-millis or of-unix-nanos.
 
   The year number is the ISO 8601 week-numbering year, so the key is :week-year and there is
-  deliberately no :year. Days, weeks, weekdays and quarters count from 0; weekday 0 is Monday."
-  (:import (com.earthmetrictime EmtDuration EmtDuration$Unit EmtInstant EmtTime YearOverflow)
+  deliberately no :year. The day number counts from 0 (it measures days elapsed), and so do the
+  arithmetic fields :week, :weekday (0 = Monday) and :quarter. For display, weeks, weekdays and
+  quarters are labels counted from 1: see `labels` and `words` (\"Thursday · week 50 · Q4\").
+
+  Integer arguments must be integers: a double, ratio or decimal is refused with an
+  IllegalArgumentException, never truncated."
+  (:import (com.earthmetrictime EmtCalendar EmtDuration EmtDuration$Unit EmtInstant EmtTime EmtWords
+                                EmtWords$Style YearOverflow)
            (java.io Writer)
            (java.math BigInteger)
-           (java.time Instant OffsetDateTime ZonedDateTime)
-           (java.util Date)))
+           (java.time DayOfWeek Instant OffsetDateTime ZonedDateTime)
+           (java.util Date OptionalInt)))
 
 (set! *warn-on-reflection* true)
+
+;; ---------------------------------------------------------------------------
+;; argument checking: integers only, never a silently truncated double
+;; ---------------------------------------------------------------------------
+
+(defn- ->long
+  "x as a long if it is an integer (long, int, short, byte, BigInt or BigInteger within range);
+  otherwise IllegalArgumentException naming the argument."
+  ^long [what x]
+  (if (or (int? x) (instance? clojure.lang.BigInt x) (instance? BigInteger x))
+    (long x) ; throws IllegalArgumentException when a big integer is out of range
+    (throw (IllegalArgumentException.
+            (str what " must be an integer, not " (if (nil? x) "nil" (str (class x) " " (pr-str x))))))))
+
+(defn- ->int
+  "As ->long, also checked to fit an int."
+  ^long [what x]
+  (let [n (->long what x)]
+    (if (<= Integer/MIN_VALUE n Integer/MAX_VALUE)
+      n
+      (throw (IllegalArgumentException. (str what " out of range: " n))))))
 
 ;; ---------------------------------------------------------------------------
 ;; conversion
@@ -51,12 +78,17 @@
   the day. Throws java.time.DateTimeException if that day does not exist."
   (^EmtInstant [week-year day] (emt week-year day 0))
   (^EmtInstant [week-year day ns-of-day]
-   (EmtInstant/of (int week-year) (int day) (long ns-of-day))))
+   (EmtInstant/of (int (->int "week-year" week-year)) (int (->int "day" day)) (->long "ns-of-day" ns-of-day))))
+
+(defn of-mjd-day
+  "The start (00:00 UTC) of a Modified Julian Day number."
+  ^EmtInstant [mjd-day]
+  (EmtInstant/ofMjdDay (->long "mjd-day" mjd-day)))
 
 (defn of-epoch-millis
   "Milliseconds since 1970-01-01T00:00:00Z."
   ^EmtInstant [ms]
-  (EmtInstant/ofEpochMilli (long ms)))
+  (EmtInstant/ofEpochMilli (->long "epoch milliseconds" ms)))
 
 (defn of-unix-nanos
   "Nanoseconds since 1970-01-01T00:00:00Z: a long, a BigInt or a BigInteger (never a double)."
@@ -106,13 +138,38 @@
 (defn mjd-day    [x] (.getMjdDay (to-emt x)))
 
 ;; ---------------------------------------------------------------------------
+;; display labels (SPEC 3a: weeks, weekdays and quarters are labelled from 1)
+;; ---------------------------------------------------------------------------
+
+(defn- opt-int [^OptionalInt o] (when (.isPresent o) (.getAsInt o)))
+
+(defn iso-week        "ISO 8601 week number, 1-53."                  [x] (.getIsoWeek (to-emt x)))
+(defn iso-weekday     "1 = Monday ... 7 = Sunday."                   [x] (.getIsoWeekday (to-emt x)))
+(defn weekday-name    "\"Monday\" ... \"Sunday\"."                     [x] (.getWeekdayName (to-emt x)))
+(defn quarter-number  "1-4, or nil in the leap week."                [x] (opt-int (.getQuarterNumber (to-emt x))))
+(defn week-of-quarter "1-13, or nil in the leap week."               [x] (opt-int (.getWeekOfQuarter (to-emt x))))
+
+(defn labels
+  "The 1-based display labels of the instant's day:
+  {:iso-week 50 :iso-weekday 4 :quarter-number 4 :week-of-quarter 11 :weekday-name \"Thursday\" :leap-week? false}.
+  :quarter-number and :week-of-quarter are nil in the leap week."
+  [x]
+  (let [e (to-emt x)]
+    {:iso-week        (.getIsoWeek e)
+     :iso-weekday     (.getIsoWeekday e)
+     :quarter-number  (opt-int (.getQuarterNumber e))
+     :week-of-quarter (opt-int (.getWeekOfQuarter e))
+     :weekday-name    (.getWeekdayName e)
+     :leap-week?      (.isLeapWeek e)}))
+
+;; ---------------------------------------------------------------------------
 ;; written forms (fractions are truncated, never rounded)
 ;; ---------------------------------------------------------------------------
 
 (defn stamp
   "\"2026@346.53412\". digits 0-18, default 5; 14 or more carry the nanosecond exactly."
   (^String [x] (stamp x 5))
-  (^String [x digits] (.formatStamp (to-emt x) (int digits))))
+  (^String [x digits] (.formatStamp (to-emt x) (int (->int "digits" digits)))))
 
 (defn date
   "\"2026@346\""
@@ -122,39 +179,104 @@
 (defn time-alone
   "\"534emt\", \"534.12emt\". digits at least 3, default 3."
   (^String [x] (time-alone x 3))
-  (^String [x digits] (.formatTime (to-emt x) (int digits))))
+  (^String [x digits] (.formatTime (to-emt x) (int (->int "digits" digits)))))
 
 (defn mjd
   "\"mjd61384.53412\": the true Modified Julian Date. digits default 5."
   (^String [x] (mjd x 5))
-  (^String [x digits] (.formatMjd (to-emt x) (int digits))))
+  (^String [x digits] (.formatMjd (to-emt x) (int (->int "digits" digits)))))
 
 (defn restricted
   "\"2026emt346.534\": the only fallback where @ is not allowed."
   (^String [x] (restricted x 5))
-  (^String [x digits] (.formatRestricted (to-emt x) (int digits))))
+  (^String [x digits] (.formatRestricted (to-emt x) (int (->int "digits" digits)))))
 
 (defn url-form
   "\"2026%40346.534\": inside a URL path or query."
   (^String [x] (url-form x 5))
-  (^String [x digits] (.formatUrl (to-emt x) (int digits))))
+  (^String [x digits] (.formatUrl (to-emt x) (int (->int "digits" digits)))))
 
 (defn short-form
   "\"@346.534\": display only; never stored, exchanged or parsed."
   (^String [x] (short-form x 3))
-  (^String [x digits] (.formatShort (to-emt x) (int digits))))
+  (^String [x digits] (.formatShort (to-emt x) (int (->int "digits" digits)))))
 
 (defn clock
   "\".534\": clock faces only."
   (^String [x] (clock x 3))
-  (^String [x digits] (.formatClock (to-emt x) (int digits))))
+  (^String [x digits] (.formatClock (to-emt x) (int (->int "digits" digits)))))
 
 (defn spoken
   "\"five thirty-four E M T\". Takes an instant, or millidays 0-999 as an integer."
   ^String [x]
-  (if (int? x)
-    (EmtTime/spoken (int x))
-    (.toSpoken (to-emt x))))
+  (cond
+    (satisfies? ToEmt x) (.toSpoken (to-emt x))
+    (number? x)          (EmtTime/spoken (int (->int "millidays" x)))
+    :else (throw (IllegalArgumentException.
+                  (str "spoken takes an instant or millidays 0-999, not " (if (nil? x) "nil" (class x)))))))
+
+;; ---------------------------------------------------------------------------
+;; dates in words (SPEC 3a, English)
+;; ---------------------------------------------------------------------------
+
+(def ^:private word-styles
+  {:day EmtWords$Style/DAY, :quarter EmtWords$Style/QUARTER, :season EmtWords$Style/SEASON,
+   :year EmtWords$Style/YEAR, :week EmtWords$Style/WEEK, :display EmtWords$Style/DISPLAY})
+
+(defn words
+  "The instant's day written out in English. style is one of
+    :quarter (default) \"the 11th Thursday of Q4 2026\"   (leap week: \"leap Thursday 2026\")
+    :season            \"the 11th Thursday of Fall 2026\"
+    :year              \"the 50th Thursday of 2026\"
+    :week              \"Thursday of week 50, 2026\"
+    :day               \"2026 day 346\"
+    :display           \"Thursday · week 50 · Q4\"        (leap week: \"Thursday · leap week\")"
+  (^String [x] (words x :quarter))
+  (^String [x style]
+   (let [s (or (word-styles style)
+               (throw (IllegalArgumentException.
+                       (str "style must be one of " (sort (keys word-styles)) ", not " (pr-str style)))))]
+     (.toWords (to-emt x) ^EmtWords$Style s))))
+
+(defn parse-words
+  "Strictly reads any `words` style except :display (exact casing and spacing, the right ordinal
+  suffix; \"Autumn\" as well as \"Fall\") -> EmtInstant at 00:00 UTC of that day.
+  Throws java.time.format.DateTimeParseException on anything else."
+  ^EmtInstant [^CharSequence s]
+  (EmtInstant/parseWords s))
+
+(defn try-parse-words
+  "As parse-words, returning nil instead of throwing (also for a non-string)."
+  [s]
+  (when (instance? CharSequence s)
+    (try (EmtInstant/parseWords ^CharSequence s)
+         (catch java.time.DateTimeException _ nil))))
+
+;; ---------------------------------------------------------------------------
+;; recurrences
+;; ---------------------------------------------------------------------------
+
+(defn- ->iso-weekday ^long [x]
+  (if (instance? DayOfWeek x) (.getValue ^DayOfWeek x) (->int "iso-weekday" x)))
+
+(defn nth-weekday-of-quarter
+  "Day number (from 0) of the nth given weekday of a quarter. quarter-number 1-4; n 1-13, or -1..-13
+  from the end; iso-weekday 1 = Monday ... 7 = Sunday, or a java.time.DayOfWeek.
+  \"Every third Monday of the quarter\" is days 14, 105, 196 and 287 of every week-year."
+  [week-year quarter-number n iso-weekday]
+  (EmtCalendar/nthWeekdayOfQuarter (->long "week-year" week-year) (int (->int "quarter-number" quarter-number))
+                                   (int (->int "n" n)) (int (->iso-weekday iso-weekday))))
+
+(defn nth-weekday-of-year
+  "Day number (from 0) of the nth given weekday of a week-year: n is the ISO week (1-52, or 53 in a
+  long year), or negative counting from the end."
+  [week-year n iso-weekday]
+  (EmtCalendar/nthWeekdayOfYear (->long "week-year" week-year) (int (->int "n" n)) (int (->iso-weekday iso-weekday))))
+
+(defn next-quarterly
+  "The start (00:00 UTC) of the next nth-weekday-of-the-quarter strictly after the instant x."
+  ^EmtInstant [x n iso-weekday]
+  (.nextQuarterly (to-emt x) (int (->int "n" n)) (int (->iso-weekday iso-weekday))))
 
 ;; ---------------------------------------------------------------------------
 ;; parsing (strict)
@@ -168,10 +290,11 @@
   (EmtInstant/parse s))
 
 (defn try-parse
-  "As parse, returning nil instead of throwing."
+  "As parse, returning nil instead of throwing: for any CharSequence that is not a valid stamp
+  (java.time.DateTimeException is caught), and for anything that is not a CharSequence."
   [s]
-  (when (string? s)
-    (try (EmtInstant/parse ^String s)
+  (when (instance? CharSequence s)
+    (try (EmtInstant/parse ^CharSequence s)
          (catch java.time.DateTimeException _ nil))))
 
 (defn parse-url
@@ -185,27 +308,37 @@
   (.getNsOfDay (EmtTime/parse s)))
 
 (defn read-emt
-  "Data reader for #emt \"2026@346.534\"."
+  "Data reader for #emt/instant \"2026@346.534\"."
   ^EmtInstant [s]
-  (parse s))
+  (if (string? s)
+    (parse s)
+    (throw (ex-info (str "#emt/instant takes a string such as \"2026@346.534\", not " (pr-str s))
+                    {:tag 'emt/instant :value s}))))
+
+(def data-readers
+  "The reader map for clojure.edn and clojure.core/read:
+  (clojure.edn/read-string {:readers emt/data-readers} s)."
+  {'emt/instant read-emt})
 
 ;; ---------------------------------------------------------------------------
 ;; arithmetic and comparison
 ;; ---------------------------------------------------------------------------
 
-(defn plus-days  ^EmtInstant [x n] (.plusDays (to-emt x) (long n)))
-(defn plus-weeks ^EmtInstant [x n] (.plusWeeks (to-emt x) (long n)))
-(defn plus-nanos ^EmtInstant [x n] (.plusNanos (to-emt x) (long n)))
+(defn plus-days  ^EmtInstant [x n] (.plusDays (to-emt x) (->long "days" n)))
+(defn plus-weeks ^EmtInstant [x n] (.plusWeeks (to-emt x) (->long "weeks" n)))
+(defn plus-nanos ^EmtInstant [x n] (.plusNanos (to-emt x) (->long "nanoseconds" n)))
 
 (defn plus-years
   "The same day number n week-years on. A leap-week day (364-370) landing in a short year
   clamps to day 363, or throws when called with :error."
   (^EmtInstant [x n] (plus-years x n :clamp))
   (^EmtInstant [x n overflow]
-   (.plusYears (to-emt x) (long n)
+   (.plusYears (to-emt x) (->long "years" n)
                (case overflow
                  :clamp YearOverflow/CLAMP
-                 :error YearOverflow/ERROR))))
+                 :error YearOverflow/ERROR
+                 (throw (IllegalArgumentException.
+                         (str "overflow must be :clamp or :error, not " (pr-str overflow))))))))
 
 (defn before? [a b] (.isBefore (to-emt a) (to-emt b)))
 (defn after?  [a b] (.isAfter (to-emt a) (to-emt b)))
@@ -238,10 +371,11 @@
   (^String [nanos unit] (format-duration nanos unit 3))
   (^String [nanos unit digits]
    (let [u (or (units unit) (throw (IllegalArgumentException. (str "unit must be :d, :md or :ud, not " unit))))]
-     (EmtDuration/formatNanos (big-integer nanos) ^EmtDuration$Unit u (int digits)))))
+     (EmtDuration/formatNanos (big-integer nanos) ^EmtDuration$Unit u (int (->int "digits" digits))))))
 
 (defn parse-duration
-  "\"0.0625d\", \"62.5md\", \"10ud\", \"-1.5d\" -> signed nanoseconds as a BigInt. Strict."
+  "\"0.0625d\", \"62.5md\", \"10ud\", \"-1.5d\" -> signed nanoseconds as a BigInt. Strict; at most
+  30 integer digits."
   [^CharSequence s]
   (bigint (EmtDuration/parseNanos s)))
 
@@ -249,9 +383,10 @@
 ;; printing and reading
 ;; ---------------------------------------------------------------------------
 
-;; Printed with 18 digits so that reading it back gives exactly the same instant.
+;; Printed with 18 digits so that reading it back gives exactly the same instant. The tag is
+;; namespace-qualified: unqualified tags are reserved for Clojure and edn.
 (defmethod print-method EmtInstant [^EmtInstant e ^Writer w]
-  (.write w "#emt \"")
+  (.write w "#emt/instant \"")
   (.write w (.formatStamp e 18))
   (.write w "\""))
 
