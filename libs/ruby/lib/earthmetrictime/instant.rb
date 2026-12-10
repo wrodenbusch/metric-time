@@ -125,12 +125,36 @@ module EarthMetricTime
       @unix_day + MJD_UNIX_EPOCH
     end
 
+    # ---- 1-based display labels (SPEC section 3a); week, weekday and quarter above stay 0-based ----
+
+    # 1-53, the ISO 8601 week number.
     def iso_week
       week + 1
     end
 
+    # 1 = Monday ... 7 = Sunday.
     def iso_weekday
       @weekday + 1
+    end
+
+    # 1-4, or nil in the leap week.
+    def quarter_number
+      leap_week? ? nil : quarter + 1
+    end
+
+    # 1-13, or nil in the leap week.
+    def week_of_quarter
+      leap_week? ? nil : (@day % 91) / 7 + 1
+    end
+
+    # "Monday" ... "Sunday".
+    def weekday_name
+      Words::WEEKDAYS[@weekday]
+    end
+
+    # { iso_week:, iso_weekday:, quarter_number:, week_of_quarter:, weekday_name:, leap_week: }
+    def labels
+      Words.labels(@week_year, @day)
     end
 
     def year_length
@@ -154,7 +178,8 @@ module EarthMetricTime
       {
         week_year: @week_year, day: @day, ns_of_day: @ns_of_day, weekday: @weekday,
         week: week, quarter: quarter, leap_week: leap_week?, long_year: long_year?,
-        mjd_day: mjd_day
+        mjd_day: mjd_day, iso_week: iso_week, iso_weekday: iso_weekday,
+        quarter_number: quarter_number, week_of_quarter: week_of_quarter, weekday_name: weekday_name
       }
     end
 
@@ -207,6 +232,17 @@ module EarthMetricTime
     # "mjd61384.53412": the true Modified Julian Date, truncated toward minus infinity.
     def mjd(precision = 5)
       Format.mjd(@unix_ns, precision)
+    end
+
+    # The date in English words (SPEC section 3a), for this instant's day:
+    #   words           # => "the 11th Thursday of Q4 2026"
+    #   words(:season)  # => "the 11th Thursday of Fall 2026"
+    #   words(:year)    # => "the 50th Thursday of 2026"
+    #   words(:week)    # => "Thursday of week 50, 2026"
+    #   words(:day)     # => "2026 day 346"
+    #   words(:display) # => "Thursday · week 50 · Q4"
+    def words(style = :quarter)
+      Words.words(@week_year, @day, style)
     end
 
     def to_s

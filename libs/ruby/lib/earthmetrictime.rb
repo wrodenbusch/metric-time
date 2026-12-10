@@ -5,6 +5,7 @@ require_relative "earthmetrictime/calendar"
 require_relative "earthmetrictime/format"
 require_relative "earthmetrictime/duration"
 require_relative "earthmetrictime/instant"
+require_relative "earthmetrictime/words"
 
 # Earth Metric Time: one decimal clock and calendar for the whole Earth.
 #
@@ -75,6 +76,49 @@ module EarthMetricTime
     raise RangeError, "time of day out of range" unless ns_of_day >= 0 && ns_of_day < NS_PER_DAY
 
     Format.time(ns_of_day, precision)
+  end
+
+  # ---- dates in words and recurrences (SPEC section 3a) ----
+
+  # English written-out form of a day: words(2026, 346) -> "the 11th Thursday of Q4 2026".
+  # style: :quarter (default), :season, :year, :week, :day, :display. See Instant#words.
+  def words(week_year, day, style = :quarter)
+    Words.words(week_year, day, style)
+  end
+
+  # 1-based display labels of a day: { iso_week:, iso_weekday:, quarter_number:,
+  # week_of_quarter:, weekday_name:, leap_week: } (quarter fields nil in the leap week).
+  def labels(week_year, day)
+    Words.labels(week_year, day)
+  end
+
+  # 11 -> "11th".
+  def ordinal(n)
+    Words.ordinal(n)
+  end
+
+  # Strict reading of exactly the forms #words writes -> the Instant at 00:00 UTC of that day.
+  # Raises ParseError otherwise. Words.parse(s) gives [week_year, day] instead.
+  def parse_words(string)
+    Instant.from_fields(*Words.parse(string))
+  end
+
+  # Day number of the nth (1..13, or -1..-13 from the end) weekday (1 = Monday) of quarter 1..4.
+  # nth_weekday_of_quarter(2026, 4, 11, 4) -> 346.
+  def nth_weekday_of_quarter(week_year, quarter_number, n, iso_weekday)
+    Words.nth_weekday_of_quarter(week_year, quarter_number, n, iso_weekday)
+  end
+
+  # Day number of the nth (1..52/53, or negative from the end) weekday of a week-year.
+  def nth_weekday_of_year(week_year, n, iso_weekday)
+    Words.nth_weekday_of_year(week_year, n, iso_weekday)
+  end
+
+  # The Instant (00:00 UTC) of the next nth-weekday-of-the-quarter strictly after an Instant
+  # (or anything EarthMetricTime.at accepts): next_quarterly(now, 3, 1) is the next
+  # "third Monday of the quarter".
+  def next_quarterly(after, n, iso_weekday)
+    Instant.new(Words.next_quarterly(at(after).unix_ns, n, iso_weekday))
   end
 
   def year_start(week_year)

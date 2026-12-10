@@ -260,6 +260,74 @@ class VectorsTest < Minitest::Test
   end
 
   def test_spec_version
-    assert_equal "1.0-draft5", Vectors.fetch("spec_version")
+    assert_equal "1.0-draft6", Vectors.fetch("spec_version")
+    assert_equal Vectors.fetch("spec_version"), E::SPEC_VERSION
+  end
+
+  # ---- SPEC draft 6, section 3a: labels, dates in words, recurrences ----
+
+  WORD_STYLES = %w[day quarter season year week display].freeze
+
+  def test_words_section
+    rows = Vectors["words"]
+    assert_equal 377, rows.size
+    rows.each do |r|
+      y = r["week_year"]
+      d = (r["iso_week"] - 1) * 7 + r["iso_weekday"] - 1
+      labels = E.labels(y, d).transform_keys(&:to_s)
+      written = WORD_STYLES.to_h { |st| [st, E.words(y, d, st.to_sym)] }
+      assert_equal r, { "week_year" => y }.merge(labels).merge(written)
+      # the same through an Instant anywhere inside that day
+      t = E::Instant.from_fields(y, d, D - 1)
+      assert_equal labels, t.labels.transform_keys(&:to_s)
+      keys = %w[iso_week iso_weekday quarter_number week_of_quarter weekday_name]
+      assert_equal r.slice(*keys), keys.to_h { |k| [k, t.public_send(k)] }
+      assert_equal r["leap_week"], t.leap_week?
+      WORD_STYLES.each { |st| assert_equal r[st], t.words(st.to_sym), st }
+      assert_equal r["quarter"], t.words
+      # every form except the display line reads back to the same day
+      (WORD_STYLES - ["display"]).each do |st|
+        assert_equal [y, d], E::Words.parse(r[st]), r[st]
+        assert_equal E::Instant.from_fields(y, d), E.parse_words(r[st])
+      end
+      assert_equal [y, d], E::Words.parse(r["season"].sub(/ Fall /, " Autumn ")) if r["season"].include?(" Fall ")
+      assert_raises(E::ParseError) { E.parse_words(r["display"]) }
+    end
+  end
+
+  def test_words_bad_section
+    rows = Vectors["words_bad"]
+    assert_equal 17, rows.size
+    rows.each do |s|
+      assert_raises(E::ParseError, s) { E.parse_words(s) }
+      assert_raises(E::ParseError, s) { E::Words.parse(s) }
+    end
+  end
+
+  def test_recur_quarter_section
+    rows = Vectors["recur_quarter"]
+    assert_equal 60, rows.size
+    rows.each do |r|
+      assert_equal r["day"], E.nth_weekday_of_quarter(r["week_year"], r["quarter_number"], r["n"], r["iso_weekday"]), r.inspect
+    end
+  end
+
+  def test_recur_year_section
+    rows = Vectors["recur_year"]
+    assert_equal 25, rows.size
+    rows.each do |r|
+      assert_equal r["day"], E.nth_weekday_of_year(r["week_year"], r["n"], r["iso_weekday"]), r.inspect
+    end
+  end
+
+  def test_next_quarterly_section
+    rows = Vectors["next_quarterly"]
+    assert_equal 60, rows.size
+    rows.each do |r|
+      after = Integer(r["after_unix_ns"], 10)
+      want = Integer(r["next_unix_ns"], 10)
+      assert_equal want, E::Words.next_quarterly(after, r["n"], r["iso_weekday"]), r.inspect
+      assert_equal E::Instant.from_unix_ns(want), E.next_quarterly(E::Instant.from_unix_ns(after), r["n"], r["iso_weekday"])
+    end
   end
 end
