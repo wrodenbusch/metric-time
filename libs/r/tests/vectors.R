@@ -1,0 +1,218 @@
+# Loads the shared test suite vectors/vectors.json and checks every section, using the
+# package's vectorised functions on whole columns at a time.
+#
+# The file is found through the EMT_VECTORS environment variable, or by walking up from
+# the working directory (R CMD check runs tests from a copy of the package, so set
+# EMT_VECTORS there). Without the file the tests FAIL; they never skip silently.
+library(earthmetrictime)
+
+find_vectors <- function() {
+  path <- Sys.getenv("EMT_VECTORS", "")
+  if (nzchar(path)) return(path)
+  dir <- getwd()
+  for (k in 1:8) {
+    candidate <- file.path(dir, "vectors", "vectors.json")
+    if (file.exists(candidate)) return(candidate)
+    dir <- dirname(dir)
+  }
+  stop("vectors/vectors.json not found; set EMT_VECTORS to its path")
+}
+if (!requireNamespace("jsonlite", quietly = TRUE)) stop("the tests need the jsonlite package")
+v <- jsonlite::fromJSON(find_vectors(), simplifyDataFrame = TRUE)
+
+checks <- 0
+same <- function(got, want, what) {
+  checks <<- checks + length(want)
+  bad <- which(is.na(got) | is.na(want) | got != want)
+  if (length(got) != length(want) || length(bad)) {
+    stop(sprintf(
+      "%s: %d of %d differ; first at %d: got %s, want %s", what, length(bad), length(want), bad[1],
+      format(got[bad[1]]), format(want[bad[1]])
+    ), call. = FALSE)
+  }
+}
+fails <- function(expr) inherits(try(expr, silent = TRUE), "try-error")
+count <- function(x, n, what) if (NROW(x) != n) stop(what, ": expected ", n, " cases, file has ", NROW(x))
+NS <- 86400000000000
+
+# ---------- instants ----------
+i <- v$instants
+count(i, 6576, "instants")
+x <- emt_from_unix_ns(i$unix_ns)
+same(emt_unix_ns(x), i$unix_ns, "unix_ns round trip")
+same(emt_week_year(x), i$week_year, "week_year")
+same(emt_day(x), i$day, "day")
+same(sprintf("%.0f", emt_ns_of_day(x)), i$ns_of_day, "ns_of_day")
+same(emt_weekday(x), i$weekday, "weekday")
+same(emt_week(x), i$week, "week")
+same(emt_quarter(x), i$quarter, "quarter")
+same(emt_leap_week(x), i$leap_week, "leap_week")
+same(emt_long_year(x), i$long_year, "long_year")
+same(emt_mjd_day(x), i$mjd_day, "mjd_day")
+f <- emt_fields(x)
+same(f$week_year, i$week_year, "fields$week_year")
+same(f$day, i$day, "fields$day")
+same(f$mjd_day, i$mjd_day, "fields$mjd_day")
+same(emt_date(x), i$date, "date")
+same(emt_stamp(x, 0), i$date, "stamp0")
+same(emt_stamp(x, 3), i$stamp3, "stamp3")
+same(emt_stamp(x), i$stamp5, "stamp5")
+same(as.character(x), i$stamp5, "as.character")
+same(format(x), i$stamp5, "format")
+same(emt_stamp(x, 9), i$stamp9, "stamp9")
+same(emt_restricted(x, 3), i$restricted3, "restricted3")
+same(emt_url(x, 3), i$url3, "url3")
+same(emt_short(x), i$short3, "short3")
+same(emt_time(x), i$time3, "time3")
+same(emt_time(x, 5), i$time5, "time5")
+same(emt_clock(x), i$clock3, "clock3")
+same(emt_clock(x, 5), i$clock5, "clock5")
+same(emt_mjd(x, 0), i$mjd0, "mjd0")
+same(emt_mjd(x, 3), i$mjd3, "mjd3")
+same(emt_mjd(x), i$mjd5, "mjd5")
+same(format(x, form = "mjd", precision = 3), i$mjd3, "format(form = 'mjd')")
+
+# Every parseable form names an interval that contains the instant.
+inside <- function(text, width, what) {
+  p <- emt_parse(text)
+  diff <- as.numeric(emt_diff_ns(x, p)) # small, so exact as a double
+  same(diff >= 0 & diff < width, rep(TRUE, length(text)), paste("interval of", what))
+}
+inside(i$date, NS, "date")
+inside(i$stamp3, NS / 1e3, "stamp3")
+inside(i$stamp5, NS / 1e5, "stamp5")
+inside(i$stamp9, NS / 1e9, "stamp9")
+inside(i$restricted3, NS / 1e3, "restricted3")
+inside(i$mjd0, NS, "mjd0")
+inside(i$mjd3, NS / 1e3, "mjd3")
+inside(i$mjd5, NS / 1e5, "mjd5")
+same(is.na(emt_parse(i$url3, strict = FALSE)), rep(TRUE, nrow(i)), "url form rejected by emt_parse")
+same(emt_parse_url(i$url3) == emt_parse(i$stamp3), rep(TRUE, nrow(i)), "emt_parse_url")
+same(emt_parse_time(i$time5) <= emt_ns_of_day(x), rep(TRUE, nrow(i)), "emt_parse_time")
+same(emt_is_stamp(i$stamp5), rep(TRUE, nrow(i)), "emt_is_stamp(stamp)")
+same(emt_is_stamp(c(i$restricted3, i$short3, i$mjd3)), rep(FALSE, 3 * nrow(i)), "emt_is_stamp(other forms)")
+
+# Adapters. R's own calendar is an independent check: %G is the ISO week-year, %V the
+# ISO week and %u the ISO weekday. (Rows where the platform's strftime cannot format
+# the year are counted, not hidden.)
+ct <- as.POSIXct(x)
+same(inherits(ct, "POSIXct") && attr(ct, "tzone") == "UTC", TRUE, "as.POSIXct class")
+back <- as_emt(ct)
+same(emt_unix_day(back) == emt_unix_day(x) | abs(as.numeric(emt_diff_ns(back, x))) < 1e6, rep(TRUE, nrow(i)), "POSIXct round trip (within 1 ms far from 1970)")
+near <- abs(emt_unix_day(x)) < 40000 # within about a century of 1970 a double holds microseconds
+same(abs(as.numeric(emt_diff_ns(back[near], x[near]))) <= 1000, rep(TRUE, sum(near)), "POSIXct round trip to the microsecond")
+d <- as.Date(x)
+same(as.numeric(d), emt_unix_day(x), "as.Date")
+same(as_emt(d) == emt_from_unix_day(emt_unix_day(x)), rep(TRUE, nrow(i)), "Date round trip")
+iso <- suppressWarnings(format(d, "%G %V %u"))
+usable <- !is.na(iso) & i$week_year >= 1 & i$week_year <= 9999
+got_iso <- do.call(rbind, lapply(strsplit(iso[usable], " ", fixed = TRUE), as.numeric)) # %G is not zero-padded
+same(got_iso[, 1], i$week_year[usable], "ISO week-year from format.Date")
+same(got_iso[, 2], i$week[usable] + 1, "ISO week from format.Date")
+same(got_iso[, 3], i$weekday[usable] + 1, "ISO weekday from format.Date")
+cat(sprintf(
+  "instants: %d of %d rows pass field-for-field, 0 skipped; %d also agree with R's own %%G %%V %%u (the rest have years outside 0001-9999); %d near 1970 round-trip POSIXct to the microsecond\n",
+  nrow(i), nrow(i), sum(usable), sum(near)
+))
+
+# ---------- parsing ----------
+count(v$parse_ok, 29, "parse_ok")
+same(emt_unix_ns(emt_parse(v$parse_ok$input)), v$parse_ok$unix_ns, "parse_ok")
+same(emt_unix_ns(as_emt(v$parse_ok$input)), v$parse_ok$unix_ns, "as_emt(character)")
+count(v$parse_bad, 41, "parse_bad")
+same(is.na(emt_parse(v$parse_bad, strict = FALSE)), rep(TRUE, 41), "parse_bad gives NA")
+for (s in v$parse_bad) if (!fails(emt_parse(s))) stop("parse_bad accepted: ", encodeString(s, quote = "\""))
+checks <- checks + 41
+count(v$parse_url_ok, 3, "parse_url_ok")
+same(emt_unix_ns(emt_parse_url(v$parse_url_ok$input)), v$parse_url_ok$unix_ns, "parse_url_ok")
+count(v$time_ok, 9, "time_ok")
+same(sprintf("%.0f", emt_parse_time(v$time_ok$input)), v$time_ok$ns_of_day, "time_ok")
+count(v$time_bad, 17, "time_bad")
+same(is.na(emt_parse_time(v$time_bad, strict = FALSE)), rep(TRUE, 17), "time_bad gives NA")
+for (s in v$time_bad) if (!fails(emt_parse_time(s))) stop("time_bad accepted: ", encodeString(s, quote = "\""))
+checks <- checks + 17
+
+# ---------- years ----------
+y <- v$years
+count(y, 863, "years")
+same(emt_year_start(y$week_year), y$start_unix_day, "year_start")
+same(emt_year_length(y$week_year), y$length, "year_length")
+same(emt_is_long_year(y$week_year), y$length == 371, "is_long_year")
+first <- emt_from_fields(y$week_year, 0)
+same(emt_unix_day(first), y$start_unix_day, "day 0")
+same(emt_weekday(first), rep(0, 863), "day 0 is a Monday")
+last <- emt_from_fields(y$week_year, y$length - 1, NS - 1)
+same(emt_week_year(last), y$week_year, "last day week_year")
+same(emt_day(last), y$length - 1, "last day")
+if (!fails(emt_from_fields(2025, 364))) stop("2025@364 accepted")
+p <- v$plus_years
+count(p, 9, "plus_years")
+r <- emt_plus_years_fields(p$week_year, p$day, p$years)
+same(r$week_year, p$result_week_year, "plus_years week_year")
+same(r$day, p$result_day, "plus_years day")
+same(r$clamped, p$clamped, "plus_years clamped")
+for (k in seq_len(nrow(p))) {
+  strict <- fails(emt_plus_years_fields(p$week_year[k], p$day[k], p$years[k], overflow = "error"))
+  if (strict != p$clamped[k]) stop("plus_years overflow = 'error' wrong for row ", k)
+  to <- emt_plus_years(emt_from_fields(p$week_year[k], p$day[k], 46137600000000), p$years[k])
+  same(c(emt_week_year(to), emt_day(to), emt_ns_of_day(to)), c(p$result_week_year[k], p$result_day[k], 46137600000000), "emt_plus_years")
+}
+
+# ---------- durations ----------
+d <- v$durations
+count(d, 9, "durations")
+same(emt_format_duration(d$ns), d$d3, "d3")
+same(emt_format_duration(d$ns, "d", 6), d$d6, "d6")
+same(emt_format_duration(d$ns, "md", 1), d$md1, "md1")
+same(emt_format_duration(d$ns, "md", 0), d$md0, "md0")
+same(emt_format_duration(d$ns, "ud", 0), d$ud0, "ud0")
+same(emt_format_duration(as.numeric(d$ns), "md", 1), d$md1, "md1 from doubles")
+count(v$duration_ok, 17, "duration_ok")
+same(emt_parse_duration(v$duration_ok$input), v$duration_ok$ns, "duration_ok")
+count(v$duration_bad, 20, "duration_bad")
+same(is.na(emt_parse_duration(v$duration_bad, strict = FALSE)), rep(TRUE, 20), "duration_bad gives NA")
+for (s in v$duration_bad) if (!fails(emt_parse_duration(s))) stop("duration_bad accepted: ", encodeString(s, quote = "\""))
+checks <- checks + 20
+small <- nchar(v$duration_ok$ns) <= 15
+same(emt_parse_duration(v$duration_ok$input[small], as = "numeric"), as.numeric(v$duration_ok$ns[small]), "duration_ok as numeric")
+big <- suppressWarnings(emt_parse_duration("123456789.123456789d", as = "numeric"))
+same(is.na(big), TRUE, "a duration beyond 2^53 ns is NA as a double, not a rounded number")
+if (requireNamespace("bit64", quietly = TRUE)) {
+  ok64 <- nchar(v$duration_ok$ns) <= 18
+  same(as.character(emt_parse_duration(v$duration_ok$input[ok64], as = "integer64")), v$duration_ok$ns[ok64], "duration_ok as integer64")
+  mag <- sub("-", "", i$unix_ns)
+  in64 <- nchar(mag) < 19 | (nchar(mag) == 19 & mag <= "9223372036854775807")
+  x64 <- emt_from_unix_ns(bit64::as.integer64(i$unix_ns[in64]))
+  same(emt_unix_ns(x64), i$unix_ns[in64], "integer64 unix_ns")
+  cat(sprintf("bit64: %d instants and %d durations passed through integer64\n", sum(in64), sum(ok64)))
+} else {
+  cat("bit64 is not installed: the integer64 paths were NOT tested\n")
+}
+
+# ---------- roundtrip ----------
+rt <- v$roundtrip
+count(rt, 407, "roundtrip")
+x <- emt_from_unix_ns(rt$unix_ns)
+for (digits in c(12, 14, 18)) {
+  stamp <- rt[[paste0("stamp", digits)]]
+  mjd <- rt[[paste0("mjd", digits)]]
+  want <- rt[[paste0("parsed", digits)]]
+  same(emt_stamp(x, digits), stamp, paste0("stamp", digits))
+  same(emt_mjd(x, digits), mjd, paste0("mjd", digits))
+  same(emt_unix_ns(emt_parse(stamp)), want, paste0("parse(stamp", digits, ")"))
+  same(emt_unix_ns(emt_parse(mjd)), want, paste0("parse(mjd", digits, ")"))
+  same(emt_stamp(emt_parse(stamp), digits), stamp, "format(parse(s)) == s")
+  same(emt_mjd(emt_parse(mjd), digits), mjd, "format(parse(s)) == s for MJD")
+  if (digits >= 14) same(want, rt$unix_ns, paste(digits, "digits carry the instant exactly"))
+}
+same(emt_time(x, 18), rt$time18, "time18")
+same(emt_parse_time(rt$time18), emt_ns_of_day(x), "parse(time18)")
+
+# ---------- spoken ----------
+s <- v$spoken
+count(s, 1000, "spoken")
+same(emt_spoken(s$millidays), s$text, "spoken")
+same(emt_spoken(emt_from_unix_day(20000, s$millidays * 86400000000 + 86399999999)), s$text, "spoken(emt)")
+if (!fails(emt_spoken(1000)) || !fails(emt_spoken(-1))) stop("spoken out of range accepted")
+
+cat(checks, "vector checks passed\n")

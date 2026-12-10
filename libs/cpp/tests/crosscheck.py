@@ -153,7 +153,7 @@ def build(rng, n):
 
 
 def run(path, lines):
-    out = subprocess.run(shlex.split(path) + ["batch"], input="\n".join(lines) + "\n", capture_output=True, text=True, check=True)
+    out = subprocess.run(shlex.split(path) + ([] if path.endswith("-batch.sh") else ["batch"]), input="\n".join(lines) + "\n", capture_output=True, text=True, check=True)
     answers = out.stdout.split("\n")[:-1]
     if len(answers) != len(lines):
         raise SystemExit(f"{path}: {len(answers)} answers for {len(lines)} requests")
