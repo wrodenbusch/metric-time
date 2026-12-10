@@ -4,7 +4,7 @@
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 lib=$(cd "$here/../../../swift" && pwd)
-pkg=${TMPDIR:-/tmp}/emt-swift-batch
+pkg=${TMPDIR:-/tmp}/emt-swift-batch-native
 mkdir -p "$pkg/Sources/swift-batch"
 cat > "$pkg/Package.swift" <<PKG
 // swift-tools-version: 6.0

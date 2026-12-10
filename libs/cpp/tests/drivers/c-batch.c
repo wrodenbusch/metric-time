@@ -5,11 +5,15 @@
  * EMT_C_API=int64: the everyday int64_t-nanosecond functions; an instant that does not fit
  * int64, or a library EMT_ERANGE from an int64 function, is UNSUPPORTED (the type's limit).
  *
+ * native: unix_ns -> emt_to_timespec -> emt_from_timespec -> emt_format(STAMP, 18). The adapters take
+ * int64 nanoseconds, so an instant outside int64 cannot reach them and answers ERR.
+ *
  * The only arithmetic here turns the request's decimal unix_ns into the library's own
  * (unix_day, ns_of_day) pair and back, with __int128 (|unix_ns| < 1e26 in the protocol).
  */
 #define _POSIX_C_SOURCE 200809L
 #include "emt.h"
+#include "emt_adapters.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -172,6 +176,13 @@ static void answer(char **a, int n) {
             rc = emt_fields_to_unix_ns((int64_t)x, (int)y, (int64_t)z, &v);
             if (rc < 0) err(rc); else printf("%lld\n", (long long)v);
         }
+    } else if (!strcmp(op, "native") && n == 2) {
+        struct timespec ts;
+        int64_t back;
+        if (!parse_i128(a[1], &x) || !fits64(x)) { puts("ERR"); return; }
+        if ((rc = emt_to_timespec((int64_t)x, &ts)) < 0 || (rc = emt_from_timespec(&ts, &back)) < 0
+            || (rc = emt_format(buf, sizeof buf, EMT_FORM_STAMP, back, 18)) < 0) { puts("ERR"); return; }
+        puts(buf);
     } else {
         puts("ERR");
     }

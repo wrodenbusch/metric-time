@@ -1,6 +1,7 @@
 -- Batch-protocol answers for the PostgreSQL library (libs/sql/postgres/emt.sql).
 -- Loaded by postgres-batch.sh after the library. One call per request line; any error raised
 -- by the library becomes ERR, an integer that does not fit a parameter type becomes UNSUPPORTED.
+-- native: emt.to_timestamptz (floors to the microsecond) -> emt.unix_ns -> emt.stamp_ns(·, 18); NULL is ERR.
 CREATE OR REPLACE FUNCTION pg_temp.b(x boolean) RETURNS text LANGUAGE sql AS $$ SELECT CASE WHEN x THEN '1' ELSE '0' END $$;
 
 CREATE OR REPLACE FUNCTION pg_temp.answer(line text) RETURNS text LANGUAGE plpgsql AS $$
@@ -15,7 +16,7 @@ BEGIN
     -- casting the request's integers into the library's parameter types
     BEGIN
         IF op = 'format' AND n = 4 THEN p := a[3]::integer; ns := a[4]::numeric;
-        ELSIF op IN ('fields') AND n = 2 THEN ns := a[2]::numeric;
+        ELSIF op IN ('fields', 'native') AND n = 2 THEN ns := a[2]::numeric;
         ELSIF op = 'duration' AND n = 4 THEN p := a[3]::integer; ns := a[4]::numeric;
         ELSIF op = 'spoken' AND n = 2 THEN i := a[2]::integer;
         ELSIF op = 'plusyears' AND n = 4 THEN ns := a[2]::numeric; i := a[3]::integer;
@@ -56,6 +57,7 @@ BEGIN
             r := emt.plus_years_ns(ns, i, a[4] = 'error')::text;
         WHEN 'yearinfo' THEN r := emt.year_start(t)::text || ' ' || emt.year_length(t)::text;
         WHEN 'fromfields' THEN r := emt.make_ns(i, j, t)::text;
+        WHEN 'native' THEN r := coalesce(emt.stamp_ns(emt.unix_ns(emt.to_timestamptz(ns)), 18), 'ERR');
         END CASE;
         RETURN coalesce(r, 'NULL');
     EXCEPTION WHEN others THEN

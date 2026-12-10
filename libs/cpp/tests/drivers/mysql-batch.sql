@@ -1,6 +1,7 @@
 -- Batch-protocol answers for the MySQL / MariaDB library (libs/sql/mysql/emt.sql), loaded by
 -- mysql-batch.sh after the library. Any error the library raises becomes ERR; an integer that does
 -- not fit the library's parameter type becomes UNSUPPORTED.
+-- native: emt_to_utc (DATETIME(6), floored to the microsecond) -> emt_from_utc -> emt_stamp(·, 18); NULL is ERR.
 DELIMITER //
 DROP FUNCTION IF EXISTS cc_b //
 CREATE FUNCTION cc_b(x BOOLEAN) RETURNS VARCHAR(1) DETERMINISTIC NO SQL RETURN IF(x, '1', '0') //
@@ -29,7 +30,7 @@ BEGIN
         DECLARE EXIT HANDLER FOR 1264, 1690, 1292 RETURN 'UNSUPPORTED';   -- out of range for the type
         DECLARE EXIT HANDLER FOR SQLEXCEPTION, SQLWARNING RETURN 'ERR';
         IF op = 'format' AND n = 4 THEN SET p = a3; SET ns = a4;
-        ELSEIF op = 'fields' AND n = 2 THEN SET ns = a2;
+        ELSEIF op IN ('fields', 'native') AND n = 2 THEN SET ns = a2;
         ELSEIF op = 'duration' AND n = 4 THEN SET p = a3; SET ns = a4;
         ELSEIF op = 'spoken' AND n = 2 THEN SET i = a2;
         ELSEIF op = 'plusyears' AND n = 4 THEN SET ns = a2; SET i = a3;
@@ -73,6 +74,7 @@ BEGIN
             SET r = CAST(emt_plus_years(ns, i, a4 = 'error') AS CHAR);
         WHEN 'yearinfo' THEN SET r = CONCAT(emt_year_start(big), ' ', emt_year_length(big));
         WHEN 'fromfields' THEN SET r = CAST(emt_make(big, j, t) AS CHAR);
+        WHEN 'native' THEN SET r = IFNULL(emt_stamp(emt_from_utc(emt_to_utc(ns)), 18), 'ERR');
         END CASE;
     END;
     RETURN IFNULL(r, 'NULL');
