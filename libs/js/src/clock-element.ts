@@ -1,7 +1,8 @@
 /**
  * `<emt-clock>`: a ticking Earth Metric Time display. Framework-free custom element.
  *
- *     <script type="module" src="earthmetrictime/clock-element"></script>
+ *     import "earthmetrictime/clock-element";             // with a bundler, or
+ *     <script src="emt.min.js"></script>                   // the single-file build defines it too
  *     <emt-clock></emt-clock>                              2026@346.534
  *     <emt-clock form="time" precision="5"></emt-clock>    534.12emt
  *     <emt-clock form="clock"></emt-clock>                 .534
