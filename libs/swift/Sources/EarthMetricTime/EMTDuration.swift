@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // Durations in decimal days.
 
 /// A signed length of time, exact to the nanosecond.

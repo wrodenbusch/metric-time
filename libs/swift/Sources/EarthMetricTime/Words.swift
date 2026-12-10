@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // Weeks, quarters and dates in words (SPEC §3a, draft 6). A port of `labels`, `ordinal`,
 // `words`, `parse_words`, `nth_weekday_of_quarter`, `nth_weekday_of_year` and
 // `next_quarterly` in `reference/emt_ref.py`.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // Adapters to the standard library's `Duration` and `Clock` (and so to `ContinuousClock`,
 // which does the actual sleeping).
 

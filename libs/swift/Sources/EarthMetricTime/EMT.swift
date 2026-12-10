@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // Earth Metric Time — calendar arithmetic. Pure integer code, standard library only.
 //
 // This file is a port of `reference/emt_ref.py`. Every division is a FLOOR division

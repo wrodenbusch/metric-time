@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 import EarthMetricTime
 
 /// Spoken English forms, for accessibility labels and anywhere a reading is read aloud.

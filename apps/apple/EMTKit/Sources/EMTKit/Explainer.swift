@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /// The short explainer shown in the apps. Kept here so every platform says the same thing.
 ///
 /// Stamps inside this text must be shown verbatim (in SwiftUI, `Text(verbatim:)`) and in a

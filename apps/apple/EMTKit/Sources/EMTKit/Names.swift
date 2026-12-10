@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 import EarthMetricTime
 
 /// English names for the parts of the calendar. Weekday indexes count from 0 = Monday (the

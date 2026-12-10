@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // Strict parsing (SPEC §3). The whole string must match: no surrounding whitespace, no other
 // separators, ASCII digits only, canonical years, and the day must exist in its year.
 // A written value names an interval; a parsed value is the EARLIEST nanosecond inside it

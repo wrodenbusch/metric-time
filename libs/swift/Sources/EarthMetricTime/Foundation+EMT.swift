@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // Adapters to Foundation: `Date`, `FormatStyle` and `ParseableFormatStyle`.
 //
 // `Date` stores a binary floating-point count of seconds. That is the platform's native

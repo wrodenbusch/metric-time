@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 import EarthMetricTime
 
 /// Builds — but never runs — the command that sets a Mac's system clock to an instant.

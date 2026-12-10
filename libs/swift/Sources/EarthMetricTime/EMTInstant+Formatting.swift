@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // Written forms (SPEC §3). Fractions are TRUNCATED, never rounded: a reading names the
 // interval that contains the instant. The decimal marker is a full stop and the digits are
 // ASCII in every locale, so none of this consults `Locale`.
