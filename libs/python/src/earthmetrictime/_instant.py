@@ -193,8 +193,10 @@ class EMT:
     the year number is the ISO week-numbering year and is called ``week_year``.
 
     >>> t = EMT.parse("2026@346.53412")
-    >>> t.week_year, t.day, t.weekday, t.week, t.quarter
+    >>> t.week_year, t.day, t.weekday, t.week, t.quarter       # 0-based, for arithmetic
     (2026, 346, 3, 49, 3)
+    >>> t.weekday_name, t.iso_week, t.quarter_number           # 1-based, for display
+    ('Thursday', 50, 4)
     >>> str(t), t.stamp(3), t.date(), t.time(), t.mjd(3)
     ('2026@346.53412', '2026@346.534', '2026@346', '534emt', 'mjd61384.534')
     >>> f"{t:.3} / {t:time.5} / {t:date}"
@@ -215,7 +217,7 @@ class EMT:
         raise AttributeError("EMT is immutable")
 
     def __reduce__(self) -> Any:
-        return (EMT, (self._ns,))
+        return (type(self), (self._ns,))
 
     # ----- constructors -----
 
@@ -273,6 +275,18 @@ class EMT:
     def parse_url(cls, text: str) -> "EMT":
         """Like :meth:`parse`, also accepting ``%40`` for ``@``: ``'2026%40346.534'``."""
         return cls(c.parse_url(text))
+
+    @classmethod
+    def parse_words(cls, text: str) -> "EMT":
+        """Strictly read a date written out in words (SPEC section 3a); the result is 00:00 UTC
+        of that day.
+
+        >>> EMT.parse_words("the 11th Thursday of Q4 2026").date()
+        '2026@346'
+        >>> EMT.parse_words("the 1st Thursday of Spring 2026").date()
+        '2026@094'
+        """
+        return cls(c.to_unix_ns(*c.parse_words(text)))
 
     @classmethod
     def from_iso(cls, text: str) -> "EMT":
@@ -421,7 +435,30 @@ class EMT:
 
     @property
     def weekday_name(self) -> str:
+        """``'Monday'`` ... ``'Sunday'``."""
         return c.WEEKDAY_NAMES[self.fields.weekday]
+
+    @property
+    def quarter_number(self) -> Optional[int]:
+        """The quarter as it is displayed, 1-4 (``quarter + 1``); ``None`` in the leap week."""
+        f = self.fields
+        return None if f.leap_week else f.quarter + 1
+
+    @property
+    def week_of_quarter(self) -> Optional[int]:
+        """Week within the quarter as it is displayed, 1-13; ``None`` in the leap week."""
+        f = self.fields
+        return None if f.leap_week else (f.day % 91) // 7 + 1
+
+    @property
+    def labels(self) -> c.Labels:
+        """All 1-based display labels (SPEC section 3a) as a named tuple.
+
+        >>> EMT.parse("2026@346").labels
+        Labels(iso_week=50, iso_weekday=4, quarter_number=4, week_of_quarter=11, weekday_name='Thursday', leap_week=False)
+        """
+        f = self.fields
+        return c.labels(f.week_year, f.day)
 
     @property
     def year_length(self) -> int:
@@ -469,6 +506,30 @@ class EMT:
     def spoken(self) -> str:
         """The time of day as it is said in English: ``'five thirty-four E M T'``."""
         return c.spoken(self.millidays)
+
+    def words(self, style: str = "quarter") -> str:
+        """The date written out in English (SPEC section 3a). ``style`` is ``quarter``
+        (default), ``season``, ``year``, ``week``, ``day`` or ``display``.
+
+        >>> t = EMT.parse("2026@346.534")
+        >>> t.words(), t.words("year"), t.words("week")
+        ('the 11th Thursday of Q4 2026', 'the 50th Thursday of 2026', 'Thursday of week 50, 2026')
+        >>> t.words("season"), t.words("day"), t.words("display")
+        ('the 11th Thursday of Fall 2026', '2026 day 346', 'Thursday · week 50 · Q4')
+        >>> EMT.parse("2026@367").words()
+        'leap Thursday 2026'
+        """
+        f = self.fields
+        return c.words(f.week_year, f.day, style)
+
+    def next_quarterly(self, n: int, iso_weekday: int) -> "EMT":
+        """Start (00:00 UTC) of the next ``n``-th given weekday of a quarter strictly after this
+        instant; ``n`` is 1-13 or -1..-13 (from the end), ``iso_weekday`` 1 = Monday.
+
+        >>> EMT.parse("2026@346.534").next_quarterly(3, 1).words()   # every third Monday of the quarter
+        'the 3rd Monday of Q1 2027'
+        """
+        return type(self)(c.next_quarterly(self._ns, n, iso_weekday))
 
     def to_iso(self, precision: int = 9) -> str:
         """ISO 8601 UTC text, e.g. for the timestamp field of a log record."""
@@ -524,10 +585,10 @@ class EMT:
     # ----- arithmetic -----
 
     def plus_days(self, n: int) -> "EMT":
-        return EMT(self._ns + _int(n, "n") * NS_PER_DAY)
+        return type(self)(self._ns + _int(n, "n") * NS_PER_DAY)
 
     def plus_weeks(self, n: int) -> "EMT":
-        return EMT(self._ns + _int(n, "n") * 7 * NS_PER_DAY)
+        return type(self)(self._ns + _int(n, "n") * 7 * NS_PER_DAY)
 
     def plus_years(self, n: int, overflow: str = "clamp") -> "EMT":
         """Same day number and time of day, ``n`` week-years on.
@@ -540,18 +601,18 @@ class EMT:
         """
         f = self.fields
         y, d = c.plus_years(f.week_year, f.day, _int(n, "n"), overflow)
-        return EMT(c.to_unix_ns(y, d, f.ns_of_day))
+        return type(self)(c.to_unix_ns(y, d, f.ns_of_day))
 
     def start_of_day(self) -> "EMT":
-        return EMT(self._ns - self._ns % NS_PER_DAY)
+        return type(self)(self._ns - self._ns % NS_PER_DAY)
 
     def start_of_week(self) -> "EMT":
         """Monday 00:00 UTC of this week."""
-        return EMT((self._ns // NS_PER_DAY - self.fields.weekday) * NS_PER_DAY)
+        return type(self)((self._ns // NS_PER_DAY - self.fields.weekday) * NS_PER_DAY)
 
     def start_of_week_year(self) -> "EMT":
         """Day 0 of this week-year."""
-        return EMT(c.year_start(self.fields.week_year) * NS_PER_DAY)
+        return type(self)(c.year_start(self.fields.week_year) * NS_PER_DAY)
 
     def truncate(self, precision: int) -> "EMT":
         """What ``EMT.parse(self.stamp(precision))`` gives: the earliest instant of the interval
@@ -559,7 +620,7 @@ class EMT:
         c._precision(precision)
         unit = 10**precision
         rem = self._ns % NS_PER_DAY
-        return EMT(self._ns - rem + c._earliest(rem * unit // NS_PER_DAY, unit))
+        return type(self)(self._ns - rem + c._earliest(rem * unit // NS_PER_DAY, unit))
 
     def lossless(self) -> str:
         """The shortest stamp that parses back to exactly this instant (never more than 14
@@ -583,11 +644,11 @@ class EMT:
         if isinstance(other, EMT):
             return Duration(self._ns - other._ns)
         ns = _duration_ns(other)
-        return NotImplemented if ns is None else EMT(self._ns - ns)
+        return NotImplemented if ns is None else type(self)(self._ns - ns)
 
     def __add__(self, other: Union[Duration, _dt.timedelta]) -> "EMT":
         ns = _duration_ns(other)
-        return NotImplemented if ns is None else EMT(self._ns + ns)
+        return NotImplemented if ns is None else type(self)(self._ns + ns)
 
     __radd__ = __add__
 

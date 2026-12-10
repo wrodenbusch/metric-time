@@ -84,7 +84,7 @@ True
 >>> emt.EMT.parse("2025@364")                 # 2025 is a short year
 Traceback (most recent call last):
     ...
-earthmetrictime._core.ParseError: day 364 out of range for week-year 2025: '2025@364'
+earthmetrictime.ParseError: day 364 out of range for week-year 2025: '2025@364'
 ```
 
 Arithmetic: days and weeks are plain addition; "a year later" keeps the day number.
