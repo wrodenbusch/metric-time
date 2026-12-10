@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /*
  * libemt adapters for the C/POSIX time types.  Every conversion goes through the
  * instant (Unix nanoseconds); nothing copies a year number between calendars.
@@ -27,6 +28,13 @@
 extern "C" {
 #endif
 
+/* Declared here as well: under strict -std=c99 (no _POSIX_C_SOURCE), <time.h> does not
+ * declare struct timespec, and the prototypes below would otherwise each introduce a new,
+ * incompatible struct type scoped to the parameter list. */
+struct timespec;
+struct timeval;
+struct tm;
+
 int emt_from_time_t(time_t t, int64_t *unix_ns);
 int emt_to_time_t(int64_t unix_ns, time_t *t);
 
@@ -45,7 +53,7 @@ int emt_from_tm_utc(const struct tm *tm, int64_t *unix_ns);
 int emt_to_tm_utc(int64_t unix_ns, struct tm *tm);
 
 /* The current instant: CLOCK_REALTIME, or GetSystemTimeAsFileTime on Windows (100 ns). */
-int emt_now(int64_t *unix_ns);
+int emt_now(int64_t *unix_ns); /* EMT_ESYS if the clock cannot be read */
 
 #ifdef __cplusplus
 }

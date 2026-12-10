@@ -18,6 +18,9 @@
     <Company>Earth Metric Time contributors</Company>
     <Product>Earth Metric Time tray clock</Product>
     <Description>Shows Earth Metric Time next to the Windows clock.</Description>
+    <Copyright>(c) Earth Metric Time contributors</Copyright>
+    <PackageLicenseExpression>MIT OR Apache-2.0</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/wrodenbusch/metric-time</RepositoryUrl>
     <PackageProjectUrl>https://earthmetrictime.com</PackageProjectUrl>
   </PropertyGroup>
 </Project>

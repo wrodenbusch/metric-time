@@ -12,7 +12,8 @@ static const char CAL_USAGE[] =
     "Print a week-year: four quarters of 13 weeks (91 days) each, and, in a long\n"
     "year, the leap week (days 364-370), which belongs to no quarter.\n"
     "Every week-year starts on a Monday, so a day number always falls on the same\n"
-    "weekday: day mod 7 is the weekday (0 = Monday).\n"
+    "weekday (day mod 7: 0 = Monday).  Weeks are numbered 1-53, as ISO 8601 numbers\n"
+    "them, and quarters Q1-Q4; day numbers count from 0.\n"
     "\n"
     "  -1, --one-column    quarters one below the other (default: two side by side)\n"
     "  -g, --gregorian     add the Gregorian date of each week's Monday (implies -1)\n"
@@ -32,7 +33,7 @@ static void put_week(int64_t start_unix_day, int week, int gregorian)
         emt_civil_from_unix_day(start_unix_day + week * 7, &gy, &m, &md);
         printf("%04lld-%02d-%02d  ", (long long)gy, m, md);
     }
-    printf("%2d", week);
+    printf("%2d", week + 1); /* the 1-based week label (SPEC section 3a) */
     for (d = week * 7; d < week * 7 + 7; d++) {
         if (d == today_day && use_color)
             printf(" \033[7m%03d\033[0m", d);
@@ -112,7 +113,7 @@ int cmd_cal(int argc, char **argv)
 
     if (one) {
         for (q = 0; q < 4; q++) {
-            printf("\nQuarter %d  (days %03d-%03d)\n", q, q * 91, q * 91 + 90);
+            printf("\nQ%d  (days %03d-%03d)\n", q + 1, q * 91, q * 91 + 90);
             put_header(greg);
             putchar('\n');
             for (r = 0; r < 13; r++) {
@@ -122,8 +123,8 @@ int cmd_cal(int argc, char **argv)
         }
     } else {
         for (q = 0; q < 4; q += 2) {
-            printf("\nQuarter %d  (days %03d-%03d)           Quarter %d  (days %03d-%03d)\n", q, q * 91, q * 91 + 90,
-                   q + 1, q * 91 + 91, q * 91 + 181);
+            printf("\nQ%d  (days %03d-%03d)                  Q%d  (days %03d-%03d)\n", q + 1, q * 91, q * 91 + 90,
+                   q + 2, q * 91 + 91, q * 91 + 181);
             put_header(0);
             printf("      ");
             put_header(0);
@@ -138,20 +139,17 @@ int cmd_cal(int argc, char **argv)
         }
     }
     if (len == 371) {
-        printf("\nLeap week  (days 364-370; belongs to no quarter)\n");
+        printf("\nLeap week  (days 364-370, week 53; belongs to no quarter)\n");
         put_header(greg);
         putchar('\n');
         put_week(start, 52, greg);
         putchar('\n');
     }
     if (today_day >= 0) {
-        char b[EMT_BUFSIZE], where[32];
+        char b[EMT_BUFSIZE], words[EMT_BUFSIZE];
         emt_format_wide(b, sizeof b, EMT_FORM_STAMP, wide_now(), 0);
-        if (now.leap_week)
-            snprintf(where, sizeof where, "in the leap week");
-        else
-            snprintf(where, sizeof where, "quarter %d", now.quarter);
-        printf("\nToday is %s: weekday %d, week %d, %s.\n", b, now.weekday, now.week, where);
+        emt_format_words_wide(words, sizeof words, wide_now(), EMT_WORDS_DISPLAY);
+        printf("\nToday is %s: %s.\n", b, words);
     }
     return 0;
 }

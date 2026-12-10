@@ -1,10 +1,11 @@
 # fish completion for emt (Earth Metric Time)
-set -l emt_commands cal watch explain at timer cron filter is diff add
+set -l emt_commands cal watch explain next at timer cron filter is diff add
 
 complete -c emt -f
 complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -a cal -d 'The week-year as four 13-week quarters'
 complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -a watch -d 'A running clock'
 complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -a explain -d 'Everything about an instant, in words'
+complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -a next -d 'The next third Monday of the quarter, and the like'
 complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -a at -d 'Run a command at an instant'
 complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -a timer -d 'systemd timer units for a schedule'
 complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -a cron -d 'crontab lines for a schedule'
@@ -14,9 +15,10 @@ complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -a diff -d 'T
 
 complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -s d -l date -x -a now -d 'Show this instant instead of now'
 complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -s p -l precision -x -a '0 3 5 9' -d 'Fraction digits, 0-18'
-complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -s f -l form -x -a 'stamp date time clock short mjd restricted url iso unix unix-ns fields json spoken' -d 'Output form'
+complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -s f -l form -x -a 'stamp date time clock short mjd restricted url iso unix unix-ns fields json spoken words-day words-quarter words-season words-year words-week words-display' -d 'Output form'
 complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -s I -l iso -d 'Print ISO 8601'
 complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -l say -d 'The time as said in English'
+complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -l words -d 'The date in words'
 complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -a add -d 'An instant plus durations'
 complete -c emt -n '__fish_seen_subcommand_from add' -s p -l precision -x -a '0 3 5 9' -d 'Fraction digits'
 complete -c emt -n '__fish_seen_subcommand_from add' -s f -l form -x -a 'stamp date time iso unix-ns' -d 'Output form'
@@ -45,7 +47,10 @@ complete -c emt -n '__fish_seen_subcommand_from timer cron' -a 'every day week o
 complete -c emt -n '__fish_seen_subcommand_from filter' -s p -l precision -x -a '3 5 9' -d 'Fraction digits'
 complete -c emt -n '__fish_seen_subcommand_from filter' -l assume-utc -d 'Zoneless timestamps are UTC'
 complete -c emt -n '__fish_seen_subcommand_from filter' -l assume-local -d 'Zoneless timestamps are local time'
-complete -c emt -n '__fish_seen_subcommand_from is' -a 'day= weekday= week= quarter= week-year= leap-week long-year'
+complete -c emt -n '__fish_seen_subcommand_from next' -s d -l date -x -d 'Start after this instant'
+complete -c emt -n '__fish_seen_subcommand_from next' -s n -l count -x -d 'How many occurrences'
+complete -c emt -n '__fish_seen_subcommand_from next' -a 'every first second third fourth fifth last Monday Tuesday Wednesday Thursday Friday Saturday Sunday of the quarter'
+complete -c emt -n '__fish_seen_subcommand_from is' -a 'iso-week= iso-weekday= quarter-number= week-of-quarter= day= weekday= week= quarter= week-year= leap-week long-year'
 complete -c emt -n '__fish_seen_subcommand_from is' -s d -x -d 'Test this instant instead of now'
 complete -c emt -n '__fish_seen_subcommand_from diff' -s u -l unit -x -a 'd md ud' -d 'Unit'
 complete -c emt -n '__fish_seen_subcommand_from diff' -s p -l precision -x -d 'Fraction digits'

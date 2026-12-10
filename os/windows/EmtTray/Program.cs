@@ -142,6 +142,7 @@ namespace EmtTray
         private readonly NotifyIcon icon = new NotifyIcon();
         private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
         private readonly ToolStripMenuItem header = new ToolStripMenuItem { Enabled = false };
+        private readonly ToolStripMenuItem words = new ToolStripMenuItem { Enabled = false };   // the 11th Thursday of Q4 2026
         private readonly ToolStripMenuItem p3 = new ToolStripMenuItem("3 digits (2026@346.534)");
         private readonly ToolStripMenuItem p5 = new ToolStripMenuItem("5 digits (2026@346.53412)");
         private readonly ToolStripMenuItem autostart = new ToolStripMenuItem("Start with Windows");
@@ -153,6 +154,7 @@ namespace EmtTray
         {
             var menu = new ContextMenuStrip();
             menu.Items.Add(header);
+            menu.Items.Add(words);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Copy stamp", null, (s, e) => Clipboard.SetText(EmtCore.FormatStamp(EmtCore.NowUnixNs(), precision)));
             menu.Items.Add("Copy time alone", null, (s, e) => Clipboard.SetText(EmtCore.FormatTime(EmtCore.NowUnixNs(), precision)));
@@ -206,9 +208,11 @@ namespace EmtTray
             EmtFields f = EmtCore.FromUnixNs(now);
             string stamp = EmtCore.FormatStamp(now, precision);
             // NotifyIcon.Text is limited to 127 characters; this is far below.
-            string tip = stamp + "  (week " + f.Week.ToString(CultureInfo.InvariantCulture) + ", weekday " + f.Weekday.ToString(CultureInfo.InvariantCulture) + ")";
+            // "2026@346.534  Thursday · week 50 · Q4": weeks and quarters counted from 1 (SPEC section 3a)
+            string tip = stamp + "  " + EmtCore.Words(f.WeekYear, f.Day, "display");
             if (icon.Text != tip) icon.Text = tip;
             header.Text = stamp;
+            words.Text = EmtCore.Words(f.WeekYear, f.Day, "quarter");
             string md = EmtCore.FormatClock(now, 3).Substring(1);
             if (md != shownMillidays)
             {

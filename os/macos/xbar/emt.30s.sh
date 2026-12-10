@@ -17,6 +17,7 @@
 #
 #   emt.30s.sh                 the plugin output
 #   emt.30s.sh --stamp SECONDS the stamp of a Unix time (used by the tests)
+#   emt.30s.sh --words SECONDS the display line and the date in words (used by the tests)
 
 # stamp UNIX_SECONDS -> sets WY (week-year), D (day), MD (milliday), WD (weekday, 0 = Monday),
 # WEEK, Q (quarter, 4 = leap week), LEN (364 or 371)
@@ -47,6 +48,24 @@ emt_year_start() {
     echo $((jan4 - (jan4 + 3) % 7))
 }
 
+# Sets DISPLAY ("Thursday · week 50 · Q4") and WORDS ("the 11th Thursday of Q4 2026", or
+# "leap Thursday 2026"): weeks and quarters counted from 1 (SPEC section 3a).  Needs emt_fields.
+emt_words() {
+    set -- Monday Tuesday Wednesday Thursday Friday Saturday Sunday
+    shift "$WD"; wdname=$1
+    dot=$(printf '\302\267')
+    y=$(printf '%04d' "$WY")
+    if [ "$D" -ge 364 ]; then
+        DISPLAY="$wdname $dot leap week"
+        WORDS="leap $wdname $y"
+    else
+        wq=$(((D % 91) / 7 + 1))
+        case $wq in 1) suf=st ;; 2) suf=nd ;; 3) suf=rd ;; *) suf=th ;; esac
+        DISPLAY="$wdname $dot week $((WEEK + 1)) $dot Q$((Q + 1))"
+        WORDS="the $wq$suf $wdname of Q$((Q + 1)) $y"
+    fi
+}
+
 emt_stamp() {
     emt_fields "$1"
     printf '%04d@%03d.%03d' "$WY" "$D" "$MD"
@@ -56,23 +75,23 @@ if [ "${1:-}" = "--stamp" ]; then
     emt_stamp "$2"; echo
     exit 0
 fi
+if [ "${1:-}" = "--words" ]; then
+    emt_fields "$2"; emt_words
+    printf '%s\n%s\n' "$DISPLAY" "$WORDS"
+    exit 0
+fi
 
 now=$(date -u +%s)
 emt_fields "$now"
 stamp=$(printf '%04d@%03d.%03d' "$WY" "$D" "$MD")
-set -- Monday Tuesday Wednesday Thursday Friday Saturday Sunday
-shift "$WD"; weekday=$1
+emt_words
 
 # the menu-bar title
 echo "$stamp | font=Menlo size=13"
 echo "---"
 printf '%03demt | font=Menlo\n' "$MD"
-echo "$weekday (weekday $WD), week $WEEK"
-if [ "$Q" -ge 4 ]; then
-    echo "Leap week (days 364-370)"
-else
-    echo "Quarter $Q, day $((D % 91)) of the quarter"
-fi
+echo "$DISPLAY"
+echo "$WORDS"
 printf 'Day %03d of week-year %04d (%d days)\n' "$D" "$WY" "$LEN"
 echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') UTC | color=gray"
 echo "---"

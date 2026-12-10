@@ -26,8 +26,8 @@ Describe 'vectors.json' {
         $V.instants.Count | Should -Be 6576
         $V.parse_ok.Count | Should -BeGreaterThan 0
         $V.parse_bad.Count | Should -BeGreaterThan 0
-        $V.spec_version | Should -Be '1.0-draft5'
-        foreach ($k in 'roundtrip', 'duration_ok', 'duration_bad', 'duration_roundtrip', 'spoken') { $V.$k.Count | Should -BeGreaterThan 0 }
+        $V.spec_version | Should -Be '1.0-draft6'
+        foreach ($k in 'roundtrip', 'duration_ok', 'duration_bad', 'duration_roundtrip', 'spoken', 'words', 'words_bad', 'recur_quarter', 'recur_year', 'next_quarterly') { $V.$k.Count | Should -BeGreaterThan 0 }
     }
 
     It 'instants: every field of every row (bigint path)' {
@@ -302,6 +302,111 @@ Describe 'vectors.json' {
         Report 'spoken' $n
         $n | Should -Be 1000
         $bad | Should -BeNullOrEmpty
+    }
+
+    It 'instants: the 1-based labels agree with the 0-based fields on every row' {
+        $bad = [System.Collections.Generic.List[string]]::new()
+        foreach ($r in $V.instants) {
+            $f = Get-EmtDate -UnixNanoseconds (Big $r.unix_ns)
+            $q = if ($r.leap_week) { $null } else { $r.quarter + 1 }
+            $wq = if ($r.leap_week) { $null } else { [int][math]::Floor(($r.day % 91) / 7) + 1 }
+            if ($f.IsoWeek -ne $r.week + 1 -or $f.IsoWeekday -ne $r.weekday + 1 -or $f.QuarterNumber -ne $q -or
+                $f.WeekOfQuarter -ne $wq) { $bad.Add($r.unix_ns) }
+        }
+        $bad | Should -BeNullOrEmpty
+    }
+
+    It 'words: labels, all six styles, and reading back (draft 6)' {
+        $styles = @(@('day', 'Day'), @('quarter', 'Quarter'), @('season', 'Season'), @('year', 'Year'), @('week', 'Week'), @('display', 'Display'))
+        $bad = [System.Collections.Generic.List[string]]::new()
+        $n = 0
+        foreach ($r in $V.words) {
+            $day = [int]($r.day.Split(' ')[-1])
+            foreach ($st in $styles) {
+                $got = ConvertTo-EmtWords -WeekYear $r.week_year -Day $day -Style $st[1]
+                if ($got -cne $r.($st[0])) { $bad.Add("$($r.day) $($st[1]): $got") }
+                if ($st[0] -eq 'display') { continue }
+                $back = ConvertFrom-EmtWords $r.($st[0])
+                if ($back.WeekYear -ne $r.week_year -or $back.Day -ne $day) { $bad.Add("read $($r.($st[0]))") }
+            }
+            $back = ConvertFrom-EmtWords $r.quarter
+            if ($back.IsoWeek -ne $r.iso_week -or $back.IsoWeekday -ne $r.iso_weekday -or $back.QuarterNumber -ne $r.quarter_number -or
+                $back.WeekOfQuarter -ne $r.week_of_quarter -or $back.WeekdayName -cne $r.weekday_name -or $back.LeapWeek -ne $r.leap_week) {
+                $bad.Add("labels $($r.day)")
+            }
+            if ($r.season.Contains(' of Fall ')) {
+                $back = ConvertFrom-EmtWords $r.season.Replace(' of Fall ', ' of Autumn ')
+                if ($back.Day -ne $day) { $bad.Add("Autumn $($r.season)") }
+            }
+            $n++
+        }
+        Report 'words' $n
+        $n | Should -Be $V.words.Count
+        $bad | Should -BeNullOrEmpty
+    }
+
+    It 'words_bad: every string is rejected' {
+        $n = 0
+        foreach ($s in $V.words_bad) {
+            { ConvertFrom-EmtWords $s } | Should -Throw -ExceptionType ([System.FormatException])
+            $n++
+        }
+        Report 'words_bad' $n
+    }
+
+    It 'recur_quarter and recur_year' {
+        $bad = [System.Collections.Generic.List[string]]::new()
+        foreach ($r in $V.recur_quarter) {
+            $d = Get-EmtNthWeekday -WeekYear $r.week_year -Quarter $r.quarter_number -N $r.n -IsoWeekday $r.iso_weekday
+            if ($d -ne $r.day) { $bad.Add("q $($r.week_year) $($r.quarter_number) $($r.n) $($r.iso_weekday): $d") }
+        }
+        foreach ($r in $V.recur_year) {
+            $d = Get-EmtNthWeekday -WeekYear $r.week_year -N $r.n -IsoWeekday $r.iso_weekday
+            if ($d -ne $r.day) { $bad.Add("y $($r.week_year) $($r.n) $($r.iso_weekday): $d") }
+        }
+        Report 'recur_quarter + recur_year' ($V.recur_quarter.Count + $V.recur_year.Count)
+        $bad | Should -BeNullOrEmpty
+    }
+
+    It 'next_quarterly' {
+        $bad = [System.Collections.Generic.List[string]]::new()
+        foreach ($r in $V.next_quarterly) {
+            $after = Big $r.after_unix_ns
+            $got = Get-EmtNextQuarterly -After (ConvertTo-EmtStamp -UnixNanoseconds $after -Precision 18) -N $r.n -IsoWeekday $r.iso_weekday -AsUnixNanoseconds
+            # the 18-digit stamp reads back to exactly the vector's nanosecond (14+ digits are exact)
+            if ($got -ne (Big $r.next_unix_ns)) { $bad.Add($r.after_unix_ns) }
+        }
+        Report 'next_quarterly' $V.next_quarterly.Count
+        $bad | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Weeks, quarters and dates in words (API)' {
+    It 'Get-EmtDate carries the 1-based labels' {
+        $f = Get-EmtDate '2026@346.534'
+        $f.IsoWeek | Should -Be 50; $f.IsoWeekday | Should -Be 4; $f.QuarterNumber | Should -Be 4
+        $f.WeekOfQuarter | Should -Be 11; $f.WeekdayName | Should -BeExactly 'Thursday'
+        $l = Get-EmtDate '2026@366'
+        $l.QuarterNumber | Should -BeNullOrEmpty; $l.WeekOfQuarter | Should -BeNullOrEmpty; $l.IsoWeek | Should -Be 53
+    }
+    It 'ConvertTo-EmtWords takes an instant, a stamp or now' {
+        ConvertTo-EmtWords '2026@346.534' | Should -BeExactly 'the 11th Thursday of Q4 2026'
+        ConvertTo-EmtWords '2026@346' -Style Display | Should -BeExactly ('Thursday ' + [char]0xB7 + ' week 50 ' + [char]0xB7 + ' Q4')
+        [DateTimeOffset]::new(2027, 1, 1, 0, 0, 0, [TimeSpan]::Zero) | ConvertTo-EmtWords | Should -BeExactly 'leap Friday 2026'
+        ConvertTo-EmtWords | Should -Match ' of Q[1-4] |^leap '
+        { ConvertTo-EmtWords -WeekYear 2025 -Day 364 } | Should -Throw
+    }
+    It 'a date in words is accepted wherever an instant is' {
+        ConvertTo-EmtStamp 'the 1st Thursday of Spring 2026' -Form Date | Should -BeExactly '2026@094'
+        ConvertFrom-EmtWords '2026 day 346' -AsUnixNanoseconds | Should -Be (Big '1796860800000000000')
+        (ConvertFrom-EmtWords 'leap Thursday 2026' -AsDateTimeOffset).ToString('yyyy-MM-dd') | Should -BeExactly '2026-12-31'
+    }
+    It 'Get-EmtNextQuarterly: every third Monday of the quarter is days 014, 105, 196, 287' {
+        Get-EmtNextQuarterly '2026@346' -N 3 -IsoWeekday 1 -Count 4 -AsStamp | Should -Be @('2027@014', '2027@105', '2027@196', '2027@287')
+        Get-EmtNextQuarterly '2027@014' -N 3 -IsoWeekday 1 -AsStamp | Should -BeExactly '2027@105'
+        Get-EmtNextQuarterly '2026@346' -N -1 -IsoWeekday 5 -AsStamp | Should -BeExactly '2026@361'
+        { Get-EmtNextQuarterly -N 0 -IsoWeekday 1 } | Should -Throw
+        { Get-EmtNthWeekday -WeekYear 2025 -N 53 -IsoWeekday 7 } | Should -Throw
     }
 }
 

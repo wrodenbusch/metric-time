@@ -177,12 +177,31 @@ int cmd_explain(int argc, char **argv)
     printf("  week-year  %lld, a %s year of %d days (days 000-%03d)\n", (long long)f.week_year,
            f.long_year ? "long" : "short", f.long_year ? 371 : 364, f.long_year ? 370 : 363);
     printf("             the ISO week-numbering year: not always the Gregorian year\n");
-    printf("  day        %03d: weekday %d (%s; 0 = Monday), week %d (ISO week %d)\n", f.day, f.weekday, WEEKDAYS[f.weekday],
-           f.week, f.week + 1);
     if (f.leap_week)
-        printf("             in the leap week (days 364-370), which belongs to no quarter\n");
+        printf("  day        %03d: %s of week %d, in the leap week (days 364-370), which belongs\n"
+               "             to no quarter\n", f.day, WEEKDAYS[f.weekday], f.iso_week);
     else
-        printf("             quarter %d, day %d of 0-90 in the quarter\n", f.quarter, f.day % 91);
+        printf("  day        %03d: %s, week %d, Q%d (week %d of the quarter's 13)\n", f.day, WEEKDAYS[f.weekday],
+               f.iso_week, f.quarter_number, f.week_of_quarter);
+    printf("             weeks, weekdays and quarters are counted from 1 (week %d is the ISO week);\n"
+           "             the day number counts from 0 (days elapsed). 0-based for arithmetic:\n"
+           "             weekday %d, week %d, quarter %d%s\n", f.iso_week, f.weekday, f.week, f.quarter,
+           f.leap_week ? " (4 = the leap week)" : "");
+    {
+        static const struct {
+            emt_words_style style;
+            const char *label;
+        } WS[] = {{EMT_WORDS_DISPLAY, "display"}, {EMT_WORDS_QUARTER, "quarter"}, {EMT_WORDS_SEASON, "season"},
+                  {EMT_WORDS_YEAR, "year"}, {EMT_WORDS_WEEK, "week"}, {EMT_WORDS_DAY, "day"}};
+        size_t k;
+        printf("  in words");
+        for (k = 0; k < sizeof WS / sizeof *WS; k++) {
+            if (k && (WS[k].style == EMT_WORDS_SEASON) && f.leap_week)
+                continue; /* the leap week has no season: same as the quarter form */
+            emt_format_words_wide(b, sizeof b, w.t, WS[k].style);
+            printf("%s%-8s %s\n", k ? "             " : "   ", WS[k].label, b);
+        }
+    }
     emt_format_wide(b, sizeof b, EMT_FORM_TIME, w.t, precision > 3 ? precision : 3);
     emt_format_wide(b2, sizeof b2, EMT_FORM_CLOCK, w.t, 5);
     printf("  time       %s: %s of the day has passed since 00:00 UTC\n", b, b2);
@@ -364,8 +383,14 @@ static const char IS_USAGE[] =
     "cron lines and systemd ExecCondition=:\n"
     "    emt is day=0 && start-the-year\n"
     "\n"
-    "  day=N[,N...]  weekday=N[,N...]  week=N[,N...]  quarter=N[,N...]  week-year=N[,N...]\n"
-    "  leap-week     long-year         a range is written 364-370\n";
+    "Counted from 1, as people say them (SPEC section 3a):\n"
+    "  iso-week=N[,N...]  (1-53)    iso-weekday=N[,N...]  (1 = Monday .. 7 = Sunday)\n"
+    "  quarter-number=N[,N...] (1-4)    week-of-quarter=N[,N...] (1-13)\n"
+    "  (neither quarter-number nor week-of-quarter matches in the leap week)\n"
+    "Counted from 0, as the arithmetic fields are:\n"
+    "  day=N[,N...] (0-370)  weekday=N[,N...] (0 = Monday)  week=N[,N...] (0-52)\n"
+    "  quarter=N[,N...] (0-3; 4 is the leap week)\n"
+    "And: week-year=N[,N...]  leap-week  long-year.  A range is written 364-370.\n";
 
 static int in_list(const char *list, long long v)
 {
@@ -425,6 +450,14 @@ int cmd_is(int argc, char **argv)
             ok &= in_list(a + 5, f.week);
         else if (strncmp(a, "quarter=", 8) == 0)
             ok &= in_list(a + 8, f.quarter);
+        else if (strncmp(a, "iso-week=", 9) == 0)
+            ok &= in_list(a + 9, f.iso_week);
+        else if (strncmp(a, "iso-weekday=", 12) == 0)
+            ok &= in_list(a + 12, f.iso_weekday);
+        else if (strncmp(a, "quarter-number=", 15) == 0)
+            ok &= in_list(a + 15, f.quarter_number) && !f.leap_week;
+        else if (strncmp(a, "week-of-quarter=", 16) == 0)
+            ok &= in_list(a + 16, f.week_of_quarter) && !f.leap_week;
         else if (strncmp(a, "week-year=", 10) == 0)
             ok &= in_list(a + 10, f.week_year);
         else if (strcmp(a, "leap-week") == 0)
@@ -506,5 +539,136 @@ int cmd_diff(int argc, char **argv)
     if (emt_format_duration(out, sizeof out, d, unit, precision) < 0)
         die(EXIT_FAIL, "cannot format the duration");
     puts(out);
+    return 0;
+}
+
+/* ------------------------------------------------------------------ next */
+
+static const char NEXT_USAGE[] =
+    "Usage: emt next [-d WHEN] [-n COUNT] [every] ORDINAL WEEKDAY of the quarter\n"
+    "\n"
+    "The next day (from 00:00 UTC) that is the ORDINAL WEEKDAY of its quarter, strictly\n"
+    "after now (or after WHEN), printed as a date stamp and in words:\n"
+    "    emt next third Monday of the quarter        2027@014  the 3rd Monday of Q1 2027\n"
+    "    emt next -n 4 \"every last Friday of the quarter\"\n"
+    "Every quarter is 13 weeks, so such a recurrence falls on the same day numbers every\n"
+    "year (the third Monday: days 014, 105, 196, 287).\n"
+    "\n"
+    "  ORDINAL   first .. thirteenth, 1st .. 13th, or last\n"
+    "  WEEKDAY   Monday .. Sunday, capitalised as written\n"
+    "  -d, --date=WHEN   start after WHEN instead of now\n"
+    "  -n, --count=N     print the next N occurrences (default 1, at most 1000)\n"
+    "Only these exact phrasings are understood; free-form English is not.\n";
+
+/* "[every ]ORDINAL WEEKDAY of the quarter" -> n (1..13 or -1), iso_weekday.  0 or -1. */
+static int parse_recurrence(const char *s, int *n, int *iso_weekday)
+{
+    static const char *const ORD[13] = {"first", "second", "third", "fourth", "fifth", "sixth", "seventh",
+                                        "eighth", "ninth", "tenth", "eleventh", "twelfth", "thirteenth"};
+    size_t k, l;
+    *n = 0;
+    if (strncmp(s, "every ", 6) == 0)
+        s += 6;
+    if (strncmp(s, "last ", 5) == 0) {
+        *n = -1;
+        s += 5;
+    } else {
+        for (k = 0; k < 13 && !*n; k++) {
+            l = strlen(ORD[k]);
+            if (strncmp(s, ORD[k], l) == 0 && s[l] == ' ') {
+                *n = (int)k + 1;
+                s += l + 1;
+            }
+        }
+        if (!*n && dig(s[0])) {
+            char want[8];
+            int v = s[0] - '0', len = 1;
+            if (dig(s[1])) {
+                v = v * 10 + (s[1] - '0');
+                len = 2;
+            }
+            if (s[0] == '0' || v < 1 || v > 13 || emt_ordinal(want, sizeof want, v) < 0)
+                return -1;
+            l = strlen(want);
+            if (strncmp(s, want, l) != 0 || s[l] != ' ')
+                return -1;
+            (void)len;
+            *n = v;
+            s += l + 1;
+        }
+    }
+    if (!*n)
+        return -1;
+    for (k = 1; k <= 7; k++) {
+        const char *name = emt_weekday_name((int)k);
+        l = strlen(name);
+        if (strncmp(s, name, l) == 0 && strcmp(s + l, " of the quarter") == 0) {
+            *iso_weekday = (int)k;
+            return 0;
+        }
+    }
+    return -1;
+}
+
+int cmd_next(int argc, char **argv)
+{
+    static const struct option LONG[] = {{"date", required_argument, NULL, 'd'},
+                                         {"count", required_argument, NULL, 'n'},
+                                         {"help", no_argument, NULL, 'h'},
+                                         {NULL, 0, NULL, 0}};
+    emt_wide_t t = wide_now();
+    char phrase[256], err[512], stamp[EMT_BUFSIZE], words[EMT_BUFSIZE];
+    long count = 1;
+    int c, n, wd, i;
+    size_t used = 0;
+
+    while ((c = getopt_long(argc, argv, "d:n:h", LONG, NULL)) != -1) {
+        switch (c) {
+        case 'd': {
+            when_t w;
+            if (parse_when(optarg, 0, t, &w, err, sizeof err))
+                die(EXIT_USAGE, "%s", err);
+            t = w.t;
+            break;
+        }
+        case 'n': {
+            char *end;
+            count = strtol(optarg, &end, 10);
+            if (*end || end == optarg || count < 1 || count > 1000)
+                die(EXIT_USAGE, "count must be 1..1000");
+            break;
+        }
+        case 'h': fputs(NEXT_USAGE, stdout); return 0;
+        default: fputs(NEXT_USAGE, stderr); return EXIT_USAGE;
+        }
+    }
+    if (optind >= argc) {
+        fputs(NEXT_USAGE, stderr);
+        return EXIT_USAGE;
+    }
+    /* the phrase may be one quoted argument or several words */
+    phrase[0] = '\0';
+    for (i = optind; i < argc; i++) {
+        size_t l = strlen(argv[i]);
+        if (used + l + 2 > sizeof phrase)
+            die(EXIT_USAGE, "recurrence too long");
+        if (used)
+            phrase[used++] = ' ';
+        memcpy(phrase + used, argv[i], l + 1);
+        used += l;
+    }
+    if (parse_recurrence(phrase, &n, &wd))
+        die(EXIT_USAGE, "'%s' is not a recurrence emt understands.\n"
+                        "Expected e.g. 'third Monday of the quarter', 'every 1st Friday of the quarter',\n"
+                        "'last Sunday of the quarter' (ordinals first..thirteenth, 1st..13th or last;\n"
+                        "the weekday capitalised)", phrase);
+    for (; count > 0; count--) {
+        int rc = emt_next_quarterly_wide(t, n, wd, &t);
+        if (rc)
+            die(EXIT_FAIL, "%s", emt_strerror(rc));
+        emt_format_wide(stamp, sizeof stamp, EMT_FORM_STAMP, t, 0);
+        emt_format_words_wide(words, sizeof words, t, EMT_WORDS_QUARTER);
+        printf("%s  %s\n", stamp, words);
+    }
     return 0;
 }

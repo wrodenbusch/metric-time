@@ -23,6 +23,21 @@ $script:Ones        = 'zero one two three four five six seven eight nine ten ele
 $script:Tens        = '_ _ twenty thirty forty fifty sixty seventy eighty ninety'.Split(' ')
 $script:RxTime      = [regex]::new('\A([0-9]{3})(?:\.([0-9]{1,15}))?(?:emt| EMT)\z', $script:RxOpt)
 $script:SavedPrompt = $null
+$script:WeekdayNames = 'Monday Tuesday Wednesday Thursday Friday Saturday Sunday'.Split(' ')
+$script:Seasons     = 'Winter Spring Summer Fall'.Split(' ')
+$script:Dot         = [string][char]0xB7     # MIDDLE DOT; the file stays ASCII for Windows PowerShell 5.1
+$script:RxWY        = '(-?[0-9]{4,})'
+$script:RxWD        = '(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)'
+$script:RxOrd       = '([1-9][0-9]?)(st|nd|rd|th)'
+# Case-sensitive (no IgnoreCase), whole string (\A ... \z), exact single spaces.
+$script:RxWords     = @(
+    @('day',     [regex]::new("\A$($script:RxWY) day ([0-9]{3})\z", $script:RxOpt)),
+    @('quarter', [regex]::new("\Athe $($script:RxOrd) $($script:RxWD) of Q([1-4]) $($script:RxWY)\z", $script:RxOpt)),
+    @('season',  [regex]::new("\Athe $($script:RxOrd) $($script:RxWD) of (Winter|Spring|Summer|Fall|Autumn) $($script:RxWY)\z", $script:RxOpt)),
+    @('year',    [regex]::new("\Athe $($script:RxOrd) $($script:RxWD) of $($script:RxWY)\z", $script:RxOpt)),
+    @('week',    [regex]::new("\A$($script:RxWD) of week ([1-9][0-9]?), $($script:RxWY)\z", $script:RxOpt)),
+    @('leap',    [regex]::new("\Aleap $($script:RxWD) $($script:RxWY)\z", $script:RxOpt))
+)
 
 # ---------------------------------------------------------------- integer helpers
 
@@ -107,7 +122,121 @@ function FieldsFromUnixNs([bigint]$ns) {
         LongYear        = ($len -eq 371)
         MjdDay          = Narrow ($unixDay + $script:MjdEpoch)
         UnixNanoseconds = $ns
+        # 1-based display labels (SPEC section 3a); the leap week has no quarter ($null)
+        IsoWeek         = [int](FloorDiv $day 7) + 1
+        IsoWeekday      = [int]$wd + 1
+        QuarterNumber   = $(if ($day -ge 364) { $null } else { [int](FloorDiv $day 91) + 1 })
+        WeekOfQuarter   = $(if ($day -ge 364) { $null } else { [int](FloorDiv ($day % 91) 7) + 1 })
+        WeekdayName     = $script:WeekdayNames[[int]$wd]
     }
+}
+
+# ---------------------------------------------------------------- weeks, quarters, words (SPEC 3a)
+
+function Ordinal([int]$n) {
+    $t = $n % 100; $u = $n % 10
+    $suf = if ($t -ge 10 -and $t -le 20) { 'th' } elseif ($u -eq 1) { 'st' } elseif ($u -eq 2) { 'nd' } elseif ($u -eq 3) { 'rd' } else { 'th' }
+    return "$n$suf"
+}
+
+function Labels([bigint]$weekYear, [int]$day) {
+    if ($day -lt 0 -or $day -ge (YearLength $weekYear)) { throw [System.ArgumentOutOfRangeException]::new('Day', 'day out of range for year') }
+    $leap = $day -ge 364
+    return [pscustomobject]@{
+        PSTypeName    = 'EarthMetricTime.Labels'
+        IsoWeek       = [int][math]::Floor($day / 7) + 1
+        IsoWeekday    = $day % 7 + 1
+        QuarterNumber = $(if ($leap) { $null } else { [int][math]::Floor($day / 91) + 1 })
+        WeekOfQuarter = $(if ($leap) { $null } else { [int][math]::Floor(($day % 91) / 7) + 1 })
+        WeekdayName   = $script:WeekdayNames[$day % 7]
+        LeapWeek      = $leap
+    }
+}
+
+function Words([bigint]$weekYear, [int]$day, [string]$style) {
+    $L = Labels $weekYear $day
+    $wd = $L.WeekdayName; $y = FmtYear $weekYear; $d = $script:Dot
+    switch -CaseSensitive ($style) {
+        'Day'     { return "$y day $($day.ToString('000', $script:Inv))" }
+        'Display' { if ($L.LeapWeek) { return "$wd $d leap week" } else { return "$wd $d week $($L.IsoWeek) $d Q$($L.QuarterNumber)" } }
+    }
+    if ($L.LeapWeek -and ($style -eq 'Quarter' -or $style -eq 'Season')) { return "leap $wd $y" }
+    switch -CaseSensitive ($style) {
+        'Quarter' { return "the $(Ordinal $L.WeekOfQuarter) $wd of Q$($L.QuarterNumber) $y" }
+        'Season'  { return "the $(Ordinal $L.WeekOfQuarter) $wd of $($script:Seasons[$L.QuarterNumber - 1]) $y" }
+        'Year'    { return "the $(Ordinal $L.IsoWeek) $wd of $y" }
+        'Week'    { return "$wd of week $($L.IsoWeek), $y" }
+    }
+    throw [System.ArgumentException]::new("unknown style '$style'")
+}
+
+function WordsYear([string]$t) {
+    $digits = $t.TrimStart('-')
+    $v = ParseDigits $digits
+    if (($t.StartsWith('-') -and $v.IsZero) -or ($digits.Length -gt 4 -and $digits[0] -eq '0')) {
+        throw [System.FormatException]::new('non-canonical year')
+    }
+    if ($t.StartsWith('-')) { return [bigint]::Negate($v) }
+    return $v
+}
+
+# Strict inverse of Words (not the display line) -> @(weekYear, day).  Throws FormatException.
+function ParseWords([string]$s) {
+    if ($null -eq $s) { $s = '' }
+    foreach ($p in $script:RxWords) {
+        $m = $p[1].Match($s)
+        if (-not $m.Success) { continue }
+        $g = @($m.Groups | Select-Object -Skip 1 | ForEach-Object { $_.Value })
+        switch ($p[0]) {
+            'day'  { $y = WordsYear $g[0]; $d = [int]$g[1] }
+            'leap' { $y = WordsYear $g[1]; $d = 364 + [array]::IndexOf($script:WeekdayNames, $g[0]) }
+            'week' { $y = WordsYear $g[2]; $d = ([int]$g[1] - 1) * 7 + [array]::IndexOf($script:WeekdayNames, $g[0]) }
+            default {
+                $n = [int]$g[0]
+                if ((Ordinal $n) -cne ($g[0] + $g[1])) { throw [System.FormatException]::new('wrong ordinal suffix') }
+                $w = [array]::IndexOf($script:WeekdayNames, $g[2])
+                if ($p[0] -eq 'year') {
+                    $y = WordsYear $g[3]; $d = ($n - 1) * 7 + $w
+                } else {
+                    $q = if ($p[0] -eq 'quarter') { [int]$g[3] - 1 } elseif ($g[3] -ceq 'Autumn') { 3 } else { [array]::IndexOf($script:Seasons, $g[3]) }
+                    $y = WordsYear $g[4]
+                    if ($n -gt 13) { throw [System.FormatException]::new('a quarter has 13 weeks') }
+                    $d = $q * 91 + ($n - 1) * 7 + $w
+                }
+            }
+        }
+        if ($d -lt 0 -or $d -ge (YearLength $y)) { throw [System.FormatException]::new('no such day in that year') }
+        return , @($y, $d)
+    }
+    throw [System.FormatException]::new("not an Earth Metric Time date in words: '$s'")
+}
+
+function NthWeekdayOfQuarter([int]$quarterNumber, [int]$n, [int]$isoWeekday) {
+    if ($quarterNumber -lt 1 -or $quarterNumber -gt 4 -or $isoWeekday -lt 1 -or $isoWeekday -gt 7 -or $n -eq 0 -or $n -lt -13 -or $n -gt 13) {
+        throw [System.ArgumentOutOfRangeException]::new('N', 'out of range')
+    }
+    $week = if ($n -gt 0) { $n - 1 } else { 13 + $n }
+    return ($quarterNumber - 1) * 91 + $week * 7 + $isoWeekday - 1
+}
+
+function NthWeekdayOfYear([bigint]$weekYear, [int]$n, [int]$isoWeekday) {
+    $weeks = [int]((YearLength $weekYear) / 7)
+    if ($isoWeekday -lt 1 -or $isoWeekday -gt 7 -or $n -eq 0 -or $n -lt -$weeks -or $n -gt $weeks) {
+        throw [System.ArgumentOutOfRangeException]::new('N', 'out of range')
+    }
+    $week = if ($n -gt 0) { $n - 1 } else { $weeks + $n }
+    return $week * 7 + $isoWeekday - 1
+}
+
+function NextQuarterly([bigint]$afterNs, [int]$n, [int]$isoWeekday) {
+    $y = [bigint](FieldsFromUnixNs $afterNs).WeekYear
+    foreach ($yy in @($y, ($y + 1))) {
+        foreach ($q in 1..4) {
+            $t = ToUnixNs $yy (NthWeekdayOfQuarter $q $n $isoWeekday) 0
+            if ($t -gt $afterNs) { return $t }
+        }
+    }
+    throw [System.InvalidOperationException]::new('unreachable')
 }
 
 function ToUnixNs([bigint]$weekYear, [bigint]$day, [bigint]$nsOfDay) {
@@ -272,7 +401,12 @@ function InstantToUnixNs($value) {
     if ($value -is [DateTimeOffset]) { return ([bigint]$value.UtcTicks - $script:EpochTicks) * 100 }
     if ($value -is [DateTime]) { return ([bigint]$value.ToUniversalTime().Ticks - $script:EpochTicks) * 100 }
     if ($value -is [string]) {
-        # an EMT string is accepted wherever an instant is, so the cmdlets compose
+        # an EMT string is accepted wherever an instant is, so the cmdlets compose; a date in
+        # words ('the 11th Thursday of Q4 2026') names a whole day and gives its start
+        if ($value -match '\A(the |leap |[A-Z])' -or $value.Contains(' day ')) {
+            $w = ParseWords $value
+            return ToUnixNs $w[0] $w[1] 0
+        }
         return ParseInstant $value
     }
     throw [System.ArgumentException]::new("expected a DateTime, DateTimeOffset or EMT string, got $($value.GetType().FullName); pass integers with -UnixNanoseconds")
@@ -296,7 +430,10 @@ function Get-EmtDate {
     Gets the current Earth Metric Time, or the EMT reading of another instant.
     .DESCRIPTION
     With no -Format, returns an object with WeekYear, Day, NsOfDay, Weekday, Week, Quarter, LeapWeek,
-    LongYear, MjdDay and UnixNanoseconds. Days, weeks, weekdays (0 = Monday) and quarters count from 0.
+    LongYear, MjdDay, UnixNanoseconds and the display labels IsoWeek, IsoWeekday, QuarterNumber,
+    WeekOfQuarter and WeekdayName. Day numbers count from 0. Show people the labels, which count from 1
+    (week 50, Q4; QuarterNumber and WeekOfQuarter are $null in the leap week); Weekday (0 = Monday),
+    Week and Quarter count from 0 and are for arithmetic.
     WeekYear is the ISO week-numbering year, NOT the Gregorian year: 1 January 2027 is 2026@368.
     .EXAMPLE
     Get-EmtDate -Format Stamp -Precision 3      # 2026@346.534
@@ -510,6 +647,145 @@ function Get-EmtSpokenTime {
     }
 }
 
+function ConvertTo-EmtWords {
+    <#
+    .SYNOPSIS
+    Writes a date out in words, exactly as SPEC section 3a does (English).
+    .DESCRIPTION
+    Styles, for 2026@346: Quarter (default) 'the 11th Thursday of Q4 2026'; Season 'the 11th Thursday of
+    Fall 2026'; Year 'the 50th Thursday of 2026'; Week 'Thursday of week 50, 2026'; Day '2026 day 346';
+    Display 'Thursday <middle dot> week 50 <middle dot> Q4'. In the leap week Quarter and Season give
+    'leap Thursday 2026'. Season names are for casual use; schedules and software use Q1-Q4.
+    .EXAMPLE
+    Get-Date | ConvertTo-EmtWords
+    .EXAMPLE
+    ConvertTo-EmtWords -WeekYear 2026 -Day 94 -Style Season      # the 1st Thursday of Spring 2026
+    #>
+    [CmdletBinding(DefaultParameterSetName = 'Instant')]
+    [OutputType([string])]
+    param(
+        [Parameter(ParameterSetName = 'Instant', Position = 0, ValueFromPipeline = $true)]
+        [object]$Date,
+        [Parameter(ParameterSetName = 'UnixNs', Mandatory = $true)]
+        [bigint]$UnixNanoseconds,
+        [Parameter(ParameterSetName = 'Fields', Mandatory = $true)]
+        [bigint]$WeekYear,
+        [Parameter(ParameterSetName = 'Fields', Mandatory = $true)]
+        [int]$Day,
+        [ValidateSet('Quarter', 'Season', 'Year', 'Week', 'Day', 'Display')]
+        [string]$Style = 'Quarter'
+    )
+    process {
+        if ($PSCmdlet.ParameterSetName -eq 'Fields') {
+            Words $WeekYear $Day $Style
+            return
+        }
+        $ns = if ($PSCmdlet.ParameterSetName -eq 'UnixNs') { $UnixNanoseconds }
+              elseif ($null -ne $Date) { InstantToUnixNs $Date }
+              else { NowUnixNs }
+        $f = FieldsFromUnixNs $ns
+        Words $f.WeekYear $f.Day $Style
+    }
+}
+
+function ConvertFrom-EmtWords {
+    <#
+    .SYNOPSIS
+    Reads a date in words ('the 11th Thursday of Q4 2026', '2026 day 346', 'leap Thursday 2026', ...).
+    .DESCRIPTION
+    Strict: exact casing and spacing, and the right ordinal suffix; 'Autumn' is read as well as 'Fall'.
+    The display line is not a date and is not read. Free-form English is out of scope. Returns an object
+    with WeekYear, Day and the labels; -AsUnixNanoseconds or -AsDateTimeOffset give the start of that day.
+    Anything else throws a FormatException.
+    .EXAMPLE
+    ConvertFrom-EmtWords 'the 1st Thursday of Spring 2026'      # WeekYear 2026, Day 94
+    #>
+    [CmdletBinding(DefaultParameterSetName = 'Fields')]
+    param(
+        [Parameter(Mandatory = $true, Position = 0, ValueFromPipeline = $true)]
+        [AllowEmptyString()]
+        [string]$Text,
+        [Parameter(ParameterSetName = 'UnixNs')][switch]$AsUnixNanoseconds,
+        [Parameter(ParameterSetName = 'DateTimeOffset')][switch]$AsDateTimeOffset
+    )
+    process {
+        $w = ParseWords $Text
+        switch ($PSCmdlet.ParameterSetName) {
+            'UnixNs'         { ToUnixNs $w[0] $w[1] 0 }
+            'DateTimeOffset' { UnixNsToDateTimeOffset (ToUnixNs $w[0] $w[1] 0) }
+            default {
+                $L = Labels $w[0] $w[1]
+                [pscustomobject]@{
+                    PSTypeName    = 'EarthMetricTime.WordsDate'
+                    WeekYear      = Narrow $w[0]
+                    Day           = $w[1]
+                    IsoWeek       = $L.IsoWeek
+                    IsoWeekday    = $L.IsoWeekday
+                    QuarterNumber = $L.QuarterNumber
+                    WeekOfQuarter = $L.WeekOfQuarter
+                    WeekdayName   = $L.WeekdayName
+                    LeapWeek      = $L.LeapWeek
+                }
+            }
+        }
+    }
+}
+
+function Get-EmtNthWeekday {
+    <#
+    .SYNOPSIS
+    The day number of the Nth given weekday of a quarter (-Quarter 1-4, N = 1..13 or -1..-13) or of a
+    whole week-year (N = 1..52/53, or negative from the end).
+    .EXAMPLE
+    Get-EmtNthWeekday -WeekYear 2026 -Quarter 2 -N 3 -IsoWeekday 1      # 105: the third Monday of Q2
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param(
+        [Parameter(Mandatory = $true)][bigint]$WeekYear,
+        [ValidateRange(1, 4)][int]$Quarter,
+        [Parameter(Mandatory = $true)][int]$N,
+        [Parameter(Mandatory = $true)][ValidateRange(1, 7)][int]$IsoWeekday
+    )
+    if ($PSBoundParameters.ContainsKey('Quarter')) {
+        [void](YearLength $WeekYear)
+        NthWeekdayOfQuarter $Quarter $N $IsoWeekday
+    } else {
+        NthWeekdayOfYear $WeekYear $N $IsoWeekday
+    }
+}
+
+function Get-EmtNextQuarterly {
+    <#
+    .SYNOPSIS
+    The start (00:00 UTC) of the next Nth-weekday-of-the-quarter strictly after an instant (default now).
+    .DESCRIPTION
+    "Every third Monday of the quarter" is -N 3 -IsoWeekday 1; it falls on days 014, 105, 196 and 287
+    of every week-year. -N -1 is the last. -Count gives that many in a row. Returns DateTimeOffset
+    values, or integers with -AsUnixNanoseconds, or stamps with -AsStamp.
+    .EXAMPLE
+    Get-EmtNextQuarterly -N 3 -IsoWeekday 1 -Count 4 -AsStamp
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Position = 0, ValueFromPipeline = $true)][object]$After,
+        [Parameter(Mandatory = $true)][ValidateScript({ $_ -ne 0 -and $_ -ge -13 -and $_ -le 13 })][int]$N,
+        [Parameter(Mandatory = $true)][ValidateRange(1, 7)][int]$IsoWeekday,
+        [ValidateRange(1, 1000)][int]$Count = 1,
+        [switch]$AsUnixNanoseconds,
+        [switch]$AsStamp
+    )
+    process {
+        $t = if ($null -ne $After) { InstantToUnixNs $After } else { NowUnixNs }
+        for ($i = 0; $i -lt $Count; $i++) {
+            $t = NextQuarterly $t $N $IsoWeekday
+            if ($AsUnixNanoseconds) { $t }
+            elseif ($AsStamp) { FormatInstant $t 'Date' 0 }
+            else { UnixNsToDateTimeOffset $t }
+        }
+    }
+}
+
 function Get-EmtWeekYear {
     <#
     .SYNOPSIS
@@ -677,6 +953,21 @@ function Disable-EmtPrompt {
     if ($null -ne $script:SavedPrompt) {
         Set-Item -Path Function:\global:prompt -Value $script:SavedPrompt
         $script:SavedPrompt = $null
+$script:WeekdayNames = 'Monday Tuesday Wednesday Thursday Friday Saturday Sunday'.Split(' ')
+$script:Seasons     = 'Winter Spring Summer Fall'.Split(' ')
+$script:Dot         = [string][char]0xB7     # MIDDLE DOT; the file stays ASCII for Windows PowerShell 5.1
+$script:RxWY        = '(-?[0-9]{4,})'
+$script:RxWD        = '(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)'
+$script:RxOrd       = '([1-9][0-9]?)(st|nd|rd|th)'
+# Case-sensitive (no IgnoreCase), whole string (\A ... \z), exact single spaces.
+$script:RxWords     = @(
+    @('day',     [regex]::new("\A$($script:RxWY) day ([0-9]{3})\z", $script:RxOpt)),
+    @('quarter', [regex]::new("\Athe $($script:RxOrd) $($script:RxWD) of Q([1-4]) $($script:RxWY)\z", $script:RxOpt)),
+    @('season',  [regex]::new("\Athe $($script:RxOrd) $($script:RxWD) of (Winter|Spring|Summer|Fall|Autumn) $($script:RxWY)\z", $script:RxOpt)),
+    @('year',    [regex]::new("\Athe $($script:RxOrd) $($script:RxWD) of $($script:RxWY)\z", $script:RxOpt)),
+    @('week',    [regex]::new("\A$($script:RxWD) of week ([1-9][0-9]?), $($script:RxWY)\z", $script:RxOpt)),
+    @('leap',    [regex]::new("\Aleap $($script:RxWD) $($script:RxWY)\z", $script:RxOpt))
+)
     }
 }
 
@@ -767,6 +1058,7 @@ function New-EmtScheduledTaskTrigger {
 Export-ModuleMember -Function @(
     'Get-EmtDate', 'ConvertTo-EmtStamp', 'ConvertFrom-EmtStamp', 'ConvertFrom-EmtTime',
     'Format-EmtDuration', 'ConvertFrom-EmtDuration', 'Get-EmtSpokenTime', 'Get-EmtWeekYear', 'Add-EmtWeekYear', 'Set-EmtDate',
+    'ConvertTo-EmtWords', 'ConvertFrom-EmtWords', 'Get-EmtNthWeekday', 'Get-EmtNextQuarterly',
     'Get-EmtPromptString', 'Enable-EmtPrompt', 'Disable-EmtPrompt',
     'ConvertTo-EmtTriggerTime', 'New-EmtScheduledTaskTrigger'
 )

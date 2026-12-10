@@ -27,7 +27,8 @@ enum when_kind {
     WHEN_TIME,   /* 534emt: a time alone; the day is taken from the context */
     WHEN_ISO,    /* 2026-12-10T12:48:57Z and friends */
     WHEN_CLOCK,  /* 12:48[:57]: an hours-and-minutes time alone */
-    WHEN_UNIX    /* unix:1796906937.6 */
+    WHEN_UNIX,   /* unix:1796906937.6 */
+    WHEN_WORDS   /* "the 11th Thursday of Q4 2026", "2026 day 346": a whole day */
 };
 
 typedef struct when_t {
@@ -71,6 +72,7 @@ const char *exact_stamp(char *buf, size_t size, int64_t unix_ns);
 int cmd_cal(int argc, char **argv);
 int cmd_watch(int argc, char **argv);
 int cmd_explain(int argc, char **argv);
+int cmd_next(int argc, char **argv);
 int cmd_at(int argc, char **argv);
 int cmd_timer(int argc, char **argv);
 int cmd_cron(int argc, char **argv);

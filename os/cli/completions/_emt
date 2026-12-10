@@ -7,6 +7,7 @@ _emt() {
         'cal:the week-year as four 13-week quarters'
         'watch:a running clock'
         'explain:everything about an instant, in words'
+        'next:the next third Monday of the quarter, and the like'
         'at:run a command at an instant'
         'timer:systemd timer units for a schedule'
         'cron:crontab lines for a schedule'
@@ -15,7 +16,7 @@ _emt() {
         'diff:the duration between two instants'
         'add:an instant plus durations'
     )
-    forms=(stamp date time clock short mjd restricted url iso unix unix-ns fields json spoken)
+    forms=(stamp date time clock short mjd restricted url iso unix unix-ns fields json spoken words-day words-quarter words-season words-year words-week words-display)
 
     if (( CURRENT == 2 )) && [[ $words[2] != -* ]]; then
         _describe -t commands 'emt command' commands
@@ -33,6 +34,10 @@ _emt() {
                 '(-c --count)'{-c,--count=}'[stop after COUNT readings]:count:' ;;
         explain)
             _arguments '(-l --local)'{-l,--local}'[zoneless ISO input is local time]' '1:instant:(now)' ;;
+        next)
+            _arguments '(-d --date)'{-d,--date=}'[start after this instant]:instant:' \
+                '(-n --count)'{-n,--count=}'[how many occurrences]:count:' \
+                '*:recurrence:(every first second third fourth fifth last Monday Tuesday Wednesday Thursday Friday Saturday Sunday of the quarter)' ;;
         at)
             _arguments '(-w --wait)'{-w,--wait}'[sleep in the foreground, then run]' \
                 '--systemd[use systemd-run --user]' '--atd[use at(1)]' \
@@ -54,7 +59,7 @@ _emt() {
                 '(--assume-utc)--assume-local[zoneless timestamps are local time]' ;;
         is)
             _arguments '-d[test this instant instead of now]:instant:' \
-                '*:condition:(day= weekday= week= quarter= week-year= leap-week long-year)' ;;
+                '*:condition:(iso-week= iso-weekday= quarter-number= week-of-quarter= day= weekday= week= quarter= week-year= leap-week long-year)' ;;
         add)
             _arguments '(-p --precision)'{-p,--precision=}'[fraction digits]:digits:(0 3 5 9)' \
                 '(-f --form)'{-f,--form=}'[output form]:form:('"${forms[*]}"')' \
@@ -70,6 +75,7 @@ _emt() {
                 '(-f --form)'{-f,--form=}'[output form]:form:('"${forms[*]}"')' \
                 '(-I --iso)'{-I,--iso}'[print ISO 8601]' \
                 '--say[the time as said in English]' \
+                '--words[the date in words: the 11th Thursday of Q4 2026]' \
                 '(-l --local)'{-l,--local}'[zoneless ISO input is local; ISO output has the local offset]' \
                 '(-s --set)'{-s,--set=}'[set the system clock (needs root)]:instant:' \
                 '(-n --dry-run)'{-n,--dry-run}'[with --set: print what would be set, change nothing]' \

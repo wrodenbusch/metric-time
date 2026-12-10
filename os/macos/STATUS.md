@@ -1,5 +1,13 @@
 # STATUS: os/macos
 
+**Draft 6 (2026-12-10):** the xbar menu now shows "Thursday · week 50 · Q4" and
+"the 11th Thursday of Q4 2026" instead of the 0-based week and quarter; its pure-sh words were
+checked against all 375 `words` rows from 1970 on under dash, bash, `bash --posix` and busybox sh,
+0 failures. The draft-6 code then passed both macOS jobs on GitHub's runners (run 48656227409:
+macOS 26.7 arm64 and 15.7 Intel; libemt 879 655 checks, `emt` 188 passed with 3 skips, the real
+clock set, launchd, xbar and Homebrew steps all passed). The counts in the next paragraph are of
+the draft-5 code.
+
 **Ran on macOS** (GitHub's hosted runners on 2026-12-10: macOS 26.7.2 on Apple silicon with
 Apple clang 21, and macOS 15.7.9 on Intel with Apple clang 17). The C library and `emt` built
 with no diagnostics and passed their suites (libemt 831 111 checks, `emt` 147 passed with 3 BSD/systemd skips), **`sudo emt --set`
@@ -8,8 +16,9 @@ launchd agent fired its job within 0.2 s after the EMT instant (never early), th
 `emt`, and the Homebrew formula installed, tested and uninstalled from a local tap. Never
 done: the plugin inside xbar or SwiftBar, behaviour across sleep, and macOS before 15.
 
-Licence: none chosen by the project owner. The Homebrew formula has no `license` line and says
-why; Homebrew core would not accept it as is.
+Licence: MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE` in this directory); the Homebrew
+formula says `license any_of: ["MIT", "Apache-2.0"]`. Its `url` and `sha256` remain placeholders
+until a release is tagged (owner step).
 
 ## Checked on Linux (2026-12-10)
 
@@ -20,7 +29,8 @@ why; Homebrew core would not accept it as is.
 | `libs/c` and `os/cli` built with **clang 17.0.6** and with gcc 13.2, both on **musl**, `-std=c99 -Wall -Wextra -Werror -pedantic` | no warnings; `libs/c` vectors 831 111 checks, 0 failures per compiler; `os/cli` suite 144 passed, 3 skipped per compiler |
 | `-DEMT_USE_SETTIMEOFDAY` variant | compiles with both; `--dry-run` works (the `settimeofday` call itself later ran on the CI Macs, below) |
 | xbar/SwiftBar plugin arithmetic | 5 359 vector instants (1970 on) under dash, bash, `bash --posix`, busybox sh and zsh in sh emulation: 0 failures each |
-| plugin output | title line, two separators, `--stamp` |
+| plugin output | title line, two separators, `--stamp`, `--words` (and in the leap week) |
+| plugin words (draft 6) | display line and quarter form for 375 `words` rows (1970 on), same shells, 0 failures |
 | launchd plist | parses with Python `plistlib`; arguments as intended |
 | Homebrew formula | `ruby -c` syntax only (Ruby 3.3 in the container) |
 
@@ -85,7 +95,7 @@ above and of `sw_vers` and `uname -m` in the report.
 `fuzz_parse: 3000000 inputs, ... 0 failures`; exit status 0.
 
     make -C libs/c && make -C libs/c check; echo "exit $?"
-    ls -l libs/c/build/libemt.a libs/c/build/libemt.0.dylib libs/c/build/emt.pc
+    ls -l libs/c/build/libemt.a libs/c/build/libemt.0.1.dylib libs/c/build/emt.pc
 
 (`make check` alone builds only what the tests need, not `libemt.a` or `emt.pc`.)
 If `make check` stops at `test_shared` with "Library not loaded", report the message, then run
@@ -134,8 +144,8 @@ checked too).
 **6. Install and uninstall into a scratch prefix** (no sudo).
 
     make -C os/cli install PREFIX=/tmp/emt-prefix && make -C libs/c install PREFIX=/tmp/emt-prefix
-    find /tmp/emt-prefix -type f | sort          # bin/emt, share/man/man1/emt.1, 3 completions, 2 headers, libemt.a, libemt.0.dylib, emt.pc
-    otool -D /tmp/emt-prefix/lib/libemt.0.dylib  # its install name: /tmp/emt-prefix/lib/libemt.0.dylib
+    find /tmp/emt-prefix -type f | sort          # bin/emt, share/man/man1/emt.1, 3 completions, 2 headers, libemt.a, libemt.0.1.dylib, emt.pc
+    otool -D /tmp/emt-prefix/lib/libemt.0.1.dylib  # its install name: /tmp/emt-prefix/lib/libemt.0.1.dylib
     MANPATH=/tmp/emt-prefix/share/man man emt | head -5
     make -C os/cli uninstall PREFIX=/tmp/emt-prefix && make -C libs/c uninstall PREFIX=/tmp/emt-prefix
     find /tmp/emt-prefix -type f                  # nothing

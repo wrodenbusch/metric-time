@@ -30,8 +30,11 @@ static const char USAGE[] =
     "  -d, --date=WHEN       show WHEN instead of now\n"
     "  -p, --precision=N     fraction digits (default 3; 5 is where a seconds hand would be)\n"
     "  -f, --form=FORM       stamp (default), date, time, clock, short, mjd, restricted, url,\n"
-    "                        iso, unix, unix-ns, fields, json, spoken\n"
+    "                        iso, unix, unix-ns, fields, json, spoken, and the written-out\n"
+    "                        forms words-day, words-quarter, words-season, words-year,\n"
+    "                        words-week, words-display\n"
     "      --say             same as --form=spoken: \"five thirty-four E M T\"\n"
+    "      --words           same as --form=words-quarter: \"the 11th Thursday of Q4 2026\"\n"
     "  -I, --iso             same as --form=iso: convert to ISO 8601 (UTC)\n"
     "  -l, --local           read zoneless ISO input as local time, and print ISO output\n"
     "                        with the local UTC offset (the default for both is UTC)\n"
@@ -41,12 +44,14 @@ static const char USAGE[] =
     "  -V, --version         version\n"
     "\n"
     "WHEN is a stamp (2026@346.534), a time alone (534emt), a day count (mjd61384.534),\n"
-    "ISO 8601 (2026-12-10T12:48:57Z, 2026-12-10, 12:48), a Unix time (unix:1796906937) or 'now',\n"
+    "a date in words (\"the 11th Thursday of Q4 2026\", \"2026 day 346\"), ISO 8601 (2026-12-10T12:48:57Z, 2026-12-10, 12:48), a Unix time (unix:1796906937) or 'now',\n"
     "optionally followed by +DURATION or -DURATION (2026@346+7d, +62.5md).\n"
     "\n"
     "TEMPLATE: %S stamp, %E date, %T time alone, %C clock face, %h short stamp, %J day count,\n"
     "  %R restricted, %U URL form, %Y week-year, %D day, %m milliday, %F fraction digits,\n"
-    "  %w weekday (0 = Monday), %W week, %Q quarter, %A/%a weekday name, %L leap week,\n"
+    "  %V ISO week (1-53), %i ISO weekday (1 = Monday), %q quarter (1-4), %k week of the\n"
+    "  quarter (1-13), %P \"Thursday \xc2\xb7 week 50 \xc2\xb7 Q4\", %A/%a weekday name, %L leap week,\n"
+    "  %w %W %Q the 0-based weekday, week and quarter (for arithmetic),\n"
     "  %G days in the week-year, %I ISO 8601, %u Unix seconds, %v spoken, %n %t %%.  A number sets the\n"
     "  precision: %5S, %3I.\n"
     "\n"
@@ -54,6 +59,7 @@ static const char USAGE[] =
     "  cal [WEEK-YEAR]       the week-year as four 13-week quarters, the leap week apart\n"
     "  watch                 a running clock\n"
     "  explain WHEN          everything about an instant, in words\n"
+    "  next RECURRENCE       the next 'third Monday of the quarter' (and the ones after)\n"
     "  at WHEN -- COMMAND    run a command at an instant\n"
     "  timer SCHEDULE        systemd timer units for 'every day at 250emt' and the like\n"
     "  cron SCHEDULE         the same as crontab lines\n"
@@ -64,7 +70,8 @@ static const char USAGE[] =
     "Run 'emt COMMAND --help' for each.  The week-year is the ISO week-numbering year,\n"
     "not the Gregorian year: 1 January 2027 is 2026@368.\n";
 
-enum out_form { OF_STAMP, OF_DATE, OF_TIME, OF_CLOCK, OF_SHORT, OF_MJD, OF_RESTRICTED, OF_URL, OF_ISO, OF_UNIX, OF_UNIX_NS, OF_FIELDS, OF_JSON, OF_SPOKEN };
+enum out_form { OF_STAMP, OF_DATE, OF_TIME, OF_CLOCK, OF_SHORT, OF_MJD, OF_RESTRICTED, OF_URL, OF_ISO, OF_UNIX, OF_UNIX_NS, OF_FIELDS, OF_JSON, OF_SPOKEN,
+                    OF_WORDS_DAY, OF_WORDS_QUARTER, OF_WORDS_SEASON, OF_WORDS_YEAR, OF_WORDS_WEEK, OF_WORDS_DISPLAY };
 
 static const struct {
     const char *name;
@@ -72,7 +79,10 @@ static const struct {
 } FORM_NAMES[] = {{"stamp", OF_STAMP}, {"date", OF_DATE}, {"time", OF_TIME}, {"clock", OF_CLOCK},
                   {"short", OF_SHORT}, {"mjd", OF_MJD}, {"restricted", OF_RESTRICTED}, {"url", OF_URL},
                   {"iso", OF_ISO}, {"unix", OF_UNIX}, {"unix-ns", OF_UNIX_NS}, {"fields", OF_FIELDS},
-                  {"json", OF_JSON}, {"spoken", OF_SPOKEN}};
+                  {"json", OF_JSON}, {"spoken", OF_SPOKEN}, {"words-day", OF_WORDS_DAY},
+                  {"words-quarter", OF_WORDS_QUARTER}, {"words-season", OF_WORDS_SEASON},
+                  {"words-year", OF_WORDS_YEAR}, {"words-week", OF_WORDS_WEEK}, {"words-display", OF_WORDS_DISPLAY},
+                  {"words", OF_WORDS_QUARTER}};
 
 static int checked(int rc)
 {
@@ -113,6 +123,12 @@ static void print_instant(emt_wide_t t, enum out_form form, int precision, int l
             checked(emt_format_iso8601_wide(b, sizeof b, t, precision < 0 ? 0 : precision));
         break;
     case OF_SPOKEN: checked(emt_spoken(b, sizeof b, (int)(f.ns_of_day / EMT_NS_PER_MILLIDAY))); break;
+    case OF_WORDS_DAY: checked(emt_format_words_wide(b, sizeof b, t, EMT_WORDS_DAY)); break;
+    case OF_WORDS_QUARTER: checked(emt_format_words_wide(b, sizeof b, t, EMT_WORDS_QUARTER)); break;
+    case OF_WORDS_SEASON: checked(emt_format_words_wide(b, sizeof b, t, EMT_WORDS_SEASON)); break;
+    case OF_WORDS_YEAR: checked(emt_format_words_wide(b, sizeof b, t, EMT_WORDS_YEAR)); break;
+    case OF_WORDS_WEEK: checked(emt_format_words_wide(b, sizeof b, t, EMT_WORDS_WEEK)); break;
+    case OF_WORDS_DISPLAY: checked(emt_format_words_wide(b, sizeof b, t, EMT_WORDS_DISPLAY)); break;
     case OF_UNIX:
         print_unix(t, precision < 0 ? 0 : precision);
         return;
@@ -125,6 +141,12 @@ static void print_instant(emt_wide_t t, enum out_form form, int precision, int l
         printf("week_year=%lld\nday=%d\nns_of_day=%lld\nweekday=%d\nweek=%d\nquarter=%d\nleap_week=%d\nlong_year=%d\nmjd_day=%lld\n",
                (long long)f.week_year, f.day, (long long)f.ns_of_day, f.weekday, f.week, f.quarter, f.leap_week,
                f.long_year, (long long)f.mjd_day);
+        /* the 1-based display labels; quarter_number and week_of_quarter are empty in the leap week */
+        printf("iso_week=%d\niso_weekday=%d\nweekday_name=%s\n", f.iso_week, f.iso_weekday, emt_weekday_name(f.iso_weekday));
+        if (f.leap_week)
+            printf("quarter_number=\nweek_of_quarter=\n");
+        else
+            printf("quarter_number=%d\nweek_of_quarter=%d\n", f.quarter_number, f.week_of_quarter);
         return;
     case OF_JSON: {
         char stamp[EMT_BUFSIZE], iso[64];
@@ -134,6 +156,12 @@ static void print_instant(emt_wide_t t, enum out_form form, int precision, int l
                "\"quarter\":%d,\"leap_week\":%s,\"long_year\":%s,\"mjd_day\":%lld,",
                stamp, (long long)f.week_year, f.day, (long long)f.ns_of_day, f.weekday, f.week, f.quarter,
                f.leap_week ? "true" : "false", f.long_year ? "true" : "false", (long long)f.mjd_day);
+        printf("\"iso_week\":%d,\"iso_weekday\":%d,\"weekday_name\":\"%s\",", f.iso_week, f.iso_weekday,
+               emt_weekday_name(f.iso_weekday));
+        if (f.leap_week)
+            printf("\"quarter_number\":null,\"week_of_quarter\":null,");
+        else
+            printf("\"quarter_number\":%d,\"week_of_quarter\":%d,", f.quarter_number, f.week_of_quarter);
         if (has_ns)
             printf("\"unix_ns\":\"%lld\",", (long long)ns);
         else
@@ -324,7 +352,7 @@ int cmd_add(int argc, char **argv)
 static const struct {
     const char *name;
     int (*fn)(int, char **);
-} COMMANDS[] = {{"cal", cmd_cal}, {"watch", cmd_watch}, {"explain", cmd_explain}, {"at", cmd_at},
+} COMMANDS[] = {{"cal", cmd_cal}, {"watch", cmd_watch}, {"explain", cmd_explain}, {"next", cmd_next}, {"at", cmd_at},
                 {"timer", cmd_timer}, {"cron", cmd_cron}, {"filter", cmd_filter}, {"is", cmd_is},
                 {"diff", cmd_diff}, {"add", cmd_add}};
 
@@ -336,6 +364,7 @@ int main(int argc, char **argv)
         {"local", no_argument, NULL, 'l'},       {"set", required_argument, NULL, 's'},
         {"dry-run", no_argument, NULL, 'n'},     {"help", no_argument, NULL, 'h'},
         {"version", no_argument, NULL, 'V'},     {"say", no_argument, NULL, 'Y'},
+        {"words", no_argument, NULL, 'W'},
         {NULL, 0, NULL, 0}};
     const char *date_arg = NULL, *set_arg = NULL, *tmpl = NULL;
     enum out_form form = OF_STAMP;
@@ -370,6 +399,7 @@ int main(int argc, char **argv)
             break;
         case 'I': form = OF_ISO; break;
         case 'Y': form = OF_SPOKEN; break;
+        case 'W': form = OF_WORDS_QUARTER; break;
         case 'l': local = 1; break;
         case 's': set_arg = optarg; break;
         case 'n': dry_run = 1; break;

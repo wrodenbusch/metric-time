@@ -41,6 +41,8 @@ echo "== status bars"
 line=$(emt-bar waybar 3 | head -1)
 eq "$(printf '%s' "$line" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(sorted(d), d["tooltip"].count("\n"))')" "['alt', 'class', 'text', 'tooltip'] 2" "waybar line is one valid JSON object"
 [[ $(printf '%s' "$line" | python3 -c 'import json,sys; print(json.load(sys.stdin)["text"])') =~ $stamp_re ]] && ok || bad "waybar text"
+eq "$(printf '%s' "$line" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tooltip"].split("\n")[0])')" "$(emt -f words-display)" \
+   "waybar tooltip shows the 1-based labels (Thursday · week 50 · Q4)"
 [[ $(emt-bar polybar 3 | head -1) =~ $stamp_re ]] && ok || bad "polybar line"
 [[ $(emt-bar i3blocks 3 | head -1) =~ $stamp_re ]] && ok || bad "i3blocks line"
 [[ $(emt-bar tmux) =~ $stamp_re ]] && ok || bad "tmux reading"

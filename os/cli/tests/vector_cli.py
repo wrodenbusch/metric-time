@@ -139,6 +139,40 @@ def main():
     for r in v["spoken"]:
         expect(run("-d", f"{r['millidays']:03d}emt", "--say")[1], r["text"], f"spoken {r['millidays']}")
 
+    # draft 6: dates in words, the 1-based labels, strict reading, and `emt next`
+    styles = ("day", "quarter", "season", "year", "week", "display")
+    for r in v["words"]:
+        y = r["week_year"]
+        date = f"{'-' if y < 0 else ''}{abs(y):04d}@{int(r['day'].split()[-1]):03d}"
+        rc, out, _ = run("-d", date, "-f", "fields")
+        got = dict(line.split("=", 1) for line in out.splitlines())
+        for k in ("iso_week", "iso_weekday", "quarter_number", "week_of_quarter"):
+            expect(got.get(k), "" if r[k] is None else str(r[k]), f"{date} {k}")
+        expect(got.get("weekday_name"), r["weekday_name"], f"{date} weekday_name")
+        for st in styles:
+            expect(run("-d", date, "-f", f"words-{st}")[1], r[st], f"{date} words-{st}")
+            if st != "display":
+                expect(run("-d", r[st], "-f", "date")[1], date, f"read back {r[st]!r}")
+        expect(run("-d", date, "+%P")[1], r["display"], f"{date} %P")
+    for s in v["words_bad"]:
+        rc, out, _ = run("-d", s)
+        expect((rc, out), (2, ""), f"words_bad {s!r}")
+    ords = {1: "first", 2: "second", 3: "third", 4: "fourth", 5: "fifth", 6: "sixth", 7: "seventh",
+            8: "eighth", 9: "ninth", 10: "tenth", 11: "eleventh", 12: "twelfth", 13: "thirteenth", -1: "last"}
+    wds = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    n_next = 0
+    for r in v["next_quarterly"]:
+        if r["n"] not in ords:
+            continue  # emt next speaks only the phrasings of SPEC section 3a ("last" is the only negative)
+        a = int(r["after_unix_ns"])
+        after = f"unix:{'-' if a < 0 else ''}{abs(a) // 10**9}.{abs(a) % 10**9:09d}"
+        nxt = int(r["next_unix_ns"])
+        want = run("-d", f"unix:{nxt // 10**9}", "-f", "date")[1]
+        rc, out, _ = run("next", "-d", after, f"{ords[r['n']]} {wds[r['iso_weekday'] - 1]} of the quarter")
+        expect((rc, out.split("  ")[0]), (0, want), f"next_quarterly {r}")
+        n_next += 1
+    expect(n_next > 0, True, "next_quarterly rows exercised")
+
     print(f"vector_cli: {checks} checks, {fails} failures ({len(rows[::step])} instants sampled)")
     return 1 if fails else 0
 

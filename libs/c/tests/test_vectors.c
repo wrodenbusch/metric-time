@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /*
  * Runs libemt against the FULL shared vector file (vectors/vectors.json), flattened
  * to text by tests/vectors_to_txt.py at test time.
@@ -114,7 +115,7 @@ static int split_tabs(char *line, char **f, int max)
 
 static long n_instants, n_i64, n_skipped_i64, n_parse_ok, n_parse_bad, n_url, n_time_ok, n_time_bad,
     n_years, n_plus, n_dur, n_fuzz, n_fuzz_ok, n_fuzz_range, n_round, n_round_i64, n_dur_ok, n_dur_ok_range,
-    n_dur_bad, n_dur_round, n_spoken;
+    n_dur_bad, n_dur_round, n_spoken, n_words, n_words_bad, n_recur_q, n_recur_y, n_next_q, n_fuzz_words;
 
 static const struct {
     emt_form form;
@@ -149,6 +150,18 @@ static void test_instant(char **f)
     CHECK(x.long_year == atoi(f[9]), "long_year", ctx);
     CHECK(x.mjd_day == atoll(f[10]), "mjd_day", ctx);
     CHECK(emt_is_long_year(x.week_year) == atoi(f[9]), "is_long_year", ctx);
+    /* draft 6: the 1-based display labels agree with the 0-based fields and with emt_labels */
+    {
+        emt_labels_t L;
+        CHECK(x.iso_week == x.week + 1 && x.iso_weekday == x.weekday + 1, "iso_week/iso_weekday", ctx);
+        CHECK(x.quarter_number == (x.leap_week ? 0 : x.quarter + 1), "quarter_number", ctx);
+        CHECK(x.week_of_quarter == (x.leap_week ? 0 : (x.day % 91) / 7 + 1), "week_of_quarter", ctx);
+        rc = emt_labels(x.week_year, x.day, &L);
+        CHECK(rc == EMT_OK && L.iso_week == x.iso_week && L.iso_weekday == x.iso_weekday &&
+                  L.quarter_number == x.quarter_number && L.week_of_quarter == x.week_of_quarter &&
+                  L.leap_week == x.leap_week && strcmp(L.weekday_name, emt_weekday_name(x.iso_weekday)) == 0,
+              "emt_labels agrees with emt_fields_from_wide", ctx);
+    }
 
     rc = emt_fields_to_wide(x.week_year, x.day, x.ns_of_day, &w2);
     CHECK(rc == EMT_OK && emt_wide_cmp(w, w2) == 0, "fields_to_wide round trip", ctx);
@@ -475,11 +488,98 @@ int main(int argc, char **argv)
             check_str(s, f[2], "spoken", f[1]);
             n_spoken++;
             break;
+        case 'W': { /* words: labels, the six written styles, and parse_words back */
+            static const emt_words_style ST[6] = {EMT_WORDS_DAY, EMT_WORDS_QUARTER, EMT_WORDS_SEASON,
+                                                  EMT_WORDS_YEAR, EMT_WORDS_WEEK, EMT_WORDS_DISPLAY};
+            emt_labels_t L;
+            int64_t wy = atoll(f[1]), py;
+            int day = atoi(f[2]), pd, k;
+            char want_s[256], ctx[64];
+            if (nf != 15) {
+                fail("words row has wrong column count", line);
+                break;
+            }
+            snprintf(ctx, sizeof ctx, "%s day %s", f[1], f[2]);
+            rc = emt_labels(wy, day, &L);
+            CHECK(rc == EMT_OK && L.iso_week == atoi(f[3]) && L.iso_weekday == atoi(f[4]) &&
+                      L.quarter_number == atoi(f[5]) && L.week_of_quarter == atoi(f[6]) &&
+                      strcmp(L.weekday_name, f[7]) == 0 && L.leap_week == atoi(f[8]),
+                  "labels", ctx);
+            for (k = 0; k < 6; k++) {
+                emt_wide_t t;
+                char got2[EMT_BUFSIZE];
+                size_t wl = unhex(f[9 + k], want_s, sizeof want_s);
+                rc = emt_words(s, EMT_BUFSIZE, wy, day, ST[k]);
+                CHECK(rc == (int)wl, "words length", ctx);
+                check_str(s, want_s, "words", ctx);
+                /* the same through an instant, at a time of day that must not matter */
+                emt_fields_to_wide(wy, day, EMT_NS_PER_DAY - 1, &t);
+                emt_format_words_wide(got2, sizeof got2, t, ST[k]);
+                check_str(got2, want_s, "format_words_wide", ctx);
+                if (ST[k] == EMT_WORDS_DISPLAY) {
+                    CHECK(emt_parse_words(want_s, &py, &pd) == EMT_ESYNTAX, "display line is not read", ctx);
+                    continue;
+                }
+                rc = emt_parse_words_n(want_s, wl, &py, &pd);
+                CHECK(rc == EMT_OK && py == wy && pd == day, "parse_words(words(d)) == d", want_s);
+                if (ST[k] == EMT_WORDS_SEASON && strstr(want_s, " of Fall ")) {
+                    char autumn[256];
+                    char *at = strstr(want_s, " of Fall ");
+                    snprintf(autumn, sizeof autumn, "%.*s of Autumn %s", (int)(at - want_s), want_s, at + 9);
+                    rc = emt_parse_words(autumn, &py, &pd);
+                    CHECK(rc == EMT_OK && py == wy && pd == day, "parse_words accepts Autumn", autumn);
+                }
+            }
+            n_words++;
+            break;
+        }
+        case 'V': { /* words_bad */
+            int64_t py;
+            int pd;
+            sl = unhex(f[1], s, sizeof s);
+            rc = emt_parse_words_n(s, sl, &py, &pd);
+            CHECK(rc == EMT_ESYNTAX || rc == EMT_ENODAY, "words_bad must be rejected", s);
+            n_words_bad++;
+            break;
+        }
+        case 'K': { /* recur_quarter */
+            int d = -1;
+            rc = emt_nth_weekday_of_quarter(atoll(f[1]), atoi(f[2]), atoi(f[3]), atoi(f[4]), &d);
+            CHECK(rc == EMT_OK && d == atoi(f[5]), "nth_weekday_of_quarter", line + 2);
+            n_recur_q++;
+            break;
+        }
+        case 'Z': { /* recur_year */
+            int d = -1;
+            rc = emt_nth_weekday_of_year(atoll(f[1]), atoi(f[2]), atoi(f[3]), &d);
+            CHECK(rc == EMT_OK && d == atoi(f[4]), "nth_weekday_of_year", line + 2);
+            n_recur_y++;
+            break;
+        }
+        case 'N': { /* next_quarterly: through int64 ns and through emt_wide_t */
+            emt_wide_t a, got;
+            int64_t ai, wi;
+            split_decimal(f[1], &a, &ai);
+            fits = split_decimal(f[4], &want, &wi);
+            rc = emt_next_quarterly_wide(a, atoi(f[2]), atoi(f[3]), &got);
+            CHECK(rc == EMT_OK && emt_wide_cmp(got, want) == 0, "next_quarterly (wide)", f[1]);
+            if (fits) {
+                rc = emt_next_quarterly(ai, atoi(f[2]), atoi(f[3]), &v);
+                CHECK(rc == EMT_OK && v == wi, "next_quarterly (int64)", f[1]);
+            }
+            n_next_q++;
+            break;
+        }
         case 'F': { /* differential fuzz against the reference implementation */
             int is_time = f[2][0] == 't' || f[2][0] == 'd';
             sl = unhex(f[1], s, sizeof s);
             w.unix_day = 0;
-            if (f[2][0] == 'd')
+            if (f[2][0] == 'w') { /* parse_words: (week_year, day) in the two number columns */
+                int pd = 0;
+                rc = emt_parse_words_n(s, sl, &w.unix_day, &pd);
+                w.ns_of_day = pd;
+                n_fuzz_words++;
+            } else if (f[2][0] == 'd')
                 rc = emt_parse_duration_n(s, sl, &w.ns_of_day);
             else if (is_time)
                 rc = emt_parse_time_n(s, sl, &w.ns_of_day);
@@ -515,12 +615,17 @@ int main(int argc, char **argv)
     printf("roundtrip %ld rows (%ld inside int64 ns)  duration_ok %ld (%ld beyond int64 ns: ERANGE asserted)\n", n_round,
            n_round_i64, n_dur_ok, n_dur_ok_range);
     printf("duration_bad %ld  duration_roundtrip %ld  spoken %ld\n", n_dur_bad, n_dur_round, n_spoken);
+    printf("words %ld (labels, 6 styles each, read back)  words_bad %ld  recur_quarter %ld  recur_year %ld  "
+           "next_quarterly %ld\n", n_words, n_words_bad, n_recur_q, n_recur_y, n_next_q);
     if (n_fuzz)
         printf("differential fuzz vs reference: %ld cases (%ld accepted, %ld beyond C range, %ld rejected)\n", n_fuzz,
                n_fuzz_ok, n_fuzz_range, n_fuzz - n_fuzz_ok - n_fuzz_range);
+    if (n_fuzz_words)
+        printf("  of which parse_words: %ld cases\n", n_fuzz_words);
     printf("%ld checks, %ld failures\n", checks, failures);
     if (n_instants == 0 || n_parse_ok == 0 || n_years == 0 || n_round == 0 || n_dur_ok == 0 || n_dur_bad == 0 ||
-        n_dur_round == 0 || n_spoken == 0) {
+        n_dur_round == 0 || n_spoken == 0 || n_words == 0 || n_words_bad == 0 || n_recur_q == 0 || n_recur_y == 0 ||
+        n_next_q == 0) {
         fprintf(stderr, "vector file looks empty\n");
         return 1;
     }

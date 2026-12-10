@@ -26,7 +26,7 @@ pfx=$(brew --prefix)
 man -w emt >/dev/null 2>&1 && ok "man page found" || echo "   note: man -w emt does not find the page"
 if brew test emt-ci/local/emt 2>&1 | tail -15; then :; fi
 brew test emt-ci/local/emt >/dev/null 2>&1 && ok "brew test passed (CLI checks and a C program linked against libemt)" || bad "brew test failed"
-echo "--- brew audit --strict (complaints expected: no licence, placeholder homepage/url)"
+echo "--- brew audit --strict (complaints expected: placeholder url and sha256, no release yet)"
 brew audit --strict emt-ci/local/emt 2>&1 | tail -20 | sed 's/^/   /'
 echo "--- brew style"
 brew style emt-ci/local/emt 2>&1 | tail -15 | sed 's/^/   /'

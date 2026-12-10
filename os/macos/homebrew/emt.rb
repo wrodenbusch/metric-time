@@ -1,18 +1,18 @@
 # Homebrew formula for the Earth Metric Time command-line tool and C library.
 #
 # DRAFT. Installed, tested and uninstalled on macOS 26 from a local tap (os/macos/ci/brew.sh);
-# `brew audit --strict` complains as expected.  There is no release tarball yet, so `url` and `sha256` are placeholders and the
-# licence is undecided (Homebrew core would require one).  To try it from a checkout:
+# `brew audit --strict` complains as expected.  There is no release tarball yet, so `url` and `sha256` are
+# placeholders (TODO(owner): tag v0.1.0, then fill in the tarball's sha256).  To try it from a checkout:
 #
 #     brew install --build-from-source --HEAD ./os/macos/homebrew/emt.rb
 #
 class Emt < Formula
   desc "Earth Metric Time: a decimal clock and calendar for the whole Earth"
   homepage "https://earthmetrictime.com"
-  url "https://earthmetrictime.com/releases/emt-0.1.0.tar.gz" # placeholder: no release exists yet
-  sha256 "0000000000000000000000000000000000000000000000000000000000000000" # placeholder
+  url "https://github.com/wrodenbusch/metric-time/archive/refs/tags/v0.1.0.tar.gz" # TODO(owner): no release tag yet
+  sha256 "0000000000000000000000000000000000000000000000000000000000000000" # TODO(owner): sha256 of that tarball
   license any_of: ["MIT", "Apache-2.0"]
-  head "https://earthmetrictime.com/emt.git", branch: "main" # placeholder: point at the real repository
+  head "https://github.com/wrodenbusch/metric-time.git", branch: "main"
 
   def install
     # the library: static and shared, headers, pkg-config file

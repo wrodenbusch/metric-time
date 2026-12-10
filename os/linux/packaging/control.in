@@ -15,4 +15,4 @@ Description: Earth Metric Time: a decimal clock and calendar for the whole Earth
  applet, and an optional LD_PRELOAD shim that makes unmodified programs
  print stamps.
  .
- No licence has been chosen for this software yet.
+ Licensed under the MIT licence or the Apache License 2.0, at your option.

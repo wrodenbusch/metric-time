@@ -301,7 +301,8 @@ static int parse_iso(const char *s, int local, emt_wide_t now, when_t *out, char
         return local_to_instant(gy, mon, mday, ns_of_day, &out->t, err, errsz);
     {
         emt_wide_t t;
-        t.unix_day = emt_unix_day_from_civil(gy, mon, mday);
+        if (emt_unix_day_from_civil(gy, mon, mday, &t.unix_day) != EMT_OK)
+            return seterr(err, errsz, "'%s': no such date", s);
         t.ns_of_day = ns_of_day;
         if (emt_wide_add_ns(t, -(int64_t)offset * 1000000000, &out->t) != EMT_OK)
             return seterr(err, errsz, "date out of range");
@@ -352,6 +353,23 @@ static int parse_base(const char *s, int local, emt_wide_t now, when_t *out, cha
         out->day_implied = 1;
         out->ns_of_day = tod;
         return 0;
+    }
+    {
+        /* a date in words (SPEC section 3a): a whole day, read back as its start */
+        int64_t wy;
+        int wd;
+        rc = emt_parse_words(s, &wy, &wd);
+        if (rc == EMT_OK) {
+            if (emt_fields_to_wide(wy, wd, 0, &out->t) != EMT_OK)
+                return seterr(err, errsz, "'%s': %s", s, emt_strerror(EMT_ERANGE));
+            out->kind = WHEN_WORDS;
+            out->precision = 0;
+            return 0;
+        }
+        if (rc == EMT_ENODAY)
+            return seterr(err, errsz, "'%s': %s (a short week-year has no leap week and no day 364)", s, emt_strerror(rc));
+        if (rc == EMT_ERANGE)
+            return seterr(err, errsz, "'%s': %s", s, emt_strerror(rc));
     }
     if (strncmp(s, "unix:", 5) == 0) {
         /* unix:seconds[.fraction] since the Unix epoch.  Deliberately not date(1)'s '@seconds':
@@ -410,6 +428,7 @@ static int parse_base(const char *s, int local, emt_wide_t now, when_t *out, cha
         snprintf(why, sizeof why, "%s", err);
         return seterr(err, errsz,
                       "'%s': %s.\nExpected a stamp (2026@346.534), a time alone (534emt), a day count (mjd61384.534),\n"
+                      "a date in words (the 11th Thursday of Q4 2026), "
                       "ISO 8601 (2026-12-10T12:48:57Z), a Unix time (unix:1796906937) or 'now', optionally followed by +DURATION (+62.5md, -7d)",
                       s, why);
     }

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Flatten vectors/vectors.json into a tab-separated text file for the C test harness.
 
 Usage: vectors_to_txt.py VECTORS_JSON REFERENCE_DIR OUT_TXT [FUZZ_CASES [SEED]]
@@ -16,6 +17,7 @@ import sys
 INSTANT_STRINGS = ["date", "stamp3", "stamp5", "stamp9", "restricted3", "url3", "short3",
                    "time3", "time5", "clock3", "clock5", "mjd0", "mjd3", "mjd5"]
 C_WEEK_YEAR_MAX = 999_999_999
+WORD_STYLES = ["day", "quarter", "season", "year", "week", "display"]
 
 
 def hx(s):
@@ -63,6 +65,21 @@ def main():
                                                               "parsed_md15", "ud12", "parsed_ud12", "d6", "parsed_d6")]))
     for r in v["spoken"]:
         out.append(f"S\t{r['millidays']}\t{r['text']}")
+
+    # draft 6: weeks, quarters and dates in words; recurrences
+    for r in v["words"]:
+        out.append("\t".join(["W", str(r["week_year"]), str(r["day_number"] if "day_number" in r else int(r["day"].split()[-1])),
+                              str(r["iso_week"]), str(r["iso_weekday"]), str(r["quarter_number"] or 0),
+                              str(r["week_of_quarter"] or 0), r["weekday_name"], str(int(r["leap_week"]))]
+                             + [hx(r[k]) for k in WORD_STYLES]))
+    for s in v["words_bad"]:
+        out.append(f"V\t{hx(s)}")
+    for r in v["recur_quarter"]:
+        out.append("\t".join(["K"] + [str(r[k]) for k in ("week_year", "quarter_number", "n", "iso_weekday", "day")]))
+    for r in v["recur_year"]:
+        out.append("\t".join(["Z"] + [str(r[k]) for k in ("week_year", "n", "iso_weekday", "day")]))
+    for r in v["next_quarterly"]:
+        out.append("\t".join(["N"] + [str(r[k]) for k in ("after_unix_ns", "n", "iso_weekday", "next_unix_ns")]))
 
     if fuzz_cases:
         sys.path.insert(0, ref_dir)
@@ -130,6 +147,35 @@ def main():
                 out.append(f"F\t{hx(s)}\td\t" + (f"O\t0\t{d}" if -2**63 <= d < 2**63 else "R"))
             except ValueError:
                 out.append(f"F\t{hx(s)}\td\tE")
+
+        # dates in words: mutated official forms, and what the reference's parse_words says
+        wseeds = [r[k] for r in v["words"] for k in WORD_STYLES[:5]] + v["words_bad"]
+        walpha = "0123456789 -,thsnrdQ" + "MondayTuesdayWintrAutumFallSpg" + "leapofweek"
+
+        def wmutate(s):
+            s = list(s)
+            for _ in range(rng.choice((1, 1, 2, 3))):
+                op = rng.randrange(4)
+                pos = rng.randrange(len(s) + 1)
+                if op == 0:
+                    s.insert(pos, rng.choice(walpha))
+                elif op == 1 and s:
+                    del s[min(pos, len(s) - 1)]
+                elif op == 2 and s:
+                    s[min(pos, len(s) - 1)] = rng.choice(walpha)
+                elif s:
+                    a = min(pos, len(s) - 1)
+                    s[a:a + 1] = s[a:a + 1] * 2
+            return "".join(s)
+
+        for _ in range(fuzz_cases // 4):
+            s = wmutate(rng.choice(wseeds))
+            try:
+                y, d = emt_ref.parse_words(s)
+                res = "R" if abs(y) > C_WEEK_YEAR_MAX else f"O\t{y}\t{d}"
+            except ValueError:
+                res = "E"
+            out.append(f"F\t{hx(s)}\tw\t{res}")
 
     with open(out_path, "w", encoding="ascii") as fh:
         fh.write("\n".join(out) + "\n")

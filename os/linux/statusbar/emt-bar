@@ -24,8 +24,9 @@ polybar)  exec emt watch -p "$p" "+%${p}S" ;;
 i3blocks) exec emt watch -p "$p" "+%${p}S" ;;
 tmux)     exec emt "+%${p}S" ;;
 waybar)
-    # text: the stamp; alt: the time alone; tooltip: weekday, week, quarter and ISO 8601 UTC
-    exec emt watch -p "$p" "+{\"text\": \"%${p}S\", \"alt\": \"%T\", \"class\": \"emt\", \"tooltip\": \"%A (weekday %w), week %W, quarter %Q\\nday %D of week-year %Y\\n%I\"}" ;;
+    # text: the stamp; alt: the time alone; tooltip: "Thursday · week 50 · Q4" (weeks and
+    # quarters counted from 1), the day, and ISO 8601 UTC
+    exec emt watch -p "$p" "+{\"text\": \"%${p}S\", \"alt\": \"%T\", \"class\": \"emt\", \"tooltip\": \"%P\\nday %D of week-year %Y\\n%I\"}" ;;
 i3status)
     # i3status prints either plain lines or the i3bar protocol: a header object, then
     # "[" and one JSON array per line, each after the first starting with ",".

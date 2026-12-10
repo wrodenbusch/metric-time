@@ -46,6 +46,8 @@ if (-not $p.HasExited) { Ok "EmtTray is still running after 8 s (pid $($p.Id), $
 $line = Get-Content $diag -Raw -ErrorAction SilentlyContinue
 Write-Host "   diagnostic line: $line"
 if ($line -match 'EmtTray up: icon visible=True tooltip="\d{4}@\d{3}\.\d+') { Ok 'the notification icon was created and its tooltip is a stamp' } else { Bad 'no diagnostic line, or not as expected' }
+# the middle dot may arrive as one character or, read as ANSI, as two
+if ($line -match 'tooltip="\d{4}@\d{3}\.\d+  [A-Z][a-z]+day .{1,2} (week ([1-9]|[1-4][0-9]|5[0-3]) .{1,2} Q[1-4]|leap week)"') { Ok 'the tooltip shows the 1-based labels (Thursday, week 50, Q4)' } else { Bad 'tooltip does not show the 1-based display line' }
 if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
 $env:EMT_TRAY_DIAG = $null
 

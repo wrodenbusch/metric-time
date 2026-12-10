@@ -1,5 +1,17 @@
 # STATUS: os/windows
 
+**Draft 6 (2026-12-10):** the module gained the 1-based labels on `Get-EmtDate`,
+`ConvertTo-EmtWords`, `ConvertFrom-EmtWords`, `Get-EmtNthWeekday` and `Get-EmtNextQuarterly`, and
+the tray app's tooltip and menu show "Thursday · week 50 · Q4" and "the 11th Thursday of Q4 2026".
+On Linux the Pester suite passed 49 of 49 (PowerShell 7.4 in a container) and the C# core 226 682
+checks, both including the words, words_bad, recur_quarter, recur_year and next_quarterly vectors;
+the tray app compiles. On Windows (GitHub's `windows-2025-vs2026` runner, image 20261207.335, run
+48656227409) Pester passed 48 with 1 skipped under PowerShell 7.6 and again under Windows
+PowerShell 5.1, the C# core 226 682 checks with 0 failures, and the running tray app's tooltip read
+`2026@346.917  Thursday · week 50 · Q4`; the real clock set and the scheduled-task steps passed.
+The details in the next paragraph are from the draft-5 runs (then the tooltip read
+`2026@346.672  (week 49, weekday 3)`, with the 0-based week).
+
 **Ran on Windows** (GitHub's hosted `windows-2025-vs2026` runner, Windows Server 2025 build
 26100, images 20261129.326 and 20261207.335, on 2026-12-10). The PowerShell module passed its Pester suite under
 PowerShell 7.6 and under Windows PowerShell 5.1 (39 passed, 1 skipped by design, each), the tray
@@ -11,8 +23,9 @@ Weekly Task Scheduler triggers were wrong (Task Scheduler takes the day of week 
 and are fixed. Never done: the tray app's menu, dialog, icon rendering and UAC prompt by a person
 at a screen, and anything on Windows 10/11 desktop editions or on ARM64.
 
-Licence: none chosen by the project owner. No LICENSE file; the module manifest has no `LicenseUri`
-and its `Copyright` says so; the `.csproj` has no licence expression.
+Licence: MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE` in this directory). The module
+manifest's `Copyright` names it and `PrivateData.PSData.LicenseUri` points at the MIT text in the
+public repository; the tray app's `.csproj` has `PackageLicenseExpression` `MIT OR Apache-2.0`.
 
 ## Ran on Windows (GitHub-hosted runner, workflow `.github/workflows/os.yml`, job "Windows")
 
@@ -68,7 +81,7 @@ the container):
         pwsh -NoLogo -NoProfile -File os/windows/tests/Invoke-Tests.ps1
     # or: os/windows/tests/run-tests.sh
 
-Result: **40 tests, 40 passed, 0 failed, 0 skipped** (about 2 minutes). The suite reads the full
+Result: **49 tests, 49 passed, 0 failed, 0 skipped** (about 3 minutes, draft 6). The suite reads the full
 `vectors/vectors.json`:
 
 | Vector set | Rows | What is checked |
@@ -88,6 +101,11 @@ Result: **40 tests, 40 passed, 0 failed, 0 skipped** (about 2 minutes). The suit
 | `duration_bad` | 20 | all rejected |
 | `duration_roundtrip` | 200 | `d18`, `d14`, `md15`, `ud12` format from `ns` and parse back to `ns` exactly; `d6` parses to `parsed_d6`; `format(parse(s)) = s` |
 | `spoken` | 1 000 | `Get-EmtSpokenTime -Millidays` |
+| `instants`, labels | 6 576 | `IsoWeek`, `IsoWeekday`, `QuarterNumber`, `WeekOfQuarter` agree with the 0-based fields (`$null` in the leap week) |
+| `words` | 377 | all six `ConvertTo-EmtWords` styles; every form but the display line read back by `ConvertFrom-EmtWords` to the same day (and Autumn for Fall); the labels |
+| `words_bad` | 17 | all rejected with `FormatException` |
+| `recur_quarter`, `recur_year` | 60 + 25 | `Get-EmtNthWeekday` |
+| `next_quarterly` | 60 | `Get-EmtNextQuarterly`, after an 18-digit stamp of the vector instant (exact) |
 
 Also verified on Linux: `ConvertFrom-EmtDuration` as a `TimeSpan` (truncated toward zero, range
 error beyond `TimeSpan`); `Get-EmtSpokenTime` on an instant, a time alone and now;
@@ -103,11 +121,12 @@ on every exported command; `New-EmtScheduledTaskTrigger` failing cleanly off Win
 
 which runs, in `mcr.microsoft.com/dotnet/sdk:8.0` as the calling user with the repository mounted
 read-only, `dotnet build os/windows/EmtCoreTest` then the test program on `vectors/vectors.json`.
-Result: **212 686 checks, 0 failures**: instants 6 576 (every field, 14 forms, 3 round trips each;
+Result: **226 682 checks, 0 failures** (draft 6): instants 6 576 (every field, 14 forms, 3 round trips each;
 `DateTimeOffset` adapter on 6 209, 367 out of range skipped for that adapter only), parse_ok 29,
 parse_bad 41, parse_url_ok 3, time_ok 9, time_bad 17, years 863, plus_years 9, durations 9,
-roundtrip 407, duration_ok 17, duration_bad 20, duration_roundtrip 200, spoken 1 000, and
-12 checks of `ClockPlan` (the text `--dry-run` prints, the SYSTEMTIME fields, rejection of bad input).
+roundtrip 407, duration_ok 17, duration_bad 20, duration_roundtrip 200, spoken 1 000, the 1-based
+labels on all 6 576 instants, words 377 (six styles, through the instant too, read back), words_bad 17,
+recur_quarter 60, recur_year 25, next_quarterly 60, and 12 checks of `ClockPlan` (the text `--dry-run` prints, the SYSTEMTIME fields, rejection of bad input).
 
 ### Tray app compiles (cross-targeted, not run)
 
@@ -160,10 +179,10 @@ If scripts are blocked: `Set-ExecutionPolicy -Scope Process Bypass` in that wind
 
     pwsh -NoProfile -File os\windows\tests\Invoke-Tests.ps1; $LASTEXITCODE
 
-Expected last line: `Pester <version>: passed 39, failed 0, skipped 1, total 40`, exit code 0, in a
+Expected last line: `Pester <version>: passed 48, failed 0, skipped 1, total 49`, exit code 0, in a
 few minutes. The one skip is "New-EmtScheduledTaskTrigger refuses cleanly where Task Scheduler does
 not exist", which only applies off Windows. Lines beginning `vectors:` must show 6576, 92064, 26304,
-6209, 367, 29, 41, 3, 9, 17, 863, 9, 9, 407, 17, 20, 200, 1000.
+6209, 367, 29, 41, 3, 9, 17, 863, 9, 9, 407, 17, 20, 200, 1000, 377, 17, 85, 60.
 
 ### 3. Module tests, Windows PowerShell 5.1
 
@@ -181,7 +200,7 @@ of `$IsWindows` (undefined in 5.1). Report the first failing test name and messa
 
     dotnet run --project os\windows\EmtCoreTest -- vectors\vectors.json; $LASTEXITCODE
 
-Expected: a list ending `spoken 1000`, `clock plan checks 12`, then `212686 checks, 0 failures`,
+Expected: a list ending `next_quarterly 60`, `clock plan checks 12`, then `226682 checks, 0 failures`,
 exit code 0.
 
 ### 5. Build the tray app
