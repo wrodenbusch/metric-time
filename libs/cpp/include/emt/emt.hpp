@@ -332,6 +332,38 @@ enum class form {
     mjd,         ///< mjd61384.53412    the Modified Julian Date; precision 0-18
 };
 
+/// The spoken English form of a three-digit time, 0-999 millidays: 534 is
+/// "five thirty-four E M T". The first digit is said as a word, then the last two digits
+/// as a number; a final 00 is "hundred", 0n is "oh n", and the suffix is always said.
+/// Throws error(errc::range) outside 0-999.
+inline std::string spoken(int md) {
+    static constexpr const char* ones[] = {"zero", "one", "two", "three", "four", "five", "six",
+                                           "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
+                                           "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"};
+    static constexpr const char* tens[] = {"", "", "twenty", "thirty", "forty", "fifty",
+                                           "sixty", "seventy", "eighty", "ninety"};
+    if (md < 0 || md > 999) throw error(errc::range);
+    const int h = md / 100, r = md % 100;
+    std::string out = ones[h];
+    out.push_back(' ');
+    if (r == 0) {
+        out += "hundred";
+    } else if (r < 10) {
+        out += "oh ";
+        out += ones[r];
+    } else if (r < 20) {
+        out += ones[r];
+    } else {
+        out += tens[r / 10];
+        if (r % 10 != 0) {
+            out.push_back('-');
+            out += ones[r % 10];
+        }
+    }
+    out += " E M T";
+    return out;
+}
+
 /// A point on the POSIX time scale with nanosecond resolution, read as Earth Metric
 /// Time. A default-constructed instant is the Unix epoch, 1970@003.
 class instant {
@@ -556,6 +588,11 @@ public:
         return {wy, d, ns_, static_cast<int>(wd), d / 7, d / 91, d >= 364,
                 detail::year_length(wy) == 371, day_ + mjd_unix_epoch};
     }
+
+    /// The thousandths of the day elapsed, 0-999, truncated: the digits of the time alone.
+    constexpr int milliday() const noexcept { return static_cast<int>(ns_ / (nanos_per_day / 1'000)); }
+    /// The spoken English form of the time of day, e.g. "five thirty-four E M T".
+    std::string spoken() const { return emt::spoken(milliday()); }
 
     // ----- formatting (fractions are TRUNCATED, never rounded) -----
 

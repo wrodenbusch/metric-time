@@ -74,7 +74,7 @@ mod parse;
 pub mod serde;
 
 pub use duration::{Duration, Unit};
-pub use format::{Form, Formatted};
+pub use format::{spoken, Form, Formatted};
 pub use parse::{is_stamp, parse_time_of_day};
 
 use core::fmt;

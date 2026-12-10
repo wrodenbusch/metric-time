@@ -285,6 +285,19 @@ void test_duration_parsing(const json_min::value& v) {
                 "(checked to be a range error)\n", passed, beyond);
 }
 
+void test_spoken(const json_min::value& v) {
+    CHECK_EQ(v["spoken"].array().size(), std::size_t{1000});
+    for (const auto& c : v["spoken"].array()) {
+        const int md = static_cast<int>(c["millidays"].integer());
+        CHECK_EQ(emt::spoken(md), c["text"].str());
+        const instant i = instant::from_unix_day(20'000, md * (emt::nanos_per_day / 1'000) + 86'399'999'999);
+        CHECK_EQ(i.milliday(), md);
+        CHECK_EQ(i.spoken(), c["text"].str());
+    }
+    CHECK(throws(emt::errc::range, [] { (void)emt::spoken(-1); }));
+    CHECK(throws(emt::errc::range, [] { (void)emt::spoken(1000); }));
+}
+
 /// The roundtrip section pins the parse rule of SPEC section 3: the earliest nanosecond
 /// inside the named interval. From 14 digits up that is the original instant.
 void test_roundtrip(const json_min::value& v) {
@@ -639,6 +652,7 @@ int main(int argc, char** argv) {
         test_durations(v);
         test_roundtrip(v);
         test_duration_parsing(v);
+        test_spoken(v);
         test_properties();
         test_arithmetic();
         test_precision_and_ranges();

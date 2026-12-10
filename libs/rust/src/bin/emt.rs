@@ -84,6 +84,9 @@ fn request(line: &str) -> Option<String> {
         ["parseduration", s] => i64::try_from(Duration::parse(s).ok()?.as_nanos())
             .ok()?
             .to_string(),
+        ["spoken", n] => earthmetrictime::spoken(u16::try_from(integer(n)?).ok()?)
+            .ok()?
+            .to_string(),
         ["plusyears", ns, n, mode] => {
             let mode = match *mode {
                 "clamp" => Overflow::Clamp,

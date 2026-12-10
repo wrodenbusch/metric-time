@@ -281,6 +281,86 @@ impl Emt {
     }
 }
 
+const ONES: [&str; 20] = [
+    "zero",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+    "thirteen",
+    "fourteen",
+    "fifteen",
+    "sixteen",
+    "seventeen",
+    "eighteen",
+    "nineteen",
+];
+const TENS: [&str; 10] = [
+    "", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+];
+
+/// The spoken English form of a three-digit time, 0–999 millidays: 534 is
+/// `five thirty-four E M T`. The first digit is said as a word, then the last two digits
+/// as a number; a final `00` is "hundred", `0n` is "oh n", and the suffix is always said.
+/// [`Error::Range`] outside 0–999.
+///
+/// ```
+/// use earthmetrictime::spoken;
+/// assert_eq!(spoken(534)?.as_str(), "five thirty-four E M T");
+/// assert_eq!(spoken(505)?.as_str(), "five oh five E M T");
+/// assert_eq!(spoken(41)?.as_str(), "zero forty-one E M T");
+/// # Ok::<(), earthmetrictime::Error>(())
+/// ```
+pub fn spoken(millidays: u16) -> Result<Formatted, Error> {
+    if millidays > 999 {
+        return Err(Error::Range);
+    }
+    let (h, r) = ((millidays / 100) as usize, (millidays % 100) as usize);
+    let mut out = Formatted::new();
+    out.push_str(ONES[h]);
+    out.push(b' ');
+    if r == 0 {
+        out.push_str("hundred");
+    } else if r < 10 {
+        out.push_str("oh ");
+        out.push_str(ONES[r]);
+    } else if r < 20 {
+        out.push_str(ONES[r]);
+    } else {
+        out.push_str(TENS[r / 10]);
+        if r % 10 != 0 {
+            out.push(b'-');
+            out.push_str(ONES[r % 10]);
+        }
+    }
+    out.push_str(" E M T");
+    Ok(out)
+}
+
+impl Emt {
+    /// The thousandths of the day elapsed, 0–999, truncated: the three digits of the
+    /// time alone.
+    pub const fn millidays(self) -> u16 {
+        (self.split().1 / (NS / 1_000)) as u16
+    }
+
+    /// The spoken English form of the time of day, e.g. `five thirty-four E M T`.
+    pub fn spoken(self) -> Formatted {
+        match spoken(self.millidays()) {
+            Ok(s) => s,
+            Err(_) => Formatted::new(), // unreachable: millidays() is always 0..=999
+        }
+    }
+}
+
 /// The stamp. `{}` gives 5 fraction digits; `{:.3}` gives 3; `{:.0}` the date alone.
 /// A precision above 18 is a formatting error. Width and fill are honoured.
 impl fmt::Display for Emt {

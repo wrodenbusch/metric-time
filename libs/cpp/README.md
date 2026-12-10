@@ -73,6 +73,10 @@ limited to the 1677–2262 range of 64-bit nanoseconds: it covers week-years −
 999,999,999 without `__int128`. Out-of-range arithmetic throws `emt::error` with `errc::range`; it
 never wraps. Formatting takes 0–18 fraction digits and truncates, never rounds.
 
+## Spoken form
+
+`emt::spoken(534)` / `t.spoken()` gives the English reading, "five thirty-four E M T" (SPEC §3).
+
 ## A stamp is not an e-mail address
 
 `2026@346.534` has the shape of `user@host` and e-mail validators accept it. Check `emt::is_stamp(s)`
