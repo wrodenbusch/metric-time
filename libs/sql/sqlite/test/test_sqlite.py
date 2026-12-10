@@ -7,6 +7,7 @@ Uses the sqlite3 module of the Python standard library and an in-memory database
 Rows whose unix_ns does not fit a 64-bit integer cannot be stored in SQLite; they are
 counted and reported, never silently dropped.
 """
+import importlib.util
 import json
 import os
 import sqlite3
@@ -18,12 +19,26 @@ VECTORS = os.environ.get("EMT_VECTORS", os.path.join(ROOT, "vectors", "vectors.j
 COLUMNS = ["week_year", "day", "ns_of_day", "weekday", "week", "quarter", "leap_week", "long_year", "mjd_day",
            "date", "stamp3", "stamp5", "stamp9", "restricted3", "url3", "short3", "time3", "time5",
            "clock3", "clock5", "mjd0", "mjd3", "mjd5"]
+LABELS = ["iso_week", "iso_weekday", "quarter_number", "week_of_quarter", "weekday_name"]
+WORDS = {"words_day": "day", "words_quarter": "quarter", "words_season": "season", "words_year": "year",
+         "words_week": "week", "words_display": "display"}
+
+
+def load_reference():
+    spec = importlib.util.spec_from_file_location("emt_ref", os.path.join(ROOT, "reference", "emt_ref.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def main():
     with open(VECTORS, encoding="utf-8") as fh:
-        rows = json.load(fh)["instants"]
+        doc = json.load(fh)
+    assert doc["spec_version"] == "1.0-draft6", doc["spec_version"]
+    rows = doc["instants"]
     assert len(rows) == 6576, len(rows)
+    assert len(doc["words"]) == 377, len(doc["words"])
+    ref = load_reference()
 
     db = sqlite3.connect(":memory:")
     with open(os.path.join(HERE, "..", "emt.sql"), encoding="utf-8") as fh:
@@ -56,10 +71,44 @@ def main():
                 bad += 1
                 if bad <= 20:
                     print(f"MISMATCH unix_ns={ns} {col}: got {value!r}, expected {expect!r}")
+    # draft 6 labels on every instants row that fits, against the reference's labels()
+    label_rows = 0
+    for n, ns in fits:
+        want = ref.labels(rows[n]["week_year"], rows[n]["day"])
+        lab = db.execute("SELECT " + ", ".join(LABELS) + " FROM emt_view WHERE id = ?", (n,)).fetchone()
+        label_rows += 1
+        for col, value in zip(LABELS, lab):
+            if value != want[col]:
+                bad += 1
+                if bad <= 20:
+                    print(f"MISMATCH unix_ns={ns} {col}: got {value!r}, expected {want[col]!r}")
     # derived columns that the vectors do not carry
     for stamp5, restricted5, url5 in db.execute("SELECT stamp5, restricted5, url5 FROM emt_view"):
         if restricted5 != stamp5.replace("@", "emt") or url5 != stamp5.replace("@", "%40"):
             bad += 1
+    # draft 6 words section: every row whose day start fits a 64-bit integer
+    db.execute("CREATE TABLE words_src (id INTEGER PRIMARY KEY, unix_ns INTEGER NOT NULL)")
+    words_fit, words_skipped = [], 0
+    for n, w in enumerate(doc["words"]):
+        ns = (ref.year_start(w["week_year"]) + int(w["day"][-3:])) * ref.NS_PER_DAY
+        if -2**63 <= ns < 2**63:
+            words_fit.append((n, ns))
+        else:
+            words_skipped += 1
+    db.executemany("INSERT INTO words_src VALUES (?, ?)", words_fit)
+    db.execute("DROP VIEW emt_source")
+    db.execute("CREATE VIEW emt_source AS SELECT id, unix_ns FROM words_src")
+    cols = ["week_year", "day", "leap_week"] + LABELS + list(WORDS)
+    got_w = {r[0]: r[1:] for r in db.execute("SELECT id, " + ", ".join(cols) + " FROM emt_view")}
+    assert len(got_w) == len(words_fit), (len(got_w), len(words_fit))
+    for n, ns in words_fit:
+        w = doc["words"][n]
+        want = [w["week_year"], int(w["day"][-3:]), int(w["leap_week"])] + [w[c] for c in LABELS] + [w[v] for v in WORDS.values()]
+        for col, value, expect in zip(cols, got_w[n], want):
+            if value != expect:
+                bad += 1
+                if bad <= 20:
+                    print(f"MISMATCH words row {n} {col}: got {value!r}, expected {expect!r}")
     # a REAL is never treated as an instant
     db.execute("CREATE TABLE reals (id INTEGER PRIMARY KEY, created_ns)")
     db.execute("INSERT INTO reals VALUES (1, 1.5e18)")
@@ -70,8 +119,11 @@ def main():
         print("MISMATCH a floating-point unix_ns was accepted")
 
     print(f"sqlite {sqlite3.sqlite_version}: {len(fits)} rows x {len(COLUMNS)} columns checked, "
-          f"{skipped} rows skipped (unix_ns outside 64-bit integers), {bad} mismatches")
+          f"{skipped} rows skipped (unix_ns outside 64-bit integers); draft 6 labels ({len(LABELS)} columns) on "
+          f"{label_rows} instants rows; words: {len(words_fit)} of {len(doc['words'])} rows x {len(cols)} columns "
+          f"checked, {words_skipped} skipped (week-years -1, 0 and 9999 lie outside 64-bit nanoseconds); {bad} mismatches")
     assert len(fits) == 5297 and skipped == 1279, (len(fits), skipped)
+    assert label_rows == 5297
     return 1 if bad else 0
 
 

@@ -1,4 +1,9 @@
--- Earth Metric Time for SQLite (3.8.3 or later): a view, because SQLite has no SQL functions.
+-- SPDX-License-Identifier: MIT OR Apache-2.0
+-- emt-sql 0.1.0 - Earth Metric Time for SQLite (3.8.3 or later). A formatting view, partial: not
+-- SPEC section 5 conforming (no parsing). Implements the formatting of specification 1.0 draft 6.
+--
+-- A view, because SQLite has no stored SQL functions; for the same reason there is no parser
+-- (neither stamps, durations nor dates in words) and no recurrence functions here.
 --
 -- Contract: define a view (or table) called emt_source with two columns,
 --
@@ -13,7 +18,11 @@
 -- All arithmetic is integer arithmetic with FLOOR division (SQLite's / and % truncate toward
 -- zero, hence the ((x % n) + n) % n forms). Fractions are truncated, never rounded.
 -- The year number is the ISO 8601 week-numbering year: the column is week_year, never "year".
--- Days, weeks, weekdays and quarters count from 0 (weekday 0 = Monday).
+-- Days, weeks, weekdays and quarters count from 0 (weekday 0 = Monday) in the arithmetic fields
+-- week, weekday and quarter. The display labels of draft 6 count from 1: iso_week (1-53),
+-- iso_weekday (1 = Monday), quarter_number (1-4) and week_of_quarter (1-13), the last two NULL in
+-- the leap week (days 364-370). The words_* columns write the date out in English exactly as the
+-- reference does (SPEC section 3a).
 --
 -- This file formats only. It does not parse stamps: do that in the application with one of the
 -- language libraries.
@@ -70,6 +79,28 @@ j AS (
            ns_of_day / 864000000   AS f5,      -- first 5
            ns_of_day / 86400       AS f9       -- first 9
     FROM i
+),
+k AS (  -- draft 6 display labels (1-based)
+    SELECT *,
+           day / 7 + 1 AS iso_week, weekday + 1 AS iso_weekday,
+           CASE WHEN day >= 364 THEN NULL ELSE day / 91 + 1 END AS quarter_number,
+           CASE WHEN day >= 364 THEN NULL ELSE (day % 91) / 7 + 1 END AS week_of_quarter,
+           CASE weekday WHEN 0 THEN 'Monday' WHEN 1 THEN 'Tuesday' WHEN 2 THEN 'Wednesday'
+                WHEN 3 THEN 'Thursday' WHEN 4 THEN 'Friday' WHEN 5 THEN 'Saturday' ELSE 'Sunday' END AS weekday_name
+    FROM j
+),
+l AS (  -- English ordinals: 11th-13th (and 10th-20th) take 'th'
+    SELECT *,
+           CASE WHEN week_of_quarter IS NULL THEN NULL
+                ELSE week_of_quarter || CASE WHEN week_of_quarter % 100 BETWEEN 10 AND 20 THEN 'th'
+                                             WHEN week_of_quarter % 10 = 1 THEN 'st'
+                                             WHEN week_of_quarter % 10 = 2 THEN 'nd'
+                                             WHEN week_of_quarter % 10 = 3 THEN 'rd' ELSE 'th' END END AS ord_q,
+           iso_week || CASE WHEN iso_week % 100 BETWEEN 10 AND 20 THEN 'th'
+                            WHEN iso_week % 10 = 1 THEN 'st'
+                            WHEN iso_week % 10 = 2 THEN 'nd'
+                            WHEN iso_week % 10 = 3 THEN 'rd' ELSE 'th' END AS ord_w
+    FROM k
 )
 SELECT
     id, unix_ns, unix_day, ns_of_day,
@@ -99,5 +130,18 @@ SELECT
          ELSE                   printf('mjd-%d.%03d', -mjd_day - 1, 1000 - f3) END AS mjd3,
     CASE WHEN mjd_day >= 0 THEN printf('mjd%d.%05d', mjd_day, f5)
          WHEN f5 = 0       THEN printf('mjd-%d.00000', -mjd_day)
-         ELSE                   printf('mjd-%d.%05d', -mjd_day - 1, 100000 - f5) END AS mjd5
-FROM j;
+         ELSE                   printf('mjd-%d.%05d', -mjd_day - 1, 100000 - f5) END AS mjd5,
+    -- draft 6: 1-based display labels and dates in words (English, SPEC section 3a)
+    iso_week, iso_weekday, quarter_number, week_of_quarter, weekday_name,
+    y4 || printf(' day %03d', day)            AS words_day,
+    CASE WHEN day >= 364 THEN 'leap ' || weekday_name || ' ' || y4
+         ELSE 'the ' || ord_q || ' ' || weekday_name || ' of Q' || quarter_number || ' ' || y4 END AS words_quarter,
+    CASE WHEN day >= 364 THEN 'leap ' || weekday_name || ' ' || y4
+         ELSE 'the ' || ord_q || ' ' || weekday_name || ' of '
+              || CASE quarter_number WHEN 1 THEN 'Winter' WHEN 2 THEN 'Spring' WHEN 3 THEN 'Summer' ELSE 'Fall' END
+              || ' ' || y4 END AS words_season,
+    'the ' || ord_w || ' ' || weekday_name || ' of ' || y4 AS words_year,
+    weekday_name || ' of week ' || iso_week || ', ' || y4 AS words_week,
+    CASE WHEN day >= 364 THEN weekday_name || ' · leap week'
+         ELSE weekday_name || ' · week ' || iso_week || ' · Q' || quarter_number END AS words_display
+FROM l;
