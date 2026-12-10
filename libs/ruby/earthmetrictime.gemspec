@@ -11,9 +11,7 @@ Gem::Specification.new do |spec|
                      "decimal rewriting of UTC: a week-year, a day number and the fraction of the day elapsed. " \
                      "Pure integer arithmetic, no dependencies, no monkey-patching by default."
   spec.homepage = "https://earthmetrictime.com"
-  # The project owner has not chosen a licence yet. "Nonstandard" is RubyGems' value for
-  # "not an SPDX licence"; see STATUS.md.
-  spec.license = "Nonstandard"
+  spec.licenses = ["MIT", "Apache-2.0"]
   spec.required_ruby_version = ">= 2.7"
   spec.metadata = { "homepage_uri" => "https://earthmetrictime.com" }
   spec.files = Dir["lib/**/*.rb"] + %w[README.md STATUS.md]

@@ -8,7 +8,7 @@ WriteMakefile(
     VERSION_FROM     => 'lib/Time/EarthMetric.pm',
     ABSTRACT         => 'Earth Metric Time: one decimal clock and calendar for the whole Earth',
     AUTHOR           => 'Earth Metric Time contributors',
-    LICENSE          => 'restricted',    # the owner has not chosen a licence yet
+    LICENSE          => 'mit',           # also Apache-2.0, at the user's choice; see LICENSE-MIT and LICENSE-APACHE
     MIN_PERL_VERSION => '5.010',
     PREREQ_PM        => {
         'Carp'         => 0,

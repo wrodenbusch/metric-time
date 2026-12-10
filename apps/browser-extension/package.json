@@ -4,7 +4,7 @@
   "private": true,
   "description": "Earth Metric Time in the toolbar: live clock, converter, optional <time> annotations",
   "author": "Earth Metric Time contributors",
-  "license": "UNLICENSED",
+  "license": "MIT OR Apache-2.0",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",

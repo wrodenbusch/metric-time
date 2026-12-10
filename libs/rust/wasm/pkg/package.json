@@ -7,6 +7,6 @@
   "exports": "./emt.mjs",
   "files": ["emt.mjs", "emt.wasm"],
   "homepage": "https://earthmetrictime.com",
-  "license": "UNLICENSED",
+  "license": "MIT OR Apache-2.0",
   "private": true
 }

@@ -14,7 +14,10 @@
   <developers>
     <developer><name>Earth Metric Time contributors</name></developer>
   </developers>
-  <!-- No <licenses>: the project owner has not chosen a licence yet. See STATUS.md. -->
+  <licenses>
+    <license><name>MIT</name><url>https://opensource.org/license/mit</url></license>
+    <license><name>Apache-2.0</name><url>https://www.apache.org/licenses/LICENSE-2.0</url></license>
+  </licenses>
 
   <modules>
     <module>emt</module>

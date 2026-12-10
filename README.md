@@ -61,3 +61,14 @@ combination here. `apps/apple` is not built by this workflow at all.
 Website: https://earthmetrictime.com
 
 Status: first draft, built in one pass. Each directory has a `STATUS.md` saying what has and has not been tested.
+
+## Licence
+
+Everything in this repository — the specification, the reference implementation, the test vectors, the
+libraries, apps and tools — is licensed under either of
+
+- the MIT licence ([LICENSE-MIT](LICENSE-MIT)), or
+- the Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE)),
+
+at your option. Contributions are accepted under the same terms.
+

@@ -11,7 +11,10 @@
   <name>Earth Metric Time for Scala</name>
   <description>Idiomatic Scala 3 syntax over the Earth Metric Time Java library.</description>
   <url>https://earthmetrictime.com</url>
-  <!-- No licence has been chosen by the owner: there is deliberately no <licenses> element. -->
+  <licenses>
+    <license><name>MIT</name><url>https://opensource.org/license/mit</url></license>
+    <license><name>Apache-2.0</name><url>https://www.apache.org/licenses/LICENSE-2.0</url></license>
+  </licenses>
   <developers>
     <developer><name>Earth Metric Time contributors</name></developer>
   </developers>

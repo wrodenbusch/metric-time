@@ -8,8 +8,7 @@ description:
   (@2026\@346.534@). Formats and strictly parses every written form of the
   specification, with adapters for the @time@ package.
 homepage:           https://earthmetrictime.com
--- The owner has not chosen a licence yet; do not upload to Hackage.
-license:            NONE
+license:            (MIT OR Apache-2.0)
 author:             Earth Metric Time contributors
 maintainer:         Earth Metric Time contributors
 category:           Time

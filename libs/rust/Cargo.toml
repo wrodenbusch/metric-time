@@ -12,9 +12,7 @@ authors = ["Earth Metric Time contributors"]
 readme = "README.md"
 keywords = ["time", "date", "calendar", "decimal", "no_std"]
 categories = ["date-and-time", "no-std"]
-# No licence has been chosen by the project owner yet, so there is no `license` field
-# and the crate must not be published.
-publish = false
+license = "MIT OR Apache-2.0"
 
 [features]
 default = ["std"]

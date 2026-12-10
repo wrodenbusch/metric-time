@@ -8,12 +8,13 @@ version = "0.1.0"
 description = "Earth Metric Time: one decimal clock and calendar for the whole Earth (2026@346.534)"
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "LicenseRef-Proprietary" }
+license = { text = "MIT OR Apache-2.0" }
 authors = [{ name = "Earth Metric Time contributors" }]
 keywords = ["time", "calendar", "decimal time", "metric time", "iso week", "mjd"]
 classifiers = [
     "Development Status :: 3 - Alpha",
-    "License :: Other/Proprietary License",
+    "License :: OSI Approved :: MIT License",
+    "License :: OSI Approved :: Apache Software License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
     "Typing :: Typed",

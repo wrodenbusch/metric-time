@@ -11,7 +11,7 @@ class Emt < Formula
   homepage "https://earthmetrictime.com"
   url "https://earthmetrictime.com/releases/emt-0.1.0.tar.gz" # placeholder: no release exists yet
   sha256 "0000000000000000000000000000000000000000000000000000000000000000" # placeholder
-  # license: none chosen yet
+  license any_of: ["MIT", "Apache-2.0"]
   head "https://earthmetrictime.com/emt.git", branch: "main" # placeholder: point at the real repository
 
   def install

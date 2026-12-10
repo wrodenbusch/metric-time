@@ -9,8 +9,7 @@ source = {
 description = {
    summary = "Earth Metric Time: one decimal clock and calendar for the whole Earth (2026@346.534)",
    homepage = "https://earthmetrictime.com",
-   -- The owner has not chosen a licence yet.
-   license = "Proprietary (no licence chosen yet; all rights reserved)",
+   license = "MIT OR Apache-2.0",
    maintainer = "Earth Metric Time contributors",
 }
 dependencies = { "lua >= 5.1" }
