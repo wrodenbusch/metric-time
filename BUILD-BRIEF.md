@@ -19,6 +19,8 @@ behaviour, and report the issue in your final reply.
 - Truncate fractions, never round. No binary floating point in the core path.
 - Never name anything plain `year`; it is `week_year`. Days, weeks, weekdays and quarters count from 0.
 - Strict parsing: reject everything in `parse_bad` / `time_bad`.
+- Parsing returns the earliest representable instant inside the named interval (SPEC §3, `_earliest` in the
+  reference); the `roundtrip` vectors test this at 12, 14 and 18 digits.
 - Stamps are not e-mail addresses (SPEC §4).
 
 ## Working conditions
