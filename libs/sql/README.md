@@ -7,7 +7,7 @@ to PostgreSQL (complete), MySQL 8.0 (stored functions) and SQLite (a formatting 
 | Database | Install | What you get |
 |---|---|---|
 | PostgreSQL 14+ | `psql -v ON_ERROR_STOP=1 -f postgres/emt.sql` | schema `emt`: immutable functions for `timestamptz` and for exact nanoseconds; usable in indexes, generated columns and CHECK constraints |
-| MySQL 8.0 | `mysql --database=mydb < mysql/emt.sql` | `emt_*` deterministic stored functions over `DECIMAL` nanoseconds, plus `DATETIME(6)`-as-UTC adapters |
+| MySQL 8.0, MariaDB 11.4 | `mysql --database=mydb < mysql/emt.sql` (the same file for both) | `emt_*` deterministic stored functions over `DECIMAL` nanoseconds, plus `DATETIME(6)`-as-UTC adapters |
 | SQLite 3.8.3+ | run `sqlite/emt.sql` | view `emt_view` over your `emt_source(id, unix_ns)`: every field and written form; no parsing |
 
 ## PostgreSQL in five lines
@@ -75,7 +75,7 @@ same rule at microsecond resolution (earliest microsecond in the interval, else 
 `emt.parse(emt.stamp(ts, 11)) = ts` for every `timestamptz`; `'infinity'` gives NULL; week-years
 are limited to ±999 999 999; day arithmetic is ordinary `ts + interval '1 day'`.
 
-## MySQL
+## MySQL and MariaDB
 
 Same functions with an `emt_` prefix, no defaults and no overloads: `emt_stamp(unix_ns, p)`,
 `emt_date`, `emt_time`, `emt_clock`, `emt_short`, `emt_mjd`, `emt_restricted`, `emt_url`, the nine field

@@ -1,6 +1,8 @@
--- Earth Metric Time for MySQL 8.0 (stored functions, installed into the current database).
+-- Earth Metric Time for MySQL 8.0 and MariaDB 10.6+ (stored functions, installed into the current
+-- database). One script for both servers: it uses only what they share (case-sensitive matching
+-- through `COLLATE utf8mb4_bin REGEXP`, no REGEXP_LIKE, no capture-group replacement).
 --
---   mysql --database=mydb < emt.sql
+--   mysql --database=mydb < emt.sql        (or: mariadb --database=mydb < emt.sql)
 --
 -- MySQL has no schemas inside a database and no function overloading, so every function is
 -- prefixed emt_ and takes all its arguments (precision included). All are DETERMINISTIC and
@@ -260,6 +262,12 @@ END //
 
 -- ---------- parsing (strict) ----------
 
+-- Case-sensitive whole-string match with ASCII digit classes, portable across MySQL (ICU) and
+-- MariaDB (PCRE). Patterns end in \z, not $: $ also matches before a final line terminator.
+DROP FUNCTION IF EXISTS emt_match //
+CREATE FUNCTION emt_match(s VARCHAR(1024) CHARACTER SET utf8mb4, pat VARCHAR(255) CHARACTER SET utf8mb4) RETURNS BOOLEAN DETERMINISTIC NO SQL
+    RETURN s COLLATE utf8mb4_bin REGEXP pat COLLATE utf8mb4_bin //
+
 -- The earliest whole unit inside the interval [units/scale, (units+1)/scale) days, where a day
 -- holds per_day units (86400000000000 for nanoseconds, 86400000000 for microseconds); if the
 -- interval is narrower than one unit and contains none, the floor of its start (SPEC section 3).
@@ -282,38 +290,43 @@ CREATE FUNCTION emt_frac_to_units(digits VARCHAR(32), per_day DECIMAL(20,0)) RET
 DROP FUNCTION IF EXISTS emt_try_parse_res //
 CREATE FUNCTION emt_try_parse_res(s VARCHAR(1024) CHARACTER SET utf8mb4, per_day DECIMAL(20,0)) RETURNS DECIMAL(40,0) DETERMINISTIC NO SQL
 BEGIN
-    DECLARE pat VARCHAR(128);
-    DECLARE sgn VARCHAR(1);
+    DECLARE body VARCHAR(1024) CHARACTER SET utf8mb4;
+    DECLARE rest VARCHAR(1024) CHARACTER SET utf8mb4;
+    DECLARE neg BOOLEAN;
     DECLARE n VARCHAR(1024);
-    DECLARE dd VARCHAR(8);
     DECLARE f VARCHAR(32);
     DECLARE y BIGINT;
+    DECLARE dd INT;
     DECLARE units DECIMAL(65,0);
     IF s IS NULL THEN RETURN NULL; END IF;
-    -- \z, not $: ICU's $ also matches before a final line terminator
-    SET pat = '^(-?)([0-9]{4,})(?:@|emt)([0-9]{3})(?:\\.([0-9]{1,18}))?\\z';
-    IF REGEXP_LIKE(s, pat, 'c') THEN
-        SET sgn = REGEXP_REPLACE(s, pat, '$1', 1, 0, 'c');
-        SET n   = REGEXP_REPLACE(s, pat, '$2', 1, 0, 'c');
-        SET dd  = REGEXP_REPLACE(s, pat, '$3', 1, 0, 'c');
-        SET f   = REGEXP_REPLACE(s, pat, '$4', 1, 0, 'c');
+    -- The regular expression validates the whole string; the pieces are then cut out by position.
+    IF emt_match(s, '^-?[0-9]{4,}(@|emt)[0-9]{3}(\\.[0-9]{1,18})?\\z') THEN
+        SET neg  = LEFT(s, 1) = '-';
+        SET body = IF(neg, SUBSTRING(s, 2), s);
+        IF LOCATE('@', body) > 0 THEN
+            SET n = SUBSTRING_INDEX(body, '@', 1), rest = SUBSTRING(body, LOCATE('@', body) + 1);
+        ELSE
+            SET n = SUBSTRING_INDEX(body, 'emt', 1), rest = SUBSTRING(body, LOCATE('emt', body) + 3);
+        END IF;
+        SET dd = CAST(LEFT(rest, 3) AS SIGNED), f = SUBSTRING(rest, 5);
         IF (CHAR_LENGTH(n) > 4 AND LEFT(n, 1) = '0') OR CHAR_LENGTH(n) > 9 THEN RETURN NULL; END IF;
         SET y = CAST(n AS SIGNED);
-        IF sgn = '-' THEN
+        IF neg THEN
             IF y = 0 THEN RETURN NULL; END IF;       -- no negative zero
             SET y = -y;
         END IF;
-        IF CAST(dd AS SIGNED) >= emt_year_length(y) THEN RETURN NULL; END IF;   -- the day must exist
-        RETURN CAST(emt_year_start(y) + CAST(dd AS SIGNED) AS DECIMAL(40,0)) * per_day + emt_frac_to_units(f, per_day);
+        IF dd >= emt_year_length(y) THEN RETURN NULL; END IF;   -- the day must exist
+        RETURN CAST(emt_year_start(y) + dd AS DECIMAL(40,0)) * per_day + emt_frac_to_units(f, per_day);
     END IF;
-    SET pat = '^(?:mjd|MJD ?)(-?)([0-9]+)(?:\\.([0-9]{1,18}))?\\z';
-    IF REGEXP_LIKE(s, pat, 'c') THEN
-        SET sgn = REGEXP_REPLACE(s, pat, '$1', 1, 0, 'c');
-        SET n   = REGEXP_REPLACE(s, pat, '$2', 1, 0, 'c');
-        SET f   = REGEXP_REPLACE(s, pat, '$3', 1, 0, 'c');
+    IF emt_match(s, '^(mjd|MJD ?)-?[0-9]+(\\.[0-9]{1,18})?\\z') THEN
+        SET body = SUBSTRING(s, IF(SUBSTRING(s, 4, 1) = ' ', 5, 4));
+        SET neg  = LEFT(body, 1) = '-';
+        SET body = IF(neg, SUBSTRING(body, 2), body);
+        SET n = SUBSTRING_INDEX(body, '.', 1);
+        SET f = IF(LOCATE('.', body) > 0, SUBSTRING(body, LOCATE('.', body) + 1), '');
         IF (CHAR_LENGTH(n) > 1 AND LEFT(n, 1) = '0') OR CHAR_LENGTH(n) > 12 THEN RETURN NULL; END IF;
         SET units = CAST(CONCAT(n, f) AS DECIMAL(65,0));
-        IF sgn = '-' THEN
+        IF neg THEN
             IF units = 0 THEN RETURN NULL; END IF;   -- no negative zero
             SET units = -units;
         END IF;
@@ -353,18 +366,18 @@ CREATE FUNCTION emt_is_valid(s VARCHAR(1024) CHARACTER SET utf8mb4) RETURNS BOOL
 -- e-mail / user@host handling).
 DROP FUNCTION IF EXISTS emt_is_stamp //
 CREATE FUNCTION emt_is_stamp(s VARCHAR(1024) CHARACTER SET utf8mb4) RETURNS BOOLEAN DETERMINISTIC NO SQL
-    RETURN REGEXP_LIKE(s, '^-?[0-9]{4,}@[0-9]{3}(\\.[0-9]{1,18})?\\z', 'c') //
+    RETURN emt_match(s, '^-?[0-9]{4,}@[0-9]{3}(\\.[0-9]{1,18})?\\z') //
 
 -- '534emt', '534.12emt', '534 EMT' -> nanoseconds of day
 DROP FUNCTION IF EXISTS emt_parse_time //
 CREATE FUNCTION emt_parse_time(s VARCHAR(1024) CHARACTER SET utf8mb4) RETURNS BIGINT DETERMINISTIC NO SQL
 BEGIN
-    DECLARE pat VARCHAR(128) DEFAULT '^([0-9]{3})(?:\\.([0-9]{1,15}))?(?:emt| EMT)\\z';
     IF s IS NULL THEN RETURN NULL; END IF;
-    IF NOT REGEXP_LIKE(s, pat, 'c') THEN
+    IF NOT emt_match(s, '^[0-9]{3}(\\.[0-9]{1,15})?(emt| EMT)\\z') THEN
         SIGNAL SQLSTATE '22007' SET MESSAGE_TEXT = 'emt: not an Earth Metric Time time of day';
     END IF;
-    RETURN emt_frac_to_units(REGEXP_REPLACE(s, pat, '$1$2', 1, 0, 'c'), 86400000000000);
+    -- the three milliday digits, then any further digits, without the point and the suffix
+    RETURN emt_frac_to_units(REPLACE(LEFT(s, CHAR_LENGTH(s) - IF(SUBSTRING(s, CHAR_LENGTH(s) - 3, 1) = ' ', 4, 3)), '.', ''), 86400000000000);
 END //
 
 -- '0.0625d', '62.5md', '10ud', '-1.5d' -> signed nanoseconds. Strict. The same rule as for instants on the
@@ -372,26 +385,28 @@ END //
 DROP FUNCTION IF EXISTS emt_parse_duration //
 CREATE FUNCTION emt_parse_duration(s VARCHAR(1024) CHARACTER SET utf8mb4) RETURNS DECIMAL(40,0) DETERMINISTIC NO SQL
 BEGIN
-    DECLARE pat VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT CONCAT('^(-?)([0-9]+)(?:\\.([0-9]{1,18}))?(d|md|ud|', _utf8mb4 0xC2B5, 'd)\\z');
+    DECLARE body VARCHAR(1024) CHARACTER SET utf8mb4;
     DECLARE n VARCHAR(1024);
     DECLARE f VARCHAR(32);
-    DECLARE unit VARCHAR(8) CHARACTER SET utf8mb4;
+    DECLARE shift INT;
     DECLARE ns DECIMAL(65,0);
     IF s IS NULL THEN RETURN NULL; END IF;
-    IF NOT REGEXP_LIKE(s, pat, 'c') THEN
+    IF NOT emt_match(s, CONCAT('^-?[0-9]+(\\.[0-9]{1,18})?(d|md|ud|', _utf8mb4 0xC2B5, 'd)\\z')) THEN
         SIGNAL SQLSTATE '22007' SET MESSAGE_TEXT = 'emt: not an Earth Metric Time duration';
     END IF;
-    SET n = REGEXP_REPLACE(s, pat, '$2', 1, 0, 'c');
-    SET f = REGEXP_REPLACE(s, pat, '$3', 1, 0, 'c');
-    SET unit = REGEXP_REPLACE(s, pat, '$4', 1, 0, 'c');
+    -- the unit is 'd' alone when a digit precedes it; otherwise two characters, 'md' or a micro unit
+    SET body  = IF(LEFT(s, 1) = '-', SUBSTRING(s, 2), s);
+    SET shift = CASE WHEN emt_match(body, '[0-9]d\\z') THEN 0 WHEN emt_match(body, 'md\\z') THEN 3 ELSE 6 END;
+    SET body  = LEFT(body, CHAR_LENGTH(body) - IF(shift = 0, 1, 2));
+    SET n = SUBSTRING_INDEX(body, '.', 1);
+    SET f = IF(LOCATE('.', body) > 0, SUBSTRING(body, LOCATE('.', body) + 1), '');
     IF CHAR_LENGTH(n) > 1 AND LEFT(n, 1) = '0' THEN
         SIGNAL SQLSTATE '22007' SET MESSAGE_TEXT = 'emt: non-canonical duration';
     END IF;
     IF CHAR_LENGTH(n) > 30 THEN
         SIGNAL SQLSTATE '22008' SET MESSAGE_TEXT = 'emt: duration out of range';
     END IF;
-    SET ns = emt_earliest(CAST(CONCAT(n, f) AS DECIMAL(65,0)),
-                          emt_pow10(CHAR_LENGTH(f) + CASE CAST(unit AS BINARY) WHEN 'd' THEN 0 WHEN 'md' THEN 3 ELSE 6 END), 86400000000000);
+    SET ns = emt_earliest(CAST(CONCAT(n, f) AS DECIMAL(65,0)), emt_pow10(CHAR_LENGTH(f) + shift), 86400000000000);
     RETURN IF(LEFT(s, 1) = '-', -ns, ns);
 END //
 
