@@ -1,0 +1,28 @@
+/**
+ * Earth Metric Time: one decimal clock and calendar for the whole Earth.
+ *
+ *     import { EMT, ms } from "earthmetrictime";
+ *     EMT.now().stamp(3);            // '2026@346.534'
+ *     ms.stamp(Date.now(), 3);       // the same, on the fast millisecond path
+ *     EMT.parse("2026@346.534").toDate();
+ *
+ * The year number of a stamp is the ISO 8601 week-numbering year and is always called
+ * `weekYear`; nothing in this package is named `year`.
+ */
+export { EMT, Duration } from "./emt.js";
+export type { DurationParts } from "./emt.js";
+export * as ms from "./ms.js";
+export type { MsFields, MsInput } from "./ms.js";
+export {
+  EMTParseError,
+  MAX_FRACTION_DIGITS, MJD_UNIX_EPOCH, MS_PER_DAY, NS_PER_DAY, NS_PER_MICRODAY, NS_PER_MILLIDAY,
+  SPEC_VERSION, WEEKDAY_NAMES,
+  fromUnixNs, toUnixNs, yearStart, yearLength, isLongYear, plusYears,
+  formatStamp, formatDate, formatRestricted, formatUrl, formatShort, formatTime, formatClock,
+  formatMjd, formatDuration, formatIso,
+  parse, parseUrl, parseTime, parseIso, parseDuration, parseTicks, earliest, isStamp, spoken,
+  floorDiv, floorMod,
+} from "./core.js";
+export type { CalendarFields, DurationUnit, Fields, YearOverflow } from "./core.js";
+
+export const VERSION = "0.1.0";
