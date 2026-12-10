@@ -1,4 +1,5 @@
-// Earth Metric Time tray clock. UNTESTED: compiled on Linux, never run on Windows.
+// Earth Metric Time tray clock. Started, and its --set path run elevated, on Windows Server 2025;
+// the menu and dialog have not been exercised by a person (see ../STATUS.md).
 //
 //   EmtTray.exe                          run in the notification area
 //   EmtTray.exe --set 2026@346.534       set the system clock (needs elevation; asks for nothing)

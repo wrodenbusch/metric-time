@@ -83,6 +83,12 @@ try {
     w32tm /query /status | Select-String 'Last Successful|Source' | ForEach-Object { "   $_" } | Write-Host
 } catch { Write-Host "   note: restarting/resyncing Windows Time: $_" }
 Write-Host ("   after resync the clock is {0:N0} ms from the pre-test timeline" -f ((ClockError) * 1000))
+# Observed on windows-2025 runners: once w32time restarts, its Hyper-V provider (VM IC Time
+# Synchronization) can move the clock by about one of the test's steps. Report, do not fail:
+# that is the host's time service at work, after this script's own restore was verified.
+Start-Sleep -Seconds 30
+Write-Host ("   30 s later the clock is {0:N0} ms from the pre-test timeline" -f ((ClockError) * 1000))
+w32tm /query /status | Select-String 'Last Successful|Source' | ForEach-Object { "   $_" } | Write-Host
 if ($before.Status -ne 'Running') { Stop-Service w32time -Force -ErrorAction SilentlyContinue }
 
 Write-Host ''
