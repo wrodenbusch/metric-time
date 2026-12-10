@@ -1,0 +1,215 @@
+defmodule EarthMetricTime.VectorsTest do
+  use ExUnit.Case, async: true
+  alias EarthMetricTime, as: E
+
+  # The shared test suite, read from the repository (never copied).
+  @vectors Path.expand("../../../vectors/vectors.json", __DIR__) |> File.read!() |> JSON.decode!()
+  @day 86_400_000_000_000
+
+  defp rows(key, expected) do
+    list = Map.fetch!(@vectors, key)
+    assert length(list) == expected, "number of #{key} cases"
+    list
+  end
+
+  defp int(s), do: String.to_integer(s)
+
+  test "instants: every row, field for field" do
+    stats =
+      for r <- rows("instants", 6576), reduce: %{datetime: 0, skipped: 0} do
+        stats ->
+          ns = int(r["unix_ns"])
+          t = E.from_unix_ns!(ns)
+
+          want = %{
+            week_year: r["week_year"],
+            day: r["day"],
+            ns_of_day: int(r["ns_of_day"]),
+            weekday: r["weekday"],
+            week: r["week"],
+            quarter: r["quarter"],
+            leap_week: r["leap_week"],
+            long_year: r["long_year"],
+            mjd_day: r["mjd_day"]
+          }
+
+          assert E.fields(t) == want, "fields of #{ns}"
+
+          single = %{
+            week_year: E.week_year(t),
+            day: E.day(t),
+            ns_of_day: E.ns_of_day(t),
+            weekday: E.weekday(t),
+            week: E.week(t),
+            quarter: E.quarter(t),
+            leap_week: E.leap_week?(t),
+            long_year: E.long_year?(t),
+            mjd_day: E.mjd_day(t)
+          }
+
+          assert single == want, "accessors of #{ns}"
+          assert E.unix_ns(t) == ns and E.unix_day(t) == r["mjd_day"] - 40_587
+
+          got = %{
+            "date" => E.date(t),
+            "stamp3" => E.stamp(t, 3),
+            "stamp5" => E.stamp(t),
+            "stamp9" => E.stamp(t, 9),
+            "restricted3" => E.restricted(t, 3),
+            "url3" => E.url(t, 3),
+            "short3" => E.short(t),
+            "time3" => E.time(t),
+            "time5" => E.time(t, 5),
+            "clock3" => E.clock(t),
+            "clock5" => E.clock(t, 5),
+            "mjd0" => E.mjd(t, 0),
+            "mjd3" => E.mjd(t, 3),
+            "mjd5" => E.mjd(t)
+          }
+
+          assert got == Map.take(r, Map.keys(got)), "written forms of #{ns}"
+          assert E.stamp(t, 0) == r["date"] and to_string(t) == r["stamp5"] and "#{t}" == r["stamp5"]
+
+          # Every parseable form names an interval that contains the instant.
+          for {key, p} <- [date: 0, stamp3: 3, stamp5: 5, stamp9: 9, restricted3: 3, mjd0: 0, mjd3: 3, mjd5: 5] do
+            text = r[Atom.to_string(key)]
+            diff = E.diff(t, E.parse!(text))
+            assert diff >= 0 and diff * Integer.pow(10, p) < @day, "#{text} parses #{diff} ns early"
+          end
+
+          assert E.parse(r["url3"]) == {:error, :invalid_format}
+          assert E.parse_url(r["url3"]) == E.parse(r["stamp3"])
+          {:ok, tod} = E.parse_time(r["time5"])
+          assert tod <= want.ns_of_day
+
+          # Elixir's own calendar is an independent check where it can represent the instant.
+          case E.to_datetime(t) do
+            {:ok, dt} ->
+              back = E.from_datetime(dt)
+              lost = E.diff(t, back)
+              assert lost >= 0 and lost < 1000, "DateTime round trip of #{ns}"
+              assert E.to_datetime(back) == {:ok, dt}
+              date = DateTime.to_date(dt)
+              assert Date.day_of_week(date) - 1 == want.weekday
+              {iso_year, iso_week} = :calendar.iso_week_number(Date.to_erl(date))
+              # :calendar handles years from 0 on.
+              if date.year >= 0,
+                do: assert({iso_year, iso_week} == {want.week_year, want.week + 1}, "ISO week of #{ns}")
+
+              assert E.from_datetime(DateTime.to_naive(dt)) == back
+              assert E.from_datetime(date) == E.from_unix_ns!(E.unix_day(t) * @day)
+              assert E.to_date(t) == {:ok, date}
+              %{stats | datetime: stats.datetime + 1}
+
+            {:error, :out_of_range} ->
+              assert abs(want.week_year) >= 9999
+              %{stats | skipped: stats.skipped + 1}
+          end
+      end
+
+    IO.puts(
+      "\ninstants: 6576 of 6576 rows pass field-for-field, 0 skipped; #{stats.datetime} round-tripped through " <>
+        "DateTime/NaiveDateTime/Date and checked against :calendar, #{stats.skipped} outside DateTime's range"
+    )
+
+    assert stats.datetime + stats.skipped == 6576 and stats.datetime > 6000
+  end
+
+  test "parse_ok, parse_bad, parse_url_ok, time_ok, time_bad" do
+    for c <- rows("parse_ok", 29) do
+      assert E.parse(c["input"]) == {:ok, E.from_unix_ns!(int(c["unix_ns"]))}, c["input"]
+      assert E.parse!(c["input"]).unix_ns == int(c["unix_ns"])
+    end
+
+    for s <- rows("parse_bad", 41) do
+      assert {:error, reason} = E.parse(s)
+      assert reason in [:invalid_format, :out_of_range], inspect(s)
+      assert_raise ArgumentError, fn -> E.parse!(s) end
+    end
+
+    for c <- rows("parse_url_ok", 3) do
+      assert E.parse_url(c["input"]) == {:ok, E.from_unix_ns!(int(c["unix_ns"]))}
+    end
+
+    for c <- rows("time_ok", 9), do: assert(E.parse_time(c["input"]) == {:ok, int(c["ns_of_day"])}, c["input"])
+    for s <- rows("time_bad", 17), do: assert(E.parse_time(s) == {:error, :invalid_format}, inspect(s))
+  end
+
+  test "years and plus_years" do
+    for c <- rows("years", 863) do
+      y = c["week_year"]
+      len = c["length"]
+      assert {E.year_start(y), E.year_length(y), E.long_year?(y)} == {c["start_unix_day"], len, len == 371}
+      first = E.new!(y, 0)
+      assert {E.unix_day(first), E.weekday(first)} == {c["start_unix_day"], 0}
+      last = E.new!(y, len - 1, @day - 1)
+      assert {E.week_year(last), E.day(last), E.weekday(last)} == {y, len - 1, 6}
+      assert E.new(y, len) == {:error, :out_of_range}
+    end
+
+    for c <- rows("plus_years", 9) do
+      {y, d, n} = {c["week_year"], c["day"], c["years"]}
+      assert E.plus_years(y, d, n) == {:ok, {c["result_week_year"], c["result_day"], c["clamped"]}}
+
+      if c["clamped"] do
+        assert E.plus_years(y, d, n, :error) == {:error, :no_such_day}
+        assert E.plus_years(E.new!(y, d), n, :error) == {:error, :no_such_day}
+      else
+        assert E.plus_years(y, d, n, :error) == {:ok, {c["result_week_year"], c["result_day"], false}}
+      end
+
+      {:ok, to} = E.plus_years(E.new!(y, d, 46_137_600_000_000), n)
+
+      assert {E.week_year(to), E.day(to), E.ns_of_day(to)} ==
+               {c["result_week_year"], c["result_day"], 46_137_600_000_000}
+    end
+  end
+
+  test "durations, duration_ok, duration_bad" do
+    for c <- rows("durations", 9) do
+      ns = int(c["ns"])
+      assert E.format_duration(ns) == c["d3"]
+      assert E.format_duration(ns, :d, 6) == c["d6"]
+      assert E.format_duration(ns, :md, 1) == c["md1"]
+      assert E.format_duration(ns, :md, 0) == c["md0"]
+      assert E.format_duration(ns, :ud, 0) == c["ud0"]
+    end
+
+    for c <- rows("duration_ok", 17), do: assert(E.parse_duration(c["input"]) == {:ok, int(c["ns"])}, c["input"])
+    for s <- rows("duration_bad", 20), do: assert(E.parse_duration(s) == {:error, :invalid_format}, inspect(s))
+  end
+
+  test "roundtrip: the earliest nanosecond in the named interval" do
+    for c <- rows("roundtrip", 407) do
+      t = E.from_unix_ns!(int(c["unix_ns"]))
+
+      for p <- [12, 14, 18] do
+        want = E.from_unix_ns!(int(c["parsed#{p}"]))
+        {stamp, mjd} = {c["stamp#{p}"], c["mjd#{p}"]}
+        assert {E.stamp(t, p), E.mjd(t, p)} == {stamp, mjd}
+        assert {E.parse(stamp), E.parse(mjd)} == {{:ok, want}, {:ok, want}}
+        assert {E.stamp(want, p), E.mjd(want, p)} == {stamp, mjd}
+        if p >= 14, do: assert(want == t)
+      end
+
+      assert E.time(t, 18) == c["time18"]
+      assert E.parse_time(c["time18"]) == {:ok, E.ns_of_day(t)}
+      # JSON and inspect round-trip exactly.
+      assert t |> JSON.encode!() |> JSON.decode!() |> E.parse!() == t
+      {back, []} = Code.eval_string("import EarthMetricTime.Sigil; " <> inspect(t))
+      assert back == t
+    end
+  end
+
+  test "spoken" do
+    for c <- rows("spoken", 1000) do
+      md = c["millidays"]
+      assert E.spoken(md) == c["text"]
+      t = E.from_unix_ns!(20_000 * @day + md * 86_400_000_000 + 86_399_999_999)
+      assert {E.millidays(t), E.spoken(t)} == {md, c["text"]}
+    end
+
+    assert_raise ArgumentError, fn -> E.spoken(1000) end
+    assert_raise ArgumentError, fn -> E.spoken(-1) end
+  end
+end
