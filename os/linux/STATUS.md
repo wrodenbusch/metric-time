@@ -1,11 +1,13 @@
 # STATUS: os/linux
 
-**Draft 6 (2026-12-10), development machine only so far:** the desktop JS core and its GNOME and
+**Draft 6 (2026-12-10):** the desktop JS core and its GNOME and
 Plasma copies gained the 1-based labels and dates in words (tested against all 377 `words` and 17
 `words_bad` rows, 152 927 checks in all); the Plasma popup, the waybar tooltip and `emt cal`/`explain`
-now show "Thursday · week 50 · Q4"; `tests/run-tests.sh` passed 59, 0 failed, 2 skipped. The runner,
-GNOME Shell and Plasma results in the next paragraph are of the draft-5 code and have not been
-repeated.
+now show "Thursday · week 50 · Q4"; `tests/run-tests.sh` passed 59, 0 failed, 2 skipped. On GitHub's
+runners (run 48656227409) the draft-6 code passed the `ubuntu-24.04` job (`linux tests` 60 passed,
+JS core 152 927 checks, the real clock set), the arm64 job, the headless GNOME Shell job (the
+label shows and ticks, no JS error) and the Plasma 6 job (applet loads, `qmllint` clean); the
+details in the next paragraph are from the draft-5 runs.
 
 Verified on Linux x86-64 (Ubuntu 24.04, gcc 13.3.0, glibc 2.39, systemd 255) both on the
 development machine and on GitHub's hosted `ubuntu-24.04` runner (image 20261129.29, kernel

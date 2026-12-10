@@ -1,12 +1,15 @@
 # STATUS: os/windows
 
-**Draft 6 (2026-12-10), Linux only so far:** the module gained the 1-based labels on `Get-EmtDate`,
+**Draft 6 (2026-12-10):** the module gained the 1-based labels on `Get-EmtDate`,
 `ConvertTo-EmtWords`, `ConvertFrom-EmtWords`, `Get-EmtNthWeekday` and `Get-EmtNextQuarterly`, and
 the tray app's tooltip and menu show "Thursday · week 50 · Q4" and "the 11th Thursday of Q4 2026".
 On Linux the Pester suite passed 49 of 49 (PowerShell 7.4 in a container) and the C# core 226 682
 checks, both including the words, words_bad, recur_quarter, recur_year and next_quarterly vectors;
-the tray app compiles. **None of the draft-6 code has run on Windows yet**; the Windows results in
-the next paragraph are of the draft-5 code (at that time the tooltip read
+the tray app compiles. On Windows (GitHub's `windows-2025-vs2026` runner, image 20261207.335, run
+48656227409) Pester passed 48 with 1 skipped under PowerShell 7.6 and again under Windows
+PowerShell 5.1, the C# core 226 682 checks with 0 failures, and the running tray app's tooltip read
+`2026@346.917  Thursday · week 50 · Q4`; the real clock set and the scheduled-task steps passed.
+The details in the next paragraph are from the draft-5 runs (then the tooltip read
 `2026@346.672  (week 49, weekday 3)`, with the 0-based week).
 
 **Ran on Windows** (GitHub's hosted `windows-2025-vs2026` runner, Windows Server 2025 build

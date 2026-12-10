@@ -1,9 +1,12 @@
 # STATUS: os/macos
 
-**Draft 6 (2026-12-10), Linux only so far:** the xbar menu now shows "Thursday · week 50 · Q4" and
+**Draft 6 (2026-12-10):** the xbar menu now shows "Thursday · week 50 · Q4" and
 "the 11th Thursday of Q4 2026" instead of the 0-based week and quarter; its pure-sh words were
 checked against all 375 `words` rows from 1970 on under dash, bash, `bash --posix` and busybox sh,
-0 failures. The macOS runner results below are of the draft-5 code and have not been repeated.
+0 failures. The draft-6 code then passed both macOS jobs on GitHub's runners (run 48656227409:
+macOS 26.7 arm64 and 15.7 Intel; libemt 879 655 checks, `emt` 188 passed with 3 skips, the real
+clock set, launchd, xbar and Homebrew steps all passed). The counts in the next paragraph are of
+the draft-5 code.
 
 **Ran on macOS** (GitHub's hosted runners on 2026-12-10: macOS 26.7.2 on Apple silicon with
 Apple clang 21, and macOS 15.7.9 on Intel with Apple clang 17). The C library and `emt` built

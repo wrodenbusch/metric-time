@@ -2,9 +2,11 @@
 
 Implements specification **draft 6**: on top of draft 5, the 1-based week and quarter labels
 (`emt cal`, `explain`, `fields`/`json`, `is`), dates in words (`--words`, `-f words-*`, read back
-as input) and `emt next` for "third Monday of the quarter". Draft 6 has so far been built and
-tested on the Linux development machine only (538 passed, 0 failed); the runner results quoted in
-the next paragraph are of the draft-5 code and have not yet been repeated.
+as input) and `emt next` for "third Monday of the quarter". Draft 6 passed on the development
+machine (538 passed, 0 failed) and on GitHub's runners on 2026-12-10 (run 48656227409): Ubuntu
+24.04 x86-64 and arm64 (538 passed; 531 and 1 skipped under the sanitizers), macOS 26.7 arm64 and
+15.7 Intel (188 passed, 3 skipped each), MSYS2 on Windows Server 2025 (180 passed, 3 skipped).
+The counts in the next paragraph are of the draft-5 code.
 
 Verified on Linux x86-64 (Ubuntu 24.04, gcc 13.3.0, glibc 2.39, systemd 255) on 2026-12-10, and
 built and tested with a second C library and compiler in a container (below).
