@@ -122,12 +122,16 @@ public struct EMTDuration: Sendable, Hashable {
             }
         }
 
-        /// The most fraction digits this unit can be formatted with (18, 15 and 12).
-        public var maxPrecision: Int {
+        /// The most fraction digits this unit can be formatted with: 18 in every unit, the
+        /// most the parser accepts.
+        public var maxPrecision: Int { 18 }
+
+        /// Decimal places the unit moves the point: 0, 3 and 6.
+        var shift: Int {
             switch self {
-            case .days: return 18
-            case .millidays: return 15
-            case .microdays: return 12
+            case .days: return 0
+            case .millidays: return 3
+            case .microdays: return 6
             }
         }
     }
@@ -140,14 +144,24 @@ public struct EMTDuration: Sendable, Hashable {
         precondition(precision >= 0 && precision <= unit.maxPrecision, "precision out of range for unit")
         // |self| as whole days and nanoseconds
         let m = magnitudeParts
-        let scale = Wide.pow10[precision]
-        // units = |ns| · perDay · 10^p / 1 day = days · perDay · 10^p + floor(nanos · perDay · 10^p / 1 day)
-        let q = Wide.mulDiv(UInt64(m.nanos), unit.perDay * scale, UInt64(EMT.nanosecondsPerDay)).quotient
-        let whole = UInt64(m.days) * unit.perDay + q / scale
-        let fraction = q % scale
-        let sign = (isNegative && (whole != 0 || fraction != 0)) ? "-" : ""
-        return sign + String(whole) + (precision > 0 ? "." + Wide.padded(fraction, width: precision) : "")
-            + unit.rawValue
+        // The decimal expansion of nanos / 1 day, truncated, to shift + precision (up to 24) digits;
+        // the unit only moves the decimal point. rem < 1 day, so rem · 10 cannot overflow.
+        var digits: [UInt8] = []
+        digits.reserveCapacity(unit.shift + precision)
+        var rem = m.nanos
+        for _ in 0..<(unit.shift + precision) {
+            rem *= 10
+            digits.append(UInt8(rem / EMT.nanosecondsPerDay))
+            rem %= EMT.nanosecondsPerDay
+        }
+        var whole = UInt64(m.days) * unit.perDay
+        var leading: UInt64 = 0
+        for d in digits.prefix(unit.shift) { leading = leading * 10 + UInt64(d) }
+        whole += leading
+        let fraction = String(decoding: digits.dropFirst(unit.shift).map { $0 + 48 }, as: UTF8.self)
+        let isZero = whole == 0 && !digits.dropFirst(unit.shift).contains { $0 != 0 }
+        let sign = (isNegative && !isZero) ? "-" : ""
+        return sign + String(whole) + (precision > 0 ? "." + fraction : "") + unit.rawValue
     }
 
     var magnitudeParts: (days: Int64, nanos: Int64) {

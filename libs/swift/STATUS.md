@@ -12,7 +12,7 @@ docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/w -w /w/libs/swif
 ```
 
 Result on the last run before this file was written (2026-12-10): `swift build` completed
-with no warnings; **77 tests, 0 failures**, against specification draft 5. The package is in Swift 6 language mode, so
+with no warnings; **77 tests, 0 failures**, against specification draft 5 (re-run 2026-12-10 after the duration fixes: 77 tests, 0 failures). The package is in Swift 6 language mode, so
 complete strict-concurrency checking is on and its violations are errors.
 
 ### The shared vectors (`vectors/vectors.json`, read from the repository root, in full)
@@ -75,6 +75,8 @@ changed at any point, and nothing was run with `--privileged` or `CAP_SYS_TIME`.
   overflow does (`adding(_:)` throws instead).
 - **Out-of-range precision** in the direct formatters is a `precondition` failure, where the
   reference raises `ValueError`. `EMTFormatStyle` clamps instead.
+- **Duration precision**: up to 18 fraction digits in every unit (`d`, `md`, `ud`), like the
+  reference; `Unit.maxPrecision` is 18 for all three (it was 18, 15 and 12 before 2026-12-10).
 - **Spoken forms**: the three-digit time is the specification's (draft 4) and passes its
   vectors. Readings with more or fewer than three digits ("… point one two E M T", "point
   five three E M T") are this package's own extension: see `EMTSpoken`.
