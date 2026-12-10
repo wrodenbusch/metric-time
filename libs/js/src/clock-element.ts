@@ -165,7 +165,8 @@ export class EmtClockElement extends Base {
 
 /** Registers `<emt-clock>` (or another tag name). Safe to call twice and outside a browser. */
 export function defineEmtClock(tagName = "emt-clock"): void {
-  if (typeof customElements === "undefined" || customElements.get(tagName)) return;
+  // `customElements` is undefined in Node and null in an extension's content-script world
+  if (typeof customElements === "undefined" || !customElements || customElements.get(tagName)) return;
   customElements.define(tagName, EmtClockElement);
 }
 
