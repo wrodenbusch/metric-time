@@ -246,6 +246,45 @@ void test_durations(const json_min::value& v) {
     CHECK(throws(emt::errc::precision, [] { (void)emt::format_duration(ns(1), emt::unit::d, 19); }));
 }
 
+void test_duration_parsing(const json_min::value& v) {
+    CHECK_EQ(v["duration_ok"].array().size(), std::size_t{17});
+    long passed = 0, beyond = 0;
+    for (const auto& c : v["duration_ok"].array()) {
+        const std::string& want = c["ns"].str();
+        const std::string& input = c["input"].str();
+        if (std::to_string(i64(want)) != want) {
+            // The expected value does not fit int64 nanoseconds: the only possible answer
+            // for std::chrono::nanoseconds is a range error.
+            ++beyond;
+            CHECK_NOTE(!emt::try_parse_duration(input), input);
+            CHECK_NOTE(throws(emt::errc::range, [&] { (void)emt::parse_duration(input); }), input);
+            continue;
+        }
+        ++passed;
+        const auto d = emt::try_parse_duration(input);
+        CHECK_NOTE(d && d->count() == i64(want), input);
+        CHECK(emt::parse_duration(input).count() == i64(want));
+    }
+    CHECK_EQ(v["duration_bad"].array().size(), std::size_t{20});
+    for (const auto& c : v["duration_bad"].array()) {
+        CHECK_NOTE(!emt::try_parse_duration(c.str()), c.str());
+        CHECK_NOTE(throws(emt::errc::syntax, [&] { (void)emt::parse_duration(c.str()); }), c.str());
+    }
+    // The edges of int64 nanoseconds (expected values from the reference).
+    CHECK(emt::parse_duration("106751.991167300645914351d").count() == INT64_MAX - 1);
+    CHECK(emt::parse_duration("-106751.991167300645914351d").count() == -(INT64_MAX - 1));
+    CHECK(emt::parse_duration("106751991167.30064ud").count() == INT64_MAX - 511);
+    CHECK(throws(emt::errc::range, [] { (void)emt::parse_duration("106752d"); }));
+    CHECK(throws(emt::errc::range, [] { (void)emt::parse_duration("106751.991167300646d"); }));
+    CHECK(throws(emt::errc::range, [] { (void)emt::parse_duration("-106751.991167300646d"); }));
+    CHECK(emt::parse_duration("-106751.991167300645929d") == ns::min());  // exactly -2^63 ns
+    CHECK(throws(emt::errc::range, [] { (void)emt::parse_duration("106751.991167300645929d"); }));
+    CHECK(throws(emt::errc::range, [] { (void)emt::parse_duration("99999999999999999999999999999999ud"); }));
+    static_assert(emt::parse_duration("62.5md") == std::chrono::minutes(90));
+    std::printf("duration_ok: %ld of 17 rows pass; %ld SKIPPED as unrepresentable in int64 nanoseconds "
+                "(checked to be a range error)\n", passed, beyond);
+}
+
 /// The roundtrip section pins the parse rule of SPEC section 3: the earliest nanosecond
 /// inside the named interval. From 14 digits up that is the original instant.
 void test_roundtrip(const json_min::value& v) {
@@ -388,6 +427,12 @@ void test_properties() {
             std::string dw = (dur < 0 && value != 0 ? "-" : "") + digits(value / pow10(q), 1);
             if (q) dw += "." + digits(value % pow10(q), q);
             CHECK_EQ(emt::format_duration(ns(dur), u.u, q), dw + u.suffix);
+            // Parsing is the reference formula: floor(int(digits) * day / (scale * 10^q)).
+            const auto back = emt::try_parse_duration(dw + u.suffix);
+            const u128 mag = value * day / (u.scale * pow10(q));
+            CHECK_NOTE(back && static_cast<u128>(back->count() < 0 ? -back->count() : back->count()) == mag &&
+                           (back->count() == 0 || (back->count() < 0) == (dur < 0)),
+                       dw + u.suffix);
         }
     }
     std::printf("properties: %ld random instants checked against 128-bit reference formulas\n", n);
@@ -593,6 +638,7 @@ int main(int argc, char** argv) {
         test_years(v);
         test_durations(v);
         test_roundtrip(v);
+        test_duration_parsing(v);
         test_properties();
         test_arithmetic();
         test_precision_and_ranges();

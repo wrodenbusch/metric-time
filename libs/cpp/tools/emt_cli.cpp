@@ -72,6 +72,7 @@ std::string request(std::string_view line) {
                             : p[1] == "ud" ? emt::unit::ud : throw usage_error{};
         return emt::format_duration(std::chrono::nanoseconds(integer<std::int64_t>(p[3])), u, integer<int>(p[2]));
     }
+    if (p[0] == "parseduration" && p.size() == 2) return std::to_string(emt::parse_duration(p[1]).count());
     if (p[0] == "plusyears" && p.size() == 4) {
         const emt::overflow mode = p[3] == "clamp" ? emt::overflow::clamp
                                    : p[3] == "error" ? emt::overflow::error : throw usage_error{};

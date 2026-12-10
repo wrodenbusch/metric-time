@@ -68,8 +68,13 @@ type vectorFile struct {
 		ResultDay      int  `json:"result_day"`
 		Clamped        bool `json:"clamped"`
 	} `json:"plus_years"`
-	Durations []map[string]string `json:"durations"`
-	Roundtrip []map[string]string `json:"roundtrip"`
+	Durations  []map[string]string `json:"durations"`
+	Roundtrip  []map[string]string `json:"roundtrip"`
+	DurationOK []struct {
+		Input string `json:"input"`
+		Ns    string `json:"ns"`
+	} `json:"duration_ok"`
+	DurationBad []string `json:"duration_bad"`
 }
 
 func loadVectors(t testing.TB) *vectorFile {
@@ -340,4 +345,37 @@ func TestVectorsRoundtrip(t *testing.T) {
 			t.Errorf("%s: text round trip gives %v, %v", c["unix_ns"], back.BigUnixNano(), err)
 		}
 	}
+}
+
+func TestVectorsDurationParsing(t *testing.T) {
+	v := loadVectors(t)
+	if len(v.DurationOK) != 17 || len(v.DurationBad) != 20 {
+		t.Fatalf("unexpected case counts: %d ok, %d bad", len(v.DurationOK), len(v.DurationBad))
+	}
+	fit := 0
+	for _, c := range v.DurationOK {
+		want := bigInt(t, c.Ns)
+		got, err := ParseBigDuration(c.Input)
+		if err != nil || got.Cmp(want) != 0 {
+			t.Errorf("ParseBigDuration(%q) = %v, %v; want %s", c.Input, got, err, c.Ns)
+		}
+		d, err := ParseDuration(c.Input)
+		if want.IsInt64() {
+			fit++
+			if err != nil || int64(d) != want.Int64() {
+				t.Errorf("ParseDuration(%q) = %d, %v; want %s", c.Input, d, err, c.Ns)
+			}
+		} else if !errors.Is(err, ErrRange) {
+			t.Errorf("ParseDuration(%q) = %d, %v; want ErrRange", c.Input, d, err)
+		}
+	}
+	for _, s := range v.DurationBad {
+		if got, err := ParseBigDuration(s); !errors.Is(err, ErrSyntax) {
+			t.Errorf("ParseBigDuration(%q) = %v, %v; want ErrSyntax", s, got, err)
+		}
+		if got, err := ParseDuration(s); !errors.Is(err, ErrSyntax) {
+			t.Errorf("ParseDuration(%q) = %v, %v; want ErrSyntax", s, got, err)
+		}
+	}
+	t.Logf("duration_ok: 17 of 17 pass through ParseBigDuration; %d fit time.Duration and pass through ParseDuration, the other %d return ErrRange there", fit, 17-fit)
 }

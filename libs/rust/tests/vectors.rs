@@ -266,3 +266,28 @@ fn roundtrip() {
         assert_eq!(parse_time_of_day(s(c, "time18")), Ok(e.ns_of_day()), "{c}");
     }
 }
+
+#[test]
+fn duration_parsing() {
+    let v = vectors();
+    for c in list(&v, "duration_ok", 17) {
+        assert_eq!(
+            Duration::parse(s(c, "input")).map(Duration::as_nanos),
+            Ok(big(c, "ns")),
+            "{c}"
+        );
+        assert_eq!(
+            s(c, "input").parse::<Duration>().map(Duration::as_nanos),
+            Ok(big(c, "ns")),
+            "{c}"
+        );
+    }
+    for c in list(&v, "duration_bad", 20) {
+        let input = c.as_str().unwrap();
+        assert_eq!(
+            Duration::parse(input),
+            Err(Error::Syntax),
+            "accepted {input:?}"
+        );
+    }
+}

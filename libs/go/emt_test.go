@@ -242,6 +242,25 @@ func TestDurationAgainstBigIntOracle(t *testing.T) {
 			t.Fatalf("FormatDuration(%d, %s, %d) = %q, %v; want %q", ns, u.s, prec, got, err, want)
 		}
 	}
+	// |parse(format(d))| <= |d|, short by less than one unit of the last digit plus the
+	// nanosecond that truncation can cost; same sign; never an error.
+	for k := 0; k < 50_000; k++ {
+		ns := int64(r.Uint64())
+		u := units[r.Intn(3)]
+		prec := r.Intn(MaxPrecision + 1)
+		s, _ := FormatDuration(time.Duration(ns), u.u, prec)
+		back, err := ParseBigDuration(s)
+		if err != nil {
+			t.Fatalf("ParseBigDuration(%q): %v", s, err)
+		}
+		diff := new(big.Int).Sub(new(big.Int).Abs(big.NewInt(ns)), new(big.Int).Abs(back))
+		// diff - 1 < day / (scale * 10^prec)
+		lim := new(big.Int).Mul(new(big.Int).Sub(diff, big.NewInt(1)), big.NewInt(u.scale))
+		lim.Mul(lim, pow10big(prec))
+		if diff.Sign() < 0 || lim.Cmp(bigDay) >= 0 || (back.Sign() != 0 && (back.Sign() < 0) != (ns < 0)) {
+			t.Fatalf("ParseBigDuration(%q) = %s for %d", s, back, ns)
+		}
+	}
 	if _, err := FormatDuration(1, Days, 19); !errors.Is(err, ErrPrecision) {
 		t.Error("precision 19 accepted")
 	}
@@ -563,6 +582,30 @@ func FuzzParseTimeOfDay(f *testing.F) {
 		}
 		if err == nil && (ns < 0 || ns >= NanosPerDay || !strings.HasPrefix(s, Instant{0, ns}.TimeOfDay(3)[:3])) {
 			t.Fatalf("ParseTimeOfDay(%q) = %d", s, ns)
+		}
+	})
+}
+
+var reDuration = regexp.MustCompile(`\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|\x{b5}d)\z`)
+
+func FuzzParseDuration(f *testing.F) {
+	v := loadVectors(f)
+	for _, c := range v.DurationOK {
+		f.Add(c.Input)
+	}
+	for _, s := range v.DurationBad {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		got, err := ParseBigDuration(s)
+		m := reDuration.FindStringSubmatch(s)
+		wellFormed := m != nil && (len(m[2]) == 1 || m[2][0] != '0')
+		if wellFormed != (err == nil) {
+			t.Fatalf("ParseBigDuration(%q) = %v, %v; grammar says %v", s, got, err, wellFormed)
+		}
+		d, err2 := ParseDuration(s)
+		if err == nil && got.IsInt64() != (err2 == nil) || (err2 == nil && int64(d) != got.Int64()) {
+			t.Fatalf("ParseDuration(%q) = %d, %v; big result %v", s, d, err2, got)
 		}
 	})
 }

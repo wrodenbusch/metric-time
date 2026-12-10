@@ -98,6 +98,9 @@ func request(line string) (string, error) {
 			return "", errUsage
 		}
 		return emt.FormatDuration(time.Duration(ns), u, prec)
+	case p[0] == "parseduration" && len(p) == 2:
+		d, err := emt.ParseDuration(p[1])
+		return strconv.FormatInt(int64(d), 10), err
 	case p[0] == "plusyears" && len(p) == 4:
 		i, err := instant(p[1])
 		n, err2 := strconv.Atoi(p[2])

@@ -71,6 +71,12 @@ func ExampleFormatDuration() {
 	// Output: 0.0625d 62.5md 62500ud
 }
 
+func ExampleParseDuration() {
+	d, err := emt.ParseDuration("62.5md")
+	fmt.Println(d, err)
+	// Output: 1h30m0s <nil>
+}
+
 func ExampleInstant_MJD() {
 	i, _ := emt.Parse("2026@346.534")
 	fmt.Println(i.MJD(3), i.URL(3), i.Restricted(3), i.Short(3), i.Clock(3))

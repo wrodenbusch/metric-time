@@ -81,6 +81,9 @@ fn request(line: &str) -> Option<String> {
                 .ok()?
                 .to_string()
         }
+        ["parseduration", s] => i64::try_from(Duration::parse(s).ok()?.as_nanos())
+            .ok()?
+            .to_string(),
         ["plusyears", ns, n, mode] => {
             let mode = match *mode {
                 "clamp" => Overflow::Clamp,

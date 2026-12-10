@@ -2,6 +2,10 @@
 name = "earthmetrictime"
 version = "0.1.0"
 edition = "2021"
+# Verified: the library (default features, no default features, and the `cli` binary)
+# builds with Rust 1.63. The optional chrono, time, jiff and serde integrations need
+# whatever those crates need, and the test suite needs a current toolchain.
+rust-version = "1.63"
 description = "Earth Metric Time: one decimal clock and calendar for the whole Earth (2026@346.534)"
 homepage = "https://earthmetrictime.com"
 authors = ["Earth Metric Time contributors"]

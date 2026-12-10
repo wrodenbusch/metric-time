@@ -135,7 +135,13 @@ def build(rng, n):
         elif kind == 8:
             d = rng.choice([rng.randrange(-(2**63), 2**63), rng.randrange(-10 * NS, 10 * NS), 0, -(2**63), 2**63 - 1])
             unit, p = rng.choice(["d", "md", "ud"]), rng.randrange(0, 19)
-            cases.append((f"duration\t{unit}\t{p}\t{d}", ref.format_duration(d, unit, p)))
+            text = ref.format_duration(d, unit, p)
+            cases.append((f"duration\t{unit}\t{p}\t{d}", text))
+            if rng.randrange(2):
+                text = mutate(rng, text)
+            # The tools' batch mode answers in int64 nanoseconds; beyond that is an error.
+            back = expect(ref.parse_duration, text)
+            cases.append((f"parseduration\t{text}", back if back != "ERR" and -(2**63) <= back < 2**63 else "ERR"))
         else:
             years = rng.choice([1, -1, rng.randrange(-30, 30), rng.randrange(-5000, 5000)])
             mode = rng.choice(["clamp", "error"])

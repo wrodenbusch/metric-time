@@ -929,6 +929,88 @@ inline std::string format_duration(std::chrono::nanoseconds d, unit u = unit::d,
     return out;
 }
 
+namespace detail {
+
+struct parsed_duration {
+    bool ok;
+    errc code;
+    std::int64_t ns;
+};
+
+constexpr parsed_duration parse_duration(std::string_view s) noexcept {
+    // Nanoseconds per unit as 864 x 10^e, so that everything stays inside 64 bits.
+    int e = 0;
+    if (ends_with(s, "md")) {
+        s.remove_suffix(2);
+        e = 8;
+    } else if (ends_with(s, "ud")) {
+        s.remove_suffix(2);
+        e = 5;
+    } else if (ends_with(s, "\xC2\xB5" "d")) {  // the micro sign, U+00B5, in UTF-8
+        s.remove_suffix(3);
+        e = 5;
+    } else if (ends_with(s, "d")) {
+        s.remove_suffix(1);
+        e = 11;
+    } else {
+        return {false, errc::syntax, 0};
+    }
+    const bool neg = starts_with(s, "-");
+    if (neg) s.remove_prefix(1);
+    const std::size_t n = digit_run(s);
+    std::string_view frac;
+    if (n == 0 || (n > 1 && s[0] == '0') || !optional_fraction(s.substr(n), max_precision, frac))
+        return {false, errc::syntax, 0};
+    std::uint64_t per = 864;
+    for (int k = 0; k < e; ++k) per *= 10;
+    // |ns| = whole * per + floor(frac * per / 10^len), the reference's formula split.
+    // The largest magnitude that fits: INT64_MAX, or one more for a negative value.
+    const std::uint64_t limit = static_cast<std::uint64_t>(INT64_MAX) + (neg ? 1 : 0);
+    std::uint64_t whole = 0;
+    for (char c : s.substr(0, n)) {
+        const std::uint64_t digit = static_cast<std::uint64_t>(c - '0');
+        if (whole > (limit / per - digit) / 10) return {false, errc::range, 0};
+        whole = whole * 10 + digit;
+    }
+    std::uint64_t part = small_int(frac);  // < 10^18
+    const int len = static_cast<int>(frac.size());
+    if (len <= e) {
+        for (int k = len; k < e; ++k) part *= 10;
+        part *= 864;
+    } else {
+        std::uint64_t p = 1;
+        for (int k = e; k < len; ++k) p *= 10;  // at most 10^13
+        part = part / p * 864 + part % p * 864 / p;
+    }
+    const std::uint64_t total = whole * per;  // whole <= limit / per
+    if (part > limit - total) return {false, errc::range, 0};
+    const std::uint64_t mag = total + part;
+    if (!neg) return {true, errc::syntax, static_cast<std::int64_t>(mag)};
+    // Negate without overflowing when the magnitude is 2^63.
+    return {true, errc::syntax, mag == limit ? INT64_MIN : -static_cast<std::int64_t>(mag)};
+}
+
+}  // namespace detail
+
+/// Parses a duration written in decimal days ("0.0625d"), millidays ("62.5md") or
+/// microdays ("10ud"; the UTF-8 spelling with the micro sign is accepted too) into
+/// nanoseconds, truncated toward zero. Returns nullopt on any error.
+///
+/// Parsing is strict: an optional '-', digits with no leading zeros beyond a single 0,
+/// an optional '.' with 1 to 18 digits, then the unit; no white space. A value beyond
+/// int64 nanoseconds (about 292 years, or 106751 days) is an error (errc::range).
+constexpr std::optional<std::chrono::nanoseconds> try_parse_duration(std::string_view s) noexcept {
+    const detail::parsed_duration p = detail::parse_duration(s);
+    return p.ok ? std::optional<std::chrono::nanoseconds>(std::chrono::nanoseconds(p.ns)) : std::nullopt;
+}
+
+/// As try_parse_duration, but throws error(errc::syntax) or error(errc::range).
+constexpr std::chrono::nanoseconds parse_duration(std::string_view s) {
+    const detail::parsed_duration p = detail::parse_duration(s);
+    if (!p.ok) throw error(p.code);
+    return std::chrono::nanoseconds(p.ns);
+}
+
 }  // namespace emt
 
 template <>

@@ -39,7 +39,7 @@ quarters all count from 0.
 | Go type / interface | From EMT | To EMT | Notes |
 |---|---|---|---|
 | `time.Time` | `i.Time()` (UTC) | `emt.FromTime(t)` | Exact. The location is irrelevant. |
-| `time.Duration` | `i.Sub(j)` | `i.Add(d)` | `emt.Day`, `emt.Milliday`, `emt.Microday` constants; `FormatDuration` writes `62.5md`. |
+| `time.Duration` | `i.Sub(j)` | `i.Add(d)` | `emt.Day`, `emt.Milliday`, `emt.Microday` constants; `FormatDuration` writes `62.5md`, `ParseDuration` reads it (`ParseBigDuration` beyond 292 years). |
 | `int64` Unix nanoseconds | `i.UnixNano()` → `(ns, ok)` | `emt.FromUnixNano(ns)` | `ok` is false outside 1677–2262. |
 | `*big.Int` Unix nanoseconds | `i.BigUnixNano()` | `emt.FromBigUnixNano(n)` | Any instant in range. |
 | `fmt.Stringer` | `i.String()` | — | The stamp with 5 fraction digits. |

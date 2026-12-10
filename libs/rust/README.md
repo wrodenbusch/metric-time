@@ -12,7 +12,7 @@ every written form of the [specification](../../SPEC.md), and is `#![no_std]` wi
 earthmetrictime = { version = "0.1", features = ["serde", "chrono"] }   # features are optional
 ```
 
-(Not yet published to crates.io; until it is, use `path = "…/libs/rust"`.)
+Minimum Rust version 1.63 for the library itself (see STATUS.md). (Not yet published to crates.io; until it is, use `path = "…/libs/rust"`.)
 The `emt` command-line tool: `cargo install --path libs/rust --features cli`.
 
 ## Example
@@ -48,6 +48,7 @@ never by copying the year number. Days, weeks, weekdays (`0` = Monday) and quart
 | `jiff::Timestamp` | `jiff` | `Timestamp::try_from(t)?` | `Emt::from(ts)` | years −9999…9999 |
 | `serde` | `serde` | stamp string, 18 digits | strict parse | exact round trip |
 | `Display` / `FromStr` | — | `{}`, `{:.3}`, `{:.0}` | `"…".parse()` | |
+| `Duration` text | — | `d.format(Unit::Millidays, 1)` → `62.5md` | `Duration::parse("62.5md")` | `i128` nanoseconds |
 
 Every conversion goes through the instant; time zones and offsets are irrelevant.
 

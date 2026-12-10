@@ -105,6 +105,74 @@ impl Duration {
         }
     }
 
+    /// Parses a duration written in decimal days (`0.0625d`), millidays (`62.5md`) or
+    /// microdays (`10ud`; the spelling `10µd` is accepted too), truncated toward zero to
+    /// the nanosecond.
+    ///
+    /// Parsing is strict: an optional `-`, digits with no leading zeros beyond a single
+    /// `0`, an optional `.` with 1 to 18 digits, then the unit; no white space.
+    /// A value too large for the type is [`Error::Range`].
+    ///
+    /// ```
+    /// use earthmetrictime::{Duration, Error};
+    /// assert_eq!(Duration::parse("62.5md"), Ok(Duration::from_nanos(5_400_000_000_000)));
+    /// assert_eq!("-1.5d".parse::<Duration>()?.as_nanos(), -129_600_000_000_000);
+    /// assert_eq!(Duration::parse("1 d"), Err(Error::Syntax));
+    /// # Ok::<(), Error>(())
+    /// ```
+    pub fn parse(s: &str) -> Result<Duration, Error> {
+        let b = s.as_bytes();
+        let (b, per) = if let Some(rest) = b.strip_suffix(b"md") {
+            (rest, NS128 as u128 / 1_000)
+        } else if let Some(rest) = b.strip_suffix(b"ud") {
+            (rest, NS128 as u128 / 1_000_000)
+        } else if let Some(rest) = b.strip_suffix("µd".as_bytes()) {
+            (rest, NS128 as u128 / 1_000_000)
+        } else if let Some(rest) = b.strip_suffix(b"d") {
+            (rest, NS128 as u128)
+        } else {
+            return Err(Error::Syntax);
+        };
+        let (neg, b) = match b.split_first() {
+            Some((b'-', rest)) => (true, rest),
+            _ => (false, b),
+        };
+        let n = b.iter().take_while(|c| c.is_ascii_digit()).count();
+        if n == 0 || (n > 1 && b[0] == b'0') {
+            return Err(Error::Syntax);
+        }
+        let (whole, rest) = b.split_at(n);
+        let frac = match rest.split_first() {
+            None => rest,
+            Some((b'.', digits))
+                if !digits.is_empty()
+                    && digits.len() <= MAX_PRECISION as usize
+                    && digits.iter().all(u8::is_ascii_digit) =>
+            {
+                digits
+            }
+            Some(_) => return Err(Error::Syntax),
+        };
+        // |ns| = floor((whole + 0.frac) * per) = whole * per + floor(frac * per / 10^len),
+        // which is the reference's formula split so that nothing overflows silently.
+        let mut ns: u128 = 0;
+        for c in whole {
+            ns = ns
+                .checked_mul(10)
+                .and_then(|v| v.checked_add(u128::from(c - b'0')))
+                .ok_or(Error::Range)?;
+        }
+        let f = frac
+            .iter()
+            .fold(0u128, |v, c| v * 10 + u128::from(c - b'0')); // < 10^18
+        let ns = ns
+            .checked_mul(per)
+            .and_then(|v| v.checked_add(f * per / 10u128.pow(frac.len() as u32)))
+            .ok_or(Error::Range)?;
+        let ns = i128::try_from(ns).map_err(|_| Error::Range)?;
+        Ok(Duration(if neg { -ns } else { ns }))
+    }
+
     /// Writes the duration in decimal days (`0.062d`), millidays (`62.5md`) or microdays
     /// (`62500ud`) with `precision` fraction digits (0–18), truncated toward zero.
     pub fn format(self, unit: Unit, precision: u8) -> Result<Formatted, Error> {
@@ -131,6 +199,13 @@ impl Duration {
         }
         out.push_str(suffix);
         Ok(out)
+    }
+}
+
+impl core::str::FromStr for Duration {
+    type Err = Error;
+    fn from_str(s: &str) -> Result<Duration, Error> {
+        Duration::parse(s)
     }
 }
 

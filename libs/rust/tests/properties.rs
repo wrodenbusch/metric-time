@@ -160,6 +160,42 @@ fn durations_against_the_reference_formula() {
             );
         }
     }
+    // |parse(format(d))| <= |d|, short by less than one unit of the last digit plus the
+    // nanosecond that truncation can cost; same sign.
+    for _ in 0..100_000 {
+        let p = (rng.next() % 19) as u8;
+        let ns = rng.below(1 << 100) as i128 - (1 << 99);
+        for (unit, scale) in [
+            (Unit::Days, 1i128),
+            (Unit::Millidays, 1_000),
+            (Unit::Microdays, 1_000_000),
+        ] {
+            let text = Duration::from_nanos(ns).format(unit, p).unwrap();
+            let back = Duration::parse(&text)
+                .unwrap_or_else(|e| panic!("{}: {e}", &*text))
+                .as_nanos();
+            let diff = ns.abs() - back.abs();
+            assert!(
+                diff >= 0 && (back == 0 || (back < 0) == (ns < 0)),
+                "{}",
+                &*text
+            );
+            // diff - 1 < day / (scale * 10^p), compared without overflow
+            assert!(
+                diff - 1 < DAY / scale / 10i128.pow(p.into()) + 1,
+                "{} -> {back} for {ns}",
+                &*text
+            );
+        }
+    }
+    assert_eq!(
+        Duration::parse("999999999999999999999999999999999999999999d"),
+        Err(Error::Range)
+    );
+    assert_eq!(
+        Duration::parse("170141183460469231731687303715884105728ud"),
+        Err(Error::Range)
+    );
     assert_eq!(
         Duration::from_nanos(i128::MIN)
             .format(Unit::Microdays, 18)
@@ -199,7 +235,7 @@ fn mutated_strings_never_panic_and_agree_with_the_grammar() {
         };
         day.len() == 3
             && day.bytes().all(|c| c.is_ascii_digit())
-            && frac.is_none_or(|f| {
+            && frac.map_or(true, |f| {
                 (1..=18).contains(&f.len()) && f.bytes().all(|c| c.is_ascii_digit())
             })
     }
@@ -219,7 +255,7 @@ fn mutated_strings_never_panic_and_agree_with_the_grammar() {
         };
         !whole.is_empty()
             && whole.bytes().all(|c| c.is_ascii_digit())
-            && frac.is_none_or(|f| {
+            && frac.map_or(true, |f| {
                 (1..=18).contains(&f.len()) && f.bytes().all(|c| c.is_ascii_digit())
             })
     }

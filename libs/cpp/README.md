@@ -54,7 +54,7 @@ from 0.
 | `std::timespec` | `t.to_timespec()` (exact) | `instant::from_timespec(ts)` | |
 | `std::int64_t` Unix nanoseconds | `t.unix_ns()` → `optional` | `instant::from_unix_ns(ns)` | `nullopt` outside 1677–2262. |
 | decimal string of Unix nanoseconds | `t.unix_ns_string()` | `instant::from_unix_ns_string(s)` | Any instant in range. |
-| `<chrono>` durations | `a - b` → `nanoseconds` | `t + d`, `t - d` | `emt::days`, `weeks`, `millidays`, `microdays`; `emt::format_duration` writes `62.5md`. |
+| `<chrono>` durations | `a - b` → `nanoseconds` | `t + d`, `t - d` | `emt::days`, `weeks`, `millidays`, `microdays`; `emt::format_duration` writes `62.5md`, `emt::parse_duration` reads it (up to ±292 years). |
 | `std::ostream` | `os << t` | — | The stamp with 5 fraction digits. |
 | `std::format` (C++20) | `{}`, `{:.3}`, `{:t}`, `{:m}`, … | — | `[.precision][s d r u h t c m]`, see the header. |
 | `std::hash` | yes | — | Usable in unordered containers. |

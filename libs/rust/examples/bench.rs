@@ -1,4 +1,6 @@
 //! A small timing loop (no benchmarking framework): `cargo run --release --example bench`.
+// The example needs a current toolchain (black_box); the library itself builds with 1.63.
+#![allow(clippy::incompatible_msrv)]
 
 use earthmetrictime::{Duration, Emt};
 use std::hint::black_box;

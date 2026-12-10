@@ -10,7 +10,7 @@ versions resolved in `Cargo.lock`: serde 1.0.230, chrono 0.4.45, time 0.3.55, ji
 |---|---|---|
 | Formatting | `cargo fmt --check` | clean |
 | Lints | `cargo clippy --all-targets -- -D warnings` with `--all-features`, `--no-default-features` and default features | clean |
-| Shared vectors, read from `../../vectors/vectors.json` | `cargo test` with `--all-features`, `--no-default-features` and default features | **6576 of 6576 instants pass field-for-field, 0 skipped**, in all three configurations. All 29 `parse_ok`, 41 `parse_bad`, 3 `parse_url_ok`, 9 `time_ok`, 17 `time_bad`, 863 `years`, 9 `plus_years`, 9 `durations` and 407 `roundtrip` rows (SPEC draft 2: parsing returns the earliest nanosecond in the named interval) pass. |
+| Shared vectors, read from `../../vectors/vectors.json` | `cargo test` with `--all-features`, `--no-default-features` and default features | **6576 of 6576 instants pass field-for-field, 0 skipped**, in all three configurations. All 29 `parse_ok`, 41 `parse_bad`, 3 `parse_url_ok`, 9 `time_ok`, 17 `time_bad`, 863 `years`, 9 `plus_years`, 9 `durations` and 407 `roundtrip` rows (SPEC draft 2: parsing returns the earliest nanosecond in the named interval) pass. Draft 3 duration parsing: 17 of 17 `duration_ok` pass and all 20 `duration_bad` are rejected. |
 | Properties | same runs | 200,000 random instants × random precision 0–18 against the reference's formulas in `u128`; 300,000 duration formats against the reference formula; 400,000 mutated strings checked against an independent recogniser of the grammar (no panics, same accept/reject). |
 | `no_std` | `cargo build --no-default-features --target thumbv7em-none-eabihf`, also with `--features serde,chrono,time,jiff` | builds for a target with no `std` |
 | `SystemTime` | `--all-features` and default | all 6576 vector instants round-trip (Linux). |
@@ -21,15 +21,18 @@ versions resolved in `Cargo.lock`: serde 1.0.230, chrono 0.4.45, time 0.3.55, ji
 | Doc examples | same runs | 10 doc-tests (9 without `serde`), including the README example, which is compiled and run. |
 | Docs | `RUSTDOCFLAGS="-D warnings" cargo doc --all-features --no-deps` | clean |
 | `emt` binary | `cargo build --release --features cli`, run by hand and by the cross-check | works |
-| Cross-language | `python3 libs/cpp/tests/crosscheck.py` (seeds 1 and 2, 300,000 cases each) | 432,631 + 433,352 answers identical to `reference/emt_ref.py`; stamps formatted by the Go tool parse identically in Rust, and Rust's in C++. |
+| Cross-language | `python3 libs/cpp/tests/crosscheck.py` (seeds 1 and 2, 300,000 cases each) | 463,242 + 463,302 answers identical to `reference/emt_ref.py`; stamps formatted by the Go tool parse identically in Rust, and Rust's in C++. |
 
 Timing (`cargo run --release --example bench`, shared machine, indicative only): `fields` 52 ns,
 `stamp(5)` 110 ns without allocation, `to_string` 158 ns, `parse` 41 ns.
 
 ## Not verified
 
-- No rustc other than 1.100.1; no minimum supported Rust version has been established, so the
-  manifest declares none.
+- Minimum Rust version: the manifest declares `rust-version = "1.63"`. That was established by building
+  only (`cargo build --lib`, `--no-default-features` and `--features cli` in the official
+  `rust:1.63-slim` and `rust:1.70-slim` images, without the lockfile). The tests were not run there,
+  the optional chrono/time/jiff/serde integrations need newer compilers, and the committed
+  `Cargo.lock` (format 4) cannot be read by a cargo that old.
 - The `no_std` build was compiled for `thumbv7em-none-eabihf` but never run on a device.
 - Coverage-guided fuzzing (`cargo fuzz`) was not run: it needs a nightly toolchain. The mutation test
   above is the substitute.
