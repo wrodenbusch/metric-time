@@ -4,7 +4,11 @@
 //	emt format [-p N] [-form F] UNIX_NS  format an instant (any size of integer)
 //	emt parse STRING                     stamp, restricted or MJD form -> Unix nanoseconds
 //	emt time STRING                      a time alone ("534emt") -> nanoseconds of the day
-//	emt fields UNIX_NS                   every field, one per line
+//	emt fields UNIX_NS                   every field, one per line (0-based fields, then the
+//	                                     1-based display labels)
+//	emt words [-style S] UNIX_NS         the date in words; S is quarter (default), day,
+//	                                     season, year, week or display
+//	emt readwords TEXT                   a date in words -> week-year and day
 //	emt batch                            one tab-separated request per line on stdin
 //
 // Forms: stamp, date, restricted, url, short, time, clock, mjd.
@@ -27,6 +31,11 @@ var forms = map[string]emt.Form{
 	"stamp": emt.FormStamp, "date": emt.FormDate, "restricted": emt.FormRestricted,
 	"url": emt.FormURL, "short": emt.FormShort, "time": emt.FormTime,
 	"clock": emt.FormClock, "mjd": emt.FormMJD,
+}
+
+var styles = map[string]emt.Style{
+	"quarter": emt.StyleQuarter, "day": emt.StyleDay, "season": emt.StyleSeason,
+	"year": emt.StyleYear, "week": emt.StyleWeek, "display": emt.StyleDisplay,
 }
 
 var units = map[string]emt.Unit{"d": emt.Days, "md": emt.Millidays, "ud": emt.Microdays}
@@ -119,6 +128,16 @@ func request(line string) (string, error) {
 		}
 		r, err := i.PlusYears(n, mode)
 		return r.BigUnixNano().String(), err
+	case p[0] == "words" && len(p) == 3:
+		st, ok := styles[p[1]]
+		i, err := instant(p[2])
+		if !ok || err != nil {
+			return "", errUsage
+		}
+		return i.Words(st), nil
+	case p[0] == "parse_words" && len(p) == 2:
+		y, d, err := emt.ParseWords(p[1])
+		return fmt.Sprintf("%d %d", y, d), err
 	}
 	return "", errUsage
 }
@@ -129,7 +148,7 @@ func run(args []string) error {
 	}
 	// Flags are read by hand because the standard flag package would take a negative
 	// Unix time for a flag.
-	precV, formV := -1, "stamp"
+	precV, formV, styleV := -1, "stamp", "quarter"
 	prec, form := &precV, &formV
 	var rest []string
 	for k := 1; k < len(args); k++ {
@@ -143,6 +162,9 @@ func run(args []string) error {
 			k++
 		case (args[k] == "-form" || args[k] == "--form") && k+1 < len(args):
 			formV = args[k+1]
+			k++
+		case (args[k] == "-style" || args[k] == "--style") && k+1 < len(args):
+			styleV = args[k+1]
 			k++
 		default:
 			rest = append(rest, args[k])
@@ -191,6 +213,30 @@ func run(args []string) error {
 		f := fields(i)
 		fmt.Printf("week_year=%d\nday=%d\nns_of_day=%d\nweekday=%d\nweek=%d\nquarter=%d\nleap_week=%t\nlong_year=%t\nmjd_day=%d\n",
 			f.WeekYear, f.Day, f.NsOfDay, f.Weekday, f.Week, f.Quarter, f.LeapWeek, f.LongYear, f.MJDDay)
+		l := i.Labels()
+		q, woq := strconv.Itoa(l.QuarterNumber), strconv.Itoa(l.WeekOfQuarter)
+		if l.LeapWeek {
+			q, woq = "none", "none"
+		}
+		fmt.Printf("iso_week=%d\niso_weekday=%d\nquarter_number=%s\nweek_of_quarter=%s\nweekday_name=%s\ndisplay=%s\n",
+			l.ISOWeek, l.ISOWeekday, q, woq, l.WeekdayName, i.Words(emt.StyleDisplay))
+	case args[0] == "words" && len(rest) == 1:
+		st, ok := styles[styleV]
+		if !ok {
+			return errUsage
+		}
+		i, err := instant(rest[0])
+		if err != nil {
+			return err
+		}
+		fmt.Println(i.Words(st))
+	case args[0] == "readwords" && len(rest) == 1:
+		y, d, err := emt.ParseWords(rest[0])
+		if err != nil {
+			return err
+		}
+		i, _ := emt.Date(y, d, 0)
+		fmt.Printf("week_year=%d\nday=%d\ndate=%s\n", y, d, i.DateString())
 	case args[0] == "batch" && len(rest) == 0:
 		in := bufio.NewScanner(os.Stdin)
 		in.Buffer(make([]byte, 1<<16), 1<<20)
@@ -213,10 +259,14 @@ func run(args []string) error {
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		if errors.Is(err, errUsage) {
-			fmt.Fprintln(os.Stderr, "usage: emt now|format|parse|time|fields|batch  (see 'go doc earthmetrictime.com/go/emt/cmd/emt')")
+			fmt.Fprintln(os.Stderr, "usage: emt now|format|parse|time|fields|words|readwords|batch  (see 'go doc earthmetrictime.com/go/emt/cmd/emt')")
 			os.Exit(2)
 		}
-		fmt.Fprintln(os.Stderr, "emt:", err)
+		msg := err.Error()
+		if !strings.HasPrefix(msg, "emt: ") {
+			msg = "emt: " + msg
+		}
+		fmt.Fprintln(os.Stderr, msg)
 		os.Exit(1)
 	}
 }
