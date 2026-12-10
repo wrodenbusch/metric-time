@@ -90,10 +90,10 @@ defmodule EarthMetricTime.VectorsTest do
               assert lost >= 0 and lost < 1000, "DateTime round trip of #{ns}"
               assert E.to_datetime(back) == {:ok, dt}
               date = DateTime.to_date(dt)
-              assert Date.day_of_week(date) - 1 == want.weekday
-              # :calendar handles years from 0 on; before OTP 28 it raises for earlier years,
-              # so it must not even be called for them.
+              # Erlang's :calendar (which Date.day_of_week also uses) handles years from 0 on;
+              # before OTP 28 it raises for earlier years, so it must not be called for them.
               if date.year >= 0 do
+                assert Date.day_of_week(date) - 1 == want.weekday
                 {iso_year, iso_week} = :calendar.iso_week_number(Date.to_erl(date))
                 assert({iso_year, iso_week} == {want.week_year, want.week + 1}, "ISO week of #{ns}")
               end
