@@ -152,13 +152,22 @@ _MJD = re.compile(r"\A(?:mjd|MJD ?)(-?)([0-9]+)(?:\.([0-9]{1,18}))?\Z")
 _TIME = re.compile(r"\A([0-9]{3})(?:\.([0-9]{1,15}))?(?:emt| EMT)\Z")
 
 
+def _earliest(units, scale):
+    """Earliest whole nanosecond inside [units/scale, (units+1)/scale) days; if the interval is
+    narrower than a nanosecond and contains none, the floor of its start. This makes
+    parse(format(t, p)) == t exactly once p >= 14, and format(parse(s), p) == s for every s
+    that format can produce."""
+    c = -((-units * NS_PER_DAY) // scale)  # ceiling of the interval start
+    return c if c * scale < (units + 1) * NS_PER_DAY else units * NS_PER_DAY // scale
+
+
 def frac_to_ns(digits):
-    return int(digits) * NS_PER_DAY // 10 ** len(digits) if digits else 0
+    return _earliest(int(digits), 10 ** len(digits)) if digits else 0
 
 
 def parse(s):
     """Stamp ('2026@346.534'), restricted form ('2026emt346.534') or MJD ('mjd61384.534',
-    'MJD 61384.534') -> unix ns of the START of the named interval. Raises ValueError."""
+    'MJD 61384.534') -> unix ns: the earliest nanosecond inside the named interval (see _earliest). Raises ValueError."""
     m = _STAMP.match(s)
     if m:
         sign, y, _, d, f = m.groups()
@@ -176,7 +185,7 @@ def parse(s):
             if units == 0:
                 raise ValueError("negative zero")
             units = -units
-        return units * NS_PER_DAY // 10 ** len(f) - MJD_UNIX_EPOCH * NS_PER_DAY
+        return _earliest(units, 10 ** len(f)) - MJD_UNIX_EPOCH * NS_PER_DAY
     raise ValueError(f"not an Earth Metric Time string: {s!r}")
 
 
@@ -205,3 +214,41 @@ def format_duration(ns, unit="d", precision=3):
     whole, frac = divmod(units, 10**precision)
     sign = "-" if ns < 0 and units else ""
     return f"{sign}{whole}" + (f".{str(frac).zfill(precision)}" if precision else "") + ("ud" if unit == "µd" else unit)
+
+
+_DUR = re.compile(r"\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|µd)\Z")
+
+
+def parse_duration(s):
+    """'0.0625d', '62.5md', '10ud', '-1.5d' -> signed nanoseconds: the smallest magnitude that formats
+    back to the same digits (else truncated toward zero). No whitespace; canonical integer part (no leading zeros except a single 0)."""
+    m = _DUR.match(s)
+    if not m:
+        raise ValueError(f"not an Earth Metric Time duration: {s!r}")
+    sign, n, f, unit = m.groups()
+    f = f or ""
+    if len(n) > 1 and n[0] == "0":
+        raise ValueError("non-canonical duration")
+    ns = _earliest(int(n + f), _UNITS[unit] * 10 ** len(f))  # same rule as instants, on the magnitude
+    return -ns if sign else ns
+
+
+_ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+_TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+
+def spoken(millidays):
+    """English spoken form of a three-digit time: 534 -> 'five thirty-four E M T'.
+    First digit as a word, then the last two digits as a number: '00' is 'hundred', '0n' is 'oh n'."""
+    if not 0 <= millidays <= 999:
+        raise ValueError("millidays out of range")
+    h, r = divmod(millidays, 100)
+    if r == 0:
+        tail = "hundred"
+    elif r < 10:
+        tail = "oh " + _ONES[r]
+    elif r < 20:
+        tail = _ONES[r]
+    else:
+        tail = _TENS[r // 10] + ("-" + _ONES[r % 10] if r % 10 else "")
+    return f"{_ONES[h]} {tail} E M T"
