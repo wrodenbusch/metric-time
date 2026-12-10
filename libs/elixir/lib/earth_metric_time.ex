@@ -11,8 +11,12 @@ defmodule EarthMetricTime do
       "2026@346.53400"
       iex> {EarthMetricTime.stamp(t, 3), EarthMetricTime.time(t)}
       {"2026@346.534", "534emt"}
-      iex> {EarthMetricTime.week_year(t), EarthMetricTime.day(t), EarthMetricTime.weekday(t)}
-      {2026, 346, 3}
+      iex> {EarthMetricTime.week_year(t), EarthMetricTime.day(t)}
+      {2026, 346}
+      iex> EarthMetricTime.words(t, :display)
+      "Thursday · week 50 · Q4"
+      iex> EarthMetricTime.words(t)
+      "the 11th Thursday of Q4 2026"
       iex> EarthMetricTime.to_datetime!(t)
       ~U[2026-12-10 12:48:57.600000Z]
 
@@ -20,8 +24,17 @@ defmodule EarthMetricTime do
 
   The year of an EMT date is the ISO 8601 week-numbering year: 1 January 2027 is
   `2026@368`. The accessor is therefore `week_year/1` and nothing here is called plain
-  `year`. Days, weeks, weekdays and quarters count from 0. Convert to and from other
-  calendars through the instant, never by copying the year number.
+  `year`. Convert to and from other calendars through the instant, never by copying the
+  year number.
+
+  ## Day numbers count from 0, labels from 1
+
+  A day number is a measurement (days elapsed), so `day/1` counts from 0. Weeks,
+  weekdays and quarters are labels and, for display, count from 1 like every calendar's
+  labels: `iso_week/1` (1-53, the ISO 8601 week), `iso_weekday/1` (1 = Monday),
+  `quarter_number/1` (1-4) and `week_of_quarter/1` (1-13); the leap week (days 364-370)
+  has no quarter. `labels/1` returns them all and `words/2` writes a date out in English.
+  The 0-based `week/1`, `weekday/1` and `quarter/1` are kept for arithmetic.
 
   ## Representation
 
@@ -54,6 +67,7 @@ defmodule EarthMetricTime do
   @max_week_year 999_999_999
 
   @doc "The length of every EMT day in nanoseconds: exactly 86 400 SI seconds."
+  @spec ns_per_day() :: pos_integer
   def ns_per_day, do: @ns_per_day
 
   # ---------- calendar arithmetic (all divisions are FLOOR divisions) ----------
@@ -101,6 +115,7 @@ defmodule EarthMetricTime do
   """
   @spec year_start(integer) :: integer
   def year_start(week_year) when is_week_year(week_year), do: year_start_raw(week_year)
+  def year_start(week_year), do: raise(ArgumentError, bad_week_year(week_year))
 
   @doc """
   The number of days in a week-year: 364, or 371 in a long year.
@@ -110,6 +125,7 @@ defmodule EarthMetricTime do
   """
   @spec year_length(integer) :: 364 | 371
   def year_length(week_year) when is_week_year(week_year), do: year_length_raw(week_year)
+  def year_length(week_year), do: raise(ArgumentError, bad_week_year(week_year))
 
   @doc """
   Whether a week-year (an integer) or the week-year of an instant has a leap week (371
@@ -118,43 +134,64 @@ defmodule EarthMetricTime do
   @spec long_year?(integer | t) :: boolean
   def long_year?(week_year) when is_week_year(week_year), do: year_length_raw(week_year) == 371
   def long_year?(%__MODULE__{} = t), do: year_length_raw(week_year(t)) == 371
+  def long_year?(week_year), do: raise(ArgumentError, bad_week_year(week_year))
+
+  defp bad_week_year(week_year),
+    do: "week-year must be an integer from #{@min_week_year} to #{@max_week_year}, got: #{inspect(week_year)}"
 
   @doc """
   The same day number `n` week-years on.
 
-  Given a week-year and a day it returns `{:ok, {week_year, day, clamped?}}`; given an
-  instant it returns `{:ok, instant}` with the same time of day. A leap-week day
-  (364-370) that lands in a short year becomes day 363 with `:clamp` (the default) and
-  is `{:error, :no_such_day}` with `:error`.
+  Given an instant it returns `{:ok, instant}` with the same time of day. Given a
+  `{week_year, day}` date it returns `{:ok, {week_year, day, clamped?}}`.
 
-      iex> EarthMetricTime.plus_years(2026, 370, 1)
-      {:ok, {2027, 363, true}}
-      iex> EarthMetricTime.plus_years(2026, 370, 1, :error)
-      {:error, :no_such_day}
+  Option `overflow:` decides what happens to a leap-week day (364-370) that lands in a
+  short year: `:clamp` (the default) makes it day 363, `:error` returns
+  `{:error, :no_such_day}`. A date that does not exist, or a result outside week-years
+  -999,999,999...999,999,999, is `{:error, :out_of_range}`. An unknown option raises
+  `ArgumentError`.
+
       iex> {:ok, t} = EarthMetricTime.plus_years(EarthMetricTime.parse!("2026@368.5"), 6)
       iex> EarthMetricTime.stamp(t, 1)
       "2032@368.5"
+      iex> EarthMetricTime.plus_years({2026, 370}, 1)
+      {:ok, {2027, 363, true}}
+      iex> EarthMetricTime.plus_years({2026, 370}, 1, overflow: :error)
+      {:error, :no_such_day}
   """
-  def plus_years(week_year_or_instant, day_or_years, years_or_overflow \\ :clamp, overflow \\ :clamp)
+  @spec plus_years(t, integer, keyword) :: {:ok, t} | {:error, :no_such_day | :out_of_range}
+  @spec plus_years(date, integer, keyword) ::
+          {:ok, {integer, non_neg_integer, boolean}} | {:error, :no_such_day | :out_of_range}
+  def plus_years(instant_or_date, n, opts \\ [])
 
-  def plus_years(%__MODULE__{} = t, n, overflow, _) when is_integer(n) and overflow in [:clamp, :error] do
+  def plus_years(%__MODULE__{} = t, n, opts) when is_integer(n) do
     f = fields(t)
 
-    with {:ok, {y, d, _}} <- plus_years(f.week_year, f.day, n, overflow) do
+    with {:ok, {y, d, _}} <- plus_years({f.week_year, f.day}, n, opts) do
       new(y, d, f.ns_of_day)
     end
   end
 
-  def plus_years(week_year, day, n, overflow)
-      when is_week_year(week_year) and is_integer(day) and is_integer(n) and overflow in [:clamp, :error] do
+  def plus_years({week_year, day}, n, opts) when is_integer(week_year) and is_integer(day) and is_integer(n) do
+    overflow = overflow_option(opts)
     y = week_year + n
 
     cond do
-      day < 0 or day >= year_length_raw(week_year) -> {:error, :out_of_range}
+      not is_week_year(week_year) or day < 0 or day >= year_length_raw(week_year) -> {:error, :out_of_range}
       not is_week_year(y) -> {:error, :out_of_range}
       day < year_length_raw(y) -> {:ok, {y, day, false}}
       overflow == :clamp -> {:ok, {y, 363, true}}
       true -> {:error, :no_such_day}
+    end
+  end
+
+  defp overflow_option(opts) when not is_list(opts),
+    do: raise(ArgumentError, "expected options such as [overflow: :error], got: #{inspect(opts)}")
+
+  defp overflow_option(opts) do
+    case opts |> Keyword.validate!(overflow: :clamp) |> Keyword.fetch!(:overflow) do
+      mode when mode in [:clamp, :error] -> mode
+      mode -> raise ArgumentError, "overflow must be :clamp or :error, got: #{inspect(mode)}"
     end
   end
 
@@ -208,9 +245,11 @@ defmodule EarthMetricTime do
   @spec now() :: t
   def now, do: %__MODULE__{unix_ns: System.os_time(:nanosecond)}
 
-  @doc "The earliest and latest representable instants."
+  @doc "The earliest representable instant: the start of week-year -999,999,999."
+  @spec min() :: t
   def min, do: %__MODULE__{unix_ns: min_ns()}
-  @doc false
+  @doc "The latest representable instant: the last nanosecond of week-year 999,999,999."
+  @spec max() :: t
   def max, do: %__MODULE__{unix_ns: max_ns()}
 
   defp bang({:ok, value}, _input), do: value
@@ -259,26 +298,39 @@ defmodule EarthMetricTime do
   # ---------- fields ----------
 
   @doc "Integer nanoseconds since the Unix epoch."
+  @spec unix_ns(t) :: integer
   def unix_ns(%__MODULE__{unix_ns: ns}), do: ns
   @doc "The day number counted from 1970-01-01 (negative before it)."
+  @spec unix_day(t) :: integer
   def unix_day(%__MODULE__{unix_ns: ns}), do: floor_div(ns, @ns_per_day)
   @doc "Nanoseconds since the day began at 00:00 UTC."
+  @spec ns_of_day(t) :: non_neg_integer
   def ns_of_day(%__MODULE__{unix_ns: ns}), do: mod(ns, @ns_per_day)
   @doc "The whole Modified Julian Date."
+  @spec mjd_day(t) :: integer
   def mjd_day(t), do: unix_day(t) + @mjd_unix_epoch
-  @doc "Day of the week: 0 = Monday ... 6 = Sunday."
+
+  @doc "Day of the week counting from 0: 0 = Monday ... 6 = Sunday. For display use `iso_weekday/1` or `weekday_name/1`."
+  @spec weekday(t) :: 0..6
   def weekday(t), do: weekday_of_unix_day(unix_day(t))
   @doc "The ISO 8601 week-numbering year. **Not** the Gregorian year."
+  @spec week_year(t) :: integer
   def week_year(t), do: fields(t).week_year
   @doc "Day of the week-year, counting from 0 (0-363, or 0-370 in a long year)."
+  @spec day(t) :: 0..370
   def day(t), do: fields(t).day
-  @doc "Week of the week-year, counting from 0. The ISO week number is `week + 1`."
+  @doc "Week of the week-year, counting from 0. For display use `iso_week/1` (`week + 1`)."
+  @spec week(t) :: 0..52
   def week(t), do: fields(t).week
-  @doc "The 91-day quarter, 0-3; 4 means the leap week, which belongs to no quarter."
+
+  @doc "The 91-day quarter counting from 0, 0-3; 4 means the leap week, which belongs to no quarter. For display use `quarter_number/1` (1-4)."
+  @spec quarter(t) :: 0..4
   def quarter(t), do: fields(t).quarter
   @doc "Whether the instant falls in the leap week (days 364-370)."
+  @spec leap_week?(t) :: boolean
   def leap_week?(t), do: fields(t).leap_week
   @doc "The thousandths of the day elapsed, 0-999, truncated."
+  @spec millidays(t) :: 0..999
   def millidays(t), do: div(ns_of_day(t), div(@ns_per_day, 1000))
 
   @doc """
@@ -288,7 +340,20 @@ defmodule EarthMetricTime do
       %{week_year: 2026, day: 346, ns_of_day: 46_137_600_000_000, weekday: 3, week: 49, quarter: 3,
         leap_week: false, long_year: true, mjd_day: 61_384}
   """
-  @spec fields(t) :: map
+  @typedoc "Every field of an instant; see `fields/1`."
+  @type fields :: %{
+          week_year: integer,
+          day: 0..370,
+          ns_of_day: non_neg_integer,
+          weekday: 0..6,
+          week: 0..52,
+          quarter: 0..4,
+          leap_week: boolean,
+          long_year: boolean,
+          mjd_day: integer
+        }
+
+  @spec fields(t) :: fields
   def fields(%__MODULE__{} = t) do
     unix_day = unix_day(t)
     wd = weekday_of_unix_day(unix_day)
@@ -308,6 +373,361 @@ defmodule EarthMetricTime do
       mjd_day: unix_day + @mjd_unix_epoch
     }
   end
+
+  # ---------- display labels (SPEC section 3a: labels count from 1) ----------
+
+  @weekdays ~w(Monday Tuesday Wednesday Thursday Friday Saturday Sunday)
+  @seasons ~w(Winter Spring Summer Fall)
+
+  @typedoc "A day of a week-year: `{week_year, day}`, the day counting from 0."
+  @type date :: {integer, non_neg_integer}
+
+  @typedoc "The 1-based display labels of a day (SPEC section 3a); see `labels/1`."
+  @type labels :: %{
+          iso_week: 1..53,
+          iso_weekday: 1..7,
+          quarter_number: 1..4 | nil,
+          week_of_quarter: 1..13 | nil,
+          weekday_name: String.t(),
+          leap_week: boolean
+        }
+
+  @doc """
+  The 1-based display labels of an instant's day, or of a `{week_year, day}` date.
+
+  Days count from 0 because a day number is a measurement; weeks, weekdays and quarters
+  are labels and count from 1, like every calendar's labels. `iso_week` is the ISO 8601
+  week number and `iso_weekday` is 1 for Monday. The leap week (days 364-370) has no
+  quarter, so its `quarter_number` and `week_of_quarter` are `nil`. The 0-based
+  `week/1`, `weekday/1` and `quarter/1` remain for arithmetic.
+
+  Raises `ArgumentError` for a `{week_year, day}` that does not exist.
+
+      iex> EarthMetricTime.labels(EarthMetricTime.parse!("2026@346.534"))
+      %{iso_week: 50, iso_weekday: 4, quarter_number: 4, week_of_quarter: 11,
+        weekday_name: "Thursday", leap_week: false}
+      iex> EarthMetricTime.labels({2026, 367}).quarter_number
+      nil
+  """
+  @spec labels(t | date) :: labels
+  def labels(%__MODULE__{} = t), do: labels_of(day(t))
+  def labels({week_year, day}), do: labels_of(check_date!(week_year, day))
+
+  defp labels_of(day) do
+    leap = day >= 364
+
+    %{
+      iso_week: div(day, 7) + 1,
+      iso_weekday: rem(day, 7) + 1,
+      quarter_number: if(leap, do: nil, else: div(day, 91) + 1),
+      week_of_quarter: if(leap, do: nil, else: div(rem(day, 91), 7) + 1),
+      weekday_name: Enum.at(@weekdays, rem(day, 7)),
+      leap_week: leap
+    }
+  end
+
+  defp check_date!(week_year, day) when is_week_year(week_year) and is_integer(day) and day >= 0 do
+    if day < year_length_raw(week_year), do: day, else: raise(ArgumentError, no_such_day(week_year, day))
+  end
+
+  defp check_date!(week_year, day), do: raise(ArgumentError, no_such_day(week_year, day))
+
+  defp no_such_day(week_year, day), do: "no day #{inspect(day)} in week-year #{inspect(week_year)}"
+
+  @doc "The ISO 8601 week number, 1-53 (`week/1` + 1)."
+  @spec iso_week(t) :: 1..53
+  def iso_week(t), do: week(t) + 1
+
+  @doc "The ISO weekday, 1 = Monday ... 7 = Sunday (`weekday/1` + 1)."
+  @spec iso_weekday(t) :: 1..7
+  def iso_weekday(t), do: weekday(t) + 1
+
+  @doc "The quarter, 1-4, or `nil` in the leap week."
+  @spec quarter_number(t) :: 1..4 | nil
+  def quarter_number(t), do: labels(t).quarter_number
+
+  @doc "The week of the quarter, 1-13, or `nil` in the leap week."
+  @spec week_of_quarter(t) :: 1..13 | nil
+  def week_of_quarter(t), do: labels(t).week_of_quarter
+
+  @doc ~S'The English name of the weekday, `"Monday"` ... `"Sunday"`.'
+  @spec weekday_name(t) :: String.t()
+  def weekday_name(t), do: Enum.at(@weekdays, weekday(t))
+
+  # ---------- dates in words (SPEC section 3a, English) ----------
+
+  @doc """
+  An English ordinal: `"1st"`, `"2nd"`, `"3rd"`, `"11th"`, `"21st"`.
+
+      iex> Enum.map([1, 2, 3, 4, 11, 12, 13, 21, 22, 53], &EarthMetricTime.ordinal/1)
+      ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "53rd"]
+  """
+  @spec ordinal(non_neg_integer) :: String.t()
+  def ordinal(n) when is_integer(n) and n >= 0 do
+    suffix =
+      cond do
+        rem(n, 100) in 10..20 -> "th"
+        rem(n, 10) == 1 -> "st"
+        rem(n, 10) == 2 -> "nd"
+        rem(n, 10) == 3 -> "rd"
+        true -> "th"
+      end
+
+    Integer.to_string(n) <> suffix
+  end
+
+  @word_styles [:day, :quarter, :season, :year, :week, :display]
+
+  @doc """
+  The day of an instant, or a `{week_year, day}` date, written out in English with the
+  specification's exact wording. Styles:
+
+  | Style | 2026@346 | in the leap week (2026@367) |
+  |---|---|---|
+  | `:day` | `"2026 day 346"` | `"2026 day 367"` |
+  | `:quarter` (default) | `"the 11th Thursday of Q4 2026"` | `"leap Thursday 2026"` |
+  | `:season` | `"the 11th Thursday of Fall 2026"` | `"leap Thursday 2026"` |
+  | `:year` | `"the 50th Thursday of 2026"` | `"the 53rd Thursday of 2026"` |
+  | `:week` | `"Thursday of week 50, 2026"` | `"Thursday of week 53, 2026"` |
+  | `:display` | `"Thursday · week 50 · Q4"` | `"Thursday · leap week"` |
+
+  Seasons name quarters for casual use (Q1 Winter ... Q4 Fall); use Q1-Q4 in contracts,
+  schedules and software. Raises `ArgumentError` for an unknown style or a date that does
+  not exist. `parse_words/1` reads every form back except `:display`.
+
+      iex> t = EarthMetricTime.parse!("2026@346.534")
+      iex> EarthMetricTime.words(t)
+      "the 11th Thursday of Q4 2026"
+      iex> EarthMetricTime.words(t, :display)
+      "Thursday · week 50 · Q4"
+      iex> EarthMetricTime.words({2026, 94}, :season)
+      "the 1st Thursday of Spring 2026"
+  """
+  @spec words(t | date, :day | :quarter | :season | :year | :week | :display) :: String.t()
+  def words(date, style \\ :quarter)
+
+  def words(%__MODULE__{} = t, style), do: words({week_year(t), day(t)}, style)
+
+  def words({week_year, day} = date, style) do
+    unless style in @word_styles,
+      do: raise(ArgumentError, "unknown style #{inspect(style)}, expected one of #{inspect(@word_styles)}")
+
+    l = labels(date)
+    {wd, y} = {l.weekday_name, year_text(week_year)}
+
+    case {style, l.leap_week} do
+      {:day, _} -> "#{y} day #{String.pad_leading(Integer.to_string(day), 3, "0")}"
+      {:display, true} -> "#{wd} · leap week"
+      {:display, false} -> "#{wd} · week #{l.iso_week} · Q#{l.quarter_number}"
+      {s, true} when s in [:quarter, :season] -> "leap #{wd} #{y}"
+      {:quarter, false} -> "the #{ordinal(l.week_of_quarter)} #{wd} of Q#{l.quarter_number} #{y}"
+      {:season, false} -> "the #{ordinal(l.week_of_quarter)} #{wd} of #{Enum.at(@seasons, l.quarter_number - 1)} #{y}"
+      {:year, _} -> "the #{ordinal(l.iso_week)} #{wd} of #{y}"
+      {:week, _} -> "#{wd} of week #{l.iso_week}, #{y}"
+    end
+  end
+
+  @w_year "(-?[0-9]{4,})"
+  @w_wd "(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)"
+  @w_ord "([1-9][0-9]?)(st|nd|rd|th)"
+  @words_day_re Regex.compile!("\\A#{@w_year} day ([0-9]{3})\\z")
+  @words_quarter_re Regex.compile!("\\Athe #{@w_ord} #{@w_wd} of Q([1-4]) #{@w_year}\\z")
+  @words_season_re Regex.compile!("\\Athe #{@w_ord} #{@w_wd} of (Winter|Spring|Summer|Fall|Autumn) #{@w_year}\\z")
+  @words_year_re Regex.compile!("\\Athe #{@w_ord} #{@w_wd} of #{@w_year}\\z")
+  @words_week_re Regex.compile!("\\A#{@w_wd} of week ([1-9][0-9]?), #{@w_year}\\z")
+  @words_leap_re Regex.compile!("\\Aleap #{@w_wd} #{@w_year}\\z")
+
+  @doc """
+  Strictly reads a date written by `words/2` (every style except `:display`) back into
+  `{week_year, day}`. Casing and spacing must be exact and the ordinal suffix must be the
+  right one for its number; `"Autumn"` is accepted as well as `"Fall"`. This is not a
+  natural-language parser.
+
+  Returns `{:error, :invalid_format}` for anything that is not one of those forms, and
+  `{:error, :out_of_range}` for a well-formed date that does not exist (a 14th week of a
+  quarter, a leap week in a short year, a day beyond the year's end, or a week-year
+  outside -999,999,999...999,999,999).
+
+      iex> EarthMetricTime.parse_words("the 11th Thursday of Q4 2026")
+      {:ok, {2026, 346}}
+      iex> EarthMetricTime.parse_words("leap Thursday 2026")
+      {:ok, {2026, 367}}
+      iex> EarthMetricTime.parse_words("the 11st Thursday of Q4 2026")
+      {:error, :invalid_format}
+      iex> EarthMetricTime.parse_words("leap Thursday 2025")
+      {:error, :out_of_range}
+  """
+  @spec parse_words(String.t()) :: {:ok, date} | {:error, :invalid_format | :out_of_range}
+  def parse_words(s) when is_binary(s) do
+    cond do
+      m = Regex.run(@words_day_re, s, capture: :all_but_first) ->
+        [y, d] = m
+        words_date(y, fn _ -> String.to_integer(d) end)
+
+      m = Regex.run(@words_quarter_re, s, capture: :all_but_first) ->
+        [n, suffix, wd, q, y] = m
+        quarter_words(n, suffix, wd, String.to_integer(q) - 1, y)
+
+      m = Regex.run(@words_season_re, s, capture: :all_but_first) ->
+        [n, suffix, wd, season, y] = m
+        q = if season == "Autumn", do: 3, else: Enum.find_index(@seasons, &(&1 == season))
+        quarter_words(n, suffix, wd, q, y)
+
+      m = Regex.run(@words_year_re, s, capture: :all_but_first) ->
+        [n, suffix, wd, y] = m
+
+        with {:ok, n} <- ordinal_number(n, suffix),
+             do: words_date(y, fn _ -> (n - 1) * 7 + weekday_index(wd) end)
+
+      m = Regex.run(@words_week_re, s, capture: :all_but_first) ->
+        [wd, w, y] = m
+        words_date(y, fn _ -> (String.to_integer(w) - 1) * 7 + weekday_index(wd) end)
+
+      m = Regex.run(@words_leap_re, s, capture: :all_but_first) ->
+        [wd, y] = m
+        words_date(y, fn _ -> 364 + weekday_index(wd) end)
+
+      true ->
+        {:error, :invalid_format}
+    end
+  end
+
+  @doc "Like `parse_words/1` but raises `ArgumentError`."
+  @spec parse_words!(String.t()) :: date
+  def parse_words!(s), do: bang(parse_words(s), s)
+
+  defp weekday_index(name), do: Enum.find_index(@weekdays, &(&1 == name))
+
+  defp ordinal_number(digits, suffix) do
+    n = String.to_integer(digits)
+    if ordinal(n) == digits <> suffix, do: {:ok, n}, else: {:error, :invalid_format}
+  end
+
+  defp quarter_words(n, suffix, wd, q, y) do
+    with {:ok, n} <- ordinal_number(n, suffix) do
+      if n > 13,
+        do: {:error, :out_of_range},
+        else: words_date(y, fn _ -> q * 91 + (n - 1) * 7 + weekday_index(wd) end)
+    end
+  end
+
+  # The year rules are the stamp's: no leading zero beyond four digits, no "-0000".
+  defp words_date(year, day_fun) do
+    digits = String.trim_leading(year, "-")
+
+    cond do
+      (byte_size(digits) > 4 and String.starts_with?(digits, "0")) or
+          (year != digits and String.to_integer(digits) == 0) ->
+        {:error, :invalid_format}
+
+      byte_size(digits) > 9 ->
+        {:error, :out_of_range}
+
+      true ->
+        y = String.to_integer(year)
+        d = day_fun.(y)
+        if d < year_length_raw(y), do: {:ok, {y, d}}, else: {:error, :out_of_range}
+    end
+  end
+
+  # ---------- recurrences ----------
+
+  defguardp is_nth(n, max) when is_integer(n) and n != 0 and n >= -max and n <= max
+  defguardp is_iso_weekday(wd) when is_integer(wd) and wd >= 1 and wd <= 7
+
+  @doc """
+  The day number of the `n`th given weekday of a quarter: `n` is 1-13, or -1...-13
+  counting from the end (the last Friday of a quarter is its 13th); `quarter_number` is
+  1-4 and `iso_weekday` is 1 = Monday ... 7 = Sunday. Every quarter is exactly 13 weeks,
+  so the answer is the same in every week-year: "every third Monday of the quarter" is
+  days 014, 105, 196 and 287. Returns `{:error, :out_of_range}` for any other argument.
+
+      iex> EarthMetricTime.nth_weekday_of_quarter(2026, 4, 11, 4)
+      {:ok, 346}
+      iex> for q <- 1..4, do: EarthMetricTime.nth_weekday_of_quarter!(2026, q, 3, 1)
+      [14, 105, 196, 287]
+      iex> EarthMetricTime.nth_weekday_of_quarter(2026, 1, -1, 5)
+      {:ok, 88}
+  """
+  @spec nth_weekday_of_quarter(integer, 1..4, integer, 1..7) :: {:ok, 0..363} | {:error, :out_of_range}
+  def nth_weekday_of_quarter(week_year, quarter_number, n, iso_weekday)
+      when is_week_year(week_year) and quarter_number in 1..4 and is_nth(n, 13) and is_iso_weekday(iso_weekday) do
+    week = if n > 0, do: n - 1, else: 13 + n
+    {:ok, (quarter_number - 1) * 91 + week * 7 + iso_weekday - 1}
+  end
+
+  def nth_weekday_of_quarter(_, _, _, _), do: {:error, :out_of_range}
+
+  @doc "Like `nth_weekday_of_quarter/4` but raises `ArgumentError`."
+  @spec nth_weekday_of_quarter!(integer, 1..4, integer, 1..7) :: 0..363
+  def nth_weekday_of_quarter!(week_year, quarter_number, n, iso_weekday),
+    do:
+      bang(
+        nth_weekday_of_quarter(week_year, quarter_number, n, iso_weekday),
+        {week_year, quarter_number, n, iso_weekday}
+      )
+
+  @doc """
+  The day number of the `n`th given weekday of a week-year: `n` is 1 to the number of
+  weeks (52, or 53 in a long year), or negative counting from the end; `iso_weekday` is
+  1 = Monday ... 7 = Sunday. The `n`th Thursday is in ISO week `n`. Returns
+  `{:error, :out_of_range}` for any other argument.
+
+      iex> EarthMetricTime.nth_weekday_of_year(2026, 50, 4)
+      {:ok, 346}
+      iex> {EarthMetricTime.nth_weekday_of_year(2026, 53, 4), EarthMetricTime.nth_weekday_of_year(2025, 53, 4)}
+      {{:ok, 367}, {:error, :out_of_range}}
+  """
+  @spec nth_weekday_of_year(integer, integer, 1..7) :: {:ok, 0..370} | {:error, :out_of_range}
+  def nth_weekday_of_year(week_year, n, iso_weekday) when is_week_year(week_year) and is_iso_weekday(iso_weekday) do
+    weeks = div(year_length_raw(week_year), 7)
+
+    if is_integer(n) and n != 0 and n >= -weeks and n <= weeks do
+      week = if n > 0, do: n - 1, else: weeks + n
+      {:ok, week * 7 + iso_weekday - 1}
+    else
+      {:error, :out_of_range}
+    end
+  end
+
+  def nth_weekday_of_year(_, _, _), do: {:error, :out_of_range}
+
+  @doc "Like `nth_weekday_of_year/3` but raises `ArgumentError`."
+  @spec nth_weekday_of_year!(integer, integer, 1..7) :: 0..370
+  def nth_weekday_of_year!(week_year, n, iso_weekday),
+    do: bang(nth_weekday_of_year(week_year, n, iso_weekday), {week_year, n, iso_weekday})
+
+  @doc """
+  The start (00:00 UTC) of the next `n`th-`iso_weekday`-of-the-quarter strictly after an
+  instant, for quarterly recurrences such as "every third Monday of the quarter". `n` and
+  `iso_weekday` are as in `nth_weekday_of_quarter/4`. Returns `{:error, :out_of_range}`
+  for other arguments or beyond the supported range.
+
+      iex> {:ok, t} = EarthMetricTime.next_quarterly(EarthMetricTime.parse!("2026@346.534"), 3, 1)
+      iex> EarthMetricTime.stamp(t, 0)
+      "2027@014"
+  """
+  @spec next_quarterly(t, integer, 1..7) :: {:ok, t} | {:error, :out_of_range}
+  def next_quarterly(%__MODULE__{unix_ns: after_ns} = t, n, iso_weekday)
+      when is_nth(n, 13) and is_iso_weekday(iso_weekday) do
+    y = week_year(t)
+
+    Enum.find_value(for(yy <- [y, y + 1], q <- 1..4, do: {yy, q}), {:error, :out_of_range}, fn {yy, q} ->
+      with {:ok, d} <- nth_weekday_of_quarter(yy, q, n, iso_weekday),
+           {:ok, next} <- new(yy, d),
+           true <- next.unix_ns > after_ns do
+        {:ok, next}
+      else
+        _ -> nil
+      end
+    end)
+  end
+
+  def next_quarterly(%__MODULE__{}, _, _), do: {:error, :out_of_range}
+
+  @doc "Like `next_quarterly/3` but raises `ArgumentError`."
+  @spec next_quarterly!(t, integer, 1..7) :: t
+  def next_quarterly!(t, n, iso_weekday), do: bang(next_quarterly(t, n, iso_weekday), {t, n, iso_weekday})
 
   # ---------- arithmetic ----------
 
@@ -393,18 +813,22 @@ defmodule EarthMetricTime do
   def stamp(t, precision \\ 5), do: stamp_with(t, "@", precision)
 
   @doc "The whole-day form, `\"2026@346\"`."
+  @spec date(t) :: String.t()
   def date(t), do: stamp_with(t, "@", 0)
 
   @doc "`\"2026emt346.53412\"`: the only fallback where `@` is not allowed."
+  @spec restricted(t, 0..18) :: String.t()
   def restricted(t, precision \\ 5), do: stamp_with(t, "emt", precision)
 
   @doc """
   `"2026%40346.53412"`, for a URL path or query. Never place a stamp directly after `//`:
   `http://2026@046.534/` is user 2026 at host 38.0.2.22.
   """
+  @spec url(t, 0..18) :: String.t()
   def url(t, precision \\ 5), do: stamp_with(t, "%40", precision)
 
   @doc "`\"@346.534\"`: **display only** (the year is implied). Never stored or parsed."
+  @spec short(t, 0..18) :: String.t()
   def short(t, precision \\ 3), do: stamp_with(t, "@", precision, false)
 
   @doc """
@@ -413,6 +837,7 @@ defmodule EarthMetricTime do
       iex> EarthMetricTime.time(EarthMetricTime.parse!("2026@346.53412"), 5)
       "534.12emt"
   """
+  @spec time(t, 3..18) :: String.t()
   def time(t, precision \\ 3) do
     check_precision(precision, 3)
     <<millidays::binary-size(3), rest::binary>> = frac_digits(ns_of_day(t), precision)
@@ -420,6 +845,7 @@ defmodule EarthMetricTime do
   end
 
   @doc "`\".534\"`: clock faces only."
+  @spec clock(t, 1..18) :: String.t()
   def clock(t, precision \\ 3), do: "." <> frac_digits(ns_of_day(t), check_precision(precision, 1))
 
   @doc """
@@ -429,6 +855,7 @@ defmodule EarthMetricTime do
       iex> EarthMetricTime.mjd(EarthMetricTime.parse!("2026@346.534"), 3)
       "mjd61384.534"
   """
+  @spec mjd(t, 0..18) :: String.t()
   def mjd(%__MODULE__{unix_ns: ns}, precision \\ 5) do
     check_precision(precision, 0)
     pow = Integer.pow(10, precision)
@@ -655,11 +1082,16 @@ defimpl String.Chars, for: EarthMetricTime do
 end
 
 defimpl Inspect, for: EarthMetricTime do
-  # The shortest stamp that parses back to exactly this instant: all 18 digits with the
-  # trailing zeros removed (a shorter stamp with the same start names the same nanosecond).
+  # The shortest stamp that parses back to exactly this instant. 14 digits always do
+  # (SPEC section 3), so at most 15 candidates are tried.
   def inspect(t, _opts) do
-    full = EarthMetricTime.stamp(t, 18) |> String.trim_trailing("0") |> String.trim_trailing(".")
-    "~E[" <> full <> "]"
+    stamp =
+      Enum.find_value(0..14, fn p ->
+        s = EarthMetricTime.stamp(t, p)
+        if EarthMetricTime.parse!(s) == t, do: s
+      end)
+
+    "~E[" <> stamp <> "]"
   end
 end
 
