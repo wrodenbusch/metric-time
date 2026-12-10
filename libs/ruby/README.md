@@ -7,13 +7,20 @@ integer arithmetic with no dependencies. Specification: <https://earthmetrictime
 
 ## Install
 
-```ruby
-# Gemfile
-gem "earthmetrictime"
+**Not yet published.** Once the gem is on rubygems.org, this will install it:
+
+```sh
+gem install earthmetrictime
 ```
 
-Ruby 2.7 or later. Not yet published to rubygems.org; until it is, point the Gemfile at a checkout
-(`gem "earthmetrictime", path: "libs/ruby"`).
+```ruby
+# Gemfile
+gem "earthmetrictime", "~> 0.1"
+```
+
+Until then, build it from a clone of <https://github.com/wrodenbusch/metric-time>
+(`cd libs/ruby && gem build earthmetrictime.gemspec && gem install ./earthmetrictime-0.1.0.gem`).
+Ruby 2.7 or later; no runtime dependencies.
 
 ## Example
 
@@ -23,7 +30,8 @@ require "earthmetrictime"
 t = EarthMetricTime.at(Time.utc(2026, 12, 10, 12, 48, 57.6r))
 t.stamp(3)                                    # => "2026@346.534"
 t.time                                        # => "534emt"
-[t.week_year, t.day, t.weekday, t.week]       # => [2026, 346, 3, 49]
+t.words(:display)                             # => "Thursday · week 50 · Q4"
+t.words                                       # => "the 11th Thursday of Q4 2026"
 EarthMetricTime.parse("2026@346.534").to_time # => 2026-12-10 12:48:57.6 UTC
 ```
 
@@ -33,8 +41,23 @@ The year number in an EMT date is the ISO 8601 week-numbering year. It is **not*
 year on a few days around most New Years: 1 January 2027 is `2026@368`. So there is no `#year`
 anywhere in this gem (`Instant#respond_to?(:year)` is false) and you must never build an EMT date
 by copying `Time#year`, or a `Time` by copying `week_year`. Convert through the instant:
-`EarthMetricTime.at(time)` and `instant.to_time`. Days, weeks, weekdays (0 = Monday) and quarters
-count from 0.
+`EarthMetricTime.at(time)` and `instant.to_time`.
+
+## Weeks and quarters: labels count from 1, arithmetic fields from 0
+
+The day number counts from 0 (it measures days elapsed). For display, weeks, weekdays and quarters
+are labels and count from 1, as in every calendar: show `iso_week`, `iso_weekday`,
+`quarter_number`, `week_of_quarter` and `weekday_name`. The 0-based `week`, `weekday` (0 = Monday)
+and `quarter` fields remain for arithmetic.
+
+```ruby
+[t.iso_week, t.iso_weekday, t.weekday_name]   # => [50, 4, "Thursday"]   (ISO 8601 week and weekday)
+[t.quarter_number, t.week_of_quarter]         # => [4, 11]
+[t.week, t.weekday, t.quarter]                # => [49, 3, 3]            0-based, for arithmetic
+```
+
+The leap week (days 364–370 of a long year) belongs to no quarter: there `quarter_number` and
+`week_of_quarter` are `nil` (and the 0-based `quarter` is 4).
 
 ## Adapters
 
@@ -79,14 +102,14 @@ EarthMetricTime.current
 ## Written forms
 
 ```ruby
-t.stamp          # "2026@346.53412"   canonical; precision 0..18, default 5
+t.stamp          # "2026@346.53400"   canonical; precision 0..18, default 5
 t.date           # "2026@346"
-t.time           # "534emt"           t.time(5) => "534.12emt"
+t.time           # "534emt"           t.time(5) => "534.00emt"
 t.clock          # ".534"             displays only
 t.short          # "@346.534"         displays only; never stored or parsed
-t.mjd            # "mjd61384.53412"
-t.restricted     # "2026emt346.53412" the only fallback where "@" is forbidden
-t.url            # "2026%40346.53412" for a URL path or query
+t.mjd            # "mjd61384.53400"
+t.restricted     # "2026emt346.53400" the only fallback where "@" is forbidden
+t.url            # "2026%40346.53400" for a URL path or query
 
 EarthMetricTime.parse("2026emt346.534")       # stamp, restricted or mjd -> Instant
 EarthMetricTime.parse_url("2026%40346.534")   # also accepts %40
@@ -100,6 +123,43 @@ With **14 or more fraction digits a stamp carries the nanosecond exactly**
 (`parse(t.stamp(14)) == t`); with fewer it is a reading, not a lossless encoding. To serialise
 without loss write `t.stamp(14)` (18 is the maximum), or store `t.unix_ns` / a `Time` and carry
 the stamp beside it.
+
+## Dates in words
+
+The official English forms (SPEC §3a), for any instant on that day:
+
+```ruby
+t.words            # "the 11th Thursday of Q4 2026"     nth weekday of the quarter (default)
+t.words(:season)   # "the 11th Thursday of Fall 2026"   casual: Winter, Spring, Summer, Fall
+t.words(:year)     # "the 50th Thursday of 2026"        nth weekday of the year = ISO week
+t.words(:week)     # "Thursday of week 50, 2026"
+t.words(:day)      # "2026 day 346"
+t.words(:display)  # "Thursday · week 50 · Q4"
+# in the leap week: "leap Thursday 2026" and "Thursday · leap week"
+
+EarthMetricTime.parse_words("the 1st Thursday of Spring 2026")  # => Instant 2026@094 (00:00 UTC)
+EarthMetricTime::Words.parse("Thursday of week 50, 2026")       # => [2026, 346]
+EarthMetricTime.words(2026, 346, :year)                         # without an Instant
+EarthMetricTime.labels(2026, 346)   # => { iso_week: 50, iso_weekday: 4, quarter_number: 4, ... }
+```
+
+Reading is strict: exact casing and spacing, the correct ordinal suffix ("11th", not "11st"), at
+most 13 weeks in a quarter, a day that exists in that year. "Autumn" is read as well as "Fall".
+Anything else raises `EarthMetricTime::ParseError`. The `:display` line is for screens and is not
+read back. English only in this version.
+
+### Recurrences
+
+```ruby
+EarthMetricTime.nth_weekday_of_quarter(2026, 4, 11, 4)  # => 346  (11th Thursday of Q4; weekday 1 = Monday)
+EarthMetricTime.nth_weekday_of_quarter(2026, 4, -1, 5)  # => 361  (last Friday of Q4 = its 13th)
+EarthMetricTime.nth_weekday_of_year(2026, 50, 4)        # => 346  (n up to 52 or 53, or negative)
+EarthMetricTime.next_quarterly(t, 3, 1)                 # => Instant 2027@014: next "third Monday of the quarter"
+```
+
+Quarters are exactly 13 weeks, so "every third Monday of the quarter" is days 014, 105, 196 and
+287 in every year. `next_quarterly` is strictly after the given instant and returns 00:00 UTC of
+that day. Out-of-range arguments raise `RangeError`.
 
 ## Arithmetic and durations
 
@@ -174,6 +234,10 @@ EarthMetricTime.stamp_like?("2026@346.534")   # => true: do not treat as e-mail,
 validates :email, format: { with: URI::MailTo::EMAIL_REGEXP }, not_emt_stamp: true
 ```
 
+(Rails looks the validator up by name, so `not_emt_stamp: true` resolves to a top-level
+`NotEmtStampValidator` constant; it is defined only when you require
+`earthmetrictime/active_support`.)
+
 Never put a stamp straight after `//` in a URL (`http://2026@046.534/` is user `2026` at a host);
 use `t.url` in the path or query. Keep machine logs on ISO 8601 UTC and add the stamp as an extra
 field, because e-mail-redacting log scrubbers will delete it. In HTML and Markdown show stamps in
@@ -187,3 +251,8 @@ bundle install && bundle exec rake test     # from libs/ruby, inside the reposit
 
 The suite reads `../../vectors/vectors.json` from the repository. See `STATUS.md` for what has
 been run.
+
+## Licence
+
+Dual-licensed under MIT OR Apache-2.0, at your option; see [`LICENSE-MIT`](LICENSE-MIT) and
+[`LICENSE-APACHE`](LICENSE-APACHE). Both texts ship inside the gem.
