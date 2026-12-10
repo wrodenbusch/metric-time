@@ -1,0 +1,7 @@
+# Keep the Packagist dist archive (built with `git archive`) to the library itself.
+/tests              export-ignore
+/tools              export-ignore
+/phpunit.xml.dist   export-ignore
+/STATUS.md          export-ignore
+/.gitignore         export-ignore
+/.gitattributes     export-ignore
