@@ -94,3 +94,67 @@ input conversions, not formatters:
 - PowerShell `fromfields`: no cmdlet takes week-year, day and ns-of-day together.
 - Platform adapters (Jackson, Joda, kotlinx-datetime, DateTime/NodaTime, timestamptz/DATETIME(6),
   `Set-EmtDate`, the tray app): the protocol has no operation for them.
+
+## Second round (seeds 3–4, the fixed edge-case corpus, adapter round trips)
+
+What was added to the harness:
+- **A fixed corpus of 13,463 hand-picked cases, run on every seed:** every form at precisions 0–18 at
+  the int64 and calendar edges (years −10000, −1, 0, 1677, 2262, 9999, ±999,999,999, leap-week days),
+  inputs strict parsing must reject (full-width digits, `-0000`, the Greek mu `μd`, 19 fraction
+  digits, ...), the duration limits and every spoken boundary.
+- **The `native` request:** an EMT instant → the library's main native type → back → stamp at 18
+  digits. It is compared at that type's resolution and range (see PROTOCOL.md).
+
+Results before the fixes:
+- **Seed 3 ran on all 22 drivers with the chain:** every chain step agreed, 10,000 of 10,000.
+- **Seed 4 ran on all 22 drivers with the corpus and `native`:** the only failures were the bugs
+  already reported, plus two new ones from the corpus: the PHP week-year 999,999,999 bug and the
+  Elixir batch crash.
+- **R, Lua 5.4 and LuaJIT, seeds 3–4 with the corpus:** 177,746 or more answers each, all matching.
+- **Adapters, seeds 1–2, 10,000 `native` requests each:** every native answer matched for Python
+  `datetime`, JS `Date`, the website `toDate`, Java and Kotlin `Instant`, .NET `DateTimeOffset`, Ruby
+  `Time`, PHP `DateTimeImmutable`, Perl `Time::Piece`, C `timespec`, MySQL `DATETIME(6)`, and Swift
+  `Date` (checked by `check_swift_native.py` against an exact model of the double). PostgreSQL 14
+  was the exception, with the `timestamptz` overflow below.
+- **Adapters probed by hand:** further bugs in Kotlin `toEpochMillis`, Perl `epoch_ms` and PHP
+  `unixMillis`.
+
+## All bugs found, and whether the fix is confirmed
+
+Confirmation pass after merging main (eb6c41b): seeds 1 and 2, n=100,000, with the corpus and
+`native`, on C, the CLI, Kotlin, Swift, PostgreSQL 17, Perl, PHP and Elixir. PostgreSQL 14 ran at
+n=20,000, the C int64 API at seed 1, and the Swift native check at seeds 1–2.
+
+| # | Implementation | Bug | Fixed? | Evidence |
+|---|---|---|---|---|
+| 1 | libs/c | parse_duration cannot return INT64_MIN | **confirmed** | parseduration 10,560/10,560 and 10,345/10,345 (wide API); int64 API 137,553/137,553 |
+| 2 | os/cli | Unix seconds wrong before 1970 (`-1.750` for −0.25 s) | **confirmed** | `emt --date=unix:-0.25 -f unix -p 3` → `-0.250`; `-0.000000001` at p 9 correct |
+| 3 | os/cli | `diff` limit one day too tight | **confirmed** | `diff` up to 2^63−1 ns → `106751.991d`; past int64 still refused |
+| 4 | os/cli | inherits bug 1 | **confirmed** | CLI duration and parseduration all match; `add -- -106751.991167300645926d` → INT64_MIN |
+| 5 | libs/kotlin | duration format refuses md > 15 / ud > 12 digits | **confirmed** | duration 10,534/10,534 and 10,319/10,319 |
+| 6 | libs/kotlin | parseduration cannot return −2^63 | **confirmed** | parseduration all match both seeds |
+| 7 | libs/kotlin | `toEpochMillis` wraps beyond 64-bit ms | **confirmed** | `ofUnixDay(106751991168).toEpochMillis()` throws `EmtRangeException` |
+| 8 | libs/swift | `EMTDuration.nanoseconds` nil near Int64.min | **confirmed** | parseduration 10,560/10,560 and 10,345/10,345 |
+| 9 | libs/swift | (documented limit, lifted) md/ud format capped at 15/12 digits | **confirmed** | no UNSUPPORTED left; duration all match |
+| 10 | libs/sql PostgreSQL | `unix_ns(timestamptz)` overflow after 294247-01-10 (silent on PG 14) | **confirmed** | native 10,000/10,000 on PG 17; 2,000/2,000 on PG 14 for both seeds |
+| 11 | libs/perl | `epoch_ms` lossy float beyond int64 | **confirmed** | `epoch_ms` → `31557014121686399999` exact |
+| 12 | libs/php | week-year 999,999,999 unusable | **confirmed** | 208,320/208,320 and 208,591/208,591, nothing else differs |
+| 13 | libs/php | (minor) `unixMillis` TypeError beyond 64 bits | **confirmed** | now throws `EmtException` |
+| 14 | libs/elixir | `emt batch` dies on non-Latin-1 input | **confirmed** | 177,877 and 178,008 answers match, the corpus included |
+
+Nothing else changed. The remaining disagreements in the confirmation pass are all differences
+already listed:
+- **Swift:** plusyears and parse one week-year past ±999,999,999 (Swift supports ±1,000,000,000),
+  24 per seed.
+- **PostgreSQL:** day counts beyond the stated range (12–14 per seed), on both PG 17 and PG 14.
+- **CLI:** the lenient `%40` spelling in `--date`.
+- **CLI, new but minor:** an empty input string is taken as "now" (`--date=` with nothing after
+  it). This is command-line leniency, not a library bug.
+
+The cross-language chain step was not completed in the confirmation run. The harness's chain does
+not handle a tool that answers UNSUPPORTED to `format` (the CLI beyond its range). This is a harness
+limitation; each tool's own comparison ran in full.
+
+The R and Lua drivers need local images (`emt-r-dev:local`, `emt-lua-dev:local`). They had been
+removed and were rebuilt from `r-base:latest` and `debian:stable-slim` with the packages listed in
+the drivers README.
