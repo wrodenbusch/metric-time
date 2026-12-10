@@ -1,9 +1,11 @@
 # Building the Apple apps on a Mac
 
-**None of this has been run.** The sources in this directory were written on Linux, where
-there is no Xcode. Only the Swift package in `libs/swift` has been built and tested (on
-Linux). Expect to fix compile errors; the checklist at the end says where they are most
-likely. When you have built it, update `STATUS.md` with what actually happened.
+**Update, 10 December 2026:** all of steps 1–4 now run on GitHub's hosted Mac
+(`.github/workflows/apple.yml`, Xcode 16.4); everything builds, and UI tests and screenshots
+run in the simulators. Settled there: checklist items 1, 2, 5 (label updates; panel opens),
+6–14, 16, 17, 18, 19, 22 and 23. Item 10 needed no split. Still open, needing a device:
+3, 4, 15, 20, 21, plus the widget-placement, VoiceOver, StandBy and Set Clock checks in
+section 5. See `STATUS.md`.
 
 Requirements: macOS 14 or later, Xcode 16 or later (the package uses Swift tools 6.0),
 Homebrew. Step 1 starts at the repository root and returns to it; step 2 changes into

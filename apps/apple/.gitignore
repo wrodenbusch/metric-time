@@ -2,6 +2,5 @@ Generated/
 *.xcodeproj
 build/
 DerivedData/
-screenshots/
 .DS_Store
 xcuserdata/

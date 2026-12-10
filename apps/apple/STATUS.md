@@ -1,26 +1,63 @@
 # Status — apps/apple
 
-# UNTESTED
+The iPhone, Apple Watch and Mac apps and their widgets compile, and the three apps run in Apple's simulators and on a hosted Mac; nothing has yet run on a real iPhone or Apple Watch. On GitHub's hosted Mac runner (macOS 15.8.3, Xcode 16.4, Swift 6.1.2) the Swift package passes its 77 tests natively; the iPhone app with its widget extension and embedded watch app builds for the iOS 18.5 simulator, the watch app with its complications for watchOS 11.5, and the Mac menu-bar app with its widgets for macOS. The iPhone app (iPhone 16 Pro simulator), the watch app (Series 10, 46 mm and 42 mm) and the Mac menu-bar app have been launched and screenshotted, and UI tests confirm that the iPhone and watch faces show the same reading as one computed independently from the simulator's clock, and that they advance on their own. Widgets placed on a real Home Screen, Lock Screen, watch face or StandBy, their refresh budget, and actually setting the Mac's clock still need a physical device.
 
-**Nothing in this directory has ever been compiled, linked, launched or seen on a screen.**
-It was written on a Linux machine with no Xcode and no Apple SDK. Treat every file as a
-careful first draft. `BUILD-ON-MAC.md` has the exact commands to generate, build, run and
-screenshot it on a Mac, and a ranked list of the places most likely to need fixing.
+The CI workflow is `.github/workflows/apple.yml`; push to the `ci-apple` branch to run it.
 
 ## What exists
 
 | Piece | Files | State |
 |---|---|---|
-| iPhone/iPad app: clock, converter both ways, "My Day", explainer | `iOS/`, `Shared/` | written, never compiled |
-| Widget extension: Home Screen small and medium, Lock Screen circular/rectangular/inline, StandBy (uses small), Mac desktop | `Widgets/` | written, never compiled |
-| Apple Watch app, complications (circular, corner, inline, rectangular), Smart Stack (rectangular) | `Watch/`, `Widgets/` | written, never compiled |
-| Mac menu-bar app with converter panel and "Set this Mac's clock" | `Mac/` | written, never compiled; the clock-setting action has never been run |
-| XcodeGen project | `project.yml` | never run through XcodeGen |
-| Colour assets and app icons | `Shared/Assets.xcassets`, `tools/make_assets.py` | generated and the icon looked at; never run through Xcode's asset compiler |
-| `#Preview` blocks for every view and every widget family (the widget ones step through three digits, two, one, date only, expired) | `*Previews.swift` in each directory | written, never compiled; macros are the least checkable code here, so each directory's previews are in one file that nothing else refers to and that can simply be deleted |
-| Design description | `DESIGN.md` | describes intent; no value in it has been checked on a device |
+| iPhone/iPad app: clock, converter both ways, "My Day", explainer | `iOS/`, `Shared/` | compiles; runs in the iPhone simulator; every tab screenshotted in light and dark |
+| Widget extension: Home Screen small and medium, Lock Screen circular/rectangular/inline, StandBy (uses small), Mac desktop | `Widgets/` | compiles for iOS and macOS; layouts drawn to PNG outside WidgetKit (`screenshots/widget-*.png`); never placed on a Home Screen |
+| Apple Watch app, complications (circular, corner, inline, rectangular), Smart Stack (rectangular) | `Watch/`, `Widgets/` | compiles; app runs in the watch simulator; complications never placed on a face |
+| Mac menu-bar app with converter panel and "Set this Mac's clock" | `Mac/` | compiles; launches and shows the reading in the menu bar; the clock-setting action has never been run |
+| XcodeGen project | `project.yml` | generates with XcodeGen 2.49; the iPhone scheme embeds the watch app |
+| Colour assets and app icons | `Shared/Assets.xcassets`, `tools/make_assets.py` | accepted by Xcode's asset compiler for all three platforms; the watch app ignores the catalog's colours (see below) |
+| `#Preview` blocks for every view and every widget family | `*Previews.swift` in each directory | compile (they are part of every Debug build); never opened in Xcode's canvas |
+| Design description | `DESIGN.md` | checked against the simulator screenshots; not on a device |
 
-## What was actually checked, and how far that goes
+## What CI verified (run 48586557757, 10 December 2026)
+
+https://github.com/wrodenbusch/metric-time/actions/runs/48586557757 — all steps green.
+
+- **Builds:** `EMTPhone` (with `EMTWidgets` and the embedded `EMTWatch`), `EMTWatch` (with
+  `EMTWatchWidgets`), `EMTMac` (with `EMTMacWidgets`): no compiler warnings. XcodeGen 2.49
+  adds the "Embed Watch Content" phase itself.
+- **UI tests, iPhone** (`Tests/PhoneUITests`): the face's accessibility label equals the
+  spoken reading computed in the test process from the same clock, at launch and again after
+  the next milliday with nothing touched; tapping shows five digits (also matched) and tapping
+  again three; a time picker in My Day left open across a minute boundary stays open; typing
+  into a My Day name keeps focus ("Wake up early").
+- **UI tests, watch** (`Tests/WatchUITests`): the watch face matches the clock the same way;
+  swiping left shows My Day.
+- **Widget renders** (`Tests/WidgetRenderTests`): small and medium in light and dark, every
+  rung of the ladder (two digits, one, date only, expired), and the three Lock Screen
+  layouts, drawn with `ImageRenderer` outside WidgetKit (`screenshots/widget-*.png`). These
+  show layout, type and colour only. The day line appears as a yellow placeholder because
+  `ProgressView(timerInterval:)` is drawn only by the system; container margins and the Lock
+  Screen's vibrant rendering are likewise absent.
+- **Mac:** the menu bar shows the reading and it changes by itself (.679 to .680 between two captures 90 s apart);
+  clicking it opens the panel (`mac-panel.png`), with "Set this Mac's clock…" and Quit
+  visible. Set Clock was never pressed.
+- **Fixed from screenshots:** the watch drew the asset catalog's *light* colours on its black
+  screen (near-invisible digits), so on watchOS `Theme` now uses DESIGN.md's dark values
+  directly (`Shared/Theme.swift`); My Day rows had the time picker pushed below the name and
+  the system grey background, now centred on the theme's paper and surface colours.
+
+Screenshots in `screenshots/`: every iPhone tab in light and dark, the clock at the
+largest Dynamic Type size (wraps, scrolls, nothing clipped sideways), the clock 90 s later,
+the open time picker, the watch face on 46 mm and 42 mm (nothing clipped), the watch's My
+Day page, the Mac menu bar and panel, and the widget renders.
+
+### Still needs a physical device
+
+Widgets and complications on a real Home Screen, Lock Screen, watch face, Smart Stack and
+StandBy, and whether the system honours one timeline entry per 86.4 s (checklist items 3,
+4, 15, 20, 21); the Mac desktop widget (needs signing); VoiceOver as heard; pressing Set
+Clock and cancelling the administrator prompt.
+
+## Before CI: what was checked on Linux
 
 1. **Syntax.** All 21 Swift files parse with `swiftc -frontend -parse` (Swift 6.1.3, Linux).
    That catches unbalanced braces and malformed declarations. It does not resolve a single
