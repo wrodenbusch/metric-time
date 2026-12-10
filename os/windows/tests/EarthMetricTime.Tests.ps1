@@ -4,7 +4,18 @@
 BeforeAll {
     $script:Root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
     Import-Module (Join-Path $PSScriptRoot '../EarthMetricTime/EarthMetricTime.psd1') -Force
-    $script:V = Get-Content -Raw -LiteralPath (Join-Path $script:Root 'vectors/vectors.json') | ConvertFrom-Json
+    $vectorText = [System.IO.File]::ReadAllText((Join-Path $script:Root 'vectors/vectors.json'), [System.Text.Encoding]::UTF8)
+    if ($PSVersionTable.PSVersion.Major -ge 6) {
+        $script:V = $vectorText | ConvertFrom-Json
+    } else {
+        # Windows PowerShell 5.1: ConvertFrom-Json refuses input over 2 MB (the file is about 4 MB).
+        # Use the serializer underneath it with the limit lifted. It yields dictionaries and arrays,
+        # whose keys PowerShell reads with the same dot syntax. UNTESTED: 5.1 exists only on Windows.
+        Add-Type -AssemblyName System.Web.Extensions
+        $js = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+        $js.MaxJsonLength = [int]::MaxValue
+        $script:V = $js.DeserializeObject($vectorText)
+    }
     $script:NsPerDay = [bigint]86400000000000
     function Big([string]$s) { [bigint]::Parse($s, [cultureinfo]::InvariantCulture) }
     function Report([string]$name, [int]$n) { Write-Host ("    vectors: {0,-28} {1,6} checked" -f $name, $n) }
@@ -15,6 +26,8 @@ Describe 'vectors.json' {
         $V.instants.Count | Should -Be 6576
         $V.parse_ok.Count | Should -BeGreaterThan 0
         $V.parse_bad.Count | Should -BeGreaterThan 0
+        $V.spec_version | Should -Be '1.0-draft5'
+        foreach ($k in 'roundtrip', 'duration_ok', 'duration_bad', 'duration_roundtrip', 'spoken') { $V.$k.Count | Should -BeGreaterThan 0 }
     }
 
     It 'instants: every field of every row (bigint path)' {
@@ -210,6 +223,107 @@ Describe 'vectors.json' {
         }
         Report 'durations' $n
         $n | Should -Be $V.durations.Count
+    }
+
+    It 'roundtrip: 12, 14 and 18 digits parse to the earliest instant in the interval; 14+ are exact' {
+        $n = 0
+        $bad = [System.Collections.Generic.List[string]]::new()
+        foreach ($r in $V.roundtrip) {
+            $ns = Big $r.unix_ns
+            foreach ($p in 12, 14, 18) {
+                $want = Big $r."parsed$p"
+                $st = $r."stamp$p"; $mj = $r."mjd$p"
+                if ((ConvertFrom-EmtStamp $st -AsUnixNanoseconds) -ne $want) { $bad.Add("parse $st") }
+                if ((ConvertFrom-EmtStamp $mj -AsUnixNanoseconds) -ne $want) { $bad.Add("parse $mj") }
+                if ((ConvertTo-EmtStamp -UnixNanoseconds $ns -Precision $p) -cne $st) { $bad.Add("format $st") }
+                if ((ConvertTo-EmtStamp -UnixNanoseconds $ns -Form Mjd -Precision $p) -cne $mj) { $bad.Add("format $mj") }
+                # format(parse(s), p) = s
+                if ((ConvertTo-EmtStamp -UnixNanoseconds $want -Precision $p) -cne $st) { $bad.Add("format(parse) $st") }
+                if ((ConvertTo-EmtStamp -UnixNanoseconds $want -Form Mjd -Precision $p) -cne $mj) { $bad.Add("format(parse) $mj") }
+                if ($want -gt $ns) { $bad.Add("parsed$p > t for $($r.unix_ns)") }
+            }
+            if ((Big $r.parsed14) -ne $ns -or (Big $r.parsed18) -ne $ns) { $bad.Add("14+ digits not exact: $($r.unix_ns)") }
+            $nsOfDay = (($ns % $NsPerDay) + $NsPerDay) % $NsPerDay
+            if ((ConvertFrom-EmtTime $r.time18 -AsNanoseconds) -ne $nsOfDay) { $bad.Add("parse $($r.time18)") }
+            if ((ConvertTo-EmtStamp -UnixNanoseconds $ns -Form Time -Precision 18) -cne $r.time18) { $bad.Add("format $($r.time18)") }
+            $n++
+        }
+        Report 'roundtrip' $n
+        $n | Should -Be 407
+        $bad | Should -BeNullOrEmpty
+    }
+
+    It 'duration_ok' {
+        $n = 0
+        foreach ($c in $V.duration_ok) {
+            ConvertFrom-EmtDuration $c.input -AsNanoseconds | Should -Be (Big $c.ns) -Because $c.input
+            $n++
+        }
+        Report 'duration_ok' $n
+        $n | Should -Be 17
+    }
+
+    It 'duration_bad: every string is rejected' {
+        $n = 0
+        foreach ($s in $V.duration_bad) {
+            { ConvertFrom-EmtDuration $s -AsNanoseconds } | Should -Throw -Because "'$s' must be rejected"
+            $n++
+        }
+        Report 'duration_bad' $n
+        $n | Should -Be 20
+    }
+
+    It 'duration_roundtrip: d18, d14, md15, ud12 are exact; d6 parses to parsed_d6' {
+        $n = 0
+        $bad = [System.Collections.Generic.List[string]]::new()
+        foreach ($r in $V.duration_roundtrip) {
+            $ns = Big $r.ns
+            foreach ($k in @(@('d18', 'd', 18), @('d14', 'd', 14), @('md15', 'md', 15), @('ud12', 'ud', 12), @('d6', 'd', 6))) {
+                $key = $k[0]; $text = $r.$key; $want = Big $r."parsed_$key"
+                if ((Format-EmtDuration -Nanoseconds $ns -Unit $k[1] -Precision $k[2]) -cne $text) { $bad.Add("format $key of $($r.ns)") }
+                if ((ConvertFrom-EmtDuration $text -AsNanoseconds) -ne $want) { $bad.Add("parse $text") }
+                if ((Format-EmtDuration -Nanoseconds $want -Unit $k[1] -Precision $k[2]) -cne $text) { $bad.Add("format(parse) $text") }
+                if ($key -ne 'd6' -and $want -ne $ns) { $bad.Add("$key not exact for $($r.ns)") }
+            }
+            $n++
+        }
+        Report 'duration_roundtrip' $n
+        $n | Should -Be 200
+        $bad | Should -BeNullOrEmpty
+    }
+
+    It 'spoken: all 1000 times' {
+        $n = 0
+        $bad = [System.Collections.Generic.List[string]]::new()
+        foreach ($c in $V.spoken) {
+            if ((Get-EmtSpokenTime -Millidays $c.millidays) -cne $c.text) { $bad.Add("$($c.millidays)") }
+            $n++
+        }
+        Report 'spoken' $n
+        $n | Should -Be 1000
+        $bad | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Durations and speech (API)' {
+    It 'ConvertFrom-EmtDuration returns a TimeSpan, truncated toward zero' {
+        ConvertFrom-EmtDuration '62.5md' | Should -Be ([TimeSpan]::FromMinutes(90))
+        ConvertFrom-EmtDuration '-62.5md' | Should -Be ([TimeSpan]::FromMinutes(-90))
+        (ConvertFrom-EmtDuration ('10' + [char]0xB5 + 'd')).Ticks | Should -Be 8640000
+        (ConvertFrom-EmtDuration '-0.000000000000011574d').Ticks | Should -Be 0     # -1 ns
+        { ConvertFrom-EmtDuration '123456789.123456789d' } | Should -Throw             # beyond TimeSpan
+        ConvertFrom-EmtDuration '123456789.123456789d' -AsNanoseconds | Should -Be (Big '10666666580266666569600')
+    }
+    It 'Format-EmtDuration never writes the micro sign' {
+        Format-EmtDuration -Nanoseconds 864000000 -Unit ud -Precision 0 | Should -BeExactly '10ud'
+    }
+    It 'Get-EmtSpokenTime speaks an instant, a time alone, or now' {
+        Get-EmtSpokenTime '2026@346.534' | Should -BeExactly 'five thirty-four E M T'
+        Get-EmtSpokenTime '505.99emt' | Should -BeExactly 'five oh five E M T'
+        Get-EmtSpokenTime -UnixNanoseconds 0 | Should -BeExactly 'zero hundred E M T'
+        Get-EmtSpokenTime ([DateTimeOffset]::new(2026, 12, 10, 6, 0, 0, [TimeSpan]::Zero)) | Should -BeExactly 'two fifty E M T'
+        Get-EmtSpokenTime | Should -Match ' E M T$'
+        { Get-EmtSpokenTime -Millidays 1000 } | Should -Throw
     }
 }
 

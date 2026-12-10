@@ -30,7 +30,8 @@ static const char USAGE[] =
     "  -d, --date=WHEN       show WHEN instead of now\n"
     "  -p, --precision=N     fraction digits (default 3; 5 is where a seconds hand would be)\n"
     "  -f, --form=FORM       stamp (default), date, time, clock, short, mjd, restricted, url,\n"
-    "                        iso, unix, unix-ns, fields, json\n"
+    "                        iso, unix, unix-ns, fields, json, spoken\n"
+    "      --say             same as --form=spoken: \"five thirty-four E M T\"\n"
     "  -I, --iso             same as --form=iso: convert to ISO 8601 (UTC)\n"
     "  -l, --local           read zoneless ISO input as local time, and print ISO output\n"
     "                        with the local UTC offset (the default for both is UTC)\n"
@@ -46,7 +47,7 @@ static const char USAGE[] =
     "TEMPLATE: %S stamp, %E date, %T time alone, %C clock face, %h short stamp, %J day count,\n"
     "  %R restricted, %U URL form, %Y week-year, %D day, %m milliday, %F fraction digits,\n"
     "  %w weekday (0 = Monday), %W week, %Q quarter, %A/%a weekday name, %L leap week,\n"
-    "  %G days in the week-year, %I ISO 8601, %u Unix seconds, %n %t %%.  A number sets the\n"
+    "  %G days in the week-year, %I ISO 8601, %u Unix seconds, %v spoken, %n %t %%.  A number sets the\n"
     "  precision: %5S, %3I.\n"
     "\n"
     "Commands:\n"
@@ -59,10 +60,11 @@ static const char USAGE[] =
     "  filter                rewrite ISO 8601 timestamps on stdin as stamps\n"
     "  is CONDITION...       exit 0 if now matches (day=0, weekday=3, leap-week, ...)\n"
     "  diff WHEN WHEN        the duration between two instants\n"
+    "  add WHEN DURATION...  an instant plus durations (62.5md, -7d, 10ud)\n"
     "Run 'emt COMMAND --help' for each.  The week-year is the ISO week-numbering year,\n"
     "not the Gregorian year: 1 January 2027 is 2026@368.\n";
 
-enum out_form { OF_STAMP, OF_DATE, OF_TIME, OF_CLOCK, OF_SHORT, OF_MJD, OF_RESTRICTED, OF_URL, OF_ISO, OF_UNIX, OF_UNIX_NS, OF_FIELDS, OF_JSON };
+enum out_form { OF_STAMP, OF_DATE, OF_TIME, OF_CLOCK, OF_SHORT, OF_MJD, OF_RESTRICTED, OF_URL, OF_ISO, OF_UNIX, OF_UNIX_NS, OF_FIELDS, OF_JSON, OF_SPOKEN };
 
 static const struct {
     const char *name;
@@ -70,7 +72,7 @@ static const struct {
 } FORM_NAMES[] = {{"stamp", OF_STAMP}, {"date", OF_DATE}, {"time", OF_TIME}, {"clock", OF_CLOCK},
                   {"short", OF_SHORT}, {"mjd", OF_MJD}, {"restricted", OF_RESTRICTED}, {"url", OF_URL},
                   {"iso", OF_ISO}, {"unix", OF_UNIX}, {"unix-ns", OF_UNIX_NS}, {"fields", OF_FIELDS},
-                  {"json", OF_JSON}};
+                  {"json", OF_JSON}, {"spoken", OF_SPOKEN}};
 
 static int checked(int rc)
 {
@@ -114,6 +116,7 @@ static void print_instant(emt_wide_t t, enum out_form form, int precision, int l
         else
             checked(emt_format_iso8601_wide(b, sizeof b, t, precision < 0 ? 0 : precision));
         break;
+    case OF_SPOKEN: checked(emt_spoken(b, sizeof b, (int)(f.ns_of_day / EMT_NS_PER_MILLIDAY))); break;
     case OF_UNIX:
         print_unix(t, precision < 0 ? 0 : precision);
         return;
@@ -241,6 +244,81 @@ static int do_set(const char *arg, int local, int dry_run)
     return 0;
 }
 
+/* ---- add ---- */
+
+static enum out_form form_by_name(const char *name)
+{
+    size_t i;
+    for (i = 0; i < sizeof FORM_NAMES / sizeof *FORM_NAMES; i++)
+        if (strcmp(name, FORM_NAMES[i].name) == 0)
+            return FORM_NAMES[i].form;
+    die(EXIT_USAGE, "unknown form '%s' (try --help)", name);
+}
+
+static int parse_precision_arg(const char *arg)
+{
+    char *end;
+    long v = strtol(arg, &end, 10);
+    if (*end || end == arg || v < 0 || v > 18)
+        die(EXIT_USAGE, "precision must be 0..18");
+    return (int)v;
+}
+
+static const char ADD_USAGE[] =
+    "Usage: emt add [-p N] [-f FORM] WHEN DURATION...\n"
+    "\n"
+    "Add durations to an instant and print the result. A duration is decimal days (d),\n"
+    "millidays (md) or microdays (ud), and may be negative:\n"
+    "    emt add 2026@346.534 62.5md          2026@346.596\n"
+    "    emt add now 7d -500md\n"
+    "There is no year-length unit; for \"the same day next week-year\" see SPEC section 2.\n"
+    "\n"
+    "  -p, --precision=N   fraction digits of the result (default: 3)\n"
+    "  -f, --form=FORM     as for 'emt'\n"
+    "Put -- before a WHEN or DURATION that starts with a minus sign.\n"
+    "One duration is limited to what 64-bit nanoseconds hold (about 106 751 days).\n";
+
+int cmd_add(int argc, char **argv)
+{
+    static const struct option LONG[] = {{"precision", required_argument, NULL, 'p'},
+                                         {"form", required_argument, NULL, 'f'},
+                                         {"help", no_argument, NULL, 'h'},
+                                         {NULL, 0, NULL, 0}};
+    enum out_form form = OF_STAMP;
+    int precision = -1, c;
+    emt_wide_t now = wide_now();
+    char err[512];
+    when_t w;
+
+    while ((c = getopt_long(argc, argv, "+p:f:h", LONG, NULL)) != -1) {
+        switch (c) {
+        case 'p': precision = parse_precision_arg(optarg); break;
+        case 'f': form = form_by_name(optarg); break;
+        case 'h': fputs(ADD_USAGE, stdout); return 0;
+        default: fputs(ADD_USAGE, stderr); return EXIT_USAGE;
+        }
+    }
+    if (argc - optind < 2) {
+        fputs(ADD_USAGE, stderr);
+        return EXIT_USAGE;
+    }
+    if (parse_when(argv[optind], 0, now, &w, err, sizeof err))
+        die(EXIT_USAGE, "%s", err);
+    for (optind++; optind < argc; optind++) {
+        int64_t d;
+        int rc;
+        if (strcmp(argv[optind], "--") == 0)
+            continue; /* lets a negative duration follow: emt add WHEN -- -500md */
+        rc = emt_parse_duration(argv[optind], &d);
+        if (rc == EMT_ESYNTAX)
+            die(EXIT_USAGE, "'%s' is not a duration (expected e.g. 62.5md, -7d, 10ud)", argv[optind]);
+        if (rc != EMT_OK || emt_wide_add_ns(w.t, d, &w.t) != EMT_OK)
+            die(EXIT_FAIL, "'%s': %s", argv[optind], emt_strerror(EMT_ERANGE));
+    }
+    print_instant(w.t, form, precision, 0);
+    return 0;
+}
+
 /* ---- main ---- */
 
 static const struct {
@@ -248,7 +326,7 @@ static const struct {
     int (*fn)(int, char **);
 } COMMANDS[] = {{"cal", cmd_cal}, {"watch", cmd_watch}, {"explain", cmd_explain}, {"at", cmd_at},
                 {"timer", cmd_timer}, {"cron", cmd_cron}, {"filter", cmd_filter}, {"is", cmd_is},
-                {"diff", cmd_diff}};
+                {"diff", cmd_diff}, {"add", cmd_add}};
 
 int main(int argc, char **argv)
 {
@@ -257,7 +335,8 @@ int main(int argc, char **argv)
         {"form", required_argument, NULL, 'f'},  {"iso", no_argument, NULL, 'I'},
         {"local", no_argument, NULL, 'l'},       {"set", required_argument, NULL, 's'},
         {"dry-run", no_argument, NULL, 'n'},     {"help", no_argument, NULL, 'h'},
-        {"version", no_argument, NULL, 'V'},     {NULL, 0, NULL, 0}};
+        {"version", no_argument, NULL, 'V'},     {"say", no_argument, NULL, 'Y'},
+        {NULL, 0, NULL, 0}};
     const char *date_arg = NULL, *set_arg = NULL, *tmpl = NULL;
     enum out_form form = OF_STAMP;
     int precision = -1, local = 0, dry_run = 0, c;
@@ -290,6 +369,7 @@ int main(int argc, char **argv)
                 die(EXIT_USAGE, "unknown form '%s' (try --help)", optarg);
             break;
         case 'I': form = OF_ISO; break;
+        case 'Y': form = OF_SPOKEN; break;
         case 'l': local = 1; break;
         case 's': set_arg = optarg; break;
         case 'n': dry_run = 1; break;

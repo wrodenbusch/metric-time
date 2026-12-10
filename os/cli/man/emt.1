@@ -57,8 +57,14 @@ names the interval that contains the instant.
 .BR url " (2026%40346.534),"
 .BR iso " (ISO 8601),"
 .BR unix ", " unix\-ns ,
-.BR fields " (name=value lines) or"
-.BR json .
+.BR fields " (name=value lines),"
+.BR json " or"
+.BR spoken " (five thirty-four E M T)."
+.TP
+.B \-\-say
+Same as
+.BR \-\-form=spoken :
+the time as it is said in English. The suffix is always said.
 .TP
 .BR \-I ", " \-\-iso
 Same as
@@ -89,7 +95,9 @@ a stamp, with any number of fraction digits (0 to 18); also the restricted form
 .B 2026emt346.534
 and the URL form
 .BR 2026%40346.534 .
-A stamp names an interval and stands for its start.
+A stamp names an interval; reading one gives the earliest nanosecond inside it. With 14 or
+more fraction digits a stamp carries a nanosecond instant exactly; with fewer it is a
+reading, not a lossless encoding.
 .TP
 .B 534emt
 a time alone (also
@@ -163,7 +171,8 @@ A number between % and the letter sets the precision.
 %Q  quarter, 0-3; 4 = leap week      %A %a  weekday name
 %L  1 in the leap week               %G  days in the week-year, 364 or 371
 %I  ISO 8601 UTC (N = sub-second digits)
-%u  Unix seconds                     %n %t %%
+%u  Unix seconds                     %v  spoken English
+%n %t %%
 .fi
 .SH COMMANDS
 .TP
@@ -214,6 +223,10 @@ Exit 0 if every condition holds:
 .TP
 .BR "emt diff" " [" \-u " \fIUNIT\fR] [" \-p " \fIN\fR] \fIWHEN\fR [\fIWHEN\fR]"
 The duration from the first instant to the second (default: now).
+.TP
+.BR "emt add" " [" \-p " \fIN\fR] [" \-f " \fIFORM\fR] \fIWHEN\fR \fIDURATION\fR..."
+An instant plus one or more durations:
+.BR "emt add 2026@346.534 62.5md" .
 .SH SCHEDULES
 .nf
 every day at 250emt

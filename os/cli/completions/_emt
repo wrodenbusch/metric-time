@@ -13,8 +13,9 @@ _emt() {
         'filter:rewrite ISO 8601 timestamps on stdin as stamps'
         'is:exit 0 if now matches the conditions'
         'diff:the duration between two instants'
+        'add:an instant plus durations'
     )
-    forms=(stamp date time clock short mjd restricted url iso unix unix-ns fields json)
+    forms=(stamp date time clock short mjd restricted url iso unix unix-ns fields json spoken)
 
     if (( CURRENT == 2 )) && [[ $words[2] != -* ]]; then
         _describe -t commands 'emt command' commands
@@ -54,6 +55,10 @@ _emt() {
         is)
             _arguments '-d[test this instant instead of now]:instant:' \
                 '*:condition:(day= weekday= week= quarter= week-year= leap-week long-year)' ;;
+        add)
+            _arguments '(-p --precision)'{-p,--precision=}'[fraction digits]:digits:(0 3 5 9)' \
+                '(-f --form)'{-f,--form=}'[output form]:form:('"${forms[*]}"')' \
+                '1:instant:(now)' '*:duration:' ;;
         diff)
             _arguments '(-u --unit)'{-u,--unit=}'[unit]:unit:(d md ud)' \
                 '(-p --precision)'{-p,--precision=}'[fraction digits]:digits:' \
@@ -64,6 +69,7 @@ _emt() {
                 '(-p --precision)'{-p,--precision=}'[fraction digits, 0-18]:digits:(0 3 5 9)' \
                 '(-f --form)'{-f,--form=}'[output form]:form:('"${forms[*]}"')' \
                 '(-I --iso)'{-I,--iso}'[print ISO 8601]' \
+                '--say[the time as said in English]' \
                 '(-l --local)'{-l,--local}'[zoneless ISO input is local; ISO output has the local offset]' \
                 '(-s --set)'{-s,--set=}'[set the system clock (needs root)]:instant:' \
                 '(-n --dry-run)'{-n,--dry-run}'[with --set: print what would be set, change nothing]' \

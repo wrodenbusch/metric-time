@@ -16,7 +16,7 @@ Nothing here has ever set a system clock (see `../cli/STATUS.md`).
 | Suite | Result |
 |---|---|
 | `libs/c` `make check` | see `../../libs/c/STATUS.md` |
-| `../cli` `make test` | 483 passed; see `../cli/STATUS.md` |
+| `../cli` `make test` | 497 passed; see `../cli/STATUS.md` |
 | `preload` `make test` | core: 400 082 checks under ASan + UBSan, 0 failures; real programs: **49 passed, 0 failed, 0 skipped** |
 | `tests/run-tests.sh` | **59 passed, 0 failed, 1 skipped** (zsh absent on the host; covered in the container) |
 

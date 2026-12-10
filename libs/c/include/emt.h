@@ -38,7 +38,7 @@ extern "C" {
 #endif
 
 #define EMT_VERSION_STRING "0.1.0"
-#define EMT_SPEC_VERSION "1.0-draft"
+#define EMT_SPEC_VERSION "1.0-draft5"
 
 #define EMT_NS_PER_DAY INT64_C(86400000000000)
 #define EMT_MJD_UNIX_EPOCH 40587 /* MJD of 1970-01-01 */
@@ -162,6 +162,7 @@ int emt_format_time_of_day(char *buf, size_t size, int64_t ns_of_day, int precis
  *   %Q quarter (0-3, 4 = leap week)      %A Monday..Sunday   %a Mon..Sun
  *   %L 1 in the leap week, else 0        %G 371 or 364 (length of the week-year)
  *   %I ISO 8601 UTC, N fractional-second digits (0)          %u Unix seconds
+ *   %v spoken English, "five thirty-four E M T"
  *   %n newline   %t tab   %% percent
  * Unknown directives give EMT_ESYNTAX. */
 int emt_format_template(char *buf, size_t size, const char *tmpl, int64_t unix_ns);
@@ -176,7 +177,12 @@ int emt_format_iso8601_wide(char *buf, size_t size, emt_wide_t t, int subsec_dig
 /* ---- parsing (strict; the whole string must match) ---------------------- */
 
 /* Stamp ("2026@346.534"), restricted form ("2026emt346.534") or day count
- * ("mjd61384.534", "MJD 61384.534") -> the START of the named interval.
+ * ("mjd61384.534", "MJD 61384.534").  A written value names an interval,
+ * [U, U + 1) * 10^-p day; the result is the EARLIEST whole nanosecond inside it, or,
+ * if the interval is narrower than a nanosecond and holds none, the floor of its start.
+ * So format(parse(s), p) == s for every s a formatter can produce, parse(format(t, p)) <= t,
+ * and 14 or more fraction digits carry a nanosecond instant exactly.  Up to 11 digits the
+ * interval starts on a whole nanosecond and the result is simply that start.
  * The _n forms take an explicit length and do not need a NUL. */
 int emt_parse(const char *s, int64_t *unix_ns);
 int emt_parse_n(const char *s, size_t len, int64_t *unix_ns);
@@ -207,10 +213,21 @@ typedef enum emt_unit {
  * The longest result is 40 characters; EMT_BUFSIZE is enough. */
 int emt_format_duration(char *buf, size_t size, int64_t ns, emt_unit unit, int precision);
 
-/* EXTENSION (not in the reference, no shared vectors): strict inverse of
- * emt_format_duration.  -?digits[.digits{1,18}](d|md|ud|µd), truncated toward zero. */
+/* -?DIGITS[.DIGITS{1,18}](d|md|ud|µd), strict: no whitespace, no leading zeros beyond a
+ * single 0.  Signed nanoseconds by the same rule as for instants, applied to the
+ * magnitude: the smallest magnitude inside the written interval, else truncated toward
+ * zero.  So format(parse(s)) == s and 14 fraction digits of a day are exact.
+ * EMT_ERANGE if the result does not fit int64 nanoseconds (about +-106 751 days). */
 int emt_parse_duration(const char *s, int64_t *ns);
 int emt_parse_duration_n(const char *s, size_t len, int64_t *ns);
+
+/* ---- spoken English (SPEC section 3) ------------------------------------- */
+
+/* 534 -> "five thirty-four E M T"; 500 -> "five hundred E M T"; 505 -> "five oh five E M T";
+ * 041 -> "zero forty-one E M T".  millidays 0..999, else EMT_EINVAL.  At most 29 characters. */
+int emt_spoken(char *buf, size_t size, int millidays);
+/* The same for the milliday (truncated) of an instant. */
+int emt_format_spoken(char *buf, size_t size, int64_t unix_ns);
 
 /* ---- proleptic Gregorian helpers (for adapters; UTC) --------------------- */
 

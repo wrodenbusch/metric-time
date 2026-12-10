@@ -51,11 +51,26 @@ def main():
     for r in v["durations"]:
         out.append("\t".join(["D", r["ns"], r["d3"], r["d6"], r["md1"], r["md0"], r["ud0"]]))
 
+    for r in v["roundtrip"]:
+        out.append("\t".join(["R", r["unix_ns"]] + [r[k] for k in ("stamp12", "mjd12", "parsed12", "stamp14", "mjd14",
+                                                               "parsed14", "stamp18", "mjd18", "parsed18", "time18")]))
+    for r in v["duration_ok"]:
+        out.append(f"G\t{hx(r['input'])}\t{r['ns']}")
+    for s in v["duration_bad"]:
+        out.append(f"H\t{hx(s)}")
+    for r in v["duration_roundtrip"]:
+        out.append("\t".join(["Q", r["ns"]] + [r[k] for k in ("d18", "parsed_d18", "d14", "parsed_d14", "md15",
+                                                              "parsed_md15", "ud12", "parsed_ud12", "d6", "parsed_d6")]))
+    for r in v["spoken"]:
+        out.append(f"S\t{r['millidays']}\t{r['text']}")
+
     if fuzz_cases:
         sys.path.insert(0, ref_dir)
         import emt_ref
         rng = random.Random(seed)
-        seeds = ([r["input"] for r in v["parse_ok"]] + v["parse_bad"] + v["time_bad"]
+        seeds = ([r["input"] for r in v["parse_ok"]] + v["parse_bad"] + v["time_bad"] + v["duration_bad"]
+                 + [r["input"] for r in v["duration_ok"]] + [r[k] for r in v["roundtrip"][::8] for k in ("stamp14", "mjd18", "time18")]
+                 + [r[k] for r in v["duration_roundtrip"][::8] for k in ("d18", "md15", "ud12")]
                  + [r["input"] for r in v["parse_url_ok"]] + [r["input"] for r in v["time_ok"]])
         for r in rng.sample(v["instants"], 200):
             seeds += [r[k] for k in INSTANT_STRINGS]
@@ -88,6 +103,9 @@ def main():
             if kind == 1:
                 return (rng.choice(["mjd", "MJD", "MJD "]) + rng.choice(["", "", "-"])
                         + digs(rng.choice((1, 2, 5, 6, 8, 11, 12, 13))).lstrip("0" if rng.random() < .8 else "") + frac)
+            if kind == 2 and rng.random() < 0.5:
+                return (rng.choice(["", "", "-"]) + digs(rng.choice((1, 1, 2, 4, 6, 9, 12))).lstrip("0" if rng.random() < .8 else "")
+                        + frac + rng.choice(["d", "md", "ud", "µd", "d", "md", "D", "dd"]))
             return digs(3) + frac[:16] + rng.choice(["emt", " EMT", "emt", "EMT"])
 
         def classify(fn, s, is_time=False):
@@ -107,6 +125,11 @@ def main():
             out.append(f"F\t{hx(s)}\tp\t{classify(emt_ref.parse, s)}")
             out.append(f"F\t{hx(s)}\tu\t{classify(emt_ref.parse_url, s)}")
             out.append(f"F\t{hx(s)}\tt\t{classify(emt_ref.parse_time, s, True)}")
+            try:
+                d = emt_ref.parse_duration(s)
+                out.append(f"F\t{hx(s)}\td\t" + (f"O\t0\t{d}" if -2**63 <= d < 2**63 else "R"))
+            except ValueError:
+                out.append(f"F\t{hx(s)}\td\tE")
 
     with open(out_path, "w", encoding="ascii") as fh:
         fh.write("\n".join(out) + "\n")

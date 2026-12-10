@@ -18,6 +18,9 @@ $script:RxOpt       = [System.Text.RegularExpressions.RegexOptions]::CultureInva
 # \z, not \Z: in .NET \Z also matches before a final newline. [0-9], not \d: \d matches any Unicode digit.
 $script:RxStamp     = [regex]::new('\A(-?)([0-9]{4,})(@|emt)([0-9]{3})(?:\.([0-9]{1,18}))?\z', $script:RxOpt)
 $script:RxMjd       = [regex]::new('\A(?:mjd|MJD ?)(-?)([0-9]+)(?:\.([0-9]{1,18}))?\z', $script:RxOpt)
+$script:RxDuration  = [regex]::new("\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|$([char]0xB5)d)\z", $script:RxOpt)
+$script:Ones        = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.Split(' ')
+$script:Tens        = '_ _ twenty thirty forty fifty sixty seventy eighty ninety'.Split(' ')
 $script:RxTime      = [regex]::new('\A([0-9]{3})(?:\.([0-9]{1,15}))?(?:emt| EMT)\z', $script:RxOpt)
 $script:SavedPrompt = $null
 
@@ -178,9 +181,18 @@ function FormatInstant([bigint]$ns, [string]$form, [int]$precision) {
 
 # ---------------------------------------------------------------- parsing
 
+# The earliest whole nanosecond inside [units/scale, (units+1)/scale) days; if that interval is
+# narrower than a nanosecond and contains none, the floor of its start (reference: _earliest).
+# This makes format(parse(s), p) = s, and parse(format(t, p)) = t exactly once p >= 14.
+function Earliest([bigint]$units, [bigint]$scale) {
+    $c = [bigint]::Negate((FloorDiv ([bigint]::Negate($units) * $script:NsPerDay) $scale))   # ceiling of the start
+    if (($c * $scale) -lt (($units + 1) * $script:NsPerDay)) { return $c }
+    return FloorDiv ($units * $script:NsPerDay) $scale
+}
+
 function FracToNs([string]$digits) {
     if ([string]::IsNullOrEmpty($digits)) { return [bigint]::Zero }
-    return [bigint]::Divide((ParseDigits $digits) * $script:NsPerDay, (Pow10 $digits.Length))
+    return Earliest (ParseDigits $digits) (Pow10 $digits.Length)
 }
 
 function ParseInstant([string]$s) {
@@ -204,7 +216,7 @@ function ParseInstant([string]$s) {
             if ($units.IsZero) { throw [System.FormatException]::new('negative zero') }
             $units = [bigint]::Negate($units)
         }
-        return (FloorDiv ($units * $script:NsPerDay) (Pow10 $f.Length)) - $script:MjdEpoch * $script:NsPerDay
+        return (Earliest $units (Pow10 $f.Length)) - $script:MjdEpoch * $script:NsPerDay
     }
     throw [System.FormatException]::new("not an Earth Metric Time string: '$s'")
 }
@@ -221,6 +233,34 @@ function ParseTime([string]$s) {
     $m = $script:RxTime.Match($s)
     if (-not $m.Success) { throw [System.FormatException]::new("not an Earth Metric Time time of day: '$s'") }
     return FracToNs ($m.Groups[1].Value + $m.Groups[2].Value)
+}
+
+# '0.0625d', '62.5md', '10ud', '-1.5d' -> signed nanoseconds: the earliest rule applied to the
+# magnitude, then the sign (SPEC section 3, draft 5).
+function ParseDuration([string]$s) {
+    if ($null -eq $s) { $s = '' }
+    $m = $script:RxDuration.Match($s)
+    if (-not $m.Success) { throw [System.FormatException]::new("not an Earth Metric Time duration: '$s'") }
+    $n = $m.Groups[2].Value; $f = $m.Groups[3].Value
+    if ($n.Length -gt 1 -and $n[0] -eq '0') { throw [System.FormatException]::new('non-canonical duration') }
+    $mult = switch -CaseSensitive ($m.Groups[4].Value) { 'd' { 1 } 'md' { 1000 } default { 1000000 } }
+    $ns = Earliest (ParseDigits ($n + $f)) ([bigint]$mult * (Pow10 $f.Length))
+    if ($m.Groups[1].Value -ne '') { return [bigint]::Negate($ns) }
+    return $ns
+}
+
+# English spoken form of a three-digit time: 534 -> 'five thirty-four E M T'.
+function Spoken([int]$millidays) {
+    if ($millidays -lt 0 -or $millidays -gt 999) { throw [System.ArgumentOutOfRangeException]::new('millidays', 'millidays out of range (0-999)') }
+    $h = [int][math]::Floor($millidays / 100); $r = $millidays % 100
+    $tail = if ($r -eq 0) { 'hundred' }
+            elseif ($r -lt 10) { 'oh ' + $script:Ones[$r] }
+            elseif ($r -lt 20) { $script:Ones[$r] }
+            else {
+                $t = $script:Tens[[int][math]::Floor($r / 10)]
+                if ($r % 10) { $t + '-' + $script:Ones[$r % 10] } else { $t }
+            }
+    return $script:Ones[$h] + ' ' + $tail + ' E M T'
 }
 
 # ---------------------------------------------------------------- native instants
@@ -326,8 +366,8 @@ function ConvertFrom-EmtStamp {
     .SYNOPSIS
     Parses a stamp ('2026@346.534'), restricted form ('2026emt346.534') or day count ('mjd61384.534').
     .DESCRIPTION
-    Returns the START of the interval the string names, as a UTC DateTimeOffset (floored to the 100 ns
-    tick). Use -AsUnixNanoseconds for the exact integer, which also works outside years 0001-9999.
+    Returns the earliest instant inside the interval the string names (for up to 11 fraction digits
+    that is its start), as a UTC DateTimeOffset floored to the 100 ns tick. Use -AsUnixNanoseconds for the exact integer, which also works outside years 0001-9999.
     Parsing is strict; anything else throws a FormatException. -Url also accepts the '%40' spelling.
     .EXAMPLE
     ConvertFrom-EmtStamp '2026@346.534'          # 2026-12-10 12:48:57 +00:00
@@ -358,8 +398,8 @@ function ConvertFrom-EmtTime {
     .SYNOPSIS
     Parses a time alone ('534emt', '534.12emt', '534 EMT') into the time elapsed since 00:00 UTC.
     .DESCRIPTION
-    Returns a TimeSpan (floored to the 100 ns tick), or the exact nanoseconds of the day with
-    -AsNanoseconds. A time alone is not an instant: it has no date.
+    Returns a TimeSpan (floored to the 100 ns tick), or the nanoseconds of the day with
+    -AsNanoseconds: the earliest nanosecond inside the interval the digits name. A time alone is not an instant: it has no date.
     #>
     [CmdletBinding()]
     param(
@@ -404,6 +444,69 @@ function Format-EmtDuration {
         $s += Dec $whole
         if ($Precision -gt 0) { $s += '.' + (Dec $frac).PadLeft($Precision, '0') }
         $s + $Unit
+    }
+}
+
+function ConvertFrom-EmtDuration {
+    <#
+    .SYNOPSIS
+    Parses a duration ('0.0625d', '62.5md', '10ud', '-1.5d') into a TimeSpan or exact nanoseconds.
+    .DESCRIPTION
+    Strict: -?DIGITS[.DIGITS] followed by d, md, ud (or the micro sign and d); no whitespace, no
+    leading zeros beyond a single 0, at most 18 fraction digits. The result is the smallest
+    magnitude inside the interval the digits name (so Format-EmtDuration gives the same digits
+    back, and 14 fraction digits of a day carry a nanosecond exactly), with the sign applied.
+    Returns a TimeSpan (truncated toward zero to the 100 ns tick), or with -AsNanoseconds the
+    exact signed nanoseconds as a bigint, which also works beyond the range of TimeSpan.
+    .EXAMPLE
+    ConvertFrom-EmtDuration 62.5md            # 01:30:00
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true, Position = 0, ValueFromPipeline = $true)]
+        [AllowEmptyString()]
+        [string]$Duration,
+        [switch]$AsNanoseconds
+    )
+    process {
+        $ns = ParseDuration $Duration
+        if ($AsNanoseconds) { return $ns }
+        $ticks = [bigint]::Divide($ns, 100)   # BigInteger division truncates toward zero
+        if ($ticks -gt [long]::MaxValue -or $ticks -lt [long]::MinValue) {
+            throw [System.ArgumentOutOfRangeException]::new('Duration', 'the duration is outside the range of TimeSpan; use -AsNanoseconds')
+        }
+        [TimeSpan]::new([long]$ticks)
+    }
+}
+
+function Get-EmtSpokenTime {
+    <#
+    .SYNOPSIS
+    The English spoken form of a time alone: 534emt is 'five thirty-four E M T'.
+    .DESCRIPTION
+    Takes an instant (default: now), a time alone as text ('534emt'), or -Millidays 0..999.
+    The first digit as a word, then the last two digits as a number; '00' is 'hundred', '0n' is
+    'oh n', a leading 0 is 'zero'. Decimals of a milliday are not spoken.
+    .EXAMPLE
+    Get-EmtSpokenTime -Millidays 505          # five oh five E M T
+    #>
+    [CmdletBinding(DefaultParameterSetName = 'Instant')]
+    [OutputType([string])]
+    param(
+        [Parameter(ParameterSetName = 'Instant', Position = 0, ValueFromPipeline = $true)]
+        [object]$Date,
+        [Parameter(ParameterSetName = 'Millidays', Mandatory = $true)]
+        [int]$Millidays,
+        [Parameter(ParameterSetName = 'UnixNs', Mandatory = $true)]
+        [bigint]$UnixNanoseconds
+    )
+    process {
+        if ($PSCmdlet.ParameterSetName -eq 'Millidays') { return Spoken $Millidays }
+        $nsOfDay = if ($PSCmdlet.ParameterSetName -eq 'UnixNs') { FloorMod $UnixNanoseconds $script:NsPerDay }
+                   elseif ($Date -is [string] -and $script:RxTime.IsMatch($Date)) { ParseTime $Date }
+                   elseif ($null -ne $Date) { FloorMod (InstantToUnixNs $Date) $script:NsPerDay }
+                   else { FloorMod (NowUnixNs) $script:NsPerDay }
+        Spoken ([int][bigint]::Divide($nsOfDay * 1000, $script:NsPerDay))
     }
 }
 
@@ -659,7 +762,7 @@ function New-EmtScheduledTaskTrigger {
 
 Export-ModuleMember -Function @(
     'Get-EmtDate', 'ConvertTo-EmtStamp', 'ConvertFrom-EmtStamp', 'ConvertFrom-EmtTime',
-    'Format-EmtDuration', 'Get-EmtWeekYear', 'Add-EmtWeekYear', 'Set-EmtDate',
+    'Format-EmtDuration', 'ConvertFrom-EmtDuration', 'Get-EmtSpokenTime', 'Get-EmtWeekYear', 'Add-EmtWeekYear', 'Set-EmtDate',
     'Get-EmtPromptString', 'Enable-EmtPrompt', 'Disable-EmtPrompt',
     'ConvertTo-EmtTriggerTime', 'New-EmtScheduledTaskTrigger'
 )

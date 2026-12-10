@@ -208,8 +208,12 @@ int main(void)
     CHECK(emt_parse_duration("10ud", &r) == EMT_OK && r == INT64_C(864000000));
     CHECK(emt_parse_duration("10\xc2\xb5" "d", &r) == EMT_OK && r == INT64_C(864000000));
     CHECK(emt_parse_duration("0.00001ud", &r) == EMT_OK && r == 864);
-    CHECK(emt_parse_duration("0.000001ud", &r) == EMT_OK && r == 86);   /* truncated */
-    CHECK(emt_parse_duration("-0.000001ud", &r) == EMT_OK && r == -86); /* toward zero */
+    /* [86.4, 172.8) ns: the earliest whole nanosecond inside is 87 */
+    CHECK(emt_parse_duration("0.000001ud", &r) == EMT_OK && r == 87);
+    CHECK(emt_parse_duration("-0.000001ud", &r) == EMT_OK && r == -87); /* the rule is on the magnitude */
+    /* [0.0864, 0.1728) ns holds no whole nanosecond: truncated toward zero */
+    CHECK(emt_parse_duration("0.000000001ud", &r) == EMT_OK && r == 0);
+    CHECK(emt_parse_duration("-0d", &r) == EMT_OK && r == 0);
     CHECK(emt_parse_duration("7d", &r) == EMT_OK && r == 7 * EMT_NS_PER_DAY);
     CHECK(emt_parse_duration("106751d", &r) == EMT_OK);
     CHECK(emt_parse_duration("106752d", &r) == EMT_ERANGE);
@@ -223,15 +227,43 @@ int main(void)
             CHECK(emt_parse_duration(bad[i], &r) == EMT_ESYNTAX);
     }
     {
-        /* format -> parse round trip is exact when the precision reaches the nanosecond grid */
+        /* 14 or more digits of a day carry a nanosecond duration exactly */
         static const int64_t v[] = {0, 1, -1, 86400, 123456789012345, -123456789012345, INT64_MAX, INT64_MIN + 1};
         size_t i;
         for (i = 0; i < sizeof v / sizeof *v; i++) {
             CHECK(emt_format_duration(b, sizeof b, v[i], EMT_UNIT_DAY, 18) > 0);
             rc = emt_parse_duration(b, &r);
-            CHECK(rc == EMT_OK && (v[i] >= 0 ? (r <= v[i] && v[i] - r <= 1) : (r >= v[i] && r - v[i] <= 1)));
+            CHECK(rc == EMT_OK && r == v[i]);
         }
     }
+
+    /* --- the earliest-instant rule --- */
+    CHECK(emt_parse("2026@346.999999999999", &r) == EMT_OK && r == INT64_C(1796947199999999914)); /* start is ...913.6 */
+    CHECK(emt_parse("2026@346.000000000000000001", &r) == EMT_OK && r == INT64_C(1796860800000000000)); /* no ns inside: floor */
+    CHECK(emt_parse("mjd-1.000000000001", &r) == EMT_OK && r == INT64_C(-3506803200000000086));
+    CHECK(emt_parse("mjd-1.00000000000002", &r) == EMT_OK && r == INT64_C(-3506803200000000001));
+    CHECK(emt_parse_time("999.999999999988425emt", &r) == EMT_OK && r == EMT_NS_PER_DAY - 1);
+    CHECK(emt_parse("2262@102.991167300645914351", &r) == EMT_OK && r == INT64_MAX);
+    CHECK(emt_parse("1677@260.008832699354074074", &r) == EMT_OK && r == INT64_MIN);
+    CHECK(emt_parse("mjd-66164.991167300645925926", &r) == EMT_OK && r == INT64_MIN);
+
+    /* --- spoken --- */
+    CHECK(emt_spoken(b, sizeof b, 534) == 22);
+    STR_EQ(b, "five thirty-four E M T");
+    emt_spoken(b, sizeof b, 0);
+    STR_EQ(b, "zero hundred E M T");
+    emt_spoken(b, sizeof b, 505);
+    STR_EQ(b, "five oh five E M T");
+    emt_spoken(b, sizeof b, 41);
+    STR_EQ(b, "zero forty-one E M T");
+    emt_spoken(b, sizeof b, 777);
+    STR_EQ(b, "seven seventy-seven E M T");
+    CHECK(emt_spoken(b, 30, 777) == 25 && emt_spoken(b, 25, 777) == EMT_ENOSPC);
+    CHECK(emt_spoken(b, sizeof b, 1000) == EMT_EINVAL && emt_spoken(b, sizeof b, -1) == EMT_EINVAL);
+    emt_format_spoken(b, sizeof b, t);
+    STR_EQ(b, "five thirty-four E M T");
+    emt_format_template(b, sizeof b, "%T is %v", t);
+    STR_EQ(b, "534emt is five thirty-four E M T");
 
     /* --- NULL handling --- */
     CHECK(emt_parse(NULL, &r) == EMT_EINVAL && emt_parse("2026@346", NULL) == EMT_EINVAL);

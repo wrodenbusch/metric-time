@@ -8,7 +8,7 @@ decimal clock, and can set the system clock from a stamp. One portable C99 progr
 ## Install
 
     make                                  # build/emt
-    make test                             # 483 checks, no privileges needed, never sets the clock
+    make test                             # 497 checks, no privileges needed, never sets the clock
     sudo make install PREFIX=/usr/local   # emt, emt(1), bash/zsh/fish completions
 
 On Linux, `make -C ../linux install` installs this together with the shell, status-bar and
@@ -23,6 +23,7 @@ desktop pieces; `make -C ../linux deb` builds a `.deb`.
     $ sudo emt --set 534emt --dry-run   # shows exactly what would be set; changes nothing
 
 Then `emt cal`, `emt watch`, `emt explain 2027-01-01`, `emt timer every day at 250emt`,
+`emt add 2026@346.534 62.5md`, `emt --say` ("five thirty-four E M T"),
 `journalctl -o short-iso | emt filter`. Everything is in `emt --help` and `man emt`.
 
 ## The year is the week-year
@@ -48,6 +49,12 @@ on a few days around most New Years. `emt -d 2027-01-01` prints `2026@368.000`. 
 Zoneless ISO input is read as UTC unless you pass `--local`: EMT itself never takes a location
 as input, and the tool does not guess. `date`'s `@seconds` is deliberately not accepted, because
 `@346.534` is a short stamp, which the specification says must never be parsed.
+
+## Stamps are readings
+
+A stamp names an interval (`2026@346.534` is a whole milliday, 86.4 s). Reading one back gives
+the earliest nanosecond inside it. With 14 or more fraction digits (`-p 14`) a stamp carries a
+nanosecond instant exactly, both ways; with fewer it does not, by design.
 
 ## Setting the clock
 

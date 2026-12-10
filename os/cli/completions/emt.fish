@@ -1,5 +1,5 @@
 # fish completion for emt (Earth Metric Time)
-set -l emt_commands cal watch explain at timer cron filter is diff
+set -l emt_commands cal watch explain at timer cron filter is diff add
 
 complete -c emt -f
 complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -a cal -d 'The week-year as four 13-week quarters'
@@ -14,8 +14,12 @@ complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -a diff -d 'T
 
 complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -s d -l date -x -a now -d 'Show this instant instead of now'
 complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -s p -l precision -x -a '0 3 5 9' -d 'Fraction digits, 0-18'
-complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -s f -l form -x -a 'stamp date time clock short mjd restricted url iso unix unix-ns fields json' -d 'Output form'
+complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -s f -l form -x -a 'stamp date time clock short mjd restricted url iso unix unix-ns fields json spoken' -d 'Output form'
 complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -s I -l iso -d 'Print ISO 8601'
+complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -l say -d 'The time as said in English'
+complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -a add -d 'An instant plus durations'
+complete -c emt -n '__fish_seen_subcommand_from add' -s p -l precision -x -a '0 3 5 9' -d 'Fraction digits'
+complete -c emt -n '__fish_seen_subcommand_from add' -s f -l form -x -a 'stamp date time iso unix-ns' -d 'Output form'
 complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -s l -l local -d 'Zoneless ISO input is local; ISO output has the local offset'
 complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -s s -l set -x -d 'Set the system clock (needs root)'
 complete -c emt -n "not __fish_seen_subcommand_from $emt_commands" -s n -l dry-run -d 'With --set: print what would be set, change nothing'

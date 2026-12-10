@@ -740,6 +740,12 @@ int emt_format_template_wide(char *buf, size_t size, const char *tmpl, emt_wide_
             /* Unix seconds, floored: day * 86400 + seconds of day (fits easily). */
             w_i64(&w, t.unix_day * 86400 + t.ns_of_day / 1000000000, 1);
             break;
+        case 'v':
+            rc = emt_spoken(tmp, sizeof tmp, (int)(f.ns_of_day / EMT_NS_PER_MILLIDAY));
+            if (rc < 0)
+                return w_fail(buf, size, rc);
+            w_mem(&w, tmp, (size_t)rc);
+            break;
         case 'n': w_char(&w, '\n'); break;
         case 't': w_char(&w, '\t'); break;
         case '%': w_char(&w, '%'); break;
@@ -763,25 +769,44 @@ int emt_format_template(char *buf, size_t size, const char *tmpl, int64_t unix_n
 
 /* ---------- parsing ---------- */
 
-/* floor(0.DIGITS * 864 * 10^k), for 1..18 digits; *inexact is set if anything was
- * floored away.  With k = 11 this is "fraction of a day -> nanoseconds".
- * D * 864 * 10^k / 10^len is split so that no product exceeds 64 bits. */
-static int64_t frac_scale(const char *digits, size_t len, int k, int *inexact)
+/* A written fraction 0.DIGITS of a unit of 864 * 10^k ns (k = 11: a day) names the
+ * interval [D, D + 1) * 864 * 10^k / 10^len nanoseconds.  This computes, exactly and
+ * without any product exceeding 64 bits:
+ *     *q    floor of the interval start
+ *     *rem  what the floor dropped, and *p its denominator (start = q + rem / p, rem < p)
+ * The interval is 864 / p nanoseconds wide.  With len <= k the start is a whole
+ * nanosecond: rem = 0, p = 1. */
+static void frac_scale(const char *digits, size_t len, int k, int64_t *q, int64_t *rem, int64_t *p)
 {
-    uint64_t v = 0, p, hi, lo, t;
+    uint64_t v = 0, pp, hi, lo, t;
     size_t i;
     for (i = 0; i < len; i++)
         v = v * 10 + (uint64_t)(digits[i] - '0'); /* < 1e18 */
     if (len <= (size_t)k) {
-        *inexact = 0;
-        return (int64_t)(v * 864 * POW10[(size_t)k - len]); /* < 864e11 */
+        *q = (int64_t)(v * 864 * POW10[(size_t)k - len]); /* < 864e11 */
+        *rem = 0;
+        *p = 1;
+        return;
     }
-    p = POW10[len - (size_t)k]; /* <= 1e13 */
-    hi = v / p;
-    lo = v % p;
+    pp = POW10[len - (size_t)k]; /* <= 1e13 */
+    hi = v / pp;
+    lo = v % pp;
     t = lo * 864; /* < 8.64e15 */
-    *inexact = (t % p) != 0;
-    return (int64_t)(hi * 864 + t / p);
+    *q = (int64_t)(hi * 864 + t / pp);
+    *rem = (int64_t)(t % pp);
+    *p = (int64_t)pp;
+}
+
+/* SPEC section 3: parsing returns the EARLIEST whole nanosecond inside the named
+ * interval, and only if the interval holds none, the floor of its start.
+ * (reference: _earliest.)  For a non-negative magnitude the earliest candidate is the
+ * ceiling of the start, q + 1 when anything was dropped; it lies inside the interval
+ * iff 1 - rem/p < 864/p, i.e. rem > p - 864. */
+static int64_t earliest_magnitude(const char *digits, size_t len, int k)
+{
+    int64_t q, rem, p;
+    frac_scale(digits, len, k, &q, &rem, &p);
+    return (rem != 0 && rem > p - 864) ? q + 1 : q;
 }
 
 /* Optional ".digits{1,18}" at s[*i]; on success *i is past it. */
@@ -814,7 +839,7 @@ static int parse_stamp(const char *s, size_t len, int allow_url, emt_wide_t *out
 {
     size_t i = 0, ys, yn, fn, k;
     const char *fs;
-    int neg = 0, day, inexact;
+    int neg = 0, day;
     int64_t wy = 0;
 
     if (i < len && s[i] == '-') {
@@ -849,15 +874,15 @@ static int parse_stamp(const char *s, size_t len, int allow_url, emt_wide_t *out
         return EMT_ERANGE; /* well-formed, beyond EMT_WEEK_YEAR_MAX */
     for (k = 0; k < yn; k++)
         wy = wy * 10 + (s[ys + k] - '0');
-    return emt_fields_to_wide(neg ? -wy : wy, day, fn ? frac_scale(fs, fn, 11, &inexact) : 0, out);
+    return emt_fields_to_wide(neg ? -wy : wy, day, fn ? earliest_magnitude(fs, fn, 11) : 0, out);
 }
 
 static int parse_mjd(const char *s, size_t len, emt_wide_t *out)
 {
     size_t i, ns, nn, fn, k;
     const char *fs;
-    int neg = 0, inexact = 0;
-    int64_t n = 0, q;
+    int neg = 0;
+    int64_t n = 0, q = 0, rem = 0, p = 1;
     emt_wide_t t;
 
     if (len < 3)
@@ -891,13 +916,18 @@ static int parse_mjd(const char *s, size_t len, emt_wide_t *out)
         return EMT_ERANGE;
     for (k = 0; k < nn; k++)
         n = n * 10 + (s[ns + k] - '0');
-    q = fn ? frac_scale(fs, fn, 11, &inexact) : 0;
+    if (fn)
+        frac_scale(fs, fn, 11, &q, &rem, &p);
     if (!neg) {
         t.unix_day = n;
-        t.ns_of_day = q;
+        t.ns_of_day = (rem != 0 && rem > p - 864) ? q + 1 : q;
     } else {
-        /* floor(-(n + x)) where x is the exact fraction: -n - ceil(x). */
-        q += inexact;
+        /* The value is -(n + x) with x = (q + rem/p) ns: the interval runs from there
+         * 864/p ns toward zero.  Its earliest whole nanosecond is -(n days + q ns), the
+         * ceiling of the start, which is inside iff rem/p < 864/p; otherwise there is none
+         * and the result is the floor of the start, -(n days + q + 1 ns). */
+        if (rem >= 864)
+            q += 1;
         if (q == 0) {
             t.unix_day = -n;
             t.ns_of_day = 0;
@@ -975,7 +1005,6 @@ int emt_parse_time_n(const char *s, size_t len, int64_t *ns_of_day)
 {
     char digits[EMT_MAX_FRACTION_DIGITS];
     size_t i, n = 3;
-    int inexact;
 
     if (!s || !ns_of_day)
         return EMT_EINVAL;
@@ -999,7 +1028,7 @@ int emt_parse_time_n(const char *s, size_t len, int64_t *ns_of_day)
         i += 4;
     else
         return EMT_ESYNTAX;
-    *ns_of_day = frac_scale(digits, n, 11, &inexact);
+    *ns_of_day = earliest_magnitude(digits, n, 11);
     return EMT_OK;
 }
 
@@ -1053,7 +1082,7 @@ int emt_parse_duration_n(const char *s, size_t len, int64_t *ns)
 {
     size_t i = 0, ws, wn, fn, k, rest;
     const char *fs;
-    int neg = 0, exp10, inexact;
+    int neg = 0, exp10;
     int64_t whole = 0, per, total, frac;
 
     if (!s || !ns)
@@ -1089,7 +1118,7 @@ int emt_parse_duration_n(const char *s, size_t len, int64_t *ns)
     per = 864 * (int64_t)POW10[exp10]; /* nanoseconds per unit */
     if (checked_mul(whole, per, &total))
         return EMT_ERANGE;
-    frac = fn ? frac_scale(fs, fn, exp10, &inexact) : 0;
+    frac = fn ? earliest_magnitude(fs, fn, exp10) : 0; /* the same rule, on the magnitude */
     if (checked_add(total, frac, &total))
         return EMT_ERANGE;
     *ns = neg ? -total : total;
@@ -1099,4 +1128,48 @@ int emt_parse_duration_n(const char *s, size_t len, int64_t *ns)
 int emt_parse_duration(const char *s, int64_t *ns)
 {
     return s ? emt_parse_duration_n(s, strlen(s), ns) : EMT_EINVAL;
+}
+
+/* ---------- spoken English ---------- */
+
+int emt_spoken(char *buf, size_t size, int millidays)
+{
+    static const char *const ONES[20] = {"zero", "one", "two", "three", "four", "five", "six",
+                                         "seven", "eight", "nine", "ten", "eleven", "twelve",
+                                         "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+                                         "eighteen", "nineteen"};
+    static const char *const TENS[10] = {"", "", "twenty", "thirty", "forty", "fifty",
+                                         "sixty", "seventy", "eighty", "ninety"};
+    writer w;
+    int h, r;
+    if (millidays < 0 || millidays > 999)
+        return w_fail(buf, size, EMT_EINVAL);
+    h = millidays / 100;
+    r = millidays % 100;
+    w_init(&w, buf, size);
+    w_str(&w, ONES[h]);
+    w_char(&w, ' ');
+    if (r == 0) {
+        w_str(&w, "hundred");
+    } else if (r < 10) {
+        w_str(&w, "oh ");
+        w_str(&w, ONES[r]);
+    } else if (r < 20) {
+        w_str(&w, ONES[r]);
+    } else {
+        w_str(&w, TENS[r / 10]);
+        if (r % 10) {
+            w_char(&w, '-');
+            w_str(&w, ONES[r % 10]);
+        }
+    }
+    w_str(&w, " E M T");
+    return w_finish(&w);
+}
+
+int emt_format_spoken(char *buf, size_t size, int64_t unix_ns)
+{
+    emt_wide_t t = emt_wide_from_unix_ns(unix_ns);
+    /* the milliday, truncated: ns_of_day * 1000 / 86400e9 */
+    return emt_spoken(buf, size, (int)(t.ns_of_day / EMT_NS_PER_MILLIDAY));
 }

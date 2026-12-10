@@ -3,8 +3,8 @@ _emt() {
     local cur prev words cword
     cur=${COMP_WORDS[COMP_CWORD]}
     prev=${COMP_WORDS[COMP_CWORD-1]}
-    local commands="cal watch explain at timer cron filter is diff"
-    local forms="stamp date time clock short mjd restricted url iso unix unix-ns fields json"
+    local commands="cal watch explain at timer cron filter is diff add"
+    local forms="stamp date time clock short mjd restricted url iso unix unix-ns fields json spoken"
     local cmd=${COMP_WORDS[1]}
 
     case $prev in
@@ -38,8 +38,9 @@ _emt() {
         filter) COMPREPLY=($(compgen -W "-p --precision --assume-utc --assume-local --help" -- "$cur")) ;;
         is) COMPREPLY=($(compgen -W "-d day= weekday= week= quarter= week-year= leap-week long-year --help" -- "$cur"))
             [[ ${COMPREPLY[0]-} == *= ]] && compopt -o nospace 2>/dev/null ;;
+        add) COMPREPLY=($(compgen -W "-p --precision -f --form --help now" -- "$cur")) ;;
         diff) COMPREPLY=($(compgen -W "-u --unit -p --precision --help now" -- "$cur")) ;;
-        *) COMPREPLY=($(compgen -W "-d --date -p --precision -f --form -I --iso -l --local -s --set -n --dry-run -h --help -V --version" -- "$cur")) ;;
+        *) COMPREPLY=($(compgen -W "-d --date -p --precision -f --form -I --iso --say -l --local -s --set -n --dry-run -h --help -V --version" -- "$cur")) ;;
     esac
 }
 complete -F _emt emt

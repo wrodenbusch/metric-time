@@ -1,7 +1,11 @@
 # STATUS: os/windows
 
 **UNTESTED ON WINDOWS.** No Windows machine was available. Everything below marked "verified" was
-run on Linux in official Docker images on 2026-12-10; everything marked UNTESTED has never executed.
+run on Linux in official Docker images on 2026-12-10, against specification draft 5
+(`vectors/vectors.json` `spec_version` `1.0-draft5`); everything marked UNTESTED has never executed.
+The section "To build and test on Windows" is the script for whoever (or whichever agent) gets a
+Windows machine: it has itself never been followed, so treat a step that does not behave as
+written as a finding, not as your mistake.
 
 Licence: none chosen by the project owner. No LICENSE file; the module manifest has no `LicenseUri`
 and its `Copyright` says so; the `.csproj` has no licence expression.
@@ -19,7 +23,7 @@ the container):
         pwsh -NoLogo -NoProfile -File os/windows/tests/Invoke-Tests.ps1
     # or: os/windows/tests/run-tests.sh
 
-Result: **32 tests, 32 passed, 0 failed, 0 skipped** (about 2 minutes). The suite reads the full
+Result: **40 tests, 40 passed, 0 failed, 0 skipped** (about 2 minutes). The suite reads the full
 `vectors/vectors.json`:
 
 | Vector set | Rows | What is checked |
@@ -34,8 +38,15 @@ Result: **32 tests, 32 passed, 0 failed, 0 skipped** (about 2 minutes). The suit
 | `years` | 863 | start day and length |
 | `plus_years` | 9 | clamp mode and `-Strict` |
 | `durations` | 9 | 5 forms each |
+| `roundtrip` | 407 | `stamp12/14/18` and `mjd12/14/18` parse to `parsed12/14/18` (the earliest instant in the interval; 14 and 18 digits give `unix_ns` back exactly); `time18` parses to the nanoseconds of the day; formatting `unix_ns` gives each string; `format(parse(s), p) = s` |
+| `duration_ok` | 17 | `ConvertFrom-EmtDuration -AsNanoseconds`, including the micro sign and a value beyond `TimeSpan` |
+| `duration_bad` | 20 | all rejected |
+| `duration_roundtrip` | 200 | `d18`, `d14`, `md15`, `ud12` format from `ns` and parse back to `ns` exactly; `d6` parses to `parsed_d6`; `format(parse(s)) = s` |
+| `spoken` | 1 000 | `Get-EmtSpokenTime -Millidays` |
 
-Also verified on Linux: `Set-EmtDate -WhatIf` (prints the target, returns the plan, and never
+Also verified on Linux: `ConvertFrom-EmtDuration` as a `TimeSpan` (truncated toward zero, range
+error beyond `TimeSpan`); `Get-EmtSpokenTime` on an instant, a time alone and now;
+`Set-EmtDate -WhatIf` (prints the target, returns the plan, and never
 reaches `Set-Date`, which is mocked to throw in the tests); a time alone resolving to the current
 UTC day; the prompt functions (enable, double-enable, restore); `ConvertTo-EmtTriggerTime`
 (UTC time of day, round-up to the second, next occurrence, EMT weekday); the no-bare-`Year` rule
@@ -47,9 +58,10 @@ on every exported command; `New-EmtScheduledTaskTrigger` failing cleanly off Win
 
 which runs, in `mcr.microsoft.com/dotnet/sdk:8.0` as the calling user with the repository mounted
 read-only, `dotnet build os/windows/EmtCoreTest` then the test program on `vectors/vectors.json`.
-Result: **198 079 checks, 0 failures**: instants 6 576 (every field, 14 forms, 3 round trips each;
+Result: **212 686 checks, 0 failures**: instants 6 576 (every field, 14 forms, 3 round trips each;
 `DateTimeOffset` adapter on 6 209, 367 out of range skipped for that adapter only), parse_ok 29,
-parse_bad 41, parse_url_ok 3, time_ok 9, time_bad 17, years 863, plus_years 9, durations 9, and
+parse_bad 41, parse_url_ok 3, time_ok 9, time_bad 17, years 863, plus_years 9, durations 9,
+roundtrip 407, duration_ok 17, duration_bad 20, duration_roundtrip 200, spoken 1 000, and
 12 checks of `ClockPlan` (the text `--dry-run` prints, the SYSTEMTIME fields, rejection of bad input).
 
 ### Tray app compiles (cross-targeted, not run)
@@ -57,7 +69,7 @@ parse_bad 41, parse_url_ok 3, time_ok 9, time_bad 17, years 863, plus_years 9, d
     os/windows/dotnet-in-docker.sh tray
     # = dotnet publish os/windows/EmtTray -c Release -r win-x64 --self-contained false
 
-**Succeeded**: `net8.0-windows`, WinForms, `EnableWindowsTargeting=true`, 0 warnings with
+**Succeeded** (re-run after the draft-5 changes to `EmtCore.cs`): `net8.0-windows`, WinForms, `EnableWindowsTargeting=true`, 0 warnings with
 warnings-as-errors, producing `EmtTray.exe` + `EmtTray.dll`. This proves the code type-checks
 against the real WinForms and Win32 interop surface. It proves nothing about behaviour.
 
@@ -66,7 +78,8 @@ Docker note: run as an arbitrary uid, the SDK dies on a named mutex (`NuGet-Migr
 
 ## UNTESTED (never executed anywhere)
 
-- The module under **Windows PowerShell 5.1** and under PowerShell 7 **on Windows**.
+- The module under **Windows PowerShell 5.1** and under PowerShell 7 **on Windows**, including the
+  new `ConvertFrom-EmtDuration` and `Get-EmtSpokenTime`.
 - `Set-EmtDate` without `-WhatIf`: the call to `Set-Date`, the elevation requirement, the
   interaction with the Windows Time service.
 - `New-EmtScheduledTaskTrigger`: the `New-ScheduledTaskTrigger` call and the assignment of a UTC
@@ -78,24 +91,213 @@ Docker note: run as an arbitrary uid, the SDK dies on a named mutex (`NuGet-Migr
   "Set clock..." dialog, the `runas`/UAC relaunch, `SetSystemTime`, the exit codes, console
   output via `AttachConsole`, the HKCU autostart toggle.
 
-## For someone on Windows
+## To build and test on Windows
 
-    # 1. module tests (PowerShell 7; downloads Pester into %TEMP% if Pester 5+ is missing)
-    pwsh -NoProfile -File os\windows\tests\Invoke-Tests.ps1
-    # 2. the same under Windows PowerShell 5.1 (needs Pester 5: Install-Module Pester -Force -SkipPublisherCheck)
-    powershell -NoProfile -File os\windows\tests\Invoke-Tests.ps1
-    # 3. core tests and the tray build
-    dotnet run --project os\windows\EmtCoreTest -- vectors\vectors.json
+Never followed on a real machine. Expected outputs are what the code should do, not what was seen.
+Run everything from the repository root unless a step says otherwise. Steps 1-6 change nothing on
+the machine. Steps 7-9 change the system clock or register a scheduled task and say how to undo it.
+
+### Prerequisites
+
+| Need | Version | Get it / check it |
+|---|---|---|
+| Windows | 10 or 11, x64 | |
+| PowerShell 7 | 7.4 or later | `winget install Microsoft.PowerShell`; check `pwsh -v` |
+| Windows PowerShell | 5.1 (built in) | check `powershell -c $PSVersionTable.PSVersion` |
+| Pester | 5.5.0 or later (6.3.0 was used on Linux) | `Invoke-Tests.ps1` downloads it to `%TEMP%\emt-psmodules` by itself if no Pester 5+ is installed. Windows ships Pester 3.4, which does not count. To install it properly instead: `Install-Module Pester -MinimumVersion 5.5.0 -Force -SkipPublisherCheck -Scope CurrentUser` (once in `pwsh`, once in `powershell`) |
+| .NET SDK | 8.0.x | `winget install Microsoft.DotNet.SDK.8`; check `dotnet --version` |
+| git | any | `winget install Git.Git` |
+
+If scripts are blocked: `Set-ExecutionPolicy -Scope Process Bypass` in that window.
+
+### 1. Clone
+
+    git clone <repository url> emt
+    cd emt
+    git checkout os-hooks        # until the branch is merged
+
+### 2. Module tests, PowerShell 7
+
+    pwsh -NoProfile -File os\windows\tests\Invoke-Tests.ps1; $LASTEXITCODE
+
+Expected last line: `Pester <version>: passed 39, failed 0, skipped 1, total 40`, exit code 0, in a
+few minutes. The one skip is "New-EmtScheduledTaskTrigger refuses cleanly where Task Scheduler does
+not exist", which only applies off Windows. Lines beginning `vectors:` must show 6576, 92064, 26304,
+6209, 367, 29, 41, 3, 9, 17, 863, 9, 9, 407, 17, 20, 200, 1000.
+
+### 3. Module tests, Windows PowerShell 5.1
+
+    powershell -NoProfile -ExecutionPolicy Bypass -File os\windows\tests\Invoke-Tests.ps1; $LASTEXITCODE
+
+Same expected line. This is the least certain step: 5.1 has never run this module or these tests.
+Known in advance: 5.1's `ConvertFrom-Json` refuses input over 2 MB and the vector file is about
+4 MB, so under 5.1 the tests load it with `JavaScriptSerializer` instead (a branch in `BeforeAll`
+that has never executed). If the failures are all in loading or reading the vectors, that branch is
+the suspect, not the module: check the module by hand with
+`Import-Module .\os\windows\EarthMetricTime; ConvertFrom-EmtStamp 2026@346.534 -AsUnixNanoseconds`
+(expected `1796906937600000000`). Other possible trouble: `[bigint]` comparisons and the tests' use
+of `$IsWindows` (undefined in 5.1). Report the first failing test name and message verbatim.
+
+### 4. C# core tests
+
+    dotnet run --project os\windows\EmtCoreTest -- vectors\vectors.json; $LASTEXITCODE
+
+Expected: a list ending `spoken 1000`, `clock plan checks 12`, then `212686 checks, 0 failures`,
+exit code 0.
+
+### 5. Build the tray app
+
     dotnet publish os\windows\EmtTray -c Release -r win-x64 --self-contained false
-    # 4. dry runs (safe)
-    Import-Module .\os\windows\EarthMetricTime; Set-EmtDate 2026@346.534 -WhatIf
-    .\EmtTray.exe --set 2026@346.534 --dry-run
-    # 5. the permission path (safe): from a NON-elevated prompt, expect exit code 4 and no change
-    .\EmtTray.exe --set 2026@346.534 --quiet; $LASTEXITCODE
-    # 6. only on a machine whose clock you may change: Set-EmtDate / "Set clock..." for real,
-    #    and New-EmtScheduledTaskTrigger 250emt | Format-List *  (check StartBoundary ends in Z)
+    $exe = Resolve-Path os\windows\EmtTray\bin\Release\net8.0-windows\win-x64\publish\EmtTray.exe
+
+Expected: `0 Warning(s)`, `0 Error(s)`. It needs the .NET 8 Desktop Runtime to run, which the SDK
+includes.
+
+### 6. Dry runs and the permission path (safe: nothing changes)
+
+In a normal, NON-elevated PowerShell 7 window:
+
+    Import-Module .\os\windows\EarthMetricTime -Force
+    Get-EmtDate                                   # fields of now; WeekYear, Day, ...
+    ConvertTo-EmtStamp (Get-Date) -Precision 3    # e.g. 2026@346.534
+    ConvertFrom-EmtDuration 62.5md                # 01:30:00
+    Get-EmtSpokenTime -Millidays 534              # five thirty-four E M T
+    Set-EmtDate 2026@346.534 -WhatIf
+
+Expected from the last one: a line `What if: Performing the operation "set the system clock to
+2026@346.53400 = 2026-12-10T12:48:57.6000000 UTC (local ...)" on target "system clock".` and an
+object whose `Applied` is `False`. Compare `Get-Date` before and after: unchanged.
+
+    Set-EmtDate (ConvertTo-EmtStamp (Get-Date) -Precision 5) -Confirm:$false
+
+Not elevated, this must fail with an error from `Set-Date` about a privilege not held, and change
+nothing. (The target is the present time, so even if it unexpectedly succeeds the step is under a
+second.) Record the exact error text.
+
+The tray executable is a GUI program, so start it with `Start-Process` to get its exit code:
+
+    (Start-Process $exe -ArgumentList '--set','2026@346.534','--dry-run' -Wait -PassThru).ExitCode   # 0
+    & $exe --set 2026@346.534 --dry-run | Out-Host      # may print the plan to this console
+    (Start-Process $exe -ArgumentList '--set','2026@346.534','--quiet' -Wait -PassThru).ExitCode     # 4
+    (Start-Process $exe -ArgumentList '--set','2025@364','--quiet' -Wait -PassThru).ExitCode         # 3
+    (Start-Process $exe -ArgumentList '--bogus','--quiet' -Wait -PassThru).ExitCode                  # 2
+
+Exit codes: 0 ok, 2 usage, 3 bad stamp, 4 permission (not elevated), 5 the system call failed.
+The dry-run text should read `system clock <- 2026@346.53400 = 2026-12-10T12:48:57.600Z
+(SetSystemTime wYear=2026 wMonth=12 wDayOfWeek=4 wDay=10 wHour=12 wMinute=48 wSecond=57
+wMilliseconds=600)`. Without `--quiet` the same text appears in a message box.
+
+Then the tray itself: `Start-Process $exe`. Observe and report:
+
+- an icon appears in the notification area (possibly under the `^` overflow) showing the
+  milliday digits; its tooltip is the stamp; does it stay legible at 100 % and 150 % scaling;
+- the reading changes every 86.4 s at 3 digits;
+- right-click: a disabled header line, "Copy stamp", "Copy time alone", "Copy ISO 8601 and stamp",
+  "Precision" (3 or 5 digits), "Set clock...", "Start with Windows", "Exit";
+- each Copy item puts the expected text on the clipboard (`Get-Clipboard`);
+- "Start with Windows" toggles a value under
+  `HKCU:\Software\Microsoft\Windows\CurrentVersion\Run` (check with `Get-ItemProperty`); untick it again;
+- "Set clock...": type `garbage`: the OK button must stay disabled and the preview line must say
+  why, with no UAC prompt; then type the present stamp, press OK, and **answer No to the UAC prompt**. Expected: a balloon
+  saying it was cancelled at the administrator prompt and the clock was not changed. Do not answer Yes until step 8.
+
+### 7. Before changing the clock for real
+
+Only on a machine whose clock you are allowed to change, not joined to a domain, with nothing
+running that minds (builds, sync clients, authenticator apps, open TLS sessions). In an ELEVATED
+PowerShell 7 ("Run as administrator"):
+
+    w32tm /query /status                 # note Source and Last Successful Sync Time
+    $before = Get-Service w32time | Select-Object Status, StartType
+    Stop-Service w32time                 # or Settings > Time & language > Date & time > "Set time automatically" Off
+
+### 8. Set the clock for real, then put it back
+
+Still elevated. Step forward by one milliday (86.4 s), which is easy to see and harmless:
+
+    Import-Module .\os\windows\EarthMetricTime -Force
+    $t0 = [DateTimeOffset]::UtcNow
+    $target = ConvertTo-EmtStamp -UnixNanoseconds ((Get-EmtDate).UnixNanoseconds + 86400000000) -Precision 5
+    $plan = Set-EmtDate $target -Confirm:$false
+    $plan.Applied                        # True
+    ([DateTimeOffset]::UtcNow - $t0).TotalSeconds      # about 86
+    ConvertTo-EmtStamp (Get-Date) -Precision 5         # about $target
+
+Then the tray path: start `$exe` (not elevated), "Set clock...", enter a time alone one milliday
+ahead of the icon's reading (for example `535emt` when it shows 534), accept, and this time answer
+**Yes** to UAC. Expected: the reading jumps; a balloon confirms. Also
+`(Start-Process $exe -ArgumentList '--set','<stamp>','--quiet' -Verb RunAs -Wait -PassThru).ExitCode` should be 0.
+
+Restore, elevated:
+
+    Start-Service w32time
+    w32tm /resync /force                 # "The command completed successfully."
+    w32tm /query /status                 # Last Successful Sync Time is now
+    if ($before.Status -ne 'Running') { Stop-Service w32time }   # leave the service as it was found
+
+If `w32tm /resync` reports that no time data was available, turn "Set time automatically" off and on
+in Settings, or press "Sync now" there. Confirm with a phone or `https://time.is` that the clock is
+right before finishing.
+
+### 9. Task Scheduler
+
+Any PowerShell on Windows; registering a task for the current user needs no elevation.
+
+    Import-Module .\os\windows\EarthMetricTime -Force
+    $t = New-EmtScheduledTaskTrigger 250emt
+    $t | Format-List *                   # StartBoundary must end in Z and read ...T06:00:00Z
+    $a = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument '/c echo %DATE% %TIME% >> %TEMP%\emt-task.txt'
+    Register-ScheduledTask -TaskName 'EMT test daily' -Trigger $t -Action $a | Out-Null
+    $next = (Get-ScheduledTaskInfo -TaskName 'EMT test daily').NextRunTime
+    ConvertTo-EmtStamp $next -Precision 3          # must end in .250
+    (Get-ScheduledTask 'EMT test daily').Triggers[0].StartBoundary     # still ends in Z?
+    Unregister-ScheduledTask -TaskName 'EMT test daily' -Confirm:$false
+
+**The open question: is a weekly trigger's day of week evaluated in UTC?** Pick an EMT time whose
+UTC date differs from the local date: west of Greenwich (the Americas) use `100emt` (02:24 UTC, the
+previous evening locally); east of Greenwich use `900emt` (21:36 UTC, the next morning locally for
+UTC+3 and beyond). If the machine is on UTC, change its time zone for this test or the test shows
+nothing. Then:
+
+    $t = New-EmtScheduledTaskTrigger 100emt -Weekday 0          # EMT weekday 0 = Monday, in UTC
+    $t | Format-List *                                          # note DaysOfWeek and StartBoundary
+    Register-ScheduledTask -TaskName 'EMT test weekly' -Trigger $t -Action $a | Out-Null
+    $next = (Get-ScheduledTaskInfo -TaskName 'EMT test weekly').NextRunTime
+    $next; $next.ToUniversalTime()
+    (Get-EmtDate $next).Weekday                                  # 0 if Task Scheduler used UTC
+    ConvertTo-EmtStamp $next -Form Time                          # 100emt
+    Unregister-ScheduledTask -TaskName 'EMT test weekly' -Confirm:$false
+
+If `Weekday` is 0, the helper is right. If it is 6 or 1, Task Scheduler applied `DaysOfWeek` to the
+local date and `New-EmtScheduledTaskTrigger -Weekday` must pass the local day of week instead:
+report which. To see a task actually fire, register a daily one for two millidays ahead
+(`New-EmtScheduledTaskTrigger (ConvertTo-EmtStamp -UnixNanoseconds ((Get-EmtDate).UnixNanoseconds + 172800000000) -Form Time)`),
+wait three minutes, and look at `%TEMP%\emt-task.txt`.
+
+### 10. Prompt
+
+    Enable-EmtPrompt; ''        # the prompt becomes  [@346.534] PS C:\...>
+    Disable-EmtPrompt           # and goes back
+
+Try it once more with oh-my-posh or posh-git loaded, if either is installed.
+
+### What to report back
+
+1. Windows edition and build (`winver`), `pwsh -v`, `$PSVersionTable.PSVersion` of 5.1, `dotnet --version`, Pester version, time zone.
+2. The final `Pester ...: passed N, failed N, skipped N` line for step 2 and for step 3, and every failing test name with its message.
+3. The last line of step 4.
+4. Warnings and errors of step 5, if any.
+5. For step 6: the `-WhatIf` line, the non-elevated `Set-Date` error text, the five exit codes, and each tray observation as yes/no with a note.
+6. For step 8: `$plan.Applied`, the measured step in seconds, whether the UAC route worked, and that the clock was restored and verified.
+7. For step 9: both `StartBoundary` values, `NextRunTime`, and the weekly `Weekday` result with the machine's time zone.
+8. Anything that did not behave as this section says.
 
 ## Known limits
+
+- `ConvertFrom-EmtDuration` returns a `TimeSpan` (100 ns ticks, truncated toward zero) and throws
+  beyond its range (about 29 000 years) unless `-AsNanoseconds` is used.
+- Speech is text only (`Get-EmtSpokenTime`, `EmtCore.Spoken`); nothing calls a speech synthesiser,
+  and the tray app has no menu item for it.
 
 - `ConvertFrom-EmtStamp` returns a `DateTimeOffset`, so it throws outside years 0001-9999 unless
   `-AsUnixNanoseconds` or `-AsFields` is used.

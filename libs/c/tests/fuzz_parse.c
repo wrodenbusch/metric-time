@@ -7,8 +7,8 @@
  * Inputs are random byte strings and mutations of valid forms, held in an exactly
  * sized heap block so that any read past the end is caught.  Properties checked:
  *   - nothing crashes, overflows or reads out of bounds;
- *   - whatever parses formats back (18 digits) to a string that parses to the same
- *     instant or to at most 1 ns earlier;
+ *   - whatever parses formats back (14 and 18 digits) to a string that parses to
+ *     exactly the same instant; the same for durations;
  *   - whatever parses is inside the documented range;
  *   - the int64 parser agrees with the wide parser or reports EMT_ERANGE.
  */
@@ -114,10 +114,12 @@ int main(int argc, char **argv)
             if (!emt_wide_valid(w) || emt_fields_from_wide(w, &f) != EMT_OK)
                 fail("accepted instant outside the wide range", s, len);
             if (emt_format_wide(out, sizeof out, EMT_FORM_STAMP, w, 18) < 0 || emt_parse_wide(out, &w2) != EMT_OK ||
-                emt_wide_cmp(w2, w) > 0 || emt_wide_add_ns(w2, 1, &w3) != EMT_OK || emt_wide_cmp(w3, w) < 0)
+                emt_wide_cmp(w2, w) != 0 || emt_format_wide(out, sizeof out, EMT_FORM_STAMP, w, 14) < 0 ||
+                emt_parse_wide(out, &w3) != EMT_OK || emt_wide_cmp(w3, w) != 0)
                 fail("stamp round trip", s, len);
             if (emt_format_wide(out, sizeof out, EMT_FORM_MJD, w, 18) < 0 || emt_parse_wide(out, &w2) != EMT_OK ||
-                emt_wide_cmp(w2, w) > 0 || emt_wide_add_ns(w2, 1, &w3) != EMT_OK || emt_wide_cmp(w3, w) < 0)
+                emt_wide_cmp(w2, w) != 0 || emt_format_wide(out, sizeof out, EMT_FORM_MJD, w, 14) < 0 ||
+                emt_parse_wide(out, &w3) != EMT_OK || emt_wide_cmp(w3, w) != 0)
                 fail("mjd round trip", s, len);
             if (rc64 == EMT_OK) {
                 if (emt_wide_cmp(emt_wide_from_unix_ns(v), w) != 0)
@@ -146,7 +148,8 @@ int main(int argc, char **argv)
             int64_t back;
             accepted_dur++;
             if (emt_format_duration(out, sizeof out, dur, EMT_UNIT_DAY, 18) < 0 || emt_parse_duration(out, &back) != EMT_OK ||
-                (dur >= 0 ? (back > dur || dur - back > 1) : (back < dur || back - dur > 1)))
+                back != dur || emt_format_duration(out, sizeof out, dur, EMT_UNIT_MICRODAY, 9) < 0 ||
+                emt_parse_duration(out, &back) != EMT_OK || back != dur)
                 fail("duration round trip", s, len);
         }
         free(s);

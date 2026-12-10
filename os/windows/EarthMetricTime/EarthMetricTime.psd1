@@ -10,7 +10,7 @@
     CompatiblePSEditions = @('Core', 'Desktop')
     FunctionsToExport    = @(
         'Get-EmtDate', 'ConvertTo-EmtStamp', 'ConvertFrom-EmtStamp', 'ConvertFrom-EmtTime',
-        'Format-EmtDuration', 'Get-EmtWeekYear', 'Add-EmtWeekYear', 'Set-EmtDate',
+        'Format-EmtDuration', 'ConvertFrom-EmtDuration', 'Get-EmtSpokenTime', 'Get-EmtWeekYear', 'Add-EmtWeekYear', 'Set-EmtDate',
         'Get-EmtPromptString', 'Enable-EmtPrompt', 'Disable-EmtPrompt',
         'ConvertTo-EmtTriggerTime', 'New-EmtScheduledTaskTrigger'
     )

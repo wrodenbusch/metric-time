@@ -99,6 +99,46 @@ def main():
         # a few of these are valid as something else (none are); all must be rejected
         expect((rc, out), (2, ""), f"time_bad {s!r}")
 
+    # draft-5 sections.  roundtrip: every 4th row; the rest are small and run whole.
+    def ns_of(stamp_like):  # through the binary, as (unix_day, ns_of_day) so that any range works
+        rc, out, _ = run("-d", stamp_like, "-f", "fields")
+        got = dict(line.split("=") for line in out.splitlines()) if rc == 0 else {}
+        return (int(got["mjd_day"]) - 40587) * NS_PER_DAY + int(got["ns_of_day"]) if got else None
+    for r in v["roundtrip"][::4]:
+        for p in (12, 14, 18):
+            want = int(r[f"parsed{p}"])
+            expect(ns_of(r[f"stamp{p}"]), want, f"roundtrip {r[f'stamp{p}']}")
+            expect(ns_of(r[f"mjd{p}"]), want, f"roundtrip {r[f'mjd{p}']}")
+            expect(run("-d", r[f"stamp{p}"], "-p", str(p))[1], r[f"stamp{p}"], "format(parse(s), p) == s")
+            expect(run("-d", r[f"mjd{p}"], "-f", "mjd", "-p", str(p))[1], r[f"mjd{p}"], "format(parse(mjd), p) == mjd")
+        rc, out, _ = run("-d", r["time18"], "-f", "fields")
+        got = dict(line.split("=") for line in out.splitlines())
+        expect(int(got.get("ns_of_day", -1)), int(r["unix_ns"]) % NS_PER_DAY, f"time18 {r['time18']}")
+        expect(run("-d", r["time18"], "-f", "time", "-p", "18")[1], r["time18"], "time18 formats back")
+    for r in v["duration_ok"]:
+        ns = int(r["ns"])
+        rc, out, _ = run("add", "-f", "unix-ns", "unix:0", "--", r["input"])
+        if -2**63 <= ns < 2**63:
+            expect((rc, out), (0, str(ns)), f"duration_ok {r['input']}")
+        else:
+            expect(rc, 1, f"duration_ok beyond int64 {r['input']}")
+    for s in v["duration_bad"]:
+        if s == "":
+            continue  # argv cannot distinguish it from a missing argument
+        rc, out, _ = run("add", "unix:0", "--", s)
+        expect((rc, out), (2, ""), f"duration_bad {s!r}")
+    for r in v["duration_roundtrip"][::4]:
+        for key in ("d18", "d14", "md15", "ud12", "d6"):
+            rc, out, _ = run("add", "-f", "unix-ns", "unix:0", "--", r[key])
+            expect((rc, out), (0, r[f"parsed_{key}"]), f"duration_roundtrip {r[key]}")
+        ns = int(r["ns"])  # and formatting, through diff
+        for key, unit, p in (("d18", "d", 18), ("md15", "md", 15), ("ud12", "ud", 12), ("d6", "d", 6)):
+            a = "unix:0" if ns >= 0 else f"unix:{-ns // 10**9}.{-ns % 10**9:09d}"
+            b = f"unix:{ns // 10**9}.{ns % 10**9:09d}" if ns >= 0 else "unix:0"
+            expect(run("diff", "-u", unit, "-p", str(p), a, b)[1], r[key], f"duration format {key} of {ns}")
+    for r in v["spoken"]:
+        expect(run("-d", f"{r['millidays']:03d}emt", "--say")[1], r["text"], f"spoken {r['millidays']}")
+
     print(f"vector_cli: {checks} checks, {fails} failures ({len(rows[::step])} instants sampled)")
     return 1 if fails else 0
 

@@ -90,6 +90,11 @@ $(B)/fuzz_parse: tests/fuzz_parse.c src/emt.c $(HDR) | $(B)
 # links the shared library the way a user would, through pkg-config-style flags
 $(B)/test_shared: tests/test_api.c $(B)/$(SHLIB) | $(B)
 	$(CC) $(STRICT) -O2 -Iinclude tests/test_api.c -L$(B) -lemt -o $@
+ifeq ($(UNAME_S),Darwin)
+	@# The dylib's install name is its final path, and macOS strips DYLD_LIBRARY_PATH from
+	@# anything started through /bin/sh, so point the test binary at the build directory.
+	install_name_tool -change $(LIBDIR)/$(SHLIB) @loader_path/$(SHLIB) $@
+endif
 
 test: $(B)/test_vectors $(B)/test_api $(B)/test_shared $(B)/vectors.txt
 	$(B)/test_vectors $(B)/vectors.txt

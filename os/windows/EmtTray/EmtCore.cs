@@ -1,5 +1,5 @@
 // Earth Metric Time core for the tray clock: a self-contained, single-file port of
-// reference/emt_ref.py (SPEC.md 1.0 draft). No dependencies beyond System.Numerics.
+// reference/emt_ref.py (SPEC.md 1.0 draft 5). No dependencies beyond System.Numerics.
 //
 // Rules enforced here: integers only (no double), FLOOR division, truncated fractions,
 // strict ASCII parsing, and the year number is always called WeekYear (it is the ISO
@@ -211,11 +211,20 @@ namespace EmtTray
 
         // ---------- parsing (strict) ----------
 
-        private static BigInteger FracToNs(string digits) =>
-            digits.Length == 0 ? BigInteger.Zero : Digits(digits) * NsPerDayBig / Pow10(digits.Length);
+        /// <summary>The earliest whole nanosecond inside [units/scale, (units+1)/scale) days; if that
+        /// interval is narrower than a nanosecond and contains none, the floor of its start
+        /// (reference: _earliest). Makes Format(Parse(s), p) == s, and Parse(Format(t, p)) == t once p >= 14.</summary>
+        private static BigInteger Earliest(BigInteger units, BigInteger scale)
+        {
+            BigInteger c = -FloorDiv(-units * NsPerDayBig, scale); // ceiling of the interval start
+            return c * scale < (units + 1) * NsPerDayBig ? c : FloorDiv(units * NsPerDayBig, scale);
+        }
 
-        /// <summary>Stamp, restricted form or MJD day count -> unix ns of the START of the named interval.
-        /// Throws FormatException on anything else.</summary>
+        private static BigInteger FracToNs(string digits) =>
+            digits.Length == 0 ? BigInteger.Zero : Earliest(Digits(digits), Pow10(digits.Length));
+
+        /// <summary>Stamp, restricted form or MJD day count -> unix ns: the earliest nanosecond inside
+        /// the named interval (its start, for up to 11 fraction digits). Throws FormatException on anything else.</summary>
         public static BigInteger Parse(string s)
         {
             if (s == null) throw new FormatException("not an Earth Metric Time string");
@@ -239,7 +248,7 @@ namespace EmtTray
                     if (units.IsZero) throw new FormatException("negative zero");
                     units = -units;
                 }
-                return FloorDiv(units * NsPerDayBig, Pow10(f.Length)) - MjdUnixEpoch * NsPerDayBig;
+                return Earliest(units, Pow10(f.Length)) - MjdUnixEpoch * NsPerDayBig;
             }
             throw new FormatException("not an Earth Metric Time string: '" + s + "'");
         }
@@ -261,6 +270,41 @@ namespace EmtTray
             if (!m.Success) throw new FormatException("not an Earth Metric Time time of day: '" + s + "'");
             return (long)FracToNs(m.Groups[1].Value + m.Groups[2].Value);
         }
+
+        // ---------- durations and speech ----------
+
+        private static readonly Regex DurationRx = new Regex(@"\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|\u00B5d)\z", RegexOptions.CultureInvariant);
+
+        /// <summary>"0.0625d", "62.5md", "10ud", "-1.5d" -> signed nanoseconds: the earliest rule applied
+        /// to the magnitude, then the sign. Strict; throws FormatException.</summary>
+        public static BigInteger ParseDuration(string s)
+        {
+            Match m = s == null ? Match.Empty : DurationRx.Match(s);
+            if (!m.Success) throw new FormatException("not an Earth Metric Time duration: '" + s + "'");
+            string n = m.Groups[2].Value, f = m.Groups[3].Value;
+            if (n.Length > 1 && n[0] == '0') throw new FormatException("non-canonical duration");
+            int mult = m.Groups[4].Value == "d" ? 1 : m.Groups[4].Value == "md" ? 1000 : 1_000_000;
+            BigInteger ns = Earliest(Digits(n + f), mult * Pow10(f.Length));
+            return m.Groups[1].Length > 0 ? -ns : ns;
+        }
+
+        private static readonly string[] Ones = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".Split(' ');
+        private static readonly string[] Tens = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".Split(' ');
+
+        /// <summary>English spoken form of a three-digit time: 534 -> "five thirty-four E M T".</summary>
+        public static string Spoken(int millidays)
+        {
+            if (millidays < 0 || millidays > 999) throw new ArgumentOutOfRangeException(nameof(millidays));
+            int h = millidays / 100, r = millidays % 100;
+            string tail = r == 0 ? "hundred"
+                : r < 10 ? "oh " + Ones[r]
+                : r < 20 ? Ones[r]
+                : Tens[r / 10] + (r % 10 != 0 ? "-" + Ones[r % 10] : "");
+            return Ones[h] + " " + tail + " E M T";
+        }
+
+        /// <summary>The spoken time of an instant (decimals of a milliday are not spoken).</summary>
+        public static string SpokenAt(BigInteger unixNs) => Spoken((int)(FloorMod(unixNs, NsPerDayBig) * 1000 / NsPerDayBig));
 
         // ---------- adapters: .NET instants count 100 ns ticks ----------
 

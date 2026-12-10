@@ -44,9 +44,11 @@ weekdays (0 = Monday) and quarters count from 0; quarter 4 means the leap week (
 |---|---|
 | `Get-EmtDate` | Now (or any instant) as an object: `WeekYear`, `Day`, `NsOfDay`, `Weekday`, `Week`, `Quarter`, `LeapWeek`, `LongYear`, `MjdDay`, `UnixNanoseconds`. With `-Format` and `-Precision`, a string. |
 | `ConvertTo-EmtStamp` | Instant to text. `-Form Stamp` (default), `Date`, `Time`, `Clock`, `Short`, `Mjd`, `Restricted`, `Url`; `-Precision 0..18`. Fractions are truncated, never rounded. |
-| `ConvertFrom-EmtStamp` | Strict parse of a stamp, restricted form or day count (`-Url` also takes `%40`). Returns the start of the named interval. |
+| `ConvertFrom-EmtStamp` | Strict parse of a stamp, restricted form or day count (`-Url` also takes `%40`). Returns the earliest instant inside the interval the text names: its start for up to 11 fraction digits, and with 14 or more digits a nanosecond instant comes back exactly. |
 | `ConvertFrom-EmtTime` | Strict parse of a time alone (`534emt`, `534 EMT`) to a `TimeSpan` since 00:00 UTC. |
-| `Format-EmtDuration` | `TimeSpan` or `-Nanoseconds` to `0.062d`, `62.5md`, `62500ud`. |
+| `Format-EmtDuration` | `TimeSpan` or `-Nanoseconds` to `0.062d`, `62.5md`, `62500ud` (never the micro sign). |
+| `ConvertFrom-EmtDuration` | Strict parse of `0.0625d`, `62.5md`, `10ud`, `-1.5d` to a `TimeSpan`, or exact nanoseconds with `-AsNanoseconds`. |
+| `Get-EmtSpokenTime` | The English spoken form: `534emt` is `five thirty-four E M T`. Takes an instant, a time alone, or `-Millidays`. |
 | `Get-EmtWeekYear` | Start day and length (364 or 371) of a week-year. |
 | `Add-EmtWeekYear` | "N years later": same day number; a leap-week day clamps to 363 in a short year, or throws with `-Strict`. |
 | `Set-EmtDate` | Sets the system clock from a stamp or a time alone. `-WhatIf`, `-Confirm`. |

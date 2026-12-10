@@ -83,11 +83,16 @@ Convert them to an instant with `mktime` first.
   `emt_format_restricted` `2026emt346.534`, `emt_format_url` `2026%40346.534`,
   `emt_format_template` (strftime-like, see `emt.h`), `emt_format_iso8601` for interchange.
 - Parse (strict): `emt_parse` (stamp, restricted, day count), `emt_parse_url`, `emt_parse_time`.
+  A written value names an interval; parsing returns the earliest nanosecond inside it, so
+  `format(parse(s), p) == s` always and **14 or more fraction digits carry a nanosecond exactly**.
+  A stamp with fewer digits is a reading, not a lossless encoding: store the `int64_t` (or 14+
+  digits) when nothing may be lost.
   The short stamp and the clock face are display-only and are never parsed.
 - Arithmetic: `emt_add_ns`, `emt_add_days`, `emt_add_weeks`, `emt_diff_ns` (checked),
   `emt_plus_years` / `emt_add_years` with `EMT_CLAMP` or `EMT_REJECT` for leap-week days.
-- Durations: `emt_format_duration` (`0.062d`, `62.5md`, `62500ud`); `emt_parse_duration` is an
-  extension that the reference does not have.
+- Durations: `emt_format_duration` (`0.062d`, `62.5md`, `62500ud`; always `ud`, never `µd`) and
+  `emt_parse_duration` (accepts `µd` too).
+- Spoken English: `emt_spoken(buf, size, 534)` gives `five thirty-four E M T`; `%v` in templates.
 - Every one of these has a `_wide` twin for the extended range.
 
 Stamps look like e-mail addresses and like `user@host`. Do not auto-link them, do not pass them to

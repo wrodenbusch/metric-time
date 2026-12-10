@@ -186,6 +186,8 @@ int cmd_explain(int argc, char **argv)
     emt_format_wide(b, sizeof b, EMT_FORM_TIME, w.t, precision > 3 ? precision : 3);
     emt_format_wide(b2, sizeof b2, EMT_FORM_CLOCK, w.t, 5);
     printf("  time       %s: %s of the day has passed since 00:00 UTC\n", b, b2);
+    emt_spoken(b, sizeof b, (int)(f.ns_of_day / EMT_NS_PER_MILLIDAY));
+    printf("             said \"%s\"\n", b);
 
     if (precision >= 0) {
         span = precision <= 13 ? (int64_t)((uint64_t)EMT_NS_PER_DAY / P10[precision]) : 0;
@@ -194,7 +196,8 @@ int cmd_explain(int argc, char **argv)
             emt_format_wide(b2, sizeof b2, EMT_FORM_STAMP, end, precision);
             emt_format_duration(iso, sizeof iso, span, span >= EMT_NS_PER_DAY ? EMT_UNIT_DAY : span >= EMT_NS_PER_MILLIDAY ? EMT_UNIT_MILLIDAY : EMT_UNIT_MICRODAY,
                                 span >= EMT_NS_PER_MICRODAY ? 0 : 6);
-            printf("  interval   it names the whole of %s up to, not including, %s\n", b, b2);
+            printf("  interval   it names the whole of %s up to, not including, %s;\n"
+                   "             read back, it gives the earliest nanosecond of that\n", b, b2);
             printf("             (%s = %s)\n", iso, fmt_seconds(iso2, sizeof iso2, span) + 1);
         }
     }

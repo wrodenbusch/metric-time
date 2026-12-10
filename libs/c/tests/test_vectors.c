@@ -113,7 +113,8 @@ static int split_tabs(char *line, char **f, int max)
 }
 
 static long n_instants, n_i64, n_skipped_i64, n_parse_ok, n_parse_bad, n_url, n_time_ok, n_time_bad,
-    n_years, n_plus, n_dur, n_fuzz, n_fuzz_ok, n_fuzz_range;
+    n_years, n_plus, n_dur, n_fuzz, n_fuzz_ok, n_fuzz_range, n_round, n_round_i64, n_dur_ok, n_dur_ok_range,
+    n_dur_bad, n_dur_round, n_spoken;
 
 static const struct {
     emt_form form;
@@ -230,12 +231,25 @@ static void test_instant(char **f)
         emt_format_template(buf, sizeof buf, "%3S", ns);
         check_str(buf, f[12], "template %3S", ctx);
 
-        /* Even at 18 digits the text is a truncation (1 ns is not a finite decimal of a day),
-         * and parsing floors to the nanosecond, so the round trip may land 1 ns early. */
-        emt_format_stamp(buf, sizeof buf, ns, 18);
-        CHECK(emt_parse(buf, &back) == EMT_OK && back <= ns && ns - back <= 1, "parse(format(t, 18)) within 1 ns", ctx);
-        emt_format_mjd(buf, sizeof buf, ns, 18);
-        CHECK(emt_parse(buf, &back) == EMT_OK && back <= ns && ns - back <= 1, "parse(format_mjd(t, 18)) within 1 ns", ctx);
+        /* 14 or more digits carry a nanosecond instant exactly (the earliest-instant rule) */
+        {
+            int p;
+            for (p = 14; p <= 18; p += 2) {
+                emt_format_stamp(buf, sizeof buf, ns, p);
+                CHECK(emt_parse(buf, &back) == EMT_OK && back == ns, "parse(format(t, p >= 14)) == t", ctx);
+                emt_format_mjd(buf, sizeof buf, ns, p);
+                CHECK(emt_parse(buf, &back) == EMT_OK && back == ns, "parse(format_mjd(t, p >= 14)) == t", ctx);
+            }
+            /* and at any precision: parse(format(t, p)) <= t, format(parse(s), p) == s */
+            for (p = 0; p <= 13; p++) {
+                char again[EMT_BUFSIZE];
+                emt_format_stamp(buf, sizeof buf, ns, p);
+                if (emt_parse(buf, &back) == EMT_ERANGE)
+                    continue; /* the interval starts before INT64_MIN */
+                emt_format_stamp(again, sizeof again, back, p);
+                CHECK(back <= ns && strcmp(buf, again) == 0, "format(parse(format(t, p)), p) == format(t, p)", ctx);
+            }
+        }
 
         /* adapters, against the C library's own UTC conversion */
         CHECK(emt_to_timespec(ns, &ts) == EMT_OK && emt_from_timespec(&ts, &r) == EMT_OK && r == ns,
@@ -356,11 +370,105 @@ int main(int argc, char **argv)
             n_dur++;
             break;
         }
+        case 'R': { /* roundtrip: stamp/mjd at 12, 14, 18 digits -> parsed12/14/18; time18 */
+            static const int P[3] = {12, 14, 18};
+            emt_wide_t t;
+            int k, tfits;
+            if (nf != 12) {
+                fail("roundtrip row has wrong column count", line);
+                break;
+            }
+            tfits = split_decimal(f[1], &t, &i64);
+            for (k = 0; k < 3; k++) {
+                char again[EMT_BUFSIZE];
+                int64_t wi;
+                int wfits = split_decimal(f[4 + 3 * k], &want, &wi);
+                rc = emt_parse_wide(f[2 + 3 * k], &w);
+                CHECK(rc == EMT_OK && emt_wide_cmp(w, want) == 0, "roundtrip stamp -> parsed", f[2 + 3 * k]);
+                rc = emt_parse_wide(f[3 + 3 * k], &w);
+                CHECK(rc == EMT_OK && emt_wide_cmp(w, want) == 0, "roundtrip mjd -> parsed", f[3 + 3 * k]);
+                /* format(parse(s), p) == s, for both forms; and the vector's own strings come from unix_ns */
+                emt_format_wide(again, sizeof again, EMT_FORM_STAMP, want, P[k]);
+                check_str(again, f[2 + 3 * k], "format(parse(stamp), p) == stamp", f[1]);
+                emt_format_wide(again, sizeof again, EMT_FORM_MJD, want, P[k]);
+                check_str(again, f[3 + 3 * k], "format(parse(mjd), p) == mjd", f[1]);
+                emt_format_wide(again, sizeof again, EMT_FORM_STAMP, t, P[k]);
+                check_str(again, f[2 + 3 * k], "format(unix_ns, p) == stamp", f[1]);
+                emt_format_wide(again, sizeof again, EMT_FORM_MJD, t, P[k]);
+                check_str(again, f[3 + 3 * k], "format_mjd(unix_ns, p) == mjd", f[1]);
+                if (wfits) {
+                    CHECK(emt_parse(f[2 + 3 * k], &v) == EMT_OK && v == wi, "roundtrip stamp (int64)", f[2 + 3 * k]);
+                    CHECK(emt_parse(f[3 + 3 * k], &v) == EMT_OK && v == wi, "roundtrip mjd (int64)", f[3 + 3 * k]);
+                } else {
+                    CHECK(emt_parse(f[2 + 3 * k], &v) == EMT_ERANGE, "roundtrip beyond int64 must be ERANGE", f[2 + 3 * k]);
+                }
+            }
+            rc = emt_parse_time(f[11], &v);
+            CHECK(rc == EMT_OK && v == t.ns_of_day, "time18 -> ns of day", f[11]);
+            emt_format_time_of_day(s, sizeof s, t.ns_of_day, 18);
+            check_str(s, f[11], "format_time(…, 18) == time18", f[1]);
+            n_round++;
+            n_round_i64 += tfits;
+            break;
+        }
+        case 'G': { /* duration_ok */
+            char *end;
+            long long wantns;
+            sl = unhex(f[1], s, sizeof s);
+            errno = 0;
+            wantns = strtoll(f[2], &end, 10);
+            rc = emt_parse_duration_n(s, sl, &v);
+            if (errno == ERANGE) {
+                CHECK(rc == EMT_ERANGE, "duration beyond int64 ns must be ERANGE", s);
+                n_dur_ok_range++;
+            } else {
+                CHECK(rc == EMT_OK && v == (int64_t)wantns, "duration_ok", s);
+            }
+            n_dur_ok++;
+            break;
+        }
+        case 'H':
+            sl = unhex(f[1], s, sizeof s);
+            CHECK(emt_parse_duration_n(s, sl, &v) == EMT_ESYNTAX, "duration_bad must be rejected", s);
+            n_dur_bad++;
+            break;
+        case 'Q': { /* duration_roundtrip: d18, d14, md15, ud12, d6 and what each parses to */
+            static const struct {
+                emt_unit u;
+                int p;
+            } C[5] = {{EMT_UNIT_DAY, 18}, {EMT_UNIT_DAY, 14}, {EMT_UNIT_MILLIDAY, 15}, {EMT_UNIT_MICRODAY, 12}, {EMT_UNIT_DAY, 6}};
+            int k;
+            int64_t ns = atoll(f[1]);
+            for (k = 0; k < 5; k++) {
+                emt_format_duration(s, sizeof s, ns, C[k].u, C[k].p);
+                check_str(s, f[2 + 2 * k], "duration format", f[1]);
+                rc = emt_parse_duration(f[2 + 2 * k], &v);
+                CHECK(rc == EMT_OK && v == atoll(f[3 + 2 * k]), "duration parse", f[2 + 2 * k]);
+                if (k < 4)
+                    CHECK(v == ns, "duration round trip is exact", f[2 + 2 * k]);
+                /* format(parse(s)) == s */
+                if (rc == EMT_OK) {
+                    char again[EMT_BUFSIZE];
+                    emt_format_duration(again, sizeof again, v, C[k].u, C[k].p);
+                    check_str(again, f[2 + 2 * k], "format(parse(duration)) == duration", f[1]);
+                }
+            }
+            n_dur_round++;
+            break;
+        }
+        case 'S':
+            rc = emt_spoken(s, sizeof s, atoi(f[1]));
+            CHECK(rc == (int)strlen(f[2]), "spoken length", f[1]);
+            check_str(s, f[2], "spoken", f[1]);
+            n_spoken++;
+            break;
         case 'F': { /* differential fuzz against the reference implementation */
-            int is_time = f[2][0] == 't';
+            int is_time = f[2][0] == 't' || f[2][0] == 'd';
             sl = unhex(f[1], s, sizeof s);
             w.unix_day = 0;
-            if (is_time)
+            if (f[2][0] == 'd')
+                rc = emt_parse_duration_n(s, sl, &w.ns_of_day);
+            else if (is_time)
                 rc = emt_parse_time_n(s, sl, &w.ns_of_day);
             else if (f[2][0] == 'u')
                 rc = emt_parse_url_wide_n(s, sl, &w);
@@ -391,11 +499,15 @@ int main(int argc, char **argv)
     printf("parse_ok %ld  parse_bad %ld  parse_url_ok %ld  time_ok %ld  time_bad %ld\n", n_parse_ok, n_parse_bad,
            n_url, n_time_ok, n_time_bad);
     printf("years %ld  plus_years %ld  durations %ld\n", n_years, n_plus, n_dur);
+    printf("roundtrip %ld rows (%ld inside int64 ns)  duration_ok %ld (%ld beyond int64 ns: ERANGE asserted)\n", n_round,
+           n_round_i64, n_dur_ok, n_dur_ok_range);
+    printf("duration_bad %ld  duration_roundtrip %ld  spoken %ld\n", n_dur_bad, n_dur_round, n_spoken);
     if (n_fuzz)
         printf("differential fuzz vs reference: %ld cases (%ld accepted, %ld beyond C range, %ld rejected)\n", n_fuzz,
                n_fuzz_ok, n_fuzz_range, n_fuzz - n_fuzz_ok - n_fuzz_range);
     printf("%ld checks, %ld failures\n", checks, failures);
-    if (n_instants == 0 || n_parse_ok == 0 || n_years == 0) {
+    if (n_instants == 0 || n_parse_ok == 0 || n_years == 0 || n_round == 0 || n_dur_ok == 0 || n_dur_bad == 0 ||
+        n_dur_round == 0 || n_spoken == 0) {
         fprintf(stderr, "vector file looks empty\n");
         return 1;
     }

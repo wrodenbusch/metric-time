@@ -175,6 +175,77 @@ namespace EmtTray
             }
             counts.Add($"durations {n}");
 
+            n = 0;
+            foreach (JsonElement c in v.GetProperty("roundtrip").EnumerateArray())
+            {
+                n++;
+                string S(string k) => c.GetProperty(k).GetString()!;
+                BigInteger ns = Big(c.GetProperty("unix_ns"));
+                foreach (int prec in new[] { 12, 14, 18 })
+                {
+                    BigInteger want = Big(c.GetProperty("parsed" + prec));
+                    Check(EmtCore.Parse(S("stamp" + prec)) == want, $"roundtrip {ns} stamp{prec}");
+                    Check(EmtCore.Parse(S("mjd" + prec)) == want, $"roundtrip {ns} mjd{prec}");
+                    Eq(EmtCore.FormatStamp(ns, prec), S("stamp" + prec), $"roundtrip {ns} format stamp{prec}");
+                    Eq(EmtCore.FormatMjd(ns, prec), S("mjd" + prec), $"roundtrip {ns} format mjd{prec}");
+                    // format(parse(s), prec) == s
+                    Eq(EmtCore.FormatStamp(want, prec), S("stamp" + prec), $"roundtrip {ns} format(parse(stamp{prec}))");
+                    Eq(EmtCore.FormatMjd(want, prec), S("mjd" + prec), $"roundtrip {ns} format(parse(mjd{prec}))");
+                    Check(want <= ns, $"roundtrip {ns} parsed{prec} <= t");
+                }
+                Check(Big(c.GetProperty("parsed14")) == ns && Big(c.GetProperty("parsed18")) == ns, $"roundtrip {ns}: 14+ digits are exact");
+                BigInteger nsOfDay = ((ns % EmtCore.NsPerDay) + EmtCore.NsPerDay) % EmtCore.NsPerDay;
+                Check(EmtCore.ParseTime(S("time18")) == (long)nsOfDay, $"roundtrip {ns} time18");
+                Eq(EmtCore.FormatTime(ns, 18), S("time18"), $"roundtrip {ns} format time18");
+            }
+            counts.Add($"roundtrip {n}");
+
+            n = 0;
+            foreach (JsonElement c in v.GetProperty("duration_ok").EnumerateArray())
+            {
+                n++;
+                string s = c.GetProperty("input").GetString()!;
+                Check(EmtCore.ParseDuration(s) == Big(c.GetProperty("ns")), "duration_ok " + s);
+            }
+            counts.Add($"duration_ok {n}");
+
+            n = 0;
+            foreach (JsonElement c in v.GetProperty("duration_bad").EnumerateArray())
+            {
+                n++;
+                string s = c.GetString()!;
+                Check(Throws<FormatException>(() => EmtCore.ParseDuration(s)), "duration_bad accepted: '" + s + "'");
+            }
+            counts.Add($"duration_bad {n}");
+
+            n = 0;
+            foreach (JsonElement c in v.GetProperty("duration_roundtrip").EnumerateArray())
+            {
+                n++;
+                string S(string k) => c.GetProperty(k).GetString()!;
+                BigInteger ns = Big(c.GetProperty("ns"));
+                foreach (var (key, unit, prec) in new[] { ("d18", "d", 18), ("d14", "d", 14), ("md15", "md", 15), ("ud12", "ud", 12), ("d6", "d", 6) })
+                {
+                    BigInteger want = Big(c.GetProperty("parsed_" + key));
+                    Eq(EmtCore.FormatDuration(ns, unit, prec), S(key), $"duration_roundtrip {ns} format {key}");
+                    Check(EmtCore.ParseDuration(S(key)) == want, $"duration_roundtrip {ns} parse {key}");
+                    Eq(EmtCore.FormatDuration(want, unit, prec), S(key), $"duration_roundtrip {ns} format(parse({key}))");
+                    if (key != "d6") Check(want == ns, $"duration_roundtrip {ns} {key} is exact");
+                }
+            }
+            counts.Add($"duration_roundtrip {n}");
+
+            n = 0;
+            foreach (JsonElement c in v.GetProperty("spoken").EnumerateArray())
+            {
+                n++;
+                int md = c.GetProperty("millidays").GetInt32();
+                Eq(EmtCore.Spoken(md), c.GetProperty("text").GetString(), $"spoken {md}");
+            }
+            Check(Throws<ArgumentOutOfRangeException>(() => EmtCore.Spoken(1000)) && Throws<ArgumentOutOfRangeException>(() => EmtCore.Spoken(-1)), "spoken range");
+            Eq(EmtCore.SpokenAt(BigInteger.Parse("1796906937600000000")), "five thirty-four E M T", "spoken at an instant");
+            counts.Add($"spoken {n}");
+
             // ---- the clock-setting plan (the dry-run text), pure logic only ----
             int before = checks;
             var now = new DateTimeOffset(2026, 12, 10, 23, 59, 0, TimeSpan.Zero);

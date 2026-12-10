@@ -61,6 +61,22 @@ now=$($EMT -f date); today=$($EMT -d 500emt -f date)
 eq "$today" "$now" "a time alone means today"
 has "$($EMT)" "@" "prints now"
 
+eq "$($EMT -d 534emt --say)" "five thirty-four E M T" "--say"
+eq "$($EMT -d 2026@346.505 -f spoken)" "five oh five E M T" "--form spoken"
+eq "$($EMT -d 041emt +'%T: %v')" "041emt: zero forty-one E M T" "template %v"
+eq "$($EMT add 2026@346.534 62.5md)" "2026@346.596" "add"
+eq "$($EMT add -p 5 2026@346.534 7d -- -500md 10ud)" "2026@353.03401" "add several, with a negative one"
+eq "$($EMT add -f date -- -0044@100 1d)" "-0044@101" "add to a negative week-year"
+rc 2 "add rejects a non-duration" $EMT add 2026@346 5
+rc 2 "add rejects a leading zero" $EMT add 2026@346 05md
+rc 2 "add needs a duration" $EMT add 2026@346
+rc 1 "add reports a duration beyond 64-bit nanoseconds" $EMT add 2026@346 9999999d
+# the earliest-instant rule: 14 digits carry a nanosecond exactly, both ways
+eq "$($EMT -d unix:1796947199.999999999 -p 14)" "2026@346.99999999999998" "nanosecond -> 14 digits"
+eq "$($EMT -d 2026@346.99999999999998 -f unix-ns)" "1796947199999999999" "14 digits -> the same nanosecond"
+eq "$($EMT -d 2026@346.999999999999 -f unix-ns)" "1796947199999999914" "12 digits -> earliest nanosecond of the interval"
+eq "$($EMT -d mjd-1.000000000001 -f unix-ns)" "-3506803200000000086" "the same for a negative day count"
+
 echo "== rejects"
 for bad_in in '@346.534' '2025@364' '2026@371' '2026@346.' '02026@346' '-0000@000' 'mjd-0' '534' '2026-13-01' \
               '2026-02-30' '2026-12-10T24:00:00Z' '2026-12-10T12:00:60Z' '2026-12-10T12:00:00+25:00' 'yesterday' \
@@ -99,7 +115,8 @@ rc 1 "refuses to set before 1970" $EMT -s 1969@100 -n
 rc 2 "set rejects garbage" $EMT -s garbage -n
 
 echo "== set (real path must fail cleanly without privilege)"
-capeff=$(awk '/^CapEff:/ {print $2}' /proc/self/status 2>/dev/null || echo unknown)
+# Linux: no capability at all.  Elsewhere (macOS, BSD) there are no capabilities: not being root is the test.
+if [ -r /proc/self/status ]; then capeff=$(awk '/^CapEff:/ {print $2}' /proc/self/status); else capeff=0000000000000000; fi
 if [ "$(id -u)" != 0 ] && [ "$capeff" = 0000000000000000 ]; then
     # Target is "now": even if every safeguard above were wrong, the step would be ~0.
     before=$(date +%s)
@@ -117,11 +134,11 @@ echo "== cal"
 cal=$($EMT cal --color=never 2026)
 eq "$(printf '%s\n' "$cal" | grep -c '^Quarter')" 2 "two rows of quarters"
 has "$cal" "Leap week" "long year shows the leap week"
-days=$(printf '%s\n' "$cal" | grep -E '^ ?[0-9]+ ' | sed 's/\[/ /g; s/\]/ /g' | tr -s ' ' '\n' | grep -E '^[0-9]{3}$' | sort -u | wc -l)
+days=$(printf '%s\n' "$cal" | grep -E '^ ?[0-9]+ ' | sed 's/\[/ /g; s/\]/ /g' | tr -s ' ' '\n' | grep -E '^[0-9]{3}$' | sort -u | wc -l | tr -d ' ')
 eq "$days" 371 "2026 shows days 000-370 exactly once each"
 cal=$($EMT cal -1 --color=never 2027)
 case $cal in *"Leap week"*) bad "short year must not show a leap week" ;; *) ok ;; esac
-days=$(printf '%s\n' "$cal" | grep -E '^ ?[0-9]+ ' | tr -s ' ' '\n' | grep -E '^[0-9]{3}$' | sort -u | wc -l)
+days=$(printf '%s\n' "$cal" | grep -E '^ ?[0-9]+ ' | tr -s ' ' '\n' | grep -E '^[0-9]{3}$' | sort -u | wc -l | tr -d ' ')
 eq "$days" 364 "2027 shows days 000-363"
 has "$($EMT cal -g 2027)" "2027-01-04   0 000" "week 0 of 2027 starts on Monday 2027-01-04"
 has "$($EMT cal -g 2026)" "2026-12-28  52 364" "leap week of 2026 starts 2026-12-28"
@@ -155,8 +172,12 @@ eq "$(printf 'x 2026-12-10 12:48:57 y\n' | $EMT filter --assume-utc -p 3)" "x 20
 eq "$(printf 'id 12026-12-10T12:48:57Z, v2026-12-10T12:48:57Zx, 2026-13-40T12:48:57Z\n' | $EMT filter)" \
    "id 12026-12-10T12:48:57Z, v2026-12-10T12:48:57Zx, 2026-13-40T12:48:57Z" "filter leaves look-alikes alone"
 eq "$(printf 'no newline 2026-12-10T12:00:00Z' | $EMT filter -p 1)" "no newline 2026@346.5" "filter without trailing newline"
-touch -d '2026-12-10T12:48:57.6Z' "$tmp/f"
-has "$(ls -l --time-style=+%FT%T%z "$tmp/f" | $EMT filter -p 3)" "2026@346.533 " "ls -l through the filter"
+if ls --time-style=+%s / >/dev/null 2>&1; then
+    touch -d '2026-12-10T12:48:57.6Z' "$tmp/f"
+    has "$(ls -l --time-style=+%FT%T%z "$tmp/f" | $EMT filter -p 3)" "2026@346.533 " "ls -l through the filter"
+else
+    skipped "this ls has no --time-style (BSD ls): 'ls -l | emt filter' not run"
+fi
 
 echo "== timer (verified with systemd-analyze calendar)"
 if command -v systemd-analyze >/dev/null 2>&1; then
@@ -192,7 +213,7 @@ if command -v systemd-analyze >/dev/null 2>&1; then
     check_schedule "leap-week day" "day=364" "%D %T" "364 000emt" day 364 of every week-year
     check_schedule "day 0 of every quarter" "day=0,91,182,273" "%T" "750emt" day 0 of every quarter at 750emt
     check_schedule "every 125md" "" "%2F" "$($EMT -d 000emt +%2F)" every 1000md
-    n=$($EMT timer --oncalendar every 125md | wc -l); eq "$n" 8 "every 125md is 8 firings a day"
+    n=$($EMT timer --oncalendar every 125md | wc -l | tr -d ' '); eq "$n" 8 "every 125md is 8 firings a day"
     eq "$($EMT timer --oncalendar every 125md | sed -n 2p)" "*-*-* 03:00:00 UTC" "125emt is 03:00 UTC"
     # a time between microseconds fires at the next microsecond, never early
     eq "$($EMT timer --oncalendar every day at 333.3333333emt)" "*-*-* 07:59:59.999998 UTC" "sub-microsecond time is moved up"
@@ -239,7 +260,7 @@ if [ -z "${EMT_SKIP_SLOW:-}" ]; then
     has "$($EMT at --print "$just" -- true)" "to run at $($EMT -d +1d -f date)" "a time alone that has passed means tomorrow"
     # watch ticks on the grid: 3 readings at precision 5 are 2 ticks of 0.864 s
     t0=$($EMT -f unix-ns); out=$($EMT watch -p 5 -c 3); t1=$($EMT -f unix-ns)
-    eq "$(printf '%s\n' "$out" | sort -u | wc -l)" 3 "watch prints 3 distinct readings"
+    eq "$(printf '%s\n' "$out" | sort -u | wc -l | tr -d ' ')" 3 "watch prints 3 distinct readings"
     w=$(( (t1 - t0) / 1000000 ))
     if [ "$w" -ge 864 ] && [ "$w" -lt 2200 ]; then ok; else bad "watch took $w ms for 3 readings"; fi
     if systemctl --user show-environment >/dev/null 2>&1; then

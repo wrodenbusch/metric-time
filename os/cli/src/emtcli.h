@@ -76,5 +76,6 @@ int cmd_cron(int argc, char **argv);
 int cmd_filter(int argc, char **argv);
 int cmd_is(int argc, char **argv);
 int cmd_diff(int argc, char **argv);
+int cmd_add(int argc, char **argv);
 
 #endif
