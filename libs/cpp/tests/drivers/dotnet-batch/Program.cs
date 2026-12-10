@@ -55,6 +55,8 @@ static string Answer(string[] f)
                 _ => throw new FormatException(),
             };
         }
+        case "native": // EMT -> DateTimeOffset -> EMT, through the public adapter
+            return EmtInstant.FromDateTimeOffset(EmtInstant.FromUnixNanoseconds(Big(f[1])).ToDateTimeOffset()).ToStamp(18);
         case "parse": return EmtInstant.Parse(f[1]).UnixNanoseconds.ToString(CultureInfo.InvariantCulture);
         case "parseurl": return EmtInstant.ParseUrl(f[1]).UnixNanoseconds.ToString(CultureInfo.InvariantCulture);
         case "time": return EmtInstant.ParseTimeOfDay(f[1]).ToString(CultureInfo.InvariantCulture);

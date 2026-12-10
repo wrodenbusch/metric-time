@@ -42,6 +42,9 @@ def answer(f):
         return f"{emt.year_start(y)} {emt.year_length(y)}"
     if op == "fromfields":
         return emt.to_unix_ns(int(f[1]), int(f[2]), int(f[3]))
+    if op == "native":  # EMT -> aware UTC datetime -> EMT, through the datetime adapter
+        dt = emt.EMT.from_unix_ns(int(f[1])).to_datetime()
+        return emt.EMT.from_datetime(dt).stamp(18)
     raise KeyError(op)
 
 

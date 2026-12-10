@@ -43,6 +43,7 @@ def answer(f)
   when "yearinfo"
     y = int(f[1]); "#{E.year_start(y)} #{E.year_length(y)}"
   when "fromfields" then I.from_fields(int(f[1]), int(f[2]), int(f[3])).unix_ns.to_s
+  when "native" then E.at(I.from_unix_ns(int(f[1])).to_time).stamp(18)  # through Ruby's Time
   else "ERR"
   end
 end

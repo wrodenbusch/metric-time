@@ -89,6 +89,8 @@ public final class JavaBatch {
                 long y = Long.parseLong(f[1]);
                 return EmtCalendar.yearStart(y) + " " + EmtCalendar.yearLength(y);
             }
+            case "native": // EMT -> java.time.Instant -> EMT, through the public adapter
+                return EmtInstant.of(EmtInstant.ofUnixNanos(new BigInteger(f[1])).toInstant()).formatStamp(18);
             case "fromfields": {
                 int y;
                 try {

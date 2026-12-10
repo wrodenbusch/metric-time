@@ -6,6 +6,7 @@ use FindBin;
 use lib "$FindBin::Bin/../../../perl/lib";
 use Time::EarthMetric qw(parse_time format_duration parse_duration spoken year_start year_length);
 use Math::BigInt;
+use Time::EarthMetric::TimePiece qw(emt_from_time_piece emt_to_time_piece);
 
 my $T = 'Time::EarthMetric';
 my $MIN64 = Math::BigInt->new('-9223372036854775808');
@@ -47,6 +48,10 @@ sub answer {
     }
     return year_start($f[1]) . ' ' . year_length($f[1]) if $op eq 'yearinfo';
     return $T->from_fields($f[1], $f[2], $f[3])->unix_ns if $op eq 'fromfields';
+    if ($op eq 'native') {  # through Time::Piece (scalar context: in list context emt_to_time_piece returns a 9-element list)
+        my $tp = emt_to_time_piece($T->from_unix_ns($f[1]));
+        return emt_from_time_piece($tp)->stamp(18);
+    }
     return 'ERR';
 }
 

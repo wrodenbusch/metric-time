@@ -6,8 +6,14 @@
 // 0...15 / 0...12 for durations in d / md / ud. A request outside 0...18 is answered ERR (the
 // library rejects it); md precision 16-18 and ud precision 13-18 are answered UNSUPPORTED (the
 // library cannot write those forms at all).
+//
+// native: EMTInstant -> Foundation Date via date() (documented: rounds to the NEAREST Date, which
+// is a binary double) -> EMTInstant(exactly:) (documented: floors the double exactly to the
+// nanosecond) -> stamp(precision: 18). A Date has no fixed resolution, so the harness's
+// --native RES:MIN:MAX model does not apply; check_swift_native.py models the double exactly.
 import EarthMetricTime
 import EMTKit
+import Foundation
 #if canImport(Glibc)
 import Glibc
 #endif
@@ -82,6 +88,10 @@ func answer(_ a: [String]) -> String {
     case ("fromfields", 4):
         guard let y = Int(a[1]), let d = Int(a[2]), let ns = Int64(a[3]) else { return "UNSUPPORTED" }
         return (try? EMTInstant(weekYear: y, day: d, nanosecondOfDay: ns))?.unixNanosecondsString ?? "ERR"
+    case ("native", 2):
+        guard let t = instant(a[1]) else { return "ERR" }
+        guard let back = EMTInstant(exactly: t.date()) else { return "ERR" }
+        return back.stamp(precision: 18)
     default:
         return "ERR"
     }

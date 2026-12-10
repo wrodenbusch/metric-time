@@ -33,6 +33,8 @@ function answer(f) {
     }
     case "yearinfo": return `${E.yearStart(Number(f[1]))} ${E.yearLength(Number(f[1]))}`;
     case "fromfields": return E.toUnixNs(Number(f[1]), Number(f[2]), BigInt(f[3]));
+    case "native": // EMT -> Date -> EMT, through the EMT class's Date adapter
+      return E.EMT.fromDate(E.EMT.fromUnixNs(BigInt(f[1])).toDate()).stamp(18);
   }
   throw new Error("op");
 }
