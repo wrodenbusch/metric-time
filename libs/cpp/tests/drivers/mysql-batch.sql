@@ -44,16 +44,18 @@ BEGIN
         DECLARE EXIT HANDLER FOR SQLEXCEPTION RETURN 'ERR';
         CASE op
         WHEN 'format' THEN
-            SET r = CASE a2
-                WHEN 'stamp' THEN emt_stamp(ns, p)
-                WHEN 'date' THEN emt_date(ns)
-                WHEN 'restricted' THEN emt_restricted(ns, p)
-                WHEN 'url' THEN emt_url(ns, p)
-                WHEN 'short' THEN emt_short(ns, p)
-                WHEN 'time' THEN emt_time(ns, p)
-                WHEN 'clock' THEN emt_clock(ns, p)
-                WHEN 'mjd' THEN emt_mjd(ns, p)
-                ELSE 'ERR' END;
+            -- IF statements, not a CASE expression: MariaDB 11.4 evaluated the other branches of a CASE
+            -- expression too (emt_time with precision 2 raised inside a 'stamp' request).
+            IF a2 = 'stamp' THEN SET r = emt_stamp(ns, p);
+            ELSEIF a2 = 'date' THEN SET r = emt_date(ns);
+            ELSEIF a2 = 'restricted' THEN SET r = emt_restricted(ns, p);
+            ELSEIF a2 = 'url' THEN SET r = emt_url(ns, p);
+            ELSEIF a2 = 'short' THEN SET r = emt_short(ns, p);
+            ELSEIF a2 = 'time' THEN SET r = emt_time(ns, p);
+            ELSEIF a2 = 'clock' THEN SET r = emt_clock(ns, p);
+            ELSEIF a2 = 'mjd' THEN SET r = emt_mjd(ns, p);
+            ELSE SET r = 'ERR';
+            END IF;
         WHEN 'parse' THEN SET r = CAST(emt_parse(a2) AS CHAR);
         WHEN 'parseurl' THEN SET r = CAST(emt_parse_url(a2) AS CHAR);
         WHEN 'time' THEN SET r = CAST(emt_parse_time(a2) AS CHAR);
