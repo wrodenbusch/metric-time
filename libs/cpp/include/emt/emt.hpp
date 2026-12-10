@@ -655,10 +655,9 @@ public:
         std::chrono::time_point<std::chrono::system_clock, Duration> tp) {
         static_assert(!std::chrono::treat_as_floating_point_v<typename Duration::rep>,
                       "EMT instants are never built from floating-point time (SPEC section 4.5)");
-        const auto since = tp.time_since_epoch();
-        const auto whole = std::chrono::floor<days>(since);
-        const auto rest = std::chrono::floor<std::chrono::nanoseconds>(since - whole);
-        return from_unix_day(whole.count(), rest.count());
+        // The same exact split as instant + duration: whole days first, so nothing overflows
+        // (since - floor<days>(since) used to, for the earliest int64-nanosecond instant).
+        return instant() + tp.time_since_epoch();
     }
 
     /// From a time_t holding POSIX seconds.
@@ -731,12 +730,23 @@ public:
         const std::int64_t sec = day_ * 86'400 + ns_ / 1'000'000'000;  // always fits
         if constexpr (std::ratio_less<typename Duration::period, std::ratio<1>>::value) {
             // Finer than seconds: converting the limits to seconds divides, so it is safe.
-            // Leave a second's margin at each end so that adding the sub-second part is too.
-            const auto hi = duration_cast<seconds>(Duration::max()).count();
-            const auto lo = duration_cast<seconds>(Duration::min()).count();
-            if (sec >= hi - 1 || sec <= lo + 1) throw error(errc::range);
-            const auto sub = std::chrono::nanoseconds(ns_ % 1'000'000'000);
-            return time_point(duration_cast<Duration>(seconds(sec)) + std::chrono::floor<Duration>(sub));
+            // duration_cast truncates toward zero, so hi and lo are the whole seconds that
+            // lie inside the type's range, and sec * ticks-per-second cannot overflow there.
+            const auto hi = static_cast<std::int64_t>(duration_cast<seconds>(Duration::max()).count());
+            const auto lo = static_cast<std::int64_t>(duration_cast<seconds>(Duration::min()).count());
+            const std::int64_t sub_ns = ns_ % 1'000'000'000;
+            if (sec > hi || sec < lo - (std::is_signed_v<rep> ? 1 : 0)) throw error(errc::range);
+            if (sec < lo) {
+                // One second below the lowest whole second the type holds: count back from lo.
+                const Duration whole = duration_cast<Duration>(seconds(lo));
+                const Duration back = std::chrono::floor<Duration>(std::chrono::nanoseconds(sub_ns - 1'000'000'000));
+                if (whole < Duration::min() - back) throw error(errc::range);  // back <= 0
+                return time_point(whole + back);
+            }
+            const Duration whole = duration_cast<Duration>(seconds(sec));
+            const Duration sub = std::chrono::floor<Duration>(std::chrono::nanoseconds(sub_ns));
+            if (whole > Duration::max() - sub) throw error(errc::range);  // sub >= 0
+            return time_point(whole + sub);
         } else {
             // Seconds or coarser: flooring the whole seconds divides, so it is safe; the
             // sub-second part cannot change the floor.

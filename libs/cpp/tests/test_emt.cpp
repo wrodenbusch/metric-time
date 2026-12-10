@@ -870,6 +870,22 @@ void test_adapters() {
     CHECK(t.to_time_point<std::chrono::milliseconds>().time_since_epoch().count() == 1'796'906'937'600);
     CHECK(instant::from_unix_ns(-1).to_time_point<std::chrono::seconds>().time_since_epoch().count() == -1);
     CHECK(throws(emt::errc::range, [] { (void)emt::parse("2300@000").to_time_point<ns>(); }));
+    // Review nit, confirmed by the cross-check: every instant that int64 nanoseconds can hold
+    // converts, up to the last nanosecond at each end (a second's margin used to be refused).
+    for (std::int64_t v : {INT64_MAX, INT64_MAX - 1, INT64_MIN, INT64_MIN + 1, INT64_MAX - 999'999'999}) {
+        const instant i = instant::from_unix_ns(v);
+        CHECK_NOTE(i.to_time_point<ns>().time_since_epoch().count() == v, std::to_string(v));
+        CHECK_NOTE(instant::from_time_point(i.to_time_point<ns>()) == i, std::to_string(v));
+    }
+    CHECK(throws(emt::errc::range, [] { (void)(instant::from_unix_ns(INT64_MAX) + ns(1)).to_time_point<ns>(); }));
+    CHECK(throws(emt::errc::range, [] { (void)(instant::from_unix_ns(INT64_MIN) - ns(1)).to_time_point<ns>(); }));
+    using ums = std::chrono::duration<std::uint64_t, std::milli>;
+    CHECK(instant().to_time_point<ums>().time_since_epoch().count() == 0);
+    CHECK(throws(emt::errc::range, [] { (void)instant::from_unix_ns(-1).to_time_point<ums>(); }));
+    using i32ms = std::chrono::duration<std::int32_t, std::milli>;  // about +/- 24.8 days
+    CHECK(instant::from_unix_ns(2'147'483'647'999'999).to_time_point<i32ms>().time_since_epoch().count() == INT32_MAX);
+    CHECK(throws(emt::errc::range, [] { (void)instant::from_unix_ns(2'147'483'648'000'000).to_time_point<i32ms>(); }));
+    CHECK(instant::from_unix_ns(-2'147'483'648'000'000).to_time_point<i32ms>().time_since_epoch().count() == INT32_MIN);
     CHECK(throws(emt::errc::range, [] { (void)emt::parse("1600@000").to_time_point<ns>(); }));
     CHECK(emt::parse("20000@000").to_time_point<std::chrono::seconds>().time_since_epoch().count() > 0);
     const auto far = std::chrono::time_point<std::chrono::system_clock, std::chrono::seconds>(
