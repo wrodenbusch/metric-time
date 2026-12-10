@@ -14,6 +14,12 @@ administrator rights and which you can always preview with a dry run.
 And one warning: the number before the `@` is the **week-year** (the ISO week-numbering year).
 It is not always the Gregorian year: 1 January 2027 is `2026@368`.
 
+Day numbers count from 0, but weeks, weekdays and quarters are labels and every display here
+counts them from 1: `Thursday · week 50 · Q4`. Every tool can also write and read a date in words
+("the 11th Thursday of Q4 2026": `emt --words`, `ConvertTo-EmtWords`) and find the next "third
+Monday of the quarter" (`emt next`, `Get-EmtNextQuarterly`). That draft-6 work has been tested on
+Linux so far; the "tested" states below are of the draft-5 code on each system.
+
 | | Linux | Windows | macOS |
 |---|---|---|---|
 | State | **tested** on Ubuntu 24.04 x86-64 and arm64, clock set for real on CI machines | **tested** on Windows Server 2025 (CI), clock set for real | **tested** on macOS 26 arm64 and 15 Intel (CI), clock set for real |

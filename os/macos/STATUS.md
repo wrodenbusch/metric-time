@@ -1,5 +1,10 @@
 # STATUS: os/macos
 
+**Draft 6 (2026-12-10), Linux only so far:** the xbar menu now shows "Thursday · week 50 · Q4" and
+"the 11th Thursday of Q4 2026" instead of the 0-based week and quarter; its pure-sh words were
+checked against all 375 `words` rows from 1970 on under dash, bash, `bash --posix` and busybox sh,
+0 failures. The macOS runner results below are of the draft-5 code and have not been repeated.
+
 **Ran on macOS** (GitHub's hosted runners on 2026-12-10: macOS 26.7.2 on Apple silicon with
 Apple clang 21, and macOS 15.7.9 on Intel with Apple clang 17). The C library and `emt` built
 with no diagnostics and passed their suites (libemt 831 111 checks, `emt` 147 passed with 3 BSD/systemd skips), **`sudo emt --set`
@@ -20,7 +25,8 @@ why; Homebrew core would not accept it as is.
 | `libs/c` and `os/cli` built with **clang 17.0.6** and with gcc 13.2, both on **musl**, `-std=c99 -Wall -Wextra -Werror -pedantic` | no warnings; `libs/c` vectors 831 111 checks, 0 failures per compiler; `os/cli` suite 144 passed, 3 skipped per compiler |
 | `-DEMT_USE_SETTIMEOFDAY` variant | compiles with both; `--dry-run` works (the `settimeofday` call itself later ran on the CI Macs, below) |
 | xbar/SwiftBar plugin arithmetic | 5 359 vector instants (1970 on) under dash, bash, `bash --posix`, busybox sh and zsh in sh emulation: 0 failures each |
-| plugin output | title line, two separators, `--stamp` |
+| plugin output | title line, two separators, `--stamp`, `--words` (and in the leap week) |
+| plugin words (draft 6) | display line and quarter form for 375 `words` rows (1970 on), same shells, 0 failures |
 | launchd plist | parses with Python `plistlib`; arguments as intended |
 | Homebrew formula | `ruby -c` syntax only (Ruby 3.3 in the container) |
 

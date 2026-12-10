@@ -8,7 +8,7 @@ decimal clock, and can set the system clock from a stamp. One portable C99 progr
 ## Install
 
     make                                  # build/emt
-    make test                             # 497 checks, no privileges needed, never sets the clock
+    make test                             # 538 checks, no privileges needed, never sets the clock
     sudo make install PREFIX=/usr/local   # emt, emt(1), bash/zsh/fish completions
 
 On Linux, `make -C ../linux install` installs this together with the shell, status-bar and
@@ -22,7 +22,7 @@ desktop pieces; `make -C ../linux deb` builds a `.deb`.
     $ emt at 750emt -- notify-send "three quarters of the day"
     $ sudo emt --set 534emt --dry-run   # shows exactly what would be set; changes nothing
 
-Then `emt cal`, `emt watch`, `emt explain 2027-01-01`, `emt timer every day at 250emt`,
+Then `emt cal`, `emt watch`, `emt explain 2027-01-01`, `emt --words`, `emt next third Monday of the quarter`, `emt timer every day at 250emt`,
 `emt add 2026@346.534 62.5md`, `emt --say` ("five thirty-four E M T"),
 `journalctl -o short-iso | emt filter`. Everything is in `emt --help` and `man emt`.
 
@@ -30,8 +30,25 @@ Then `emt cal`, `emt watch`, `emt explain 2027-01-01`, `emt timer every day at 2
 
 The number before the `@` is the ISO week-numbering year, **not** the Gregorian year: they differ
 on a few days around most New Years. `emt -d 2027-01-01` prints `2026@368.000`. Templates call it
-`%Y` for brevity; `--form fields` and `--form json` name it `week_year`. Days, weeks, weekdays
-(0 = Monday) and quarters count from 0.
+`%Y` for brevity; `--form fields` and `--form json` name it `week_year`. Day numbers count from 0
+(days elapsed).
+
+## Weeks and quarters count from 1; dates in words
+
+Weeks, weekdays and quarters are labels and are shown counted from 1, as ISO 8601 numbers weeks:
+`emt cal` numbers weeks 1–53 and heads the quarters Q1–Q4, and `emt -f words-display` prints
+`Thursday · week 50 · Q4`. The 0-based `week`, `weekday` and `quarter` fields stay in
+`--form fields`/`json` (next to `iso_week`, `iso_weekday`, `quarter_number`, `week_of_quarter`) for
+arithmetic.
+
+    $ emt --words                              # the 11th Thursday of Q4 2026
+    $ emt -f words-season                      # the 11th Thursday of Fall 2026   (also -year, -week, -day)
+    $ emt -d "the 1st Thursday of Spring 2026" # 2026@094.000   dates in words are read back, strictly
+    $ emt next third Monday of the quarter     # 2027@014  the 3rd Monday of Q1 2027
+    $ emt is quarter-number=4 week-of-quarter=13 && echo "last week of the year"
+
+`emt next` understands exactly "[every] ORDINAL WEEKDAY of the quarter", with ordinals first …
+thirteenth, 1st … 13th or last, and the weekday capitalised; nothing freer.
 
 ## What goes in, what comes out
 

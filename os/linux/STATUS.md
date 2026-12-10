@@ -1,5 +1,12 @@
 # STATUS: os/linux
 
+**Draft 6 (2026-12-10), development machine only so far:** the desktop JS core and its GNOME and
+Plasma copies gained the 1-based labels and dates in words (tested against all 377 `words` and 17
+`words_bad` rows, 152 927 checks in all); the Plasma popup, the waybar tooltip and `emt cal`/`explain`
+now show "Thursday · week 50 · Q4"; `tests/run-tests.sh` passed 59, 0 failed, 2 skipped. The runner,
+GNOME Shell and Plasma results in the next paragraph are of the draft-5 code and have not been
+repeated.
+
 Verified on Linux x86-64 (Ubuntu 24.04, gcc 13.3.0, glibc 2.39, systemd 255) both on the
 development machine and on GitHub's hosted `ubuntu-24.04` runner (image 20261129.29, kernel
 7.0.0-aws), where everything below also ran, plus what the development machine could not do:
@@ -22,9 +29,9 @@ virtual machines (`../ci/clock-set.sh`, which refuses to run anywhere else).
 | Suite | Result |
 |---|---|
 | `libs/c` `make check` | see `../../libs/c/STATUS.md` |
-| `../cli` `make test` | 497 passed; see `../cli/STATUS.md` |
+| `../cli` `make test` | 538 passed (draft 6); see `../cli/STATUS.md` |
 | `preload` `make test` | core: 400 082 checks under ASan + UBSan, 0 failures; real programs: **49 passed, 0 failed, 0 skipped** |
-| `tests/run-tests.sh` | **59 passed, 0 failed, 1 skipped** (zsh absent on the host; covered in the container) |
+| `tests/run-tests.sh` | **59 passed, 0 failed, 2 skipped** (draft 6: zsh absent on the host, covered in the container; the preload shim not built in that run, so `emtrun` was skipped) |
 
 `make deb-test` (ubuntu:24.04 container): **29 checks, all passed**. `make cron-test`: 3 container runs, 9 checks, all passed. `make deb-arm64`: built, not run.
 
@@ -47,7 +54,7 @@ virtual machines (`../ci/clock-set.sh`, which refuses to run anywhere else).
 | waybar, polybar, i3blocks, i3bar | **UNTESTED in the bars themselves** | none installed; `waybar.jsonc` parses as JSON once comments are stripped |
 | GNOME Shell extension | **ran in GNOME Shell 46.0** (headless, ubuntu-24.04 runner) | `ci/gnome.sh`: schema compiles; `gnome-shell --headless` started; the extension reached state ACTIVE; in augment mode a label in the panel's clock box showed the present stamp and ticked; replace mode hid the stock clock text; a settings change altered the reading live; disable restored the clock and removed the label; re-enable worked; no JS error from the extension in the shell log (12/12). Not seen on a real display by a person; the preferences window (`prefs.js`, `Adw.SpinRow`) was not opened; GNOME 47-49 not tried. It uses the private `dateMenu._clockDisplay`, with a fallback. |
 | KDE Plasma applet | **loaded in Plasma 6.6.4** (Qt 6.10.2, Fedora 42 container on the ubuntu-24.04 runner) | `ci/plasma.sh`: `qmllint` on all three QML files: no errors (warnings: unqualified access to `root`/`cfg_form`, one unused import); `kpackagetool6` installs, lists and removes it; `plasmoidviewer -a com.earthmetrictime.clock` (offscreen) kept running with the applet for 20 s and logged no QML error naming the applet's files. Not placed on a real panel; the configuration page and the clock's visual output were not inspected. |
-| desktop JS core | verified | `desktop/js/emt-core.js` in node on all 6 576 vector instants (floored to the millisecond) and 863 years, 120 103 checks; both packaged copies are byte-identical to it (GNOME's plus an export line) |
+| desktop JS core | verified | `desktop/js/emt-core.js` in node on all 6 576 vector instants (floored to the millisecond, including the 1-based labels), 863 years, all 377 `words` rows (labels, six styles, read back, Autumn) and all 17 `words_bad`, 152 927 checks; both packaged copies are byte-identical to it (GNOME's plus an export line) |
 | `make install` / `uninstall` | verified | into a `DESTDIR`: 16 expected files present, binary runs, uninstall leaves no file |
 | `.deb` | verified | built with `dpkg-deb`; in an `ubuntu:24.04` container: `dpkg -i`, tool, man page, shim, completions, `dpkg -r` leaves nothing. Not lintian-clean and not a Debian source package. **arm64:** `make deb-arm64` cross-compiles the package in a container (gcc-aarch64-linux-gnu). On GitHub's `ubuntu-24.04-arm` runner (image 20261129.199) that cross-built package was **installed and run**: `dpkg -i`, the binary is AArch64 ELF and gives `2026@346.534`, the `emt` test suite against the packaged binary passed 497 of 497, the packaged preload shim rewrote Python's `strftime`, the real clock set passed with it (+258.96 s, read back 2 ms after, restored within 0 ms), and `dpkg -r` removes it. A native arm64 build passed `libs/c` `make check` (831 111 checks, 0 failures), the `emt` suite, and the preload shim's suites (400 082 core checks; real programs 49 passed, 0 failed). |
 
