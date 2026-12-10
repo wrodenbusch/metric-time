@@ -69,6 +69,15 @@ for s_ in dur_bad:
     try: e.parse_duration(s_)
     except ValueError: continue
     raise SystemExit(f"dur_bad accepted: {s_!r}")
+dur_rt = []
+for ns in [1, -1, 2, 999, 86_399_999, 123_456_789_012_345, -5_400_000_000_001, 7, 10**18 + 1, -(10**18) - 7] + [rng.randrange(-10**17, 10**17) for _ in range(190)]:
+    row = {"ns": str(ns)}
+    for unit, p in (("d", 18), ("d", 14), ("md", 15), ("ud", 12), ("d", 6)):
+        t = e.format_duration(ns, unit, p); back = e.parse_duration(t)
+        assert e.format_duration(back, unit, p) == t and abs(back) <= abs(ns), (ns, unit, p)
+        if (unit, p) != ("d", 6): assert back == ns, (ns, unit, p, t, back)
+        row[f"{unit}{p}"] = t; row[f"parsed_{unit}{p}"] = str(back)
+    dur_rt.append(row)
 rt = []
 for ns in sorted(rng.sample(sorted(instants), 400)) + [1796906937000000000, 0, -1, 1, unix(1858, 11, 16, 6) + 1, unix(2026, 12, 10) + D - 1, unix(1858, 11, 15, 23, 59, 59, 999_999_999)]:
     row = {"unix_ns": str(ns)}
@@ -86,7 +95,7 @@ for ns in [0, 1, 86_400_000_000, 5_400_000_000_000, D, D * 7, -5_400_000_000_000
                  "md1": e.format_duration(ns, "md", 1), "md0": e.format_duration(ns, "md", 0), "ud0": e.format_duration(ns, "ud", 0)})
 
 out = {
-    "spec_version": "1.0-draft3",
+    "spec_version": "1.0-draft5",
     "notes": "All big integers are decimal strings. Fractions are truncated. See SPEC.md.",
     "instants": rows,
     "parse_ok": [{"input": s, "unix_ns": str(e.parse(s))} for s in parse_ok],
@@ -100,6 +109,8 @@ out = {
     "roundtrip": rt,
     "duration_ok": [{"input": x, "ns": str(e.parse_duration(x))} for x in dur_ok],
     "duration_bad": dur_bad,
+    "duration_roundtrip": dur_rt,
+    "spoken": [{"millidays": k, "text": e.spoken(k)} for k in range(1000)],
 }
 for s in parse_bad:
     try: e.parse(s)

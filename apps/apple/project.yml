@@ -1,0 +1,224 @@
+# Earth Metric Time — Apple apps. Generate the Xcode project with:
+#
+#     brew install xcodegen && cd apps/apple && xcodegen generate
+#
+# UNTESTED: this file was written on Linux and has never been run through XcodeGen or Xcode.
+# See BUILD-ON-MAC.md for the exact commands and the list of things most likely to need fixing.
+name: EarthMetricTime
+
+options:
+  bundleIdPrefix: com.earthmetrictime
+  deploymentTarget:
+    iOS: "17.0"
+    watchOS: "10.0"
+    macOS: "14.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+
+packages:
+  EarthMetricTime:
+    path: ../../libs/swift
+
+settings:
+  base:
+    # The package is built in Swift 6 mode (complete strict concurrency) and is tested on
+    # Linux. The apps use Swift 5 mode so that code nobody has compiled yet does not also
+    # have to satisfy concurrency checking sight unseen. Raise it once they build.
+    #
+    # Target (and so module) names are EMTPhone / EMTWatch / EMTMac rather than "EMT" or
+    # "EarthMetricTime": the package already has a module called EarthMetricTime and a type
+    # called EMT, and a module that shares a name with either invites lookup trouble.
+    # What people see is CFBundleDisplayName, "EMT".
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+    ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+
+targets:
+  # ---------------------------------------------------------------- iPhone and iPad
+  EMTPhone:
+    type: application
+    platform: iOS
+    sources:
+      - path: iOS
+      - path: Shared
+    dependencies:
+      - package: EarthMetricTime
+        product: EarthMetricTime
+      - package: EarthMetricTime
+        product: EMTKit
+      - target: EMTWidgets
+      - target: EMTWatch
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.earthmetrictime.app
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: Generated/EMTPhone-Info.plist
+      properties:
+        CFBundleDisplayName: EMT
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        ITSAppUsesNonExemptEncryption: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    scheme: {}
+
+  EMTWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+      - path: Shared/Theme.swift
+      - path: Shared/Assets.xcassets
+    dependencies:
+      - package: EarthMetricTime
+        product: EarthMetricTime
+      - package: EarthMetricTime
+        product: EMTKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.earthmetrictime.app.widgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+    info:
+      path: Generated/EMTWidgets-Info.plist
+      properties:
+        CFBundleDisplayName: EMT
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+
+  # ---------------------------------------------------------------- Apple Watch
+  EMTWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - path: Watch
+      - path: Shared/Theme.swift
+      - path: Shared/ClockFace.swift
+      - path: Shared/TickSchedule.swift
+      - path: Shared/Assets.xcassets
+    dependencies:
+      - package: EarthMetricTime
+        product: EarthMetricTime
+      - package: EarthMetricTime
+        product: EMTKit
+      - target: EMTWatchWidgets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.earthmetrictime.app.watchkitapp
+        TARGETED_DEVICE_FAMILY: "4"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SKIP_INSTALL: YES
+    info:
+      path: Generated/EMTWatch-Info.plist
+      properties:
+        CFBundleDisplayName: EMT
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: com.earthmetrictime.app
+        WKRunsIndependentlyOfCompanionApp: true
+    scheme: {}
+
+  EMTWatchWidgets:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - path: Widgets
+      - path: Shared/Theme.swift
+      - path: Shared/Assets.xcassets
+    dependencies:
+      - package: EarthMetricTime
+        product: EarthMetricTime
+      - package: EarthMetricTime
+        product: EMTKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.earthmetrictime.app.watchkitapp.widgets
+        TARGETED_DEVICE_FAMILY: "4"
+        SKIP_INSTALL: YES
+    info:
+      path: Generated/EMTWatchWidgets-Info.plist
+      properties:
+        CFBundleDisplayName: EMT
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+
+  # ---------------------------------------------------------------- Mac menu bar
+  EMTMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: Mac
+      - path: Shared
+    dependencies:
+      - package: EarthMetricTime
+        product: EarthMetricTime
+      - package: EarthMetricTime
+        product: EMTKit
+      - target: EMTMacWidgets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.earthmetrictime.mac
+        CODE_SIGN_IDENTITY: "-"  # ad hoc ("Sign to Run Locally") until a team is set
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_HARDENED_RUNTIME: YES
+        # Deliberately NOT sandboxed: "Set this Mac's clock" asks macOS to run /bin/date with
+        # administrator rights, which a sandboxed app may not do. Nothing else needs it.
+    info:
+      path: Generated/EMTMac-Info.plist
+      properties:
+        CFBundleDisplayName: EMT
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSUIElement: true
+        LSApplicationCategoryType: public.app-category.utilities
+    scheme: {}
+
+  EMTMacWidgets:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: Widgets
+      - path: Shared/Theme.swift
+      - path: Shared/Assets.xcassets
+    dependencies:
+      - package: EarthMetricTime
+        product: EarthMetricTime
+      - package: EarthMetricTime
+        product: EMTKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.earthmetrictime.mac.widgets
+        CODE_SIGN_IDENTITY: "-"  # must be signed for its sandbox entitlement to take effect
+        SKIP_INSTALL: YES
+        ENABLE_HARDENED_RUNTIME: YES
+    info:
+      path: Generated/EMTMacWidgets-Info.plist
+      properties:
+        CFBundleDisplayName: EMT
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    # macOS only loads app extensions that are sandboxed.
+    entitlements:
+      path: Generated/EMTMacWidgets.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
