@@ -201,7 +201,7 @@ fn mutated_strings_never_panic_and_agree_with_the_grammar() {
         };
         day.len() == 3
             && day.bytes().all(|c| c.is_ascii_digit())
-            && frac.map_or(true, |f| {
+            && frac.is_none_or(|f| {
                 (1..=18).contains(&f.len()) && f.bytes().all(|c| c.is_ascii_digit())
             })
     }
@@ -221,7 +221,7 @@ fn mutated_strings_never_panic_and_agree_with_the_grammar() {
         };
         !whole.is_empty()
             && whole.bytes().all(|c| c.is_ascii_digit())
-            && frac.map_or(true, |f| {
+            && frac.is_none_or(|f| {
                 (1..=18).contains(&f.len()) && f.bytes().all(|c| c.is_ascii_digit())
             })
     }

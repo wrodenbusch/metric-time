@@ -4,7 +4,6 @@ version = "0.1.0"
 edition = "2021"
 description = "Earth Metric Time: one decimal clock and calendar for the whole Earth (2026@346.534)"
 homepage = "https://earthmetrictime.com"
-documentation = "https://earthmetrictime.com"
 authors = ["Earth Metric Time contributors"]
 readme = "README.md"
 keywords = ["time", "date", "calendar", "decimal", "no_std"]
