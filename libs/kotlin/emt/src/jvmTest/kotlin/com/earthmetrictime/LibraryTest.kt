@@ -103,6 +103,18 @@ class LibraryTest {
     }
 
     @Test
+    fun durationPrecisionUpTo18DigitsInEveryUnit() {
+        // The spec allows 18 fraction digits in every unit (regression: md stopped at 15, ud at 12).
+        assertEquals("0.0000000000115740md", EmtDuration.format(1, EmtUnit.MILLIDAY, 16))
+        assertEquals("0.000000011574074074ud", EmtDuration.format(1, EmtUnit.MICRODAY, 18))
+        assertEquals("-0.000000000011574074md", EmtDuration.format(-1, EmtUnit.MILLIDAY, 18))
+        assertEquals("106751991167.300645914351851851ud", EmtDuration.format(Long.MAX_VALUE, EmtUnit.MICRODAY, 18))
+        assertEquals("0.0000000000115740md", EmtSpan.ofNanos(1).format(EmtUnit.MILLIDAY, 16))
+        assertFailsWith<EmtRangeException> { EmtDuration.format(1, EmtUnit.MILLIDAY, 19) }
+        assertFailsWith<EmtRangeException> { EmtDuration.format(1, EmtUnit.DAY, 19) }
+    }
+
+    @Test
     fun limitsAndErrors() {
         assertFailsWith<EmtRangeException> { t.formatTime(2) }
         assertFailsWith<EmtRangeException> { t.formatClock(0) }

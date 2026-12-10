@@ -27,10 +27,10 @@ public object EmtDuration {
     }
 
     internal fun formatParts(negative: Boolean, days: Long, remAbs: Long, unit: EmtUnit, precision: Int): String {
-        if (precision < 0 || precision > MAX_FRACTION_DIGITS - unit.zeros) {
-            throw EmtRangeException("precision must be 0..${MAX_FRACTION_DIGITS - unit.zeros}")
+        if (precision < 0 || precision > MAX_FRACTION_DIGITS) {
+            throw EmtRangeException("precision must be 0..$MAX_FRACTION_DIGITS")
         }
-        val all = days.toString() + Decimal.fracDigits(remAbs, unit.zeros + precision)
+        val all = days.toString() + Decimal.digitsOfDay(remAbs, unit.zeros + precision)
         val whole = all.substring(0, all.length - precision).trimStart('0').ifEmpty { "0" }
         val frac = all.substring(all.length - precision)
         val isZero = all.all { it == '0' }
