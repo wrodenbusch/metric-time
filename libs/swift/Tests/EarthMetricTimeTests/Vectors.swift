@@ -56,6 +56,37 @@ struct Vectors: Decodable {
         let d18, parsed_d18, d14, parsed_d14, md15, parsed_md15, ud12, parsed_ud12, d6, parsed_d6: String
     }
 
+    struct WordsRow: Decodable {
+        let week_year: Int
+        let day: String
+        let iso_week: Int
+        let iso_weekday: Int
+        let quarter_number: Int?
+        let week_of_quarter: Int?
+        let weekday_name: String
+        let leap_week: Bool
+        let quarter, season, year, week, display: String
+    }
+    struct RecurQuarterRow: Decodable {
+        let week_year: Int
+        let quarter_number: Int
+        let n: Int
+        let iso_weekday: Int
+        let day: Int
+    }
+    struct RecurYearRow: Decodable {
+        let week_year: Int
+        let n: Int
+        let iso_weekday: Int
+        let day: Int
+    }
+    struct NextQuarterlyRow: Decodable {
+        let after_unix_ns: String
+        let n: Int
+        let iso_weekday: Int
+        let next_unix_ns: String
+    }
+
     let spec_version: String
     let instants: [InstantRow]
     let parse_ok: [ParseRow]
@@ -70,11 +101,26 @@ struct Vectors: Decodable {
     let duration_ok: [DurationParseRow]
     let duration_bad: [String]
     let duration_roundtrip: [DurationRoundtripRow]
+    let words: [WordsRow]
+    let words_bad: [String]
+    let recur_quarter: [RecurQuarterRow]
+    let recur_year: [RecurYearRow]
+    let next_quarterly: [NextQuarterlyRow]
 
+    /// `$EMT_VECTORS` if set; otherwise the first `vectors/vectors.json` found walking up from
+    /// this file (the repository root in the monorepo, or the copy at the root of a split-out
+    /// package repository).
     static let url: URL = {
-        var url = URL(fileURLWithPath: #filePath)
-        for _ in 0..<5 { url.deleteLastPathComponent() }  // file, target, Tests, swift, libs
-        return url.appendingPathComponent("vectors").appendingPathComponent("vectors.json")
+        if let path = ProcessInfo.processInfo.environment["EMT_VECTORS"], !path.isEmpty {
+            return URL(fileURLWithPath: path)
+        }
+        var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        for _ in 0..<8 {
+            let candidate = dir.appendingPathComponent("vectors").appendingPathComponent("vectors.json")
+            if FileManager.default.fileExists(atPath: candidate.path) { return candidate }
+            dir.deleteLastPathComponent()
+        }
+        fatalError("vectors/vectors.json not found above \(#filePath); set EMT_VECTORS to its path")
     }()
 
     static let shared: Vectors = {
