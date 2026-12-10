@@ -1,4 +1,4 @@
-# Earth Metric Time — Specification 1.0 (draft)
+# Earth Metric Time — Specification 1.0 (draft 2)
 
 Earth Metric Time (EMT) writes any instant as plain decimal numbers that every person on
 Earth reads the same way: a year, a day number, and the fraction of the day elapsed.
@@ -81,8 +81,17 @@ Rules:
   (`mjd-0.750` is 06:00 on 1858-11-16).
 - Parsing is strict: the whole string must match, with no surrounding whitespace, no other
   separators, no sign on non-negative years, and the day must exist in that year
-  (`2025@364` is an error: 2025 is a short year). A parsed value is the **start** of the interval
-  it names, floored to the nanosecond. `parse(format(t, p)) ≤ t < parse(format(t, p)) + 10^-p day`.
+  (`2025@364` is an error: 2025 is a short year).
+- A written value names an interval, `[U, U+1) × 10^-p` day. **Parsing returns the earliest
+  representable instant inside that interval**; only if the interval is narrower than the
+  platform's resolution and contains no representable instant does it return the floor of the
+  interval's start. Consequences: `format(parse(s), p) = s` for every string `format` can produce;
+  `parse(format(t, p)) ≤ t`; and because a day is 8.64 × 10^13 ns, **14 or more fraction digits
+  carry a nanosecond instant exactly** (`parse(format(t, 14)) = t`). Up to 11 digits the interval
+  start is itself a whole nanosecond, so the rule only matters from 12 digits on.
+- A stamp of fewer than 14 digits is a *reading*, not a lossless encoding. Serialisers that must
+  not lose precision either write 14+ digits (18 is the maximum) or store the native instant and
+  carry the stamp beside it (§4.3).
 - Spoken English: `534emt` is "five thirty-four E-M-T"; the suffix is always said.
 
 ## 4. Interoperability hazards (normative guards)
