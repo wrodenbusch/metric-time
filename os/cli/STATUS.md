@@ -31,7 +31,7 @@ What those checks are:
 | `cal` | 2026 shows days 000–370 exactly once each with the leap week apart; 2027 shows 000–363; Gregorian Mondays; highlighting |
 | `timer` | every generated `OnCalendar=` line is fed to `systemd-analyze calendar`; the instants systemd says it will fire at are converted back with `emt` and must satisfy the schedule (daily, sub-second, weekly, day of week-year incl. a leap-week day, day of quarter, periodic). Unit files pass `systemd-analyze verify`. |
 | `at` | `--wait` measured (waits 1.728 s for `+0.02md`); `--grace`; a passed time alone means tomorrow; `--systemd` really scheduled through `systemd-run --user` and the job observed to fire |
-| `cron` | line shapes, `%` escaping, weekday mapping, sub-minute and week-year guards. **Not run under a cron daemon.** |
+| `cron` | line shapes, `%` escaping, weekday mapping, sub-minute and week-year guards. Run under real cron daemons in containers (`make -C ../linux cron-test`): see `../linux/STATUS.md` |
 | `watch` | ticks on the 0.864 s grid; exits at once when its reader goes away |
 | `filter`, `is`, `diff`, `add`, `explain`, `--say` | fixed inputs and outputs; `ls -l` through the filter |
 | SPEC §4 | stamps accepted as instants, e-mail addresses and `user@host` rejected, filter leaves both alone |
@@ -44,7 +44,7 @@ What those checks are:
   The `clock_settime` success path, its messages, and the `settimeofday` variant
   (`-DEMT_USE_SETTIMEOFDAY`, compiled only) are unexecuted.
 - `emt at --atd`: at(1) is not installed here; the job text is only printed and inspected.
-- `emt cron` output under a real cron; whether a given cron honours `CRON_TZ`.
+- `emt cron` under crons other than the two tested (Ubuntu's cron 3.0pl1 and cronie 1.7.1), e.g. busybox crond, fcron, macOS cron.
 - Anything on macOS or the BSDs.
 
 ## Known limits

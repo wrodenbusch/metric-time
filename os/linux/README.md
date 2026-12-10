@@ -19,6 +19,7 @@ Everything needed to live on the decimal clock on a Linux machine, from one `mak
     sudo make install         # PREFIX=/usr/local by default
     # or
     make deb && sudo dpkg -i build/emt_0.1.0_amd64.deb
+    make deb-arm64            # cross-built in a container; built but never run on arm64
 
 Build needs a C99 compiler and make; the tests also need python3, bash and (for the desktop
 JavaScript) node. Nothing in the build or the tests ever sets the system clock.
@@ -60,7 +61,9 @@ the time service will then undo it.
 
 Schedules: `every day at T`, `every week on day N at T`, `every 100md`,
 `day N of every week-year at T`, `day N of every quarter at T`. They become `OnCalendar=`
-expressions in UTC, which is exact and immune to time zones and daylight saving. See
+expressions in UTC, which is exact and immune to time zones and daylight saving. For cron:
+cronie honours the `CRON_TZ=UTC` line that `emt cron` writes; the cron of Debian and Ubuntu
+ignores it, so there either keep the machine in UTC or prefer `emt timer`. See
 [`systemd/README.md`](systemd/README.md). Undo: disable the timer and delete the two unit files;
 remove the crontab lines.
 
