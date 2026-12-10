@@ -273,8 +273,8 @@ namespace EarthMetricTime.Tests
             Assert.Equal("2026@368", EmtInstant.FromUnixSeconds(1798761600).ToDate());   // 1 January 2027
             Assert.Equal("-999999999@000", EmtInstant.MinValue.ToDate());
             Assert.Equal(999999999, EmtInstant.MaxValue.WeekYear);
-            Assert.Throws<ArgumentOutOfRangeException>(() => EmtInstant.MaxValue.PlusNanoseconds(1));
-            Assert.Throws<ArgumentOutOfRangeException>(() => EmtInstant.MinValue.PlusNanoseconds(-1));
+            Assert.Throws<OverflowException>(() => EmtInstant.MaxValue.PlusNanoseconds(1));
+            Assert.Throws<OverflowException>(() => EmtInstant.MinValue.PlusNanoseconds(-1));
             Assert.Equal(EmtInstant.MaxValue, EmtInstant.Parse(EmtInstant.MaxValue.ToDate()).PlusNanoseconds(EmtCalendar.NanosecondsPerDay - 1));
             Assert.False(EmtInstant.TryParse("1000000000@000", out _));
         }
