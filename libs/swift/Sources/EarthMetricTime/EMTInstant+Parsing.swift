@@ -163,8 +163,12 @@ extension EMTDuration {
     /// micro sign U+00B5, which is the same unit as `ud`).
     ///
     /// Strict, as SPEC §3 requires: `-?DIGITS[.DIGITS](d|md|ud|µd)` with no white space, no
-    /// `+`, no leading zeros beyond a single `0`, and at most 18 fraction digits. The value is
-    /// truncated toward zero to the nanosecond.
+    /// `+`, no leading zeros beyond a single `0`, and at most 18 fraction digits.
+    ///
+    /// The result follows the same rule as for instants, applied to the magnitude: the
+    /// smallest whole number of nanoseconds inside the interval the text names, and only if
+    /// there is none, the value truncated toward zero. So `formatted` output parses back to
+    /// the same text, and 14 fraction digits of a day carry a nanosecond duration exactly.
     /// - Throws: `EMTError.invalidFormat`, or `outOfSupportedRange` beyond `dayLimit`.
     public init(parsing string: String) throws {
         var cursor = ByteCursor(string)
@@ -191,14 +195,17 @@ extension EMTDuration {
         guard let count = integer(whole) else { throw EMTError.outOfSupportedRange }
 
         // One unit is a whole number of nanoseconds (86.4e12, 86.4e9 or 86.4e6), so
-        // |value| = count · unit + floor(fraction · unit), with no rounding in the first term.
+        // |value| = count · unit + (fraction · unit), and only the second term needs the
+        // earliest-in-interval rule.
         let unitNanos = UInt64(EMT.nanosecondsPerDay) / unit.perDay
         let perDay = Int64(unit.perDay)
         let days = count / perDay
         guard days <= EMTDuration.dayLimit else { throw EMTError.outOfSupportedRange }
         var nanos = (count % perDay) * Int64(unitNanos)
         if !fraction.isEmpty {
-            nanos += Int64(Wide.mulDiv(Wide.value(fraction), unitNanos, Wide.pow10[fraction.count]).quotient)
+            nanos += Wide.earliest(
+                units: Wide.value(fraction), scale: Wide.pow10[fraction.count], whole: unitNanos
+            ).nanos
         }
         let magnitude = EMTDuration(uncheckedWholeDays: days, nanos: nanos)
         self = negative ? -magnitude : magnitude

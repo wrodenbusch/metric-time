@@ -125,7 +125,8 @@ public struct EMTDuration: Sendable, Hashable {
         }
     }
 
-    /// `0.062d`, `62.500md`, `62500ud`. The value is **truncated toward zero**, never rounded;
+    /// `0.062d`, `62.500md`, `62500ud`. The value is **truncated toward zero**, never rounded
+    /// (and `EMTDuration(parsing:)` reads the result back as the same text);
     /// a negative duration that truncates to zero is written without a sign.
     /// - Precondition: `0 ≤ precision ≤ unit.maxPrecision`.
     public func formatted(_ unit: Unit = .days, precision: Int = 3) -> String {
@@ -173,15 +174,25 @@ extension EMTDuration: AdditiveArithmetic {
     }
 }
 
-/// Encoded as a decimal string of nanoseconds (written durations truncate, so unlike a
-/// 14-digit stamp they are not a lossless form). A plain integer is accepted on decode.
+/// Encoded as a single string: decimal days with 14 fraction digits, `"0.06250000000000d"`,
+/// which is the fewest digits that carry a nanosecond duration exactly (SPEC §3).
+///
+/// Decoding accepts any written duration the parser accepts, and also a decimal string or
+/// plain integer of nanoseconds.
 extension EMTDuration: Codable {
+    /// Decimal days with 14 fraction digits, which `EMTDuration(parsing:)` reads back exactly.
+    public var losslessString: String { formatted(.days, precision: 14) }
+
     public init(from decoder: any Decoder) throws {
         let container = try decoder.singleValueContainer()
         if let string = try? container.decode(String.self) {
-            do { try self.init(nanosecondsString: string) } catch {
+            if let duration = try? EMTDuration(parsing: string) {
+                self = duration
+            } else if let duration = try? EMTDuration(nanosecondsString: string) {
+                self = duration
+            } else {
                 throw DecodingError.dataCorruptedError(
-                    in: container, debugDescription: "not a decimal count of nanoseconds in range")
+                    in: container, debugDescription: "neither a written duration nor a count of nanoseconds, or out of range")
             }
         } else {
             self.init(nanoseconds: try container.decode(Int64.self))
@@ -190,7 +201,7 @@ extension EMTDuration: Codable {
 
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.singleValueContainer()
-        try container.encode(nanosecondsString)
+        try container.encode(losslessString)
     }
 }
 

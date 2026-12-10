@@ -138,10 +138,12 @@ final class AdapterTests: XCTestCase {
         let json = String(decoding: try JSONEncoder().encode(box), as: UTF8.self)
         // The instant is written as a lossless 14-digit stamp.
         XCTAssertTrue(json.contains("\"at\":\"20000@100.12345678900000\""), json)
+        XCTAssertTrue(json.contains("\"span\":\"\(box.span.formatted(.days, precision: 14))\""), json)
+        XCTAssertEqual(String(decoding: try JSONEncoder().encode([EMTDuration.millidays(-62)]), as: UTF8.self), #"["-0.06200000000000d"]"#)
         XCTAssertEqual(try JSONDecoder().decode(Box.self, from: Data(json.utf8)), box)
         // Shorter stamps, day counts, and the nanosecond conventions are accepted on decode.
         for text in [
-            #"{"at":"2026@346.534","span":"-5400000000000"}"#, #"{"at":"mjd61384.534","span":-5400000000000}"#,
+            #"{"at":"2026@346.534","span":"-62.5md"}"#, #"{"at":"2026@346.534","span":"-5400000000000"}"#, #"{"at":"mjd61384.534","span":-5400000000000}"#,
             #"{"at":"1796906937600000000","span":"-5400000000000"}"#, #"{"at":1796906937600000000,"span":-5400000000000}"#,
         ] {
             let decoded = try JSONDecoder().decode(Box.self, from: Data(text.utf8))

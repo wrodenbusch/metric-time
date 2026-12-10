@@ -20,6 +20,39 @@ final class VectorTests: XCTestCase {
         XCTAssertEqual(v.roundtrip.count, 407)
         XCTAssertEqual(v.duration_ok.count, 17)
         XCTAssertEqual(v.duration_bad.count, 20)
+        XCTAssertEqual(v.duration_roundtrip.count, 200)
+    }
+
+    /// Draft 5: durations parse by the same earliest rule as instants, on the magnitude.
+    func testDurationRoundtrip() throws {
+        for row in v.duration_roundtrip {
+            let d = try EMTDuration(nanosecondsString: row.ns)
+            for (text, parsed, unit, precision) in [
+                (row.d18, row.parsed_d18, EMTDuration.Unit.days, 18), (row.d14, row.parsed_d14, .days, 14),
+                (row.md15, row.parsed_md15, .millidays, 15), (row.ud12, row.parsed_ud12, .microdays, 12),
+                (row.d6, row.parsed_d6, .days, 6),
+            ] {
+                XCTAssertEqual(d.formatted(unit, precision: precision), text, row.ns)
+                let back = try EMTDuration(parsing: text)
+                XCTAssertEqual(back.nanosecondsString, parsed, text)
+                XCTAssertEqual(back.formatted(unit, precision: precision), text, "format(parse(s)) == s")
+                XCTAssertLessThanOrEqual(back.magnitude, d.magnitude, text)
+                if precision != 6 { XCTAssertEqual(back, d, text) }
+            }
+            XCTAssertEqual(try EMTDuration(parsing: d.losslessString), d, row.ns)
+        }
+        // format(parse(s)) == s for everything the formatter can produce from the instant table too.
+        for row in v.instants.prefix(2000) {
+            let d = try EMTInstant(unixNanosecondsString: row.unix_ns) - .unixEpoch
+            for unit in EMTDuration.Unit.allCases {
+                for p in [0, 1, 3, 7, unit.maxPrecision] {
+                    let text = d.formatted(unit, precision: p)
+                    XCTAssertEqual(try EMTDuration(parsing: text).formatted(unit, precision: p), text)
+                }
+            }
+            XCTAssertEqual(try EMTDuration(parsing: d.losslessString), d)
+        }
+        print("EMT-VECTORS duration_roundtrip: \(v.duration_roundtrip.count) passed")
     }
 
     /// Draft 2: a parsed value is the earliest nanosecond inside the interval it names.
@@ -78,10 +111,6 @@ final class VectorTests: XCTestCase {
                 XCTAssertFalse(text.contains("\u{00B5}"))
                 XCTAssertLessThanOrEqual(try EMTDuration(parsing: text).magnitude, d.magnitude, text)
             }
-            // Durations truncate toward zero in both directions (unlike instants, they have no
-            // "earliest instant" rule), so 18 digits come back at most a nanosecond short.
-            let back = try EMTDuration(parsing: d.formatted(.days, precision: 18))
-            XCTAssertLessThanOrEqual((d - back).magnitude, EMTDuration(nanoseconds: 1), row.ns)
         }
         print("EMT-VECTORS duration_ok: \(v.duration_ok.count) passed")
     }

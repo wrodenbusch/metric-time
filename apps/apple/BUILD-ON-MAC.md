@@ -30,9 +30,9 @@ swift test 2>&1 | grep -E "EMT-|Executed|error"
 cd ../..
 ```
 
-Expected: the last `Executed` line reads `Executed 76 tests, with 0 failures`, and there are
-thirteen `EMT-VECTORS` lines (instants, parse_ok, parse_bad, parse_url_ok, time_ok, time_bad,
-years, plus_years, durations, roundtrip, duration_ok, duration_bad, spoken), the first of
+Expected: the last `Executed` line reads `Executed 77 tests, with 0 failures`, and there are
+fourteen `EMT-VECTORS` lines (instants, parse_ok, parse_bad, parse_url_ok, time_ok, time_bad,
+years, plus_years, durations, roundtrip, duration_ok, duration_bad, duration_roundtrip, spoken), the first of
 which reads `instants: 6576 rows passed field-for-field, 0 skipped`. If the count differs,
 the specification has moved on since this was written: trust the vectors, not this number.
 

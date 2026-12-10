@@ -36,8 +36,12 @@ enum Wide {
     /// that interval; only if the interval is narrower than a nanosecond and contains none does
     /// it return the floor of the interval's start. (`_earliest` in the reference, for
     /// `0 ≤ units < scale`.) The second value says which case applied.
-    static func earliest(units: UInt64, scale: UInt64) -> (nanos: Int64, roundedUp: Bool) {
-        let perDay = UInt64(EMT.nanosecondsPerDay)
+    ///
+    /// `whole` is the number of nanoseconds in one unit of the written value: a day for
+    /// instants, and a day, milliday or microday for durations.
+    static func earliest(
+        units: UInt64, scale: UInt64, whole perDay: UInt64 = UInt64(EMT.nanosecondsPerDay)
+    ) -> (nanos: Int64, roundedUp: Bool) {
         let (q, r) = mulDiv(units, perDay, scale)  // floor of the interval start, and what is left over
         if r == 0 { return (Int64(q), false) }
         // The ceiling, q + 1, is inside the interval iff (q + 1)·scale < (units + 1)·perDay,
