@@ -16,6 +16,7 @@ the reference is unbounded, so a reference answer outside those limits is expect
 an error ("ERR") from the tools.
 """
 import argparse
+import json
 import os
 import random
 import shlex
@@ -37,25 +38,40 @@ ALPHABET = "0123456789@.-emtMJD %+,4"
 
 
 def random_instant(rng):
-    kind = rng.randrange(5)
-    if kind == 0:
+    """Random instants, weighted toward the places where implementations go wrong."""
+    kind = rng.randrange(9)
+    if kind == 0:  # around now
         ns = rng.randrange(1_700_000_000 * 10**9, 1_900_000_000 * 10**9)
-    elif kind == 1:
-        ns = rng.randrange(-220_000 * 10**15, 565_000 * 10**15)   # the vectors' span
-    elif kind == 2:
+    elif kind == 1:  # the vectors' span, about -5000 to 20000
+        ns = rng.randrange(-220_000 * 10**15, 565_000 * 10**15)
+    elif kind == 2:  # the Unix and MJD epochs and the int64 edges, where signs and widths change
         ns = rng.choice([0, -ref.MJD_UNIX_EPOCH * NS, -(2**63), 2**63 - 1]) + rng.randrange(-3 * NS, 3 * NS)
-    elif kind == 3:
+    elif kind == 3:  # around a year boundary
         y = rng.randrange(-10_000, 30_000)
-        ns = ref.year_start(y) * NS + rng.randrange(-2 * NS, 2 * NS)  # around a year boundary
-    else:
+        ns = ref.year_start(y) * NS + rng.randrange(-2 * NS, 2 * NS)
+    elif kind == 4:  # inside a leap week (days 364-370 of a long year)
+        y = rng.randrange(-6_000, 21_000)
+        while not ref.is_long_year(y):
+            y += 1
+        ns = (ref.year_start(y) + rng.randrange(363, 371)) * NS + rng.randrange(NS)
+    elif kind == 5:  # before 1970, within int64: negative Unix time that every library can hold
+        ns = -rng.randrange(1, 2**63)
+    elif kind == 6:  # negative and small years, where year formatting and floor division bite
+        y = rng.choice([-1, 0, 1, -44, -9999, -10000, 9999, 10000, rng.randrange(-12_000, 1_000)])
+        ns = (ref.year_start(y) + rng.randrange(0, ref.year_length(y))) * NS + rng.randrange(NS)
+    elif kind == 7:  # within int64, uniformly
+        ns = rng.randrange(-(2**63), 2**63)
+    else:  # anywhere in the widest supported range
         ns = rng.randrange(MIN_NS, MAX_NS + 1)
-    snap = rng.randrange(5)
+    snap = rng.randrange(7)
     if snap == 0:
         ns -= ns % NS
     elif snap == 1:
         ns = ns - ns % NS + NS - 1
     elif snap == 2:
         ns -= ns % 10**9
+    elif snap == 3:  # exactly on a milliday, or one nanosecond either side
+        ns = ns - ns % (NS // 1000) + rng.choice([-1, 0, 1])
     return max(MIN_NS, min(MAX_NS, ns))
 
 
@@ -107,7 +123,7 @@ def build(rng, n):
         if kind <= 2:
             name = rng.choice(list(FORMS))
             fn, low = FORMS[name]
-            p = rng.randrange(0, 19) if rng.randrange(20) else rng.choice([19, 25, 0, 1, 2])
+            p = rng.choice([rng.randrange(0, 19), rng.randrange(12, 19)]) if rng.randrange(20) else rng.choice([19, 25, 0, 1, 2])
             want = fn(ns, p) if low <= p <= 18 else "ERR"
             cases.append((f"format\t{name}\t{p}\t{ns}", want))
             if name in ("stamp", "restricted", "mjd") and want != "ERR":
@@ -123,6 +139,12 @@ def build(rng, n):
             cases.append((f"fields\t{ns}", fields_line(ns)))
             md = rng.randrange(-3, 1003)
             cases.append((f"spoken\t{md}", expect(ref.spoken, md)))
+            y = rng.choice([rng.randrange(-6000, 21000), rng.randrange(1900, 2200)])
+            cases.append((f"yearinfo\t{y}", f"{ref.year_start(y)} {ref.year_length(y)}"))
+            f = ref.from_unix_ns(ns)
+            d = rng.choice([f["day"], f["day"], 363, 364, 370, 371, 0])
+            t = rng.choice([f["ns_of_day"], 0, NS - 1, NS])
+            cases.append((f"fromfields\t{f['week_year']}\t{d}\t{t}", in_range(expect(ref.to_unix_ns, f["week_year"], d, t))))
         elif kind <= 6:
             seed = rng.choice([ref.format_stamp, ref.format_restricted, ref.format_mjd, ref.format_url])(ns, rng.randrange(0, 19))
             s = mutate(rng, seed)
@@ -164,6 +186,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=200_000)
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--show", type=int, default=10, help="mismatches to print per tool")
+    ap.add_argument("--dump", help="append every mismatch to this file as JSON lines")
+    ap.add_argument("--skip", action="append", default=[], metavar="NAME:op,op", help="operations a tool does not implement")
+    ap.add_argument("--no-chain", action="store_true", help="skip the format-in-one, parse-in-the-next chain")
     ap.add_argument("tools", nargs="+", metavar="NAME=PATH")
     args = ap.parse_args()
     tools = dict(t.split("=", 1) for t in args.tools)  # PATH may be a whole command line
@@ -176,13 +202,36 @@ def main():
         ok, err = kinds.get(k, (0, 0))
         kinds[k] = (ok + (a != "ERR"), err + (a == "ERR"))
     bad = 0
+    # --skip NAME:op,op treats those operations as unsupported by that tool.
+    skip = {entry.split(":", 1)[0]: set(entry.split(":", 1)[1].split(",")) for entry in args.skip}
+    dump = open(args.dump, "a") if args.dump else None
     for name, path in tools.items():
         answers = run(path, requests)
-        wrong = [(q, a, g) for (q, a), g in zip(cases, answers) if a != g]
+        wrong, unsupported, per_kind = [], {}, {}
+        for (q, a), g in zip(cases, answers):
+            k = q.split("\t", 1)[0]
+            if g == "UNSUPPORTED" or k in skip.get(name, ()):
+                unsupported[k] = unsupported.get(k, 0) + 1
+                continue
+            ok, total = per_kind.get(k, (0, 0))
+            per_kind[k] = (ok + (a == g), total + 1)
+            if a != g:
+                wrong.append((q, a, g))
         bad += len(wrong)
-        print(f"{name}: {len(cases) - len(wrong)} of {len(cases)} answers match the reference")
-        for q, a, g in wrong[:10]:
+        compared = sum(t for _, t in per_kind.values())
+        print(f"{name}: {compared - len(wrong)} of {compared} answers match the reference"
+              + (f"; unsupported: {', '.join(f'{k} {v}' for k, v in sorted(unsupported.items()))}" if unsupported else ""))
+        print(f"  {name} by kind: " + ", ".join(f"{k} {ok}/{total}" for k, (ok, total) in sorted(per_kind.items())))
+        for q, a, g in wrong[: args.show]:
             print(f"  MISMATCH {q!r}: reference {a!r}, {name} {g!r}")
+        if dump:
+            for q, a, g in wrong:
+                dump.write(json.dumps({"tool": name, "seed": args.seed, "request": q, "reference": a, "got": g}, ensure_ascii=False) + "\n")
+    if dump:
+        dump.close()
+    if args.no_chain:
+        print("requests by kind (valid, expected errors): " + ", ".join(f"{k} {v[0]}+{v[1]}" for k, v in sorted(kinds.items())))
+        sys.exit(1 if bad else 0)
 
     # Chain: format in one language, parse in the next, at every precision.
     names = list(tools)
