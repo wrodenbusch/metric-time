@@ -181,6 +181,12 @@ def test_jinja2_filters(vectors):
     assert render("{{ w|emt(3) }} {{ w|emt_time }} {{ w|emt_time(5) }} {{ w|emt_date }} {{ w|emt_short }}", w=AWARE) == \
         "2026@346.534 534emt 534.00emt 2026@346 @346.534"
     assert render("{{ w|emt_spoken }}", w=T) == "five thirty-four E M T"
+    assert render("{{ w|emt_words }} / {{ w|emt_words('year') }}", w=AWARE) == \
+        "the 11th Thursday of Q4 2026 / the 50th Thursday of 2026"
+    assert render("{{ w|emt_words('display') }}", w=dt.date(2027, 1, 1)) == "Friday · leap week"
+    for row in vectors["words"][::11]:
+        t = EMT.of(row["week_year"], int(row["day"][-3:]))
+        assert render("{{ t|emt_words('season') }}|{{ t|emt_words('week') }}", t=t) == f"{row['season']}|{row['week']}"
     assert render("{{ w|emt(3) }}", w="2026-12-10T12:48:57.6Z") == "2026@346.534"
     assert render("{{ w|emt(0) }}", w=dt.date(2027, 1, 1)) == "2026@368"
     assert render("{{ w|emt_html(3) }}", w=AWARE) == '<time datetime="2026-12-10T12:48:57.600Z">2026@346.534</time>'

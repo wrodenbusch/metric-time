@@ -8,6 +8,8 @@ and the ``.emt`` accessor.
     ['2026@346.534', '2026@368.000']
     >>> s.emt.week_year.tolist(), s.emt.day.tolist()
     ([2026, 2026], [346, 368])
+    >>> s.emt.words().tolist(), s.emt.quarter_number.tolist()
+    (['the 11th Thursday of Q4 2026', 'leap Friday 2026'], [4, <NA>])
     >>> pd.Series(["2026@346.534"]).emt.parse()[0]
     Timestamp('2026-12-10 12:48:57.600000+0000', tz='UTC')
 
@@ -21,6 +23,7 @@ from typing import Any, Tuple
 import numpy as np
 import pandas as pd
 
+from . import _core as c
 from . import numpy as _np
 from ._instant import EMT
 
@@ -92,7 +95,9 @@ class EMTAccessor:
     """``series.emt`` / ``index.emt``: Earth Metric Time fields and written forms, vectorised.
 
     On datetime data: ``week_year``, ``day``, ``ns_of_day``, ``weekday``, ``week``, ``quarter``,
-    ``leap_week``, ``long_year``, ``mjd_day``, ``fields()``, ``stamp()``, ``date()``,
+    ``leap_week``, ``long_year``, ``mjd_day``, ``fields()`` (0-based, for arithmetic);
+    ``iso_week``, ``iso_weekday``, ``quarter_number``, ``week_of_quarter``, ``weekday_name``,
+    ``words()`` (1-based labels and dates in words, for display); ``stamp()``, ``date()``,
     ``restricted()``, ``url()``, ``short()``, ``time()``, ``clock()``, ``mjd()``.
     On string data: ``parse()``. There is deliberately no ``.emt.year``.
     """
@@ -155,6 +160,54 @@ class EMTAccessor:
     @property
     def mjd_day(self) -> Any:
         return self._field("mjd_day")
+
+    # ----- 1-based display labels (SPEC section 3a) -----
+
+    def _label(self, values: Any, leap_is_missing: bool = False) -> Any:
+        k, index, name = self._cal()
+        mask = k.mask
+        if leap_is_missing:
+            mask = k.leap_week if mask is None else (mask | k.leap_week)  # always nullable Int64
+        return _wrap(values, mask, index, name, self._as_index, "int")
+
+    @property
+    def iso_week(self) -> Any:
+        """ISO week number, 1-53 (for display; ``week`` counts from 0)."""
+        return self._label(self._cal()[0].week + 1)
+
+    @property
+    def iso_weekday(self) -> Any:
+        """1 = Monday ... 7 = Sunday (for display; ``weekday`` counts from 0)."""
+        return self._label(self._cal()[0].weekday + 1)
+
+    @property
+    def quarter_number(self) -> Any:
+        """1-4 for display; ``<NA>`` in the leap week (nullable ``Int64``)."""
+        return self._label(np.minimum(self._cal()[0].quarter, 3) + 1, leap_is_missing=True)
+
+    @property
+    def week_of_quarter(self) -> Any:
+        """1-13; ``<NA>`` in the leap week (nullable ``Int64``)."""
+        return self._label(np.minimum(self._cal()[0].day % 91 // 7, 12) + 1, leap_is_missing=True)
+
+    @property
+    def weekday_name(self) -> Any:
+        """``'Monday'`` ... ``'Sunday'``."""
+        k, index, name = self._cal()
+        names = np.array(c.WEEKDAY_NAMES, dtype=object)[k.weekday]
+        return _wrap(names, k.mask, index, name, self._as_index, "str")
+
+    def words(self, style: str = "quarter") -> Any:
+        """Each date written out in English (``'the 11th Thursday of Q4 2026'``); ``style`` as for
+        :meth:`EMT.words`. One string per distinct day, so long columns of few days are fast."""
+        if style not in c.WORD_STYLES:
+            raise ValueError(f"style must be one of {', '.join(c.WORD_STYLES)}")
+        k, index, name = self._cal()
+        wy, day = k.week_year.astype(np.int64), k.day.astype(np.int64)
+        pairs, inverse = np.unique(np.stack([wy.ravel(), day.ravel()], axis=1), axis=0, return_inverse=True)
+        texts = np.array([c.words(int(y), int(d), style) for y, d in pairs] or [""], dtype=object)
+        out = texts[np.asarray(inverse).ravel()].reshape(wy.shape) if len(pairs) else np.array([], dtype=object)
+        return _wrap(out, k.mask, index, name, self._as_index, "str")
 
     def fields(self) -> "pd.DataFrame":
         """All nine fields as a DataFrame aligned with the input."""

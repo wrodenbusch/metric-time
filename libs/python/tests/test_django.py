@@ -167,6 +167,11 @@ def test_template_filters(vectors):
     assert render("{{ w|emt:3 }}", w=T) == "2026@346.534" == render("{{ w|emt:3 }}", w="2026-12-10T12:48:57.6Z")
     assert render("{{ w|emt:3 }}", w=dt.datetime(2026, 12, 10, 12, 48, 57, 600000)) == "2026@346.534"   # naive = UTC
     assert render("{{ w|emt_spoken }}", w=T) == "five thirty-four E M T"
+    assert render("{{ w|emt_words }}", w=T) == "the 11th Thursday of Q4 2026"
+    assert render('{{ w|emt_words:"display" }}|{{ w|emt_words:"season" }}', w=AWARE) == \
+        "Thursday · week 50 · Q4|the 11th Thursday of Fall 2026"
+    assert render('{{ w|emt_words }}', w=dt.date(2027, 1, 1)) == "leap Friday 2026"
+    assert render('[{{ w|emt_words:"month" }}][{{ n|emt_words }}]', w=T, n=None) == "[][]"
     assert render("{{ w|emt_html:3 }}", w=T) == '<time datetime="2026-12-10T12:48:57.600Z">2026@346.534</time>'
     assert render("{{ w|emt:0 }}", w=dt.date(2027, 1, 1)) == "2026@368"
     assert render("[{{ w|emt }}][{{ n|emt }}][{{ w|emt:'x' }}][{{ e|emt_time }}]", w="garbage", n=None, e="") == "[][][][]"

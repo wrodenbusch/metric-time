@@ -6,6 +6,8 @@
     {{ event.seen|emt_date }}     2026@346
     {{ event.seen|emt_short }}    @346.534           (display only)
     {{ event.seen|emt_spoken }}   five thirty-four E M T
+    {{ event.seen|emt_words }}    the 11th Thursday of Q4 2026
+    {{ event.seen|emt_words:"display" }}   Thursday · week 50 · Q4
     {{ event.seen|emt_html:3 }}   <time datetime="2026-12-10T12:48:57.600Z">2026@346.534</time>
 
 Each accepts an EMT, a datetime (aware, or naive = UTC), a date, or EMT / ISO 8601 text.
@@ -55,6 +57,17 @@ def emt_short(value: Any, precision: Any = None) -> str:
 @register.filter(name="emt_spoken")
 def emt_spoken(value: Any) -> str:
     return _safe(lambda t, p: t.spoken(), value, None, 0)
+
+
+@register.filter(name="emt_words")
+def emt_words(value: Any, style: Any = None) -> str:
+    """The date in words (SPEC 3a); style is quarter (default), season, year, week, day or display."""
+    if value is None or value == "":
+        return ""
+    try:
+        return EMT.from_any(value).words("quarter" if style is None else str(style))
+    except (ValueError, TypeError, OverflowError):
+        return ""
 
 
 @register.filter(name="emt_html")
