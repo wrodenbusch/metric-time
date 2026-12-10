@@ -15,6 +15,11 @@ is($t->unix_ns, '1796906937600000000', 'unix_ns is a decimal string');
 is($t->epoch, 1796906937, 'epoch floors to the second');
 is($t->nanosecond, 600_000_000, 'nanosecond');
 is($t->epoch_ms, 1796906937600, 'epoch_ms');
+# beyond 64 bits epoch_ms was a float (3.15570141216864e+19); it is now an exact Math::BigInt
+is(Time::EarthMetric->parse('999999999@363.99999999999999')->epoch_ms . '', '31556889832953599999', 'epoch_ms beyond 64 bits is exact');
+is(Time::EarthMetric->parse('-999999999@000')->epoch_ms . '', '-31557014135596800000', 'epoch_ms far before 1970 is exact');
+isa_ok(Time::EarthMetric->parse('-999999999@000')->epoch_ms, 'Math::BigInt', 'epoch_ms beyond 64 bits');
+is(Time::EarthMetric->from_epoch_ms(-1)->epoch_ms, -1, 'epoch_ms floors before 1970');
 is($t->iso_week, 50, 'iso_week');
 is($t->iso_weekday, 4, 'iso_weekday');
 is_deeply($t->fields, { week_year => 2026, day => 346, ns_of_day => 46_137_600_000_000, weekday => 3, week => 49,

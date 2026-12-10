@@ -39,7 +39,7 @@ Days, weeks, weekdays and quarters all count from 0.
 | From fields | `from_fields($week_year, $day, $ns_of_day)`, `from_unix_day`, `from_mjd_day` |
 | Parse | `parse` (stamp, restricted form, `mjd…`), `parse_url` (`%40`), `parse_time` (`534emt` → ns of day) |
 | Fields | `week_year day ns_of_day weekday week quarter leap_week long_year mjd_day unix_day iso_week iso_weekday` |
-| Back to POSIX | `epoch` + `nanosecond`, `epoch_ms`, `unix_ns` (decimal string), `unix_ns_bigint` |
+| Back to POSIX | `epoch` + `nanosecond`, `epoch_ms` (a `Math::BigInt` beyond 64 bits), `unix_ns` (decimal string), `unix_ns_bigint` |
 | Format | `stamp($p)`, `date`, `restricted($p)`, `url($p)`, `short($p)`, `time($p)`, `clock($p)`, `mjd($p)` |
 | Arithmetic | `plus_ns`, `plus_days`, `plus_weeks`, `plus_years($n, overflow => 'clamp'\|'error')`, `diff_ns`, `<=>`, `==` |
 | Durations | `format_duration($ns, 'd'\|'md'\|'ud', $p)`, `parse_duration('62.5md')` → signed nanoseconds (14+ fraction digits of a day are lossless) |

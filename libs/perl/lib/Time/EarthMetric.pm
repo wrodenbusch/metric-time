@@ -241,9 +241,14 @@ sub epoch {
 }
 sub nanosecond { return (_fdivmod($_[0][_NS_OF_DAY], 1_000_000_000))[1] }
 
+# Milliseconds since the Unix epoch, floored: a native integer when it fits comfortably in
+# 64 bits (within about 290 000 years of 1970), otherwise a Math::BigInt, so it is always exact.
 sub epoch_ms {
     my ($self) = @_;
-    return $self->[_UNIX_DAY] * 86_400_000 + _fdiv($self->[_NS_OF_DAY], 1_000_000);
+    my ($day, $ms) = ($self->[_UNIX_DAY], _fdiv($self->[_NS_OF_DAY], 1_000_000));
+    return $day * 86_400_000 + $ms if $day > -106_000_000 && $day < 106_000_000;
+    require Math::BigInt;
+    return Math::BigInt->new($day)->bmul(86_400_000)->badd($ms);
 }
 
 # Nanoseconds since the Unix epoch as a decimal string (it overflows 64 bits beyond
@@ -662,7 +667,7 @@ Reads the system clock (microsecond resolution, as integers).
 C<week_year>, C<day>, C<ns_of_day>, C<weekday>, C<week>, C<quarter> (4 means the leap week),
 C<leap_week>, C<long_year>, C<mjd_day>, C<unix_day>, C<iso_week>, C<iso_weekday>, C<fields>
 (a hash reference of the nine specification fields), C<epoch> (whole seconds, floored),
-C<nanosecond>, C<epoch_ms>, C<unix_ns> (decimal string), C<unix_ns_bigint>.
+C<nanosecond>, C<epoch_ms> (a Math::BigInt when beyond 64 bits), C<unix_ns> (decimal string), C<unix_ns_bigint>.
 
 =head1 FORMATTING
 
