@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A net8.0 console application forced to load the packages' netstandard2.0 assemblies, so
+       that the packaged netstandard2.0 build is actually executed (on the .NET 8 runtime). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Smoke.cs" />
+    <PackageReference Include="EarthMetricTime" Version="0.1.0" ExcludeAssets="all" GeneratePathProperty="true" />
+    <PackageReference Include="EarthMetricTime.NodaTime" Version="0.1.0" ExcludeAssets="all" GeneratePathProperty="true" />
+    <PackageReference Include="NodaTime" Version="3.2.0" />
+    <Reference Include="EarthMetricTime" HintPath="$(PkgEarthMetricTime)/lib/netstandard2.0/EarthMetricTime.dll" />
+    <Reference Include="EarthMetricTime.NodaTime" HintPath="$(PkgEarthMetricTime_NodaTime)/lib/netstandard2.0/EarthMetricTime.NodaTime.dll" />
+  </ItemGroup>
+</Project>

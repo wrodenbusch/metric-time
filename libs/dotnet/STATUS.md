@@ -9,7 +9,18 @@ Verified on Linux x64 in the `mcr.microsoft.com/dotnet/sdk:8.0` container (SDK 8
 - `src/EarthMetricTime.NodaTime` (NodaTime 3.2.0) for `netstandard2.0` and `net8.0`: 0 errors, 0 warnings.
 - `dotnet pack -c Release` produced `EarthMetricTime.0.1.0.nupkg` and `EarthMetricTime.NodaTime.0.1.0.nupkg`.
   Their contents were listed with `unzip -l`: each contains `lib/net8.0/` and `lib/netstandard2.0/` (the assembly
-  and its XML documentation), the nuspec and `README.md`. They were not installed into another project or published.
+  and its XML documentation), the nuspec and `README.md`. Not published.
+- **Installed and used from the package** (`tests/package-smoke/run.sh`, in the SDK container): both `.nupkg` files are
+  restored from a local folder source (nuget.org only for dependencies, a private package cache) into three fresh
+  projects created under `/tmp`, outside the repository:
+  - a `net8.0` console app with ordinary `PackageReference`s — runs, 10 asserted result lines (stamp, fields,
+    Unix nanoseconds, the 1 January case, duration parse, JSON converter and its round trip, NodaTime both ways,
+    spoken form), and the loaded assemblies report `.NETCoreApp,Version=v8.0`, i.e. `lib/net8.0`;
+  - a `netstandard2.0` class library holding that same code — NuGet resolves `lib/netstandard2.0/*.dll` for both
+    packages (checked in `obj/project.assets.json`), it compiles warning-free, and the app above runs it;
+  - a `net8.0` console app forced onto the packages' `lib/netstandard2.0` assemblies — same 10 lines, and the loaded
+    assemblies report `.NETStandard,Version=v2.0`. So the packaged netstandard2.0 build has been executed, on the
+    .NET 8 runtime only (still never on .NET Framework).
 
 ## What was run
 
