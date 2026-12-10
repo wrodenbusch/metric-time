@@ -113,4 +113,34 @@ class EmtModuleTest {
         }
         assertEquals(407, rows);
     }
+
+    /** Review blocker: a long digit string must be refused at once, not converted (quadratic time). */
+    @Test
+    void hugeDigitStringsAreRefusedQuickly() throws Exception {
+        ObjectMapper mapper = JsonMapper.builder().addModule(new EmtModule()).build();
+        StringBuilder sb = new StringBuilder(5_000_002).append('"');
+        for (int i = 0; i < 5_000_000; i++) {
+            sb.append('1');
+        }
+        String huge = sb.append('"').toString();
+        long start = System.nanoTime();
+        assertThrows(DatabindException.class, () -> mapper.readValue(huge, EmtInstant.class));
+        // Map keys go through the same reader (Jackson itself caps names at 50 000 characters).
+        String key = huge.substring(0, 40_001) + '"';
+        assertThrows(DatabindException.class, () -> mapper.readValue("{" + key + ":1}",
+                new TypeReference<Map<EmtInstant, Integer>>() { }));
+        assertTrue(System.nanoTime() - start < 5_000_000_000L, "took too long");
+
+        // The longest Unix-nanosecond strings an Instant can hold still read.
+        EmtInstant max = EmtInstant.ofUnixNanos(new BigInteger("31556889864403199999999999"));
+        assertEquals(max, mapper.readValue("\"31556889864403199999999999\"", EmtInstant.class));
+        assertEquals(EmtInstant.ofUnixNanos(new BigInteger("-31557014167219200000000000")),
+                mapper.readValue("\"-31557014167219200000000000\"", EmtInstant.class));
+        assertThrows(DatabindException.class, () -> mapper.readValue("\"100000000000000000000000000\"", EmtInstant.class));
+        // Strict like the rest of the library: no leading zeros, no negative zero.
+        assertEquals(EmtInstant.UNIX_EPOCH, mapper.readValue("\"0\"", EmtInstant.class));
+        assertThrows(DatabindException.class, () -> mapper.readValue("\"01\"", EmtInstant.class));
+        assertThrows(DatabindException.class, () -> mapper.readValue("\"-0\"", EmtInstant.class));
+        assertThrows(DatabindException.class, () -> mapper.readValue("\"-01\"", EmtInstant.class));
+    }
 }

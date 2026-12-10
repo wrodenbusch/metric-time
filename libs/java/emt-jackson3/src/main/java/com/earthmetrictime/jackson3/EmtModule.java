@@ -76,6 +76,14 @@ public final class EmtModule extends SimpleModule {
         return new EmtModule(DEFAULT_PRECISION, true);
     }
 
+    /**
+     * The most digits a Unix-nanosecond string may have. {@code java.time.Instant} spans about
+     * ±3.2×10<sup>25</sup> ns, which is 26 digits; anything longer is refused before it is converted,
+     * because turning a long digit string into a {@code BigInteger} takes time that grows with the
+     * square of its length (a few megabytes of digits would tie up a thread for minutes).
+     */
+    static final int MAX_UNIX_NANOS_DIGITS = 26;
+
     static EmtInstant read(String text) {
         int n = text.length();
         boolean integer = n > 0;
@@ -83,8 +91,18 @@ public final class EmtModule extends SimpleModule {
             char c = text.charAt(i);
             integer = (c >= '0' && c <= '9') || (c == '-' && i == 0 && n > 1);
         }
+        if (!integer) {
+            return EmtInstant.parse(text); // bounded: the core parser caps the digits it converts
+        }
         // A stamp always contains '@', "emt" or "mjd", so a bare integer can only be Unix nanoseconds.
-        return integer ? EmtInstant.ofUnixNanos(new BigInteger(text)) : EmtInstant.parse(text);
+        int digits = text.charAt(0) == '-' ? n - 1 : n;
+        if (digits > MAX_UNIX_NANOS_DIGITS) {
+            throw new DateTimeException("Unix-nanosecond string too long (" + digits + " digits)");
+        }
+        if ((digits > 1 && text.charAt(n - digits) == '0') || text.equals("-0")) {
+            throw new DateTimeException("non-canonical Unix-nanosecond string");
+        }
+        return EmtInstant.ofUnixNanos(new BigInteger(text));
     }
 
     private static final class InstantSerializer extends StdScalarSerializer<EmtInstant> {
