@@ -1,6 +1,7 @@
 # Status: apps/browser-extension (Earth Metric Time 0.1.0, Manifest V3)
 
-Everything below was run on the build machine (Linux x86-64, Node 22.21.1) on 2026-12-10.
+Everything below was run on the build machine (Linux x86-64, Node 22.21.1) on 2026-12-10,
+last against the draft 6 library build (1-based week and quarter labels, dates in words).
 **Nothing was published to any store, and no store account was touched.**
 
 ## What was built
@@ -11,7 +12,8 @@ is rebuilt from source. The build needs `libs/js/dist/emt.min.js`, which is comm
 
 ## What was run, and what passed
 
-`npm test`: **9 passed, 0 failed, 0 skipped**, five runs in a row. Driven by playwright-core
+`npm test`: **9 passed, 0 failed, 0 skipped** (draft 6 build; the draft 5 build passed five
+runs in a row). Driven by playwright-core
 1.65 against Chrome for Testing 151.0.7922.34 (a Playwright Chromium build already present in
 the user cache), in the new headless mode, with the unpacked extension loaded through
 `--load-extension`.
@@ -26,12 +28,16 @@ Static checks on all four builds:
 - the bundled `emt.min.js` is byte-identical to the library's build.
 
 In Chromium, with the real extension loaded:
-- **popup**: renders with no console errors; stamp, weekday, week, quarter and the dial hand's
-  angle agree with the library evaluated at the same moment; the bundled font loads; the display
+- **popup**: renders with no console errors; stamp, weekday, week and quarter (shown 1-based:
+  "Thu · 4", "50 of 53", "Q4 · wk 11", or "leap week"), the date in words ("the 11th Thursday of
+  Q4 2026") and the dial hand's angle agree with the library evaluated at the same moment; the bundled font loads; the display
   ticks; the digits preference persists.
-- **converter**: stamp → UTC and local, UTC (with and without an offset) → stamp, local → stamp,
+- **converter**: its note line is asserted exactly ("Thursday · week 50 · Q4 · the 11th Thursday
+  of Q4 2026 · five thirty-four E M T", and "Friday · leap week · leap Friday 2026 ..." for
+  1 January 2027); stamp → UTC and local, UTC (with and without an offset) → stamp, local → stamp,
   day counts and the `%40` spelling; `2025@364`, an e-mail address and other nonsense are refused.
-- **clock page**: renders; is *not* the new-tab page in the normal build and *is* in the
+- **clock page**: renders, with the display line ("Thursday · week 50 · Q4") and the date in
+  words matching the library; is *not* the new-tab page in the normal build and *is* in the
   `-newtab` build (`chrome://newtab/` checked in both).
 - **off by default**: on a fixture page nothing is annotated; the extension holds no host
   permission and no registered content script; and when the test asks the browser to inject the

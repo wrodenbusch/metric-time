@@ -149,11 +149,14 @@ test("popup: renders the live clock, the facts and the dial", { skip }, async ()
     fWeekday: document.getElementById("f-weekday").textContent,
     fWeek: document.getElementById("f-week").textContent,
     fQuarter: document.getElementById("f-quarter").textContent,
+    fWords: document.getElementById("f-words").textContent,
     hand: document.querySelector("#dial .hand").getAttribute("transform"),
     weeks: document.querySelectorAll("#dial .wk").length,
     now: Date.now(),
     expected: EMT.ms.stamp(Date.now(), 3),
     fields: EMT.ms.fields(Date.now()),
+    labels: (() => { const f = EMT.ms.fields(Date.now()); return EMT.labels(f.weekYear, f.day); })(),
+    words: (() => { const f = EMT.ms.fields(Date.now()); return EMT.words(f.weekYear, f.day); })(),
     always: document.getElementById("annotate-always").checked,
     font: getComputedStyle(document.getElementById("stamp")).fontFamily,
     monoLoaded: document.fonts.check('16px "Plex Mono"'),
@@ -164,10 +167,14 @@ test("popup: renders the live clock, the facts and the dial", { skip }, async ()
   assert.ok([s.expected, undefined].includes(s.stamp) || Math.abs(Number(s.stamp.slice(-3)) - Number(s.expected.slice(-3))) <= 1);
   assert.match(s.label, /^[0-9]{4} day [0-9]{1,3}, [a-z]+ [a-z -]+ E M T$/);
   assert.match(s.time, /^[0-9]{3}emt$/);
-  assert.strictEqual(s.fWeekday.split(" · ")[0], String(s.fields.weekday));
-  assert.ok(s.weekday.startsWith(s.fWeekday.split(" · ")[1]));
-  assert.strictEqual(s.fWeek, `${s.fields.week} of ${s.fields.longYear ? 53 : 52}`);
-  assert.strictEqual(s.fQuarter, s.fields.leapWeek ? "leap week" : String(s.fields.quarter));
+  // 1-based labels (SPEC 3a): ISO weekday, ISO week, Q1-Q4 and week of the quarter
+  assert.strictEqual(s.fWeekday, `${s.weekday.slice(0, 3)} · ${s.fields.weekday + 1}`);
+  assert.strictEqual(s.fWeek, `${s.fields.week + 1} of ${s.fields.longYear ? 53 : 52}`);
+  assert.strictEqual(s.fQuarter, s.fields.leapWeek ? "leap week"
+    : `Q${s.fields.quarter + 1} · wk ${Math.floor((s.fields.day % 91) / 7) + 1}`);
+  assert.strictEqual(s.labels.isoWeek, s.fields.week + 1);
+  assert.strictEqual(s.fWords, s.words);
+  assert.match(s.fWords, /^(the [0-9]{1,2}(st|nd|rd|th) [A-Z][a-z]+day of Q[1-4]|leap [A-Z][a-z]+day) [0-9]{4}$/);
   const angle = Number(/rotate\(([0-9.]+)\)/.exec(s.hand)[1]);
   assert.ok(Math.abs(angle - (s.fields.msOfDay / 86_400_000) * 360) < 1, `hand at ${angle}`);
   assert.strictEqual(s.weeks, s.fields.longYear ? 53 : 52);
@@ -200,11 +207,11 @@ test("popup: the converter works in every direction and rejects nonsense", { ski
   assert.strictEqual(v.utc, "2026-12-10T12:48:57.6Z");
   const local = new Date(1796906937600 - v.offset * 60_000).toISOString().slice(0, 19);
   assert.strictEqual(v.local, local);
-  assert.match(v.note, /^Thursday, week 49, quarter 3 · five thirty-four E M T$/);
+  assert.strictEqual(v.note, "Thursday · week 50 · Q4 · the 11th Thursday of Q4 2026 · five thirty-four E M T");
   await page.fill("#c-utc", "2027-01-01T00:00:00Z");
   v = await get();
   assert.strictEqual(v.emt, "2026@368.000");
-  assert.match(v.note, /^Friday, week 52, leap week/);
+  assert.strictEqual(v.note, "Friday · leap week · leap Friday 2026 · zero hundred E M T");
   await page.fill("#c-utc", "2026-12-10T21:48:57.6+09:00");
   assert.strictEqual((await get()).emt, "2026@346.534");
   await page.fill("#c-local", local);
@@ -237,6 +244,13 @@ test("clock page: renders and is the new-tab page only in the -newtab build", { 
   await page.goto(`chrome-extension://${id}/newtab.html`);
   assert.match(await page.textContent("#stamp"), /^[0-9]{4}@[0-9]{3}\.[0-9]{5}$/);
   assert.match(await page.textContent("#said"), /E M T$/);
+  const shown = await page.evaluate(() => {
+    const f = EMT.ms.fields(Date.now());
+    return { display: document.getElementById("display").textContent, words: document.getElementById("words").textContent,
+      want: [EMT.words(f.weekYear, f.day, "display"), EMT.words(f.weekYear, f.day)] };
+  });
+  assert.deepStrictEqual([shown.display, shown.words], shown.want);
+  assert.match(shown.display, /^[A-Z][a-z]+day · (week [0-9]{1,2} · Q[1-4]|leap week)$/);
   assert.match(await page.title(), STAMP);
   assert.strictEqual(await page.locator("#dial text").count(), 10); // .0 to .9
   assert.deepStrictEqual(errors, []);

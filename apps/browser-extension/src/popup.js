@@ -32,9 +32,12 @@
     $("weekday").textContent = EMT.WEEKDAY_NAMES[f.weekday];
     $("time").textContent = EMT.ms.time(now, 3);
     $("utc").textContent = new Date(now).toISOString().slice(0, 19).replace("T", " ") + " UTC";
-    $("f-weekday").textContent = f.weekday + " · " + EMT.WEEKDAY_NAMES[f.weekday].slice(0, 3);
-    $("f-week").textContent = f.week + " of " + (f.longYear ? 53 : 52);
-    $("f-quarter").textContent = f.leapWeek ? "leap week" : String(f.quarter);
+    // labels count from 1 (SPEC 3a): week 50, Q4, ISO weekday 4 = Thursday
+    const L = EMT.labels(f.weekYear, f.day);
+    $("f-weekday").textContent = L.weekdayName.slice(0, 3) + " · " + L.isoWeekday;
+    $("f-week").textContent = L.isoWeek + " of " + (f.longYear ? 53 : 52);
+    $("f-quarter").textContent = L.leapWeek ? "leap week" : "Q" + L.quarterNumber + " · wk " + L.weekOfQuarter;
+    $("f-words").textContent = EMT.words(f.weekYear, f.day);
     dial.update({ frac: f.msOfDay / 86400000, week: f.week, weeks: f.longYear ? 53 : 52, label: EMT.clockLabel(now, "time") });
   }
   function tick() {
@@ -72,9 +75,7 @@
     if (from !== localIn) {
       try { localIn.value = localValue(t); } catch (_) { localIn.value = ""; }
     }
-    const f = t.fields;
-    say(EMT.WEEKDAY_NAMES[f.weekday] + ", week " + f.week + (f.leapWeek ? ", leap week" : ", quarter " + f.quarter) +
-      " · " + t.spoken());
+    say(t.words("display") + " · " + t.words() + " · " + t.spoken());
   }
   function fail(input, message) {
     input.setAttribute("aria-invalid", "true");
