@@ -24,8 +24,9 @@ Mac/             the menu-bar app
 tools/           make_assets.py regenerates Shared/Assets.xcassets from the design tokens
 ```
 
-All the arithmetic and wording lives in the Swift package at [`../../libs/swift`](../../libs/swift)
-(`EarthMetricTime` and `EMTKit`), which is tested on Linux. On a Mac:
+The arithmetic lives in the Swift library at [`../../libs/swift`](../../libs/swift)
+(`EarthMetricTime`), the wording and app logic in the local package [`EMTKit`](EMTKit); both
+are tested on Linux. On a Mac:
 
 ```sh
 brew install xcodegen
