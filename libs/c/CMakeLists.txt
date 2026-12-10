@@ -23,7 +23,8 @@ foreach(kind static shared)
     add_library(emt_static STATIC ${EMT_SOURCES})
   else()
     add_library(emt_shared SHARED ${EMT_SOURCES})
-    set_target_properties(emt_shared PROPERTIES VERSION ${PROJECT_VERSION} SOVERSION 0)
+    set_target_properties(emt_shared PROPERTIES VERSION ${PROJECT_VERSION} SOVERSION 0
+                          WINDOWS_EXPORT_ALL_SYMBOLS ON)
   endif()
   set_target_properties(emt_${kind} PROPERTIES OUTPUT_NAME emt POSITION_INDEPENDENT_CODE ON)
   target_include_directories(emt_${kind} PUBLIC

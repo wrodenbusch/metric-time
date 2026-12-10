@@ -7,6 +7,11 @@
 
 #include <limits.h>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
 #define NS_PER_SEC INT64_C(1000000000)
 
 static int64_t floordiv(int64_t a, int64_t b)
@@ -136,15 +141,22 @@ int emt_to_tm_utc(int64_t unix_ns, struct tm *tm)
 
 int emt_now(int64_t *unix_ns)
 {
+#if defined(_WIN32)
+    /* FILETIME: 100 ns ticks since 1601-01-01.  Works with MSVC and MinGW alike. */
+    FILETIME ft;
+    uint64_t ticks;
+    if (!unix_ns)
+        return EMT_EINVAL;
+    GetSystemTimeAsFileTime(&ft);
+    ticks = ((uint64_t)ft.dwHighDateTime << 32) | (uint64_t)ft.dwLowDateTime;
+    *unix_ns = (int64_t)(ticks - UINT64_C(116444736000000000)) * 100;
+    return EMT_OK;
+#else
     struct timespec ts;
     if (!unix_ns)
         return EMT_EINVAL;
-#if defined(_WIN32)
-    if (timespec_get(&ts, TIME_UTC) != TIME_UTC)
-        return EMT_ERANGE;
-#else
     if (clock_gettime(CLOCK_REALTIME, &ts) != 0)
         return EMT_ERANGE;
-#endif
     return emt_from_timespec(&ts, unix_ns);
+#endif
 }

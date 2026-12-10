@@ -279,17 +279,21 @@ int main(void)
     /* --- adapters --- */
     {
         struct timespec ts;
+#ifndef _WIN32
         struct timeval tv;
+#endif
         struct tm tm;
         time_t tt;
         CHECK(emt_to_timespec(-1, &ts) == EMT_OK && ts.tv_sec == -1 && ts.tv_nsec == 999999999);
         CHECK(emt_from_timespec(&ts, &r) == EMT_OK && r == -1);
+#ifndef _WIN32
         CHECK(emt_to_timeval(-1, &tv) == EMT_OK && tv.tv_sec == -1 && tv.tv_usec == 999999);
+        tv.tv_usec = -1;
+        CHECK(emt_from_timeval(&tv, &r) == EMT_EINVAL);
+#endif
         CHECK(emt_to_time_t(-1, &tt) == EMT_OK && tt == -1); /* floor, not truncation */
         ts.tv_nsec = 1000000000;
         CHECK(emt_from_timespec(&ts, &r) == EMT_EINVAL);
-        tv.tv_usec = -1;
-        CHECK(emt_from_timeval(&tv, &r) == EMT_EINVAL);
         ts.tv_sec = (time_t)INT64_C(9223372037);
         ts.tv_nsec = 0;
         CHECK(emt_from_timespec(&ts, &r) == EMT_ERANGE);

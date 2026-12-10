@@ -56,7 +56,18 @@ namespace EmtTray
             if (args.Length == 0)
             {
                 ApplicationConfiguration.Initialize();
-                using (var ctx = new TrayContext()) Application.Run(ctx);
+                using (var ctx = new TrayContext())
+                {
+                    // For automated checks, where nobody can look at the notification area:
+                    // EMT_TRAY_DIAG names a file that gets one line once the icon exists.
+                    string? diag = Environment.GetEnvironmentVariable("EMT_TRAY_DIAG");
+                    if (!string.IsNullOrEmpty(diag))
+                    {
+                        try { System.IO.File.AppendAllText(diag, ctx.DiagnosticLine() + Environment.NewLine); }
+                        catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException) { }
+                    }
+                    Application.Run(ctx);
+                }
                 return ExitOk;
             }
 
@@ -177,6 +188,9 @@ namespace EmtTray
             timer.Start();
             Tick();
         }
+
+        internal string DiagnosticLine() =>
+            "EmtTray up: icon visible=" + icon.Visible + " tooltip=\"" + icon.Text + "\" menu items=" + (icon.ContextMenuStrip?.Items.Count ?? 0);
 
         private void SetPrecision(int p)
         {
