@@ -31,7 +31,7 @@ itself and tests again. All checks pass on both versions:
   17th, `123456789.123456789d`, exceeds an hours-only interval (2^31 hours) and is asserted to raise.
 - `parse_ok` 29, `parse_bad` 41 rejected (by `parse_ns`, `parse` and `is_valid`), `parse_url_ok` 3, `time_ok` 9,
   `time_bad` 17 rejected, `years` 863, `plus_years` 9 (clamp, strict, and via `timestamptz`), `durations` 9.
-- Microsecond exactness of `to_timestamptz`/`unix_ns`: 200 000 scattered instants and every microsecond of one second.
+- Microsecond exactness of `to_timestamptz`/`unix_ns`: 200 000 scattered instants and every microsecond of one second. The top of the type (294276-12-31 23:59:59.999999, beyond the 64-bit interval that `ts - timestamp '1970-01-01'` would need after 294247-01-10) and a BC date are asserted exactly; `unix_ns` uses date subtraction plus time of day, never a timestamp difference.
 - Generated columns, two expression indexes (the planner is shown to choose one), a CHECK constraint, and
   identical results under `TimeZone=Pacific/Kiritimati`, `America/St_Johns`, `DateStyle=German` and an
   empty `search_path`. A catalogue query asserts every function except `emt.now()` is IMMUTABLE and
