@@ -37,9 +37,11 @@ fn system_time() {
         UNIX_EPOCH + StdDuration::from_nanos(1_796_906_937_600_000_000)
     );
     assert_eq!(Emt::try_from(st), Ok(t));
-    let before = UNIX_EPOCH - StdDuration::new(86_400, 1);
+    // 100 ns, not 1 ns: SystemTime on Windows counts in 100 ns steps and would drop a single
+    // nanosecond before this library ever saw it.
+    let before = UNIX_EPOCH - StdDuration::new(86_400, 100);
     let e = Emt::try_from(before).unwrap();
-    assert_eq!(e.unix_nanos(), -86_400_000_000_001);
+    assert_eq!(e.unix_nanos(), -86_400_000_000_100);
     assert_eq!(SystemTime::try_from(e), Ok(before));
     // Whether Emt::MAX fits is platform-dependent (it does on Linux); it must not panic.
     let _ = SystemTime::try_from(Emt::MAX);
