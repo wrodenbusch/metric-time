@@ -8,7 +8,44 @@ module EarthMetricTime
 
     UNITS = { "d" => 1, "md" => 1000, "ud" => 1_000_000, "µd" => 1_000_000 }.freeze
 
+    # -?DIGITS[.DIGITS](d|md|ud|µd): ASCII digits only, 1-18 fraction digits, whole string.
+    # The micro sign is U+00B5, written as an escape so that the pattern does not depend on
+    # this file's encoding.
+    PATTERN = /\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|\u00B5d)\z/.freeze
+
     attr_reader :ns
+
+    # "0.0625d", "62.5md", "10ud" ("10µd"), "-1.5d" -> Duration. Strict (SPEC section 3, draft 3):
+    # no whitespace, no "+", no leading zeros beyond a single 0, at most 18 fraction digits.
+    # The result is whole nanoseconds truncated toward zero. Raises ParseError otherwise.
+    def self.parse(string)
+      new(parse_ns(string))
+    end
+
+    # As .parse, returning the signed Integer nanoseconds.
+    def self.parse_ns(string)
+      raise ParseError, "expected a String, got #{string.class}" unless string.is_a?(String)
+      raise ParseError, "string is not validly encoded" unless string.valid_encoding?
+
+      # Compare in UTF-8 whatever encoding the caller's string carries ("10µd" in ISO-8859-1
+      # is the same text). Anything that cannot be transcoded is not a duration.
+      text = begin
+        string.encoding == Encoding::UTF_8 || string.ascii_only? ? string : string.encode(Encoding::UTF_8)
+      rescue EncodingError
+        raise ParseError, "not an Earth Metric Time duration: #{string.inspect}"
+      end
+      m = PATTERN.match(text)
+      raise ParseError, "not an Earth Metric Time duration: #{string.inspect}" unless m
+
+      sign, n, f, unit = m.captures
+      f ||= ""
+      raise ParseError, "non-canonical duration #{string.inspect}" if n.length > 1 && n.start_with?("0")
+
+      # Divide the non-negative magnitude, then apply the sign: Integer#/ floors, and the
+      # result must be truncated toward zero.
+      magnitude = Integer(n + f, 10) * NS_PER_DAY / (UNITS.fetch(unit) * 10**f.length)
+      sign.empty? ? magnitude : -magnitude
+    end
 
     def initialize(ns)
       @ns = Calendar.int!(ns, "ns")

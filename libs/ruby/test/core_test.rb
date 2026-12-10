@@ -110,6 +110,22 @@ class CoreTest < Minitest::Test
     assert_equal 371, T.year_length
   end
 
+  def test_parse_duration_is_strict_and_truncates_toward_zero
+    assert_equal 5_400_000_000_000, E.parse_duration("0.0625d").ns
+    assert_equal(-5_400_000_000_000, E.parse_duration("-62.5md").ns)
+    # 0.000000000000001d is 0.0864 ns: toward zero on both sides, never -1
+    assert_equal 0, E.parse_duration("0.000000000000001d").ns
+    assert_equal 0, E.parse_duration("-0.000000000000001d").ns
+    assert_equal 1, E.parse_duration("0.00000000000002d").ns
+    assert_equal(-1, E.parse_duration("-0.00000000000002d").ns)
+    assert_equal 864_000_000, E.parse_duration("10\u00B5d").ns
+    ["10\u03BCd", "1d\n", "\uFF11d", "1d".b + "\xFF".b, nil, 1, :"1d", 1.5].each do |bad|
+      assert_raises(E::ParseError, bad.inspect) { E.parse_duration(bad) }
+    end
+    assert_raises(E::ParseError) { E.parse_duration("10\xB5d".dup.force_encoding("UTF-8")) } # invalid UTF-8
+    assert_predicate E.parse_duration("1d"), :frozen?
+  end
+
   def test_now_reads_the_clock_without_setting_it
     before = Time.now
     n = E.now

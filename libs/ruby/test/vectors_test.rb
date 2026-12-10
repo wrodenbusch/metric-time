@@ -132,6 +132,49 @@ class VectorsTest < Minitest::Test
       assert_equal c["ud0"], d.format("µd", 0)
     end
   end
+
+  # SPEC draft 3: -?DIGITS[.DIGITS](d|md|ud|µd), strict, truncated toward zero.
+  def test_duration_ok
+    assert_equal 17, Vectors["duration_ok"].size
+    Vectors["duration_ok"].each do |c|
+      want = Integer(c["ns"], 10)
+      d = E.parse_duration(c["input"])
+      assert_instance_of E::Duration, d
+      assert_equal want, d.ns, c["input"]
+      assert_equal want, E::Duration.parse_ns(c["input"]), c["input"]
+      assert_kind_of Integer, d.ns
+      # the same text in another encoding is the same duration
+      assert_equal want, E::Duration.parse_ns(c["input"].encode("ISO-8859-1")), c["input"]
+      assert_equal want, E::Duration.parse_ns(c["input"].encode("UTF-16LE")), c["input"]
+    end
+  end
+
+  def test_duration_bad
+    assert_equal 20, Vectors["duration_bad"].size
+    Vectors["duration_bad"].each do |s|
+      assert_raises(E::ParseError, s.inspect) { E.parse_duration(s) }
+      assert_raises(E::ParseError, s.inspect) { E::Duration.parse_ns(s) }
+    end
+  end
+
+  # What format writes, parse reads back as the same reading.
+  def test_durations_parse_what_format_writes
+    Vectors["durations"].each do |c|
+      ns = Integer(c["ns"], 10)
+      d = E::Duration.new(ns)
+      %w[d3 d6 md1 md0 ud0].each do |k|
+        back = E.parse_duration(c[k]).ns
+        assert_operator back.abs, :<=, ns.abs, c[k]
+        assert_equal c[k], E::Duration.new(back).format(k[/[a-z]+/].to_sym, Integer(k[/[0-9]+/])), c[k] unless ns.negative? && back.zero?
+      end
+      # Both directions truncate toward zero, so (unlike an instant's stamp) no precision is
+      # guaranteed lossless: at 18 digits the reading comes back at most 1 ns short.
+      back18 = E.parse_duration(d.format(:d, 18)).ns
+      assert_includes [0, 1], ns.abs - back18.abs, c["ns"]
+      assert_equal ns <=> 0, back18 <=> 0 unless back18.zero?
+    end
+  end
+
   # SPEC draft 2: parsing returns the earliest nanosecond inside the named interval.
   def test_roundtrip_section
     rows = Vectors["roundtrip"]
@@ -186,6 +229,6 @@ class VectorsTest < Minitest::Test
   end
 
   def test_spec_version
-    assert_equal "1.0-draft2", Vectors.fetch("spec_version")
+    assert_equal "1.0-draft3", Vectors.fetch("spec_version")
   end
 end

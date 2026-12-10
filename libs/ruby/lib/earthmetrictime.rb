@@ -57,6 +57,12 @@ module EarthMetricTime
     Format.parse_time(string)
   end
 
+  # "0.0625d", "62.5md", "10ud", "-1.5d" -> EarthMetricTime::Duration (strict; truncated toward
+  # zero to the nanosecond).
+  def parse_duration(string)
+    Duration.parse(string)
+  end
+
   # Integer nanoseconds of the day -> "534emt".
   def format_time(ns_of_day, precision = 3)
     Calendar.int!(ns_of_day, "ns_of_day")
