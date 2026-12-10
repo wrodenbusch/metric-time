@@ -1,0 +1,54 @@
+# Status — libs/sql
+
+All three were run here against the whole of `vectors/vectors.json`. Nothing is published anywhere.
+
+## PostgreSQL (`postgres/emt.sql`) — tested on 17.12 and 14.25
+
+Command: `postgres/test/run.sh 17 14` (official `postgres` images; a uniquely named throwaway container
+per version, no published port, removed afterwards). The script installs, tests, installs again over
+itself and tests again. All checks pass on both versions:
+
+- `instants` through the exact `*_ns` functions: **6576 of 6576 rows**, nine fields plus fourteen written
+  forms each; `make_ns` inverse on 6576; the parse/format interval property on 6576. None skipped.
+- `instants` through `timestamptz`: **6572 rows**; the other **4 lie before 4713 BC**, outside the type, and
+  are asserted to raise. Fields and every form of five digits or fewer match on all 6572 (flooring to a
+  microsecond cannot cross those boundaries); the 9-digit stamp and `ns_of_day` are compared on the
+  **2769** rows that are whole microseconds. PostgreSQL's own `extract(isoyear/week/isodow)` agrees on all
+  6401 AD rows.
+- `parse_ok` 29, `parse_bad` 41 rejected (by `parse_ns`, `parse` and `is_valid`), `parse_url_ok` 3, `time_ok` 9,
+  `time_bad` 17 rejected, `years` 863, `plus_years` 9 (clamp, strict, and via `timestamptz`), `durations` 9.
+- Microsecond exactness of `to_timestamptz`/`unix_ns`: 200 000 scattered instants and every microsecond of one second.
+- Generated columns, two expression indexes (the planner is shown to choose one), a CHECK constraint, and
+  identical results under `TimeZone=Pacific/Kiritimati`, `America/St_Johns`, `DateStyle=German` and an
+  empty `search_path`. A catalogue query asserts every function except `emt.now()` is IMMUTABLE and
+  PARALLEL SAFE and that no function is called `year`.
+
+Not verified: PostgreSQL 13 or older (expected not to work: exact `extract()` arrived in 14); versions
+15, 16 and 18; execution inside an actual parallel worker; managed services; performance (PL/pgSQL, not tuned).
+
+## MySQL (`mysql/emt.sql`) — tested on 8.0.46
+
+Command: `mysql/test/run.sh` (the `mysql:8.0` image; throwaway container, no published port). All pass:
+`instants` **6576 of 6576** on nine fields and fourteen forms and the interval property; `DATETIME(6)`
+adapters on the **6081 rows** inside 1000-01-01…9999-12-31 (the other 495 are outside MySQL's supported
+`DATETIME` range and are not tested through it), cross-checked against `YEARWEEK(utc, 3)`/`WEEKDAY`, and
+unchanged under session `time_zone = '+14:00'`; `parse_ok` 29, `parse_bad` 41, `parse_url_ok` 3, `time_ok` 9,
+`time_bad` 17, `years` 863, `plus_years` 9, `durations` 9; 15 spot checks; a trigger-maintained indexed column.
+
+Limits: stored functions cannot be used in MySQL generated columns or functional indexes (error 3763,
+observed) — use triggers. Not verified: MySQL 8.4/9.x, MariaDB (its regex and JSON functions differ; expect
+changes to be needed), replication with binary logging.
+
+## SQLite (`sqlite/emt.sql`) — tested on 3.45.1
+
+Command: `python3 sqlite/test/test_sqlite.py` (Python's bundled SQLite, in memory): **5297 rows × 23 columns,
+0 mismatches; 1279 rows skipped** because their `unix_ns` does not fit a 64-bit integer, which is all SQLite
+has. Formatting and fields only: there is **no parser, no duration formatting and no year arithmetic** for
+SQLite. Older SQLite versions were not tested.
+
+## Notes
+
+- SPEC §4: these databases ship no e-mail/URL/host validator, so there is no guard test to run; `is_stamp`
+  is provided and the README says where the hazard lies.
+- No licence file: the owner has not chosen a licence.
+- Nothing here reads or sets the system clock except `emt.now()`, which reads the transaction timestamp.

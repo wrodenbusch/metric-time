@@ -1,0 +1,169 @@
+-- Test suite for the MySQL functions; run by test/run.sh in a throwaway container.
+-- Loads the whole of vectors/vectors.json and asserts every case; the first failure aborts.
+SET NAMES utf8mb4;
+SET SESSION sql_mode = 'STRICT_ALL_TABLES,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO';
+SET @doc = CAST(CONVERT(LOAD_FILE('/var/lib/mysql-files/vectors.json') USING utf8mb4) AS JSON);
+
+DELIMITER //
+DROP PROCEDURE IF EXISTS emt_check //
+CREATE PROCEDURE emt_check(label VARCHAR(200), got BIGINT, want BIGINT)
+BEGIN
+    DECLARE msg VARCHAR(128);
+    IF got IS NULL OR got <> want THEN
+        SET msg = LEFT(CONCAT('FAIL ', label, ': got ', IFNULL(got, 'NULL'), ', expected ', want), 128);
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = msg;
+    END IF;
+    SELECT CONCAT('ok   ', label, ' (', got, ')') AS result;
+END //
+-- 1 when the statement-level function call raises
+DROP FUNCTION IF EXISTS emt_parse_raises //
+CREATE FUNCTION emt_parse_raises(s VARCHAR(1024) CHARACTER SET utf8mb4) RETURNS INT DETERMINISTIC
+BEGIN
+    DECLARE r DECIMAL(40,0);
+    DECLARE EXIT HANDLER FOR SQLSTATE '22007' RETURN 1;
+    SET r = emt_parse(s);
+    RETURN 0;
+END //
+DROP FUNCTION IF EXISTS emt_time_raises //
+CREATE FUNCTION emt_time_raises(s VARCHAR(1024) CHARACTER SET utf8mb4) RETURNS INT DETERMINISTIC
+BEGIN
+    DECLARE r BIGINT;
+    DECLARE EXIT HANDLER FOR SQLSTATE '22007' RETURN 1;
+    SET r = emt_parse_time(s);
+    RETURN 0;
+END //
+DROP FUNCTION IF EXISTS emt_plus_raises //
+CREATE FUNCTION emt_plus_raises(ns DECIMAL(40,0), n INT) RETURNS INT DETERMINISTIC
+BEGIN
+    DECLARE r DECIMAL(40,0);
+    DECLARE EXIT HANDLER FOR SQLSTATE '22008' RETURN 1;
+    SET r = emt_plus_years(ns, n, TRUE);
+    RETURN 0;
+END //
+DROP FUNCTION IF EXISTS emt_stamp_raises //
+CREATE FUNCTION emt_stamp_raises(kind INT, p INT) RETURNS INT DETERMINISTIC
+BEGIN
+    DECLARE r VARCHAR(100);
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION RETURN 1;
+    CASE kind WHEN 0 THEN SET r = emt_stamp(0, p); WHEN 1 THEN SET r = emt_time(0, p); WHEN 2 THEN SET r = emt_clock(0, p);
+              WHEN 3 THEN SET r = emt_make(2025, 364, 0); WHEN 4 THEN SET r = emt_duration(1, 'cd', 3); END CASE;
+    RETURN 0;
+END //
+DELIMITER ;
+
+DROP TABLE IF EXISTS emt_test_instants;
+CREATE TABLE emt_test_instants AS
+SELECT t.* FROM JSON_TABLE(@doc, '$.instants[*]' COLUMNS (
+    unix_ns DECIMAL(40,0) PATH '$.unix_ns', week_year BIGINT PATH '$.week_year', day INT PATH '$.day',
+    ns_of_day BIGINT PATH '$.ns_of_day', weekday INT PATH '$.weekday', week INT PATH '$.week', quarter INT PATH '$.quarter',
+    leap_week BOOLEAN PATH '$.leap_week', long_year BOOLEAN PATH '$.long_year', mjd_day BIGINT PATH '$.mjd_day',
+    date VARCHAR(64) PATH '$.date', stamp3 VARCHAR(64) PATH '$.stamp3', stamp5 VARCHAR(64) PATH '$.stamp5',
+    stamp9 VARCHAR(64) PATH '$.stamp9', restricted3 VARCHAR(64) PATH '$.restricted3', url3 VARCHAR(64) PATH '$.url3',
+    short3 VARCHAR(64) PATH '$.short3', time3 VARCHAR(64) PATH '$.time3', time5 VARCHAR(64) PATH '$.time5',
+    clock3 VARCHAR(64) PATH '$.clock3', clock5 VARCHAR(64) PATH '$.clock5', mjd0 VARCHAR(64) PATH '$.mjd0',
+    mjd3 VARCHAR(64) PATH '$.mjd3', mjd5 VARCHAR(64) PATH '$.mjd5')) t;
+
+CALL emt_check('vectors: instants loaded', (SELECT COUNT(*) FROM emt_test_instants), 6576);
+CALL emt_check('vectors: parse_ok', JSON_LENGTH(@doc, '$.parse_ok'), 29);
+CALL emt_check('vectors: parse_bad', JSON_LENGTH(@doc, '$.parse_bad'), 41);
+CALL emt_check('vectors: parse_url_ok', JSON_LENGTH(@doc, '$.parse_url_ok'), 3);
+CALL emt_check('vectors: time_ok', JSON_LENGTH(@doc, '$.time_ok'), 9);
+CALL emt_check('vectors: time_bad', JSON_LENGTH(@doc, '$.time_bad'), 17);
+CALL emt_check('vectors: years', JSON_LENGTH(@doc, '$.years'), 863);
+CALL emt_check('vectors: plus_years', JSON_LENGTH(@doc, '$.plus_years'), 9);
+CALL emt_check('vectors: durations', JSON_LENGTH(@doc, '$.durations'), 9);
+
+CALL emt_check('instants: rows matching on all nine fields', (SELECT COUNT(*) FROM emt_test_instants i WHERE
+    emt_week_year(unix_ns) = week_year AND emt_day(unix_ns) = day AND emt_ns_of_day(unix_ns) = ns_of_day
+    AND emt_weekday(unix_ns) = weekday AND emt_week(unix_ns) = week AND emt_quarter(unix_ns) = quarter
+    AND emt_leap_week(unix_ns) = leap_week AND emt_long_year(unix_ns) = long_year AND emt_mjd_day(unix_ns) = mjd_day
+    AND emt_make(week_year, day, ns_of_day) = unix_ns), 6576);
+CALL emt_check('instants: rows matching on all fourteen written forms', (SELECT COUNT(*) FROM emt_test_instants i WHERE
+    BINARY emt_date(unix_ns) = date AND BINARY emt_stamp(unix_ns, 3) = stamp3 AND BINARY emt_stamp(unix_ns, 5) = stamp5
+    AND BINARY emt_stamp(unix_ns, 9) = stamp9 AND BINARY emt_restricted(unix_ns, 3) = restricted3 AND BINARY emt_url(unix_ns, 3) = url3
+    AND BINARY emt_short(unix_ns, 3) = short3 AND BINARY emt_time(unix_ns, 3) = time3 AND BINARY emt_time(unix_ns, 5) = time5
+    AND BINARY emt_clock(unix_ns, 3) = clock3 AND BINARY emt_clock(unix_ns, 5) = clock5
+    AND BINARY emt_mjd(unix_ns, 0) = mjd0 AND BINARY emt_mjd(unix_ns, 3) = mjd3 AND BINARY emt_mjd(unix_ns, 5) = mjd5), 6576);
+CALL emt_check('instants: parse/format interval property (stamp and mjd at 9 digits, date, url)', (SELECT COUNT(*) FROM emt_test_instants i WHERE
+    unix_ns - emt_parse(stamp9) BETWEEN 0 AND 86399 AND unix_ns - emt_parse(emt_mjd(unix_ns, 9)) BETWEEN 0 AND 86399
+    AND emt_parse(date) = unix_ns - ns_of_day AND emt_parse_url(url3) = emt_parse(stamp3)
+    AND emt_parse(emt_restricted(unix_ns, 9)) = emt_parse(stamp9)), 6576);
+
+-- DATETIME(6): rows inside 1000-01-01 .. 9999-12-31 (MySQL's supported DATETIME range), floored to the microsecond
+DROP TABLE IF EXISTS emt_test_native;
+CREATE TABLE emt_test_native AS
+SELECT i.*, emt_to_utc(unix_ns) AS utc FROM emt_test_instants i
+WHERE unix_ns >= -30610224000000000000 AND unix_ns < 253402300800000000000;
+CALL emt_check('DATETIME: rows inside 1000-01-01..9999-12-31 (the rest are outside MySQL''s supported range)', (SELECT COUNT(*) FROM emt_test_native), 6081);
+CALL emt_check('DATETIME: emt_to_utc floors to the microsecond and emt_from_utc inverts it', (SELECT COUNT(*) FROM emt_test_native WHERE
+    emt_from_utc(utc) = unix_ns - MOD(unix_ns, 1000) - IF(MOD(unix_ns, 1000) < 0, 1000, 0)), 6081);
+CALL emt_check('DATETIME: stamps up to 5 digits and fields equal the vectors', (SELECT COUNT(*) FROM emt_test_native WHERE
+    BINARY emt_stamp(emt_from_utc(utc), 5) = stamp5 AND BINARY emt_mjd(emt_from_utc(utc), 5) = mjd5
+    AND emt_week_year(emt_from_utc(utc)) = week_year AND emt_day(emt_from_utc(utc)) = day), 6081);
+CALL emt_check('DATETIME: agrees with MySQL''s own YEARWEEK(utc, 3) and WEEKDAY(utc)', (SELECT COUNT(*) FROM emt_test_native WHERE
+    YEARWEEK(utc, 3) = week_year * 100 + week + 1 AND WEEKDAY(utc) = weekday), 6081);
+SET time_zone = '+14:00';
+CALL emt_check('DATETIME: same answers with session time_zone +14:00', (SELECT COUNT(*) FROM emt_test_native WHERE
+    BINARY emt_stamp(emt_from_utc(utc), 5) = stamp5 AND emt_to_utc(unix_ns) = utc), 6081);
+SET time_zone = 'SYSTEM';
+
+CALL emt_check('parse_ok', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.parse_ok[*]' COLUMNS (input VARCHAR(100) PATH '$.input', unix_ns DECIMAL(40,0) PATH '$.unix_ns')) c
+    WHERE emt_parse(input) = unix_ns AND emt_is_valid(input)), 29);
+CALL emt_check('parse_bad: rejected by emt_parse and emt_is_valid', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.parse_bad[*]' COLUMNS (s VARCHAR(100) PATH '$')) c
+    WHERE emt_parse_raises(s) = 1 AND NOT emt_is_valid(s)), 41);
+CALL emt_check('parse_url_ok', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.parse_url_ok[*]' COLUMNS (input VARCHAR(100) PATH '$.input', unix_ns DECIMAL(40,0) PATH '$.unix_ns')) c
+    WHERE emt_parse_url(input) = unix_ns), 3);
+CALL emt_check('time_ok', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.time_ok[*]' COLUMNS (input VARCHAR(100) PATH '$.input', ns_of_day BIGINT PATH '$.ns_of_day')) c
+    WHERE emt_parse_time(input) = ns_of_day), 9);
+CALL emt_check('time_bad: rejected', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.time_bad[*]' COLUMNS (s VARCHAR(100) PATH '$')) c
+    WHERE emt_time_raises(s) = 1), 17);
+CALL emt_check('years', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.years[*]' COLUMNS (wy BIGINT PATH '$.week_year', st BIGINT PATH '$.start_unix_day', len INT PATH '$.length')) c
+    WHERE emt_year_start(wy) = st AND emt_year_length(wy) = len AND emt_is_long_year(wy) = (len = 371)), 863);
+CALL emt_check('plus_years: clamp mode, and strict mode raising exactly when the vector says clamped', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.plus_years[*]' COLUMNS (
+        wy BIGINT PATH '$.week_year', d INT PATH '$.day', n INT PATH '$.years', rwy BIGINT PATH '$.result_week_year', rd INT PATH '$.result_day', clamped BOOLEAN PATH '$.clamped')) c
+    WHERE emt_plus_years(emt_make(wy, d, 12345), n, FALSE) = emt_make(rwy, rd, 12345)
+      AND emt_plus_raises(emt_make(wy, d, 12345), n) = clamped), 9);
+CALL emt_check('durations', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.durations[*]' COLUMNS (ns DECIMAL(40,0) PATH '$.ns', d3 VARCHAR(40) PATH '$.d3', d6 VARCHAR(40) PATH '$.d6',
+        md1 VARCHAR(40) PATH '$.md1', md0 VARCHAR(40) PATH '$.md0', ud0 VARCHAR(40) PATH '$.ud0')) c
+    WHERE BINARY emt_duration(ns, 'd', 3) = d3 AND BINARY emt_duration(ns, 'd', 6) = d6 AND BINARY emt_duration(ns, 'md', 1) = md1
+      AND BINARY emt_duration(ns, 'md', 0) = md0 AND BINARY emt_duration(ns, 'ud', 0) = ud0 AND BINARY emt_duration(ns, 'µd', 0) = ud0), 9);
+
+CALL emt_check('spot checks', (SELECT
+      (emt_stamp(emt_from_utc('2026-12-10 12:48:57.600000'), 3) = '2026@346.534')
+    + (emt_date(emt_from_utc('2027-01-01 00:00:00')) = '2026@368')
+    + (emt_to_utc(emt_parse('2026@346.534')) = '2026-12-10 12:48:57.600000')
+    + (emt_mjd(emt_parse('mjd-0.75'), 3) = 'mjd-0.750')
+    + (emt_mjd(emt_parse('mjd-1') - 1, 3) = 'mjd-1.001')
+    + (emt_parse('mjd-0.000000000000000001') = -3506716800000000001)
+    + (emt_stamp(1796947199999999999, 18) = '2026@346.999999999999988425')
+    + (emt_time(1796947199999999999, 18) = '999.999999999988425emt')
+    + (emt_duration(-1, 'd', 3) = '0.000d')
+    + (emt_is_stamp('2026@346.534') AND NOT emt_is_stamp('someone@example.com') AND NOT emt_is_stamp('2026@346\n'))
+    + (emt_stamp(NULL, 3) IS NULL AND emt_parse(NULL) IS NULL)
+    + (emt_stamp_raises(0, 19) AND emt_stamp_raises(0, -1) AND emt_stamp_raises(1, 2) AND emt_stamp_raises(2, 0)
+       AND emt_stamp_raises(3, 0) AND emt_stamp_raises(4, 0))
+    + (emt_stamp(emt_parse('999999999@000'), 0) = '999999999@000' AND emt_stamp(emt_parse('-999999999@000'), 0) = '-999999999@000')
+    + (emt_parse_raises('1234567890@000') = 1)
+    + ((SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema = DATABASE() AND routine_name IN ('emt_year', 'year')) = 0)), 15);
+
+-- MySQL refuses stored functions in generated columns and functional indexes (error 3763), so an
+-- indexed stamp column is kept by triggers instead. This is the pattern the README recommends.
+DROP TABLE IF EXISTS emt_test_events;
+CREATE TABLE emt_test_events (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    utc DATETIME(6) NOT NULL,
+    stamp VARCHAR(64) CHARACTER SET ascii NOT NULL DEFAULT '',
+    KEY (stamp)
+);
+CREATE TRIGGER emt_test_events_bi BEFORE INSERT ON emt_test_events FOR EACH ROW SET NEW.stamp = emt_stamp(emt_from_utc(NEW.utc), 5);
+CREATE TRIGGER emt_test_events_bu BEFORE UPDATE ON emt_test_events FOR EACH ROW SET NEW.stamp = emt_stamp(emt_from_utc(NEW.utc), 5);
+INSERT INTO emt_test_events (utc) SELECT DISTINCT utc FROM emt_test_native;
+CALL emt_check('trigger-maintained stamp column equals the vectors (distinct microsecond instants)',
+    (SELECT COUNT(*) FROM emt_test_events e WHERE EXISTS (SELECT 1 FROM emt_test_native n WHERE n.utc = e.utc AND BINARY n.stamp5 = e.stamp)),
+    (SELECT COUNT(DISTINCT utc) FROM emt_test_native));
+UPDATE emt_test_events SET utc = '2027-01-01 00:00:00' WHERE id = 1;
+CALL emt_check('... and follows an UPDATE', (SELECT COUNT(*) FROM emt_test_events WHERE id = 1 AND stamp = '2026@368.00000'), 1);
+
+DROP TABLE emt_test_events; DROP TABLE emt_test_native; DROP TABLE emt_test_instants;
+DROP PROCEDURE emt_check; DROP FUNCTION emt_parse_raises; DROP FUNCTION emt_time_raises; DROP FUNCTION emt_plus_raises; DROP FUNCTION emt_stamp_raises;
+SELECT 'ALL MYSQL TESTS PASSED' AS result;
