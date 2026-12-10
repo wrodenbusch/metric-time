@@ -178,8 +178,10 @@ public struct EMTInstant: Sendable, Hashable {
         return try EMTInstant(weekYear: target.weekYear, day: target.day, nanosecondOfDay: nanosecondOfDay)
     }
 
-    /// The duration from this instant to another (positive if `other` is later).
-    public func duration(to other: EMTInstant) -> EMTDuration {
+    /// The duration from this instant to another (positive if `other` is later). The same as
+    /// `other - self`. (Named `distance` because `duration(to:)` is the standard library's
+    /// `InstantProtocol` requirement and returns a Swift `Duration`.)
+    public func distance(to other: EMTInstant) -> EMTDuration {
         // Supported instants are at most ~7.4e11 days apart, far inside EMTDuration's range.
         var days = other.unixDay - unixDay
         var nanos = other.nanosecondOfDay - nanosecondOfDay
@@ -202,7 +204,7 @@ public struct EMTInstant: Sendable, Hashable {
     public static func - (lhs: EMTInstant, rhs: EMTDuration) -> EMTInstant { lhs + (-rhs) }
 
     /// The duration between two instants.
-    public static func - (lhs: EMTInstant, rhs: EMTInstant) -> EMTDuration { rhs.duration(to: lhs) }
+    public static func - (lhs: EMTInstant, rhs: EMTInstant) -> EMTDuration { rhs.distance(to: lhs) }
 
     // MARK: Reading intervals
 

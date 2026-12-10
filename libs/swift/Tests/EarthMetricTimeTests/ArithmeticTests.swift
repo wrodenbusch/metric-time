@@ -42,6 +42,8 @@ final class ArithmeticTests: XCTestCase {
         XCTAssertEqual((t - .millidays(535)).stamp(precision: 3), "2026@345.999")
         XCTAssertEqual((t + .microdays(1)).stamp(precision: 6), "2026@346.534001")
         XCTAssertEqual(t + .weeks(2) - t, .days(14))
+        XCTAssertEqual(t.distance(to: t + .weeks(2)), .days(14))
+        XCTAssertEqual(t.duration(to: t + .weeks(2)), Duration.seconds(14 * 86_400))
         XCTAssertEqual(t - (t + .weeks(2)), .days(-14))
         XCTAssertEqual(t.startOfDay.stamp(precision: 3), "2026@346.000")
         XCTAssertEqual(t.startOfWeek.dateStamp, "2026@343")
@@ -132,6 +134,12 @@ final class ArithmeticTests: XCTestCase {
         XCTAssertTrue(EMTDuration.microdays(-1) < .zero && .zero < EMTDuration.microdays(1))
         XCTAssertEqual([EMTDuration.days(1), .millidays(1), .zero].sorted(), [.zero, .millidays(1), .days(1)])
         XCTAssertEqual(EMTDuration.Unit.allCases.map(\.rawValue), ["d", "md", "ud"])
+        // "µd" is accepted as a name for microdays and always written back as "ud".
+        XCTAssertEqual(EMTDuration.Unit(symbol: "\u{00B5}d"), .microdays)
+        XCTAssertEqual(EMTDuration.Unit(symbol: "\u{03BC}d"), .microdays)
+        XCTAssertEqual(EMTDuration.Unit(symbol: "md"), .millidays)
+        XCTAssertNil(EMTDuration.Unit(symbol: "cd"))
+        XCTAssertEqual(EMTDuration.microdays(10).formatted(EMTDuration.Unit(symbol: "\u{00B5}d")!, precision: 0), "10ud")
     }
 
     /// SPEC §4.5 and the brief: nothing public is called plain `year`, and nothing public

@@ -170,7 +170,7 @@ final class AdapterTests: XCTestCase {
         let t = try EMTInstant(parsing: "2026@346.534")
         XCTAssertEqual(t.advanced(by: .seconds(86.4)).stamp(precision: 3), "2026@346.535")
         XCTAssertEqual(t.advanced(by: .seconds(-86_400)).stamp(precision: 3), "2026@345.534")
-        let span: Duration = t.duration(to: t.advanced(by: .milliseconds(1500)))
+        let span = t.duration(to: t.advanced(by: .milliseconds(1500)))  // unambiguous: a Swift Duration
         XCTAssertEqual(span, .milliseconds(1500))
     }
 

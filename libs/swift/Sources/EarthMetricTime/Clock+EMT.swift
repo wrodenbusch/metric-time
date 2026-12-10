@@ -39,8 +39,7 @@ extension EMTInstant: InstantProtocol {
     }
 
     public func duration(to other: EMTInstant) -> Duration {
-        let difference: EMTDuration = duration(to: other)
-        return Duration(difference)
+        Duration(distance(to: other))
     }
 }
 #endif
@@ -66,7 +65,7 @@ public struct EMTClock: Clock, Sendable {
     public var minimumResolution: Duration { .nanoseconds(1) }
 
     public func sleep(until deadline: EMTInstant, tolerance: Duration? = nil) async throws {
-        let remaining: Duration = now.duration(to: deadline)
+        let remaining = now.duration(to: deadline)
         if remaining > .zero {
             try await ContinuousClock().sleep(for: remaining, tolerance: tolerance)
         } else {

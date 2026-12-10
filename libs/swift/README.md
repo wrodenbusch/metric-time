@@ -50,7 +50,7 @@ between EMT and another calendar — convert the instant (`EMTInstant(date)`, `D
 | Fields | `weekYear`, `day`, `nanosecondOfDay`, `weekday` (0 = Monday), `week`, `quarter` (4 = leap week), `isLeapWeek`, `isLongYear`, `mjdDay`; or all at once with `fields`. |
 | Formatting | `stamp(precision:)` `2026@346.53412` · `dateStamp` `2026@346` · `timeAlone()` `534emt` · `clockFace()` `.534` · `shortStamp()` `@346.534` · `mjdStamp()` `mjd61384.53412` · `restrictedStamp()` `2026emt346.53412` · `urlStamp()` `2026%40346.53412` |
 | Parsing | `EMTInstant(parsing:)` (stamp, restricted, day count) · `EMTInstant(parsingURLForm:)` · `EMTInstant.nanosecondOfDay(parsingTimeAlone:)`. Strict: everything in the vectors' `parse_bad` and `time_bad` is rejected. |
-| Arithmetic | `+`/`-` with `EMTDuration`; `adding(days:)`, `adding(weeks:)`; `adding(weekYears:overflow:)` (clamps a leap-week day to day 363, or throws with `.reject`); `startOfDay`, `startOfWeek`, `startOfWeekYear`; `truncated(toFractionDigits:)`, `nextBoundary(fractionDigits:)`. |
+| Arithmetic | `+`/`-` with `EMTDuration`; `distance(to:)`; `adding(days:)`, `adding(weeks:)`; `adding(weekYears:overflow:)` (clamps a leap-week day to day 363, or throws with `.reject`); `startOfDay`, `startOfWeek`, `startOfWeekYear`; `truncated(toFractionDigits:)`, `nextBoundary(fractionDigits:)`. |
 | `EMTDuration` | `.days(1)`, `.millidays(62)`, `.microdays(10)`, `.weeks(2)`; `formatted(.millidays, precision: 1)` → `62.5md`. No year-length unit. |
 | `EMT` | `startUnixDay(ofWeekYear:)`, `length(ofWeekYear:)`, `isLongYear(_:)`, `plusYears(...)`, constants. |
 
