@@ -11,17 +11,72 @@ import (
 func Example() {
 	t := time.Date(2026, 12, 10, 12, 48, 57, 600_000_000, time.UTC)
 	i := emt.FromTime(t)
-	fmt.Println(i)              // the stamp, 5 fraction digits
-	fmt.Println(i.Stamp(3))     // everyday precision
-	fmt.Println(i.DateString()) // the whole day
-	fmt.Println(i.TimeOfDay(3)) // the time alone
-	fmt.Println(i.WeekYear(), i.Day(), i.Weekday(), i.Week(), i.Quarter())
+	fmt.Println(i)                         // the stamp, 5 fraction digits
+	fmt.Println(i.Stamp(3))                // everyday precision
+	fmt.Println(i.DateString())            // the whole day
+	fmt.Println(i.TimeOfDay(3))            // the time alone
+	fmt.Println(i.WeekYear(), i.Day())     // week-year and day number
+	fmt.Println(i.Words(emt.StyleDisplay)) // weekday, ISO week and quarter, counted from 1
+	fmt.Println(i.Words(emt.StyleQuarter)) // the date in words
 	// Output:
 	// 2026@346.53400
 	// 2026@346.534
 	// 2026@346
 	// 534emt
-	// 2026 346 3 49 3
+	// 2026 346
+	// Thursday · week 50 · Q4
+	// the 11th Thursday of Q4 2026
+}
+
+// Weeks, weekdays and quarters have 0-based fields for arithmetic and 1-based labels for
+// display (SPEC section 3a).
+func ExampleInstant_Labels() {
+	i, _ := emt.Parse("2026@346")
+	l := i.Labels()
+	fmt.Println("week", l.ISOWeek, "weekday", l.ISOWeekday, l.WeekdayName, "Q", l.QuarterNumber, "week of quarter", l.WeekOfQuarter)
+	fmt.Println("0-based:", i.Week(), i.Weekday(), i.Quarter())
+
+	leap, _ := emt.Parse("2026@367")
+	fmt.Println(leap.Words(emt.StyleDisplay), leap.Labels().QuarterNumber)
+	// Output:
+	// week 50 weekday 4 Thursday Q 4 week of quarter 11
+	// 0-based: 49 3 3
+	// Thursday · leap week 0
+}
+
+func ExampleWords() {
+	for _, style := range []emt.Style{emt.StyleDay, emt.StyleQuarter, emt.StyleSeason, emt.StyleYear, emt.StyleWeek} {
+		s, _ := emt.Words(2026, 346, style)
+		fmt.Println(s)
+	}
+	leap, _ := emt.Words(2026, 367, emt.StyleQuarter)
+	fmt.Println(leap)
+	// Output:
+	// 2026 day 346
+	// the 11th Thursday of Q4 2026
+	// the 11th Thursday of Fall 2026
+	// the 50th Thursday of 2026
+	// Thursday of week 50, 2026
+	// leap Thursday 2026
+}
+
+func ExampleParseWords() {
+	weekYear, day, err := emt.ParseWords("the 1st Thursday of Spring 2026")
+	fmt.Println(weekYear, day, err)
+
+	_, _, err = emt.ParseWords("the 11st Thursday of Q4 2026") // wrong suffix
+	fmt.Println(err)
+	// Output:
+	// 2026 94 <nil>
+	// emt: parsing "the 11st Thursday of Q4 2026": not an Earth Metric Time string
+}
+
+// "Every third Monday of the quarter" falls on days 014, 105, 196 and 287 every year.
+func ExampleNextQuarterly() {
+	now, _ := emt.Parse("2026@346.534")
+	next, _ := emt.NextQuarterly(now, 3, 1)
+	fmt.Println(next.Stamp(0), next.Words(emt.StyleQuarter))
+	// Output: 2027@014 the 3rd Monday of Q1 2027
 }
 
 func ExampleParse() {
