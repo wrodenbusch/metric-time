@@ -1,0 +1,854 @@
+# Conformance: every library runs its own documented test command against vectors/vectors.json.
+#
+# - One job per library. A change under a library's directory runs that library's job; a change
+#   to SPEC.md, reference/, vectors/ or this file runs all of them. `workflow_dispatch` runs all.
+# - The commands are the ones each library's README.md / STATUS.md documents. Where a platform
+#   needs a different spelling (for example a multi-config CMake generator on Windows) the step
+#   says so.
+# - The README's "Conformance" table is generated from this file by
+#   .github/scripts/conformance_table.py, and the `vectors` job fails if it is out of date.
+name: conformance
+
+on:
+  push:
+    branches: [main, ci-libs]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: conformance-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # the vectors and several test fixtures must reach every platform byte for byte
+  GIT_CONFIG_COUNT: 1
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: "false"
+
+jobs:
+  changes:
+    name: what changed
+    runs-on: ubuntu-latest
+    outputs:
+      all: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.shared }}
+      python: ${{ steps.filter.outputs.python }}
+      js: ${{ steps.filter.outputs.js }}
+      extension: ${{ steps.filter.outputs.extension }}
+      go: ${{ steps.filter.outputs.go }}
+      rust: ${{ steps.filter.outputs.rust }}
+      cpp: ${{ steps.filter.outputs.cpp }}
+      dotnet: ${{ steps.filter.outputs.dotnet }}
+      java: ${{ steps.filter.outputs.java }}
+      ruby: ${{ steps.filter.outputs.ruby }}
+      php: ${{ steps.filter.outputs.php }}
+      perl: ${{ steps.filter.outputs.perl }}
+      dart: ${{ steps.filter.outputs.dart }}
+      r: ${{ steps.filter.outputs.r }}
+      julia: ${{ steps.filter.outputs.julia }}
+      elixir: ${{ steps.filter.outputs.elixir }}
+      swift: ${{ steps.filter.outputs.swift }}
+      sql: ${{ steps.filter.outputs.sql }}
+      c: ${{ steps.filter.outputs.c }}
+      kotlin: ${{ steps.filter.outputs.kotlin }}
+      lua: ${{ steps.filter.outputs.lua }}
+      haskell: ${{ steps.filter.outputs.haskell }}
+      zig: ${{ steps.filter.outputs.zig }}
+      flutter: ${{ steps.filter.outputs.flutter }}
+      scala: ${{ steps.filter.outputs.scala }}
+      clojure: ${{ steps.filter.outputs.clojure }}
+      spreadsheets: ${{ steps.filter.outputs.spreadsheets }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            shared:
+              - 'SPEC.md'
+              - 'reference/**'
+              - 'vectors/**'
+              - '.github/workflows/conformance.yml'
+              - '.github/scripts/**'
+            python: ['libs/python/**']
+            js: ['libs/js/**']
+            extension: ['apps/browser-extension/**', 'libs/js/**']
+            go: ['libs/go/**']
+            rust: ['libs/rust/**']
+            cpp: ['libs/cpp/**']
+            dotnet: ['libs/dotnet/**']
+            java: ['libs/java/**']
+            ruby: ['libs/ruby/**']
+            php: ['libs/php/**']
+            perl: ['libs/perl/**']
+            dart: ['libs/dart/**']
+            r: ['libs/r/**']
+            julia: ['libs/julia/**']
+            elixir: ['libs/elixir/**']
+            swift: ['libs/swift/**']
+            sql: ['libs/sql/**']
+            c: ['libs/c/**']
+            kotlin: ['libs/kotlin/**']
+            lua: ['libs/lua/**']
+            haskell: ['libs/haskell/**']
+            zig: ['libs/zig/**']
+            flutter: ['libs/flutter/**', 'libs/dart/**']
+            # Scala and Clojure are layers over the Java library
+            scala: ['libs/scala/**', 'libs/java/**']
+            clojure: ['libs/clojure/**', 'libs/java/**']
+            spreadsheets: ['libs/spreadsheets/**']
+
+  vectors:
+    name: vectors are what the reference generates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Regenerate vectors/vectors.json from reference/emt_ref.py
+        run: python reference/make_vectors.py
+      - name: The committed file must be identical
+        run: git diff --exit-code --stat -- vectors/vectors.json
+      - name: The README's Conformance table must match this workflow
+        run: |
+          python -m pip install --quiet pyyaml
+          python .github/scripts/conformance_table.py --check
+
+  python:
+    name: python (${{ matrix.os }}, ${{ matrix.python }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.python == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python: ["3.12", "3.14"]
+        include:
+          # the oldest supported Python is no longer offered for ubuntu-latest
+          - { os: ubuntu-24.04, python: "3.9" }
+          - { os: windows-latest, python: "3.12" }
+          - { os: macos-latest, python: "3.12" }
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Core only, no optional dependency installed
+        run: |
+          python -m pip install --quiet . pytest
+          python -m pytest
+      - name: With every adapter and framework extra
+        run: |
+          python -m pip install --quiet -e ".[all,pydantic,drf,sqlalchemy,jinja2,test]" email-validator validators
+          python -m pytest
+      - name: Command-line tool
+        run: emt-py convert 2026@346.534
+
+  js:
+    name: js (${{ matrix.os }}, node ${{ matrix.node }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.js == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        node: ["18", "20", "22"]
+        include:
+          - { os: windows-latest, node: "22" }
+          - { os: macos-latest, node: "22" }
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/js
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - run: npm run build
+      - name: The committed browser bundle is the one this source builds
+        if: matrix.os == 'ubuntu-latest' && matrix.node == '22'
+        run: git diff --exit-code --stat -- dist/emt.min.js
+      - name: Point the real-browser test at the runner's Chrome
+        run: |
+          case "$RUNNER_OS" in
+            Linux) echo "CHROMIUM_BIN=$(command -v google-chrome || true)" >> "$GITHUB_ENV" ;;
+            macOS) echo "CHROMIUM_BIN=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" >> "$GITHUB_ENV" ;;
+            Windows) echo 'CHROMIUM_BIN=C:\Program Files\Google\Chrome\Application\chrome.exe' >> "$GITHUB_ENV" ;;
+          esac
+      - run: npm test
+      - name: The same suite under Bun
+        if: matrix.os == 'ubuntu-latest' && matrix.node == '22'
+        run: |
+          npm install --global bun
+          bun test
+
+  extension:
+    name: browser extension (ubuntu-latest, chromium + firefox)
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.extension == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build the library bundle the extension uses
+        working-directory: libs/js
+        run: npm ci && npm run build
+      - name: Build the four unpacked extensions
+        working-directory: apps/browser-extension
+        run: npm ci && npm run build
+      - name: Chromium for Playwright
+        working-directory: apps/browser-extension
+        run: npx playwright-core install --with-deps chromium
+      - name: Static checks, then the extension loaded into headless Chromium
+        working-directory: apps/browser-extension
+        run: npm test
+      - name: web-ext lint on both Firefox builds
+        working-directory: apps/browser-extension
+        run: npm run lint
+      - name: Firefox accepts the package as a temporary add-on (installation only)
+        working-directory: apps/browser-extension
+        run: node scripts/firefox-smoke.mjs
+
+  go:
+    name: go (${{ matrix.os }}, ${{ matrix.go }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.go == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        go: ["1.22", "stable"]
+        include:
+          - { os: windows-latest, go: "stable" }
+          - { os: macos-latest, go: "stable" }
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false
+      # Service containers exist only on Linux runners; elsewhere the database tests skip and say so.
+      - name: PostgreSQL 17 for the database tests (Linux only)
+        if: runner.os == 'Linux'
+        run: |
+          docker run -d --name emt-pg -e POSTGRES_PASSWORD=throwaway -p 127.0.0.1:5432:5432 postgres:17
+          for i in $(seq 1 60); do docker exec emt-pg pg_isready -U postgres -h 127.0.0.1 && break; sleep 1; done
+          sleep 2
+          echo "EMT_TEST_DATABASE_URL=postgres://postgres:throwaway@127.0.0.1:5432/postgres" >> "$GITHUB_ENV"
+      - run: go vet ./...
+      - run: go test ./...
+      - name: pgx adapter (its own module; needs the database, skips without it)
+        working-directory: libs/go/emtpgx
+        run: go vet ./... && go test -v ./... | grep -vE "^(=== RUN|--- PASS|PASS$)" ; exit ${PIPESTATUS[0]}
+      - name: GORM adapter (its own module; needs the database, skips without it)
+        working-directory: libs/go/emtgorm
+        run: go vet ./... && go test -v ./... | grep -vE "^(=== RUN|--- PASS|PASS$)" ; exit ${PIPESTATUS[0]}
+
+  rust:
+    name: rust (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.rust == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test
+      - run: cargo test --no-default-features
+      # --all-features pulls in diesel, which links libpq: Linux only
+      - name: The core as WebAssembly, tested from Node (Linux only)
+        if: runner.os == 'Linux'
+        working-directory: libs/rust/wasm
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo build --release --target wasm32-unknown-unknown
+          cp target/wasm32-unknown-unknown/release/earthmetrictime_wasm.wasm pkg/emt.wasm
+          node --test test/vectors.test.mjs
+      - name: cargo test --all-features (needs libpq)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libpq-dev
+          cargo test --all-features
+      # Service containers exist only on Linux runners; elsewhere the database tests skip and say so.
+      - name: PostgreSQL 17 for the database tests (Linux only)
+        if: runner.os == 'Linux'
+        run: |
+          docker run -d --name emt-pg -e POSTGRES_PASSWORD=throwaway -p 127.0.0.1:5432:5432 postgres:17
+          for i in $(seq 1 60); do docker exec emt-pg pg_isready -U postgres -h 127.0.0.1 && break; sleep 1; done
+          sleep 2
+          echo "EMT_TEST_DATABASE_URL=postgres://postgres:throwaway@127.0.0.1:5432/postgres" >> "$GITHUB_ENV"
+      - name: sqlx and diesel against PostgreSQL, sqlx against SQLite (Linux only; needs libpq)
+        if: runner.os == 'Linux'
+        working-directory: libs/rust/dbtests
+        run: cargo test
+
+  cpp:
+    name: cpp (${{ matrix.os }}, ${{ matrix.compiler }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.cpp == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, compiler: gcc }
+          - { os: macos-latest, compiler: apple-clang }
+          - { os: windows-latest, compiler: msvc }
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/cpp
+    steps:
+      - uses: actions/checkout@v4
+      - name: tests/run_all.sh (C++17 and C++20, sanitizers, three ways of consuming the package)
+        if: runner.os != 'Windows'
+        run: tests/run_all.sh "$RUNNER_TEMP/emt-cpp"
+      - name: Optional adapter headers (date, Abseil, Boost.DateTime, Qt 6) with the distribution's packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libhowardhinnant-date-dev libabsl-dev libboost-date-time-dev qt6-base-dev tzdata
+          tests/run_adapters.sh "$RUNNER_TEMP/emt-cpp-adapters"
+      # run_all.sh assumes a single-configuration generator; with Visual Studio the same first
+      # three commands need --config / -C. The consumer projects are not run on Windows.
+      - name: The same test suite with MSVC
+        if: runner.os == 'Windows'
+        run: |
+          cmake -S . -B "$RUNNER_TEMP/emt-cpp"
+          cmake --build "$RUNNER_TEMP/emt-cpp" --config RelWithDebInfo
+          ctest --test-dir "$RUNNER_TEMP/emt-cpp" -C RelWithDebInfo --output-on-failure
+
+  dotnet:
+    name: dotnet (${{ matrix.os }}, .NET 8)
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.dotnet == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/dotnet
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - run: dotnet test
+
+  dotnet-framework:
+    # The library's own test projects use APIs that do not exist on .NET Framework (ISOWeek, Half,
+    # MailAddress.TryCreate), so they cannot be retargeted. This runs a small CI-only project,
+    # .github/ci/dotnet-net48, that checks the shared vectors through the netstandard2.0 build
+    # on .NET Framework 4.8.
+    name: dotnet (windows-latest, .NET Framework 4.8)
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.dotnet == 'true'
+    runs-on: windows-latest
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - run: dotnet test .github/ci/dotnet-net48
+
+  java:
+    name: java (${{ matrix.os }}, JDK ${{ matrix.java }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.java == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        java: ["8", "17", "21"]
+        include:
+          - { os: windows-latest, java: "17" }
+          - { os: macos-latest, java: "17" }
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/java
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+      # Maven Central has answered 429 Too Many Requests to hosted runners; retry once after a pause
+      - run: mvn -B clean verify || { sleep 60; mvn -B clean verify; }
+
+  ruby:
+    name: ruby (${{ matrix.os }}, ${{ matrix.ruby }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.ruby == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        ruby: ["3.3"]
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/ruby
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+      - run: bundle install
+      - run: bundle exec rake test
+
+  php:
+    name: php (${{ matrix.os }}, ${{ matrix.php }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.php == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        php: ["8.1", "8.4"]
+        include:
+          - { os: windows-latest, php: "8.4" }
+          - { os: macos-latest, php: "8.4" }
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/php
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          tools: composer:v2
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - run: vendor/bin/phpunit
+
+  perl:
+    name: perl (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.perl == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/perl
+    steps:
+      - uses: actions/checkout@v4
+      - run: perl -v | head -2
+      - name: Core modules only (the DateTime and Email::Valid subtests skip)
+        if: runner.os != 'Windows'
+        run: prove -r t
+      # Git Bash carries its own perl libraries, which clash with Strawberry Perl's prove
+      - name: Core modules only, Strawberry Perl (vectors, API, guards)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: prove t/01-vectors.t t/02-api.t t/04-guards.t
+      # t/03-adapters.t exits with status 5 and no output on Windows, in the Time::Piece
+      # subtest, which feeds the C runtime instants far outside what it accepts there. Not an
+      # obvious fix, so it is reported to the library's owner and allowed to fail here.
+      - name: Adapter tests, Strawberry Perl (known failure on Windows, allowed to fail)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        continue-on-error: true
+        run: prove t/03-adapters.t
+      - name: perl Makefile.PL && make test
+        if: runner.os == 'Linux'
+        run: perl Makefile.PL && make test
+
+  dart:
+    name: dart (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.dart == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/dart
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+      - run: dart pub get
+      - name: Embed the vectors for the JavaScript run (an untracked file the analyzer also needs)
+        run: dart run tool/gen_vectors.dart
+      - run: dart analyze
+      - run: dart test -p vm
+      - name: The same suite compiled to JavaScript
+        if: runner.os == 'Linux'
+        run: dart test -p node
+
+  r:
+    name: r (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.r == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    env:
+      EMT_VECTORS: ${{ github.workspace }}/vectors/vectors.json
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/r
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - run: Rscript -e 'install.packages(c("jsonlite", "bit64"), repos = "https://cloud.r-project.org")'
+      - run: R CMD build .
+      - run: R CMD check --no-manual earthmetrictime_*.tar.gz
+      - name: Show the check log if it failed
+        if: failure()
+        run: cat earthmetrictime.Rcheck/00check.log earthmetrictime.Rcheck/tests/*.Rout.fail 2>/dev/null | tail -80
+
+  julia:
+    name: julia (${{ matrix.os }}, ${{ matrix.julia }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.julia == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        julia: ["1"]
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/julia
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: ${{ matrix.julia }}
+      - run: julia --project=. -e 'using Pkg; Pkg.test()'
+
+  elixir:
+    name: elixir (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.elixir == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/elixir
+    steps:
+      - uses: actions/checkout@v4
+      - uses: erlef/setup-beam@v1
+        if: runner.os != 'macOS'
+        with:
+          otp-version: "27"
+          elixir-version: "1.18"
+      - name: Elixir from Homebrew (setup-beam does not support macOS)
+        if: runner.os == 'macOS'
+        run: brew install elixir
+      # Service containers exist only on Linux runners; elsewhere the database tests skip and say so.
+      - name: PostgreSQL 17 for the database tests (Linux only)
+        if: runner.os == 'Linux'
+        run: |
+          docker run -d --name emt-pg -e POSTGRES_PASSWORD=throwaway -p 127.0.0.1:5432:5432 postgres:17
+          for i in $(seq 1 60); do docker exec emt-pg pg_isready -U postgres -h 127.0.0.1 && break; sleep 1; done
+          sleep 2
+          echo "EMT_TEST_DATABASE_URL=ecto://postgres:throwaway@127.0.0.1:5432/postgres" >> "$GITHUB_ENV"
+      - run: mix deps.get
+      - run: mix test
+
+  swift:
+    name: swift (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.swift == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: swift test in the swift:6.1 image
+        if: runner.os == 'Linux'
+        run: docker run --rm -v "$PWD":/w -w /w/libs/swift swift:6.1 swift test
+      - name: swift test with Xcode's toolchain
+        if: runner.os == 'macOS'
+        working-directory: libs/swift
+        run: swift --version && swift test
+
+  sql:
+    name: sql (ubuntu-latest; PostgreSQL 17 and 14, MySQL 8.0, MariaDB 11.4, SQL Server 2022, SQLite)
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.sql == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: libs/sql/postgres/test/run.sh 17 14
+      - name: MySQL 8.0 and MariaDB 11.4 (the same script and test file)
+        run: libs/sql/mysql/test/run.sh
+      - name: SQL Server 2022 (Developer Edition, Linux container)
+        run: libs/sql/sqlserver/test/run.sh
+      - run: python3 libs/sql/sqlite/test/test_sqlite.py
+
+  c:
+    name: c (${{ matrix.os }}, ${{ matrix.compiler }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.c == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, compiler: gcc }
+          - { os: macos-latest, compiler: apple-clang }
+          - { os: windows-latest, compiler: msvc }
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/c
+    steps:
+      - uses: actions/checkout@v4
+      - name: make check (vectors, API tests, sanitizers, fuzz)
+        if: runner.os != 'Windows'
+        run: make check
+      - name: The documented CMake build and ctest
+        if: runner.os != 'Windows'
+        run: cmake -S . -B build-cmake && cmake --build build-cmake && ctest --test-dir build-cmake --output-on-failure
+      # The Makefile is for Unix compilers; on Windows only the CMake build is attempted.
+      - name: The documented CMake build and ctest, with MSVC
+        if: runner.os == 'Windows'
+        run: |
+          cmake -S . -B build-cmake
+          cmake --build build-cmake --config RelWithDebInfo
+          ctest --test-dir build-cmake -C RelWithDebInfo --output-on-failure
+
+  kotlin:
+    name: kotlin (${{ matrix.os }}, JVM)
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.kotlin == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/kotlin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+      - run: ./gradlew build --no-daemon
+
+  lua:
+    name: lua (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.lua == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/lua
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lua 5.4, 5.3, 5.1 and LuaJIT from the distribution
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq lua5.4 lua5.3 lua5.1 luajit
+          for lua in lua5.4 lua5.3 lua5.1 luajit; do echo "== $lua"; $lua test/run.lua; done
+      - name: Lua and LuaJIT from Homebrew
+        if: runner.os == 'macOS'
+        run: |
+          brew install lua luajit
+          for lua in lua luajit; do echo "== $lua"; $lua -v; $lua test/run.lua; done
+
+  haskell:
+    name: haskell (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.haskell == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/haskell
+    steps:
+      - uses: actions/checkout@v4
+      - uses: haskell-actions/setup@v2
+        with:
+          ghc-version: "9.14"
+      - run: cabal build --offline all --ghc-options=-Werror
+      - run: cabal test --offline
+
+  zig:
+    name: zig (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.zig == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/zig
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: "0.17.1"
+      - run: zig build test --summary all
+
+  flutter:
+    name: flutter (ubuntu-latest, Flutter 3.44)
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.flutter == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: libs/flutter
+    steps:
+      - uses: actions/checkout@v4
+      # The golden images were made with Flutter 3.44 in the cirruslabs image; other versions
+      # may differ by a pixel, so the version is pinned and the same image is used.
+      - name: flutter analyze and flutter test in ghcr.io/cirruslabs/flutter:3.44.0
+        working-directory: .
+        run: |
+          docker run --rm -v "$PWD":/w -w /w/libs/flutter ghcr.io/cirruslabs/flutter:3.44.0 \
+            sh -c "git config --global --add safe.directory '*' && flutter pub get && flutter analyze && flutter test"
+
+  scala:
+    name: scala (${{ matrix.os }}, JDK 17)
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.scala == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      # the Java library is not published: install it into the local Maven repository first (README)
+      - name: Install the Java library it wraps
+        working-directory: libs/java
+        run: mvn -B -q -DskipTests -pl emt -am install || { sleep 60; mvn -B -q -DskipTests -pl emt -am install; }
+      - name: mvn clean verify
+        working-directory: libs/scala
+        run: mvn -B clean verify || { sleep 60; mvn -B clean verify; }
+
+  clojure:
+    name: clojure (${{ matrix.os }}, JDK 21)
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.clojure == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: DeLaGuardo/setup-clojure@13.4
+        with:
+          cli: latest
+      # the Java library is not published: install it into the local Maven repository first (README)
+      - name: Install the Java library it wraps
+        working-directory: libs/java
+        shell: bash
+        run: mvn -B -q -DskipTests -pl emt -am install || { sleep 60; mvn -B -q -DskipTests -pl emt -am install; }
+      - name: clojure -M:test
+        if: runner.os != 'Windows'
+        working-directory: libs/clojure
+        shell: bash
+        run: clojure -M:test
+      # on Windows the Clojure CLI is a PowerShell module
+      - name: clojure -M:test (PowerShell)
+        if: runner.os == 'Windows'
+        working-directory: libs/clojure
+        shell: pwsh
+        run: clojure -M:test
+
+  spreadsheets:
+    # LibreOffice Calc, headless, in a Debian container; Excel is never run (see the library's STATUS.md)
+    name: spreadsheets (ubuntu-latest, LibreOffice Calc)
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.spreadsheets == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: libs/spreadsheets/test/run.sh

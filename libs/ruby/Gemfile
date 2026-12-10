@@ -16,6 +16,8 @@ group :rails do
   gem "activerecord", ">= 6.1"
   gem "railties", ">= 6.1"
   gem "sqlite3"
+  # Windows has no system zoneinfo database; ActiveSupport needs this one there
+  gem "tzinfo-data", platforms: %i[windows jruby]
 end
 
 # Only for test/run-db.sh, which runs the attribute-type tests against real PostgreSQL and MySQL

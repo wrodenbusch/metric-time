@@ -154,11 +154,13 @@ void test_instants(const json_min::value& v) {
 #if defined(__cpp_lib_format) && __cplusplus >= 202002L
         // libstdc++'s own ISO 8601 week calendar (%G, %V, %u) is an independent check.
         const std::string iso = std::format("{:%G %V %u}", std::chrono::floor<std::chrono::days>(seconds));
-        char expect[64];
-        const long long wy = want.week_year;
-        std::snprintf(expect, sizeof expect, "%s%04lld %02d %d", wy < 0 ? "-" : "", wy < 0 ? -wy : wy,
-                      want.week + 1, want.weekday + 1);
-        CHECK_EQ(iso, std::string(expect));
+        // Compared as numbers: standard libraries disagree on how %G pads a negative year
+        // (libstdc++ writes -0904, libc++ writes -904).
+        long long got_year = 0;
+        int got_week = 0, got_weekday = 0;
+        CHECK_NOTE(std::sscanf(iso.c_str(), "%lld %d %d", &got_year, &got_week, &got_weekday) == 3, iso);
+        CHECK_NOTE(got_year == static_cast<long long>(want.week_year) && got_week == want.week + 1 &&
+                       got_weekday == want.weekday + 1, iso);
 #endif
     }
     std::printf("instants: %zu of %zu rows checked field-for-field, 0 skipped; %ld fit int64 nanoseconds\n",
