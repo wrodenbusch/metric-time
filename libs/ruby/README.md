@@ -155,6 +155,12 @@ Assigned strings must be EMT (stamp, restricted form or `mjd…`) and are parsed
 string becomes `nil`, as Rails does with an unparseable date, so add `validates :happened_at,
 presence: true` where that matters. A bare number raises `ArgumentError` (its unit would be a guess).
 
+Tested on SQLite, PostgreSQL 17 (`timestamptz(6)`) and MySQL 8.0 (`datetime(6)`). The `:time` storage can only
+hold what the column type can: PostgreSQL from 4713 BC, MySQL from year 1 to 9999 (and the `mysql2` driver drops
+the microseconds of values in the last second of 9999); outside that the INSERT raises, so use `:string` for
+far-away dates. Keep Rails' default `default_timezone = :utc`: with `:local`, Rails itself shifts every datetime
+written to a PostgreSQL `timestamptz` column when the process zone differs from the session zone.
+
 ## A stamp is not an e-mail address
 
 `2026@346.534` has the shape of `user@host`, and **Ruby's `URI::MailTo::EMAIL_REGEXP` accepts it**
