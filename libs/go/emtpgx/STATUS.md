@@ -1,8 +1,10 @@
 # Status — `libs/go/emtpgx`
 
-Run on Linux x86-64 with Go 1.23.12 (official `golang:1.23` image), pgx v5.7.2, against
-**PostgreSQL 17** in a throwaway container (official `postgres:17` image, private Docker network,
-no published port, removed afterwards).
+Last run 2026-12-10 on Linux x86-64 with Go 1.25.14 (official `golang:1.25` image), pgx v5.13.0,
+against **PostgreSQL 17** in a throwaway container (official `postgres:17` image, private Docker
+network, no published port, removed afterwards). The core is resolved through the committed
+`go.work` (development workspace); `go.mod` requires the not-yet-tagged core `v0.1.0` and has no
+`replace` (see `../RELEASING.md`). Earlier runs used Go 1.23.12 and pgx v5.7.2.
 
 ## Verified
 
@@ -17,8 +19,13 @@ no published port, removed afterwards).
 ## Not verified
 
 - Without `EMT_TEST_DATABASE_URL` the tests are **skipped** (they say so); nothing here runs offline.
-- Other PostgreSQL versions, pgx versions other than 5.7.2, `pgxpool`, COPY, arrays of these types.
+- Other PostgreSQL versions, pgx versions other than 5.13.0 (and 5.7.2 earlier), `pgxpool`, COPY,
+  arrays of these types.
+- Building against the tagged core from the module proxy: the tag does not exist yet. The same layout
+  was resolved end to end from a local copy (see `../RELEASING.md`).
+- `govulncheck ./...` (v1.1.4): no vulnerabilities. Re-run before each release.
 
 ## Licence
 
-None chosen by the owner yet; no LICENSE file.
+MIT OR Apache-2.0, at your option. `LICENSE-MIT` and `LICENSE-APACHE` are in this directory, so they
+ship inside this module's zip (checked with `golang.org/x/mod/zip`).

@@ -103,9 +103,14 @@ func optionalFraction(s string, max int) (digits string, ok bool) {
 // week-year. The short form ("@346.534"), the clock form (".534"), a time alone
 // ("534emt") and the URL form ("2026%40346.534", see ParseURL) are rejected.
 //
-// The error wraps ErrSyntax for malformed input and ErrRange for a well-formed string
+// The error is a *ParseError that wraps ErrSyntax for malformed input and ErrRange for a well-formed string
 // that names a non-existent day or a week-year outside [MinWeekYear, MaxWeekYear].
 func Parse(s string) (Instant, error) {
+	i, err := parse(s)
+	return i, parseErr(s, err)
+}
+
+func parse(s string) (Instant, error) {
 	if strings.HasPrefix(s, "mjd") || strings.HasPrefix(s, "MJD") {
 		return parseMJD(s)
 	}
@@ -192,13 +197,19 @@ func parseMJD(s string) (Instant, error) {
 
 // ParseURL is Parse that also accepts the URL spelling "2026%40346.534".
 func ParseURL(s string) (Instant, error) {
-	return Parse(strings.Replace(s, "%40", "@", 1))
+	i, err := parse(strings.Replace(s, "%40", "@", 1))
+	return i, parseErr(s, err)
 }
 
 // ParseTimeOfDay reads a time alone ("534emt", "534.12emt", or the prose form "534 EMT")
 // and returns nanoseconds since the start of the day (the earliest nanosecond inside
 // the named interval). A time alone is not an instant: it has no date.
 func ParseTimeOfDay(s string) (nsOfDay int64, err error) {
+	ns, err := parseTimeOfDay(s)
+	return ns, parseErr(s, err)
+}
+
+func parseTimeOfDay(s string) (int64, error) {
 	switch {
 	case strings.HasSuffix(s, " EMT"):
 		s = s[:len(s)-4]

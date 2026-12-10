@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"os"
 	"strings"
@@ -82,11 +83,51 @@ type vectorFile struct {
 		Millidays int    `json:"millidays"`
 		Text      string `json:"text"`
 	} `json:"spoken"`
+	Words []struct {
+		WeekYear      int    `json:"week_year"`
+		Day           string `json:"day"` // the "day" style text, e.g. "2026 day 346"
+		ISOWeek       int    `json:"iso_week"`
+		ISOWeekday    int    `json:"iso_weekday"`
+		QuarterNumber *int   `json:"quarter_number"` // null in the leap week
+		WeekOfQuarter *int   `json:"week_of_quarter"`
+		WeekdayName   string `json:"weekday_name"`
+		LeapWeek      bool   `json:"leap_week"`
+		Quarter       string `json:"quarter"`
+		Season        string `json:"season"`
+		Year          string `json:"year"`
+		Week          string `json:"week"`
+		Display       string `json:"display"`
+	} `json:"words"`
+	WordsBad     []string `json:"words_bad"`
+	RecurQuarter []struct {
+		WeekYear      int `json:"week_year"`
+		QuarterNumber int `json:"quarter_number"`
+		N             int `json:"n"`
+		ISOWeekday    int `json:"iso_weekday"`
+		Day           int `json:"day"`
+	} `json:"recur_quarter"`
+	RecurYear []struct {
+		WeekYear   int `json:"week_year"`
+		N          int `json:"n"`
+		ISOWeekday int `json:"iso_weekday"`
+		Day        int `json:"day"`
+	} `json:"recur_year"`
+	NextQuarterly []struct {
+		AfterUnixNs string `json:"after_unix_ns"`
+		N           int    `json:"n"`
+		ISOWeekday  int    `json:"iso_weekday"`
+		NextUnixNs  string `json:"next_unix_ns"`
+	} `json:"next_quarterly"`
 }
 
 func loadVectors(t testing.TB) *vectorFile {
 	t.Helper()
 	raw, err := os.ReadFile(vectorsPath)
+	if errors.Is(err, os.ErrNotExist) && os.Getenv("EMT_REQUIRE_VECTORS") == "" {
+		// Run from the module cache (go test earthmetrictime.com/go/emt), where the shared
+		// vectors are not part of the module. In the repository the file is always present.
+		t.Skipf("%s not found (set EMT_REQUIRE_VECTORS=1 to make this a failure)", vectorsPath)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -401,7 +442,7 @@ func TestVectorsSpoken(t *testing.T) {
 			t.Errorf("Instant.Spoken at %d millidays = %q", c.Millidays, i.Spoken())
 		}
 	}
-	for _, bad := range []int{-1, 1000, 1 << 40} {
+	for _, bad := range []int{-1, 1000, math.MaxInt} {
 		if _, err := Spoken(bad); !errors.Is(err, ErrRange) {
 			t.Errorf("Spoken(%d): %v", bad, err)
 		}
@@ -436,6 +477,119 @@ func TestVectorsDurationRoundtrip(t *testing.T) {
 			if f.key != "d6" && got != ns {
 				t.Errorf("%q does not carry %d exactly", c[f.key], ns)
 			}
+		}
+	}
+}
+
+// Draft 6 (SPEC section 3a): labels, every written-out style, and strict reading.
+func TestVectorsWords(t *testing.T) {
+	v := loadVectors(t)
+	if len(v.Words) != 377 {
+		t.Fatalf("unexpected case count: %d", len(v.Words))
+	}
+	styles := 0
+	for _, c := range v.Words {
+		day := (c.ISOWeek-1)*7 + c.ISOWeekday - 1
+		l, err := DayLabels(c.WeekYear, day)
+		if err != nil {
+			t.Fatalf("DayLabels(%d, %d): %v", c.WeekYear, day, err)
+		}
+		wantQ, wantWoQ := 0, 0
+		if c.QuarterNumber != nil {
+			wantQ = *c.QuarterNumber
+		}
+		if c.WeekOfQuarter != nil {
+			wantWoQ = *c.WeekOfQuarter
+		}
+		want := Labels{c.ISOWeek, c.ISOWeekday, wantQ, wantWoQ, c.WeekdayName, c.LeapWeek}
+		if l != want || (c.QuarterNumber == nil) != c.LeapWeek || (c.WeekOfQuarter == nil) != c.LeapWeek {
+			t.Errorf("DayLabels(%d, %d) = %+v; want %+v", c.WeekYear, day, l, want)
+		}
+		i, _ := Date(c.WeekYear, day, NanosPerDay-1)
+		if i.Labels() != want || i.ISOWeek() != c.ISOWeek || i.ISOWeekday() != c.ISOWeekday {
+			t.Errorf("Instant labels of %d@%03d = %+v", c.WeekYear, day, i.Labels())
+		}
+		if q, ok := i.QuarterNumber(); q != wantQ || ok == c.LeapWeek {
+			t.Errorf("QuarterNumber of %d@%03d = %d, %v", c.WeekYear, day, q, ok)
+		}
+		for _, f := range []struct {
+			style Style
+			want  string
+		}{{StyleDay, c.Day}, {StyleQuarter, c.Quarter}, {StyleSeason, c.Season}, {StyleYear, c.Year},
+			{StyleWeek, c.Week}, {StyleDisplay, c.Display}} {
+			got, err := Words(c.WeekYear, day, f.style)
+			if err != nil || got != f.want {
+				t.Errorf("Words(%d, %d, %d) = %q, %v; want %q", c.WeekYear, day, f.style, got, err, f.want)
+			}
+			if i.Words(f.style) != f.want {
+				t.Errorf("Instant.Words(%d) = %q; want %q", f.style, i.Words(f.style), f.want)
+			}
+			if f.style == StyleDisplay {
+				continue // a display line carries no year and is not read back
+			}
+			y, d, err := ParseWords(f.want)
+			if err != nil || y != c.WeekYear || d != day {
+				t.Errorf("ParseWords(%q) = %d, %d, %v; want %d, %d", f.want, y, d, err, c.WeekYear, day)
+			}
+			styles++
+		}
+		if c.QuarterNumber != nil && *c.QuarterNumber == 4 {
+			autumn := strings.Replace(c.Season, " of Fall ", " of Autumn ", 1)
+			if y, d, err := ParseWords(autumn); err != nil || y != c.WeekYear || d != day {
+				t.Errorf("ParseWords(%q) = %d, %d, %v", autumn, y, d, err)
+			}
+		}
+	}
+	t.Logf("words: %d rows, %d written forms read back", len(v.Words), styles)
+}
+
+func TestVectorsWordsBad(t *testing.T) {
+	v := loadVectors(t)
+	if len(v.WordsBad) != 17 {
+		t.Fatalf("unexpected case count: %d", len(v.WordsBad))
+	}
+	for _, s := range v.WordsBad {
+		y, d, err := ParseWords(s)
+		var pe *ParseError
+		if err == nil || !errors.As(err, &pe) || pe.Input != s || (!errors.Is(err, ErrSyntax) && !errors.Is(err, ErrRange)) {
+			t.Errorf("ParseWords(%q) = %d, %d, %v; want a *ParseError", s, y, d, err)
+		}
+	}
+}
+
+func TestVectorsRecurQuarter(t *testing.T) {
+	v := loadVectors(t)
+	if len(v.RecurQuarter) != 60 {
+		t.Fatalf("unexpected case count: %d", len(v.RecurQuarter))
+	}
+	for _, c := range v.RecurQuarter {
+		if got, err := NthWeekdayOfQuarter(c.WeekYear, c.QuarterNumber, c.N, c.ISOWeekday); err != nil || got != c.Day {
+			t.Errorf("NthWeekdayOfQuarter(%d, %d, %d, %d) = %d, %v; want %d", c.WeekYear, c.QuarterNumber, c.N, c.ISOWeekday, got, err, c.Day)
+		}
+	}
+}
+
+func TestVectorsRecurYear(t *testing.T) {
+	v := loadVectors(t)
+	if len(v.RecurYear) != 25 {
+		t.Fatalf("unexpected case count: %d", len(v.RecurYear))
+	}
+	for _, c := range v.RecurYear {
+		if got, err := NthWeekdayOfYear(c.WeekYear, c.N, c.ISOWeekday); err != nil || got != c.Day {
+			t.Errorf("NthWeekdayOfYear(%d, %d, %d) = %d, %v; want %d", c.WeekYear, c.N, c.ISOWeekday, got, err, c.Day)
+		}
+	}
+}
+
+func TestVectorsNextQuarterly(t *testing.T) {
+	v := loadVectors(t)
+	if len(v.NextQuarterly) != 60 {
+		t.Fatalf("unexpected case count: %d", len(v.NextQuarterly))
+	}
+	for _, c := range v.NextQuarterly {
+		after, want := mustBig(t, c.AfterUnixNs), mustBig(t, c.NextUnixNs)
+		if got, err := NextQuarterly(after, c.N, c.ISOWeekday); err != nil || got != want {
+			t.Errorf("NextQuarterly(%s, %d, %d) = %v, %v; want %v", c.AfterUnixNs, c.N, c.ISOWeekday, got, err, want)
 		}
 	}
 }

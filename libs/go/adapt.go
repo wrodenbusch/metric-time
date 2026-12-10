@@ -41,21 +41,50 @@ func (i *Instant) UnmarshalText(text []byte) error {
 // sort correctly for week-years 0000-9999. Use Stamp to store a readable column as well.
 func (i Instant) Value() (driver.Value, error) { return i.Time(), nil }
 
-// Scan implements database/sql.Scanner. It accepts a time.Time, or a string or []byte
-// holding anything Parse accepts.
+// Scan implements database/sql.Scanner. It accepts a time.Time; or a string or []byte
+// holding anything Parse accepts, or the timestamp text that drivers return for text
+// and untyped columns: RFC 3339 ("2026-12-10T20:41:48.123456Z"), or SQL style
+// ("2026-12-10 20:41:48.123456", optionally followed by a numeric offset such as "+00"
+// or "+05:30"). SQL-style text without an offset is read as UTC, which is how EMT
+// values are stored. Fractional seconds are optional and may have up to nine digits.
 func (i *Instant) Scan(src any) error {
 	switch v := src.(type) {
 	case time.Time:
 		*i = FromTime(v)
 		return nil
 	case string:
-		return i.UnmarshalText([]byte(v))
+		return i.scanText(v)
 	case []byte:
-		return i.UnmarshalText(v)
+		return i.scanText(string(v))
 	case nil:
 		return fmt.Errorf("emt: cannot scan NULL into an Instant; use sql.Null[emt.Instant]")
 	}
 	return fmt.Errorf("emt: cannot scan %T into an Instant", src)
+}
+
+// sqlTimestampLayouts are the text forms of timestamps that database drivers return
+// (MySQL without parseTime, SQLite TEXT/DATETIME, PostgreSQL text output).
+var sqlTimestampLayouts = [...]string{
+	time.RFC3339Nano,
+	"2006-01-02 15:04:05.999999999Z07:00",
+	"2006-01-02 15:04:05.999999999Z07",
+	"2006-01-02 15:04:05.999999999",
+	"2006-01-02T15:04:05.999999999",
+}
+
+func (i *Instant) scanText(s string) error {
+	v, err := Parse(s)
+	if err == nil {
+		*i = v
+		return nil
+	}
+	for _, layout := range sqlTimestampLayouts {
+		if t, terr := time.ParseInLocation(layout, s, time.UTC); terr == nil {
+			*i = FromTime(t)
+			return nil
+		}
+	}
+	return err
 }
 
 // LogValue implements slog.LogValuer. Machine logs stay on ISO 8601 UTC and carry the
