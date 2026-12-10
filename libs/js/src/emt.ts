@@ -59,6 +59,11 @@ export class Duration {
       bigintOf(parts.ns ?? 0n, "ns"));
   }
 
+  /** Strictly parse `'0.0625d'`, `'62.5md'`, `'10ud'` or `'-1.5d'` (truncated toward zero). */
+  static parse(text: string): Duration {
+    return new Duration(c.parseDuration(text));
+  }
+
   /** `'0.062d'`, `'62.5md'` or `'62500ud'`. Truncated toward zero. */
   format(unit: DurationUnit = "d", precision = 3): string {
     return c.formatDuration(this.ns, unit, precision);
@@ -195,7 +200,8 @@ export class EMT {
 
   /**
    * Strictly parse a stamp (`2026@346.534`), restricted form (`2026emt346.534`) or day count
-   * (`mjd61384.534`). The result is the START of the interval the text names.
+   * (`mjd61384.534`). The result is the earliest nanosecond of the interval the text names;
+   * 14 or more digits carry an instant exactly (`EMT.parse(t.stamp(14))` equals `t`).
    */
   static parse(text: string): EMT {
     return new EMT(c.parse(text));
@@ -349,11 +355,11 @@ export class EMT {
   }
 
   /**
-   * The stamp at 5 digits, so `JSON.stringify` works. A stamp names an interval, so this is
-   * lossy below 0.864 s; serialise `unixNs.toString()` when you need the exact instant back.
+   * The shortest lossless stamp (at most 14 digits), so `JSON.stringify` works and
+   * `EMT.parse(JSON.parse(text))` gives the same instant back (SPEC section 3).
    */
   toJSON(): string {
-    return c.formatStamp(this.unixNs);
+    return this.lossless();
   }
 
   /** The bigint nanoseconds, so that `a < b` and `a > b` compare instants. */
@@ -444,12 +450,27 @@ export class EMT {
     return new EMT(BigInt(c.yearStart(this.fields.weekYear)) * c.NS_PER_DAY);
   }
 
-  /** The start of the interval that `stamp(precision)` names. */
+  /**
+   * What `EMT.parse(this.stamp(precision))` gives: the earliest instant of the interval that
+   * the stamp names.
+   */
   truncate(precision: number): EMT {
     c.checkPrecision(precision);
     const unit = 10n ** BigInt(precision);
     const rem = this.fields.nsOfDay;
-    return new EMT(this.unixNs - rem + (((rem * unit) / c.NS_PER_DAY) * c.NS_PER_DAY) / unit);
+    return new EMT(this.unixNs - rem + c.earliest((rem * unit) / c.NS_PER_DAY, unit));
+  }
+
+  /**
+   * The shortest stamp that parses back to exactly this instant (never more than 14 digits).
+   * Use it, or `unixNs`, when text must not lose precision.
+   */
+  lossless(): string {
+    for (let precision = 0; precision < 14; precision++) {
+      const text = c.formatStamp(this.unixNs, precision);
+      if (c.parse(text) === this.unixNs) return text;
+    }
+    return c.formatStamp(this.unixNs, 14);
   }
 
   equals(other: unknown): boolean {

@@ -20,7 +20,7 @@ export {
   fromUnixNs, toUnixNs, yearStart, yearLength, isLongYear, plusYears,
   formatStamp, formatDate, formatRestricted, formatUrl, formatShort, formatTime, formatClock,
   formatMjd, formatDuration, formatIso,
-  parse, parseUrl, parseTime, parseIso, isStamp,
+  parse, parseUrl, parseTime, parseIso, parseDuration, parseTicks, earliest, isStamp,
   floorDiv, floorMod,
 } from "./core.js";
 export type { CalendarFields, DurationUnit, Fields, YearOverflow } from "./core.js";

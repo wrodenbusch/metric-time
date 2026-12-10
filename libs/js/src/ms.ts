@@ -11,7 +11,7 @@
  */
 import {
   MJD_UNIX_EPOCH, MS_PER_DAY, NS_PER_DAY, calendarOfUnixDay, checkPrecision, formatWeekYear,
-  parse as parseNs, floorDiv,
+  parseTicks,
 } from "./core.js";
 import type { CalendarFields } from "./core.js";
 
@@ -149,11 +149,12 @@ export function mjd(input: MsInput, precision = 5): string {
 }
 
 /**
- * Strictly parse a stamp, restricted form or day count to integer milliseconds: the start of
- * the named interval, floored to the millisecond. Throws if outside `Date`'s range.
+ * Strictly parse a stamp, restricted form or day count to integer milliseconds: the earliest
+ * millisecond inside the named interval (so `ms.parse(ms.stamp(t, 8)) === t`; eight digits
+ * are finer than a millisecond). Throws if outside `Date`'s range.
  */
 export function parse(s: string): number {
-  const value = floorDiv(parseNs(s), 1_000_000n);
+  const value = parseTicks(s, 86_400_000n);
   if (value > BigInt(MAX_DATE_MS) || value < -BigInt(MAX_DATE_MS)) {
     throw new RangeError(`${s} is outside the range of Date`);
   }

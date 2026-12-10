@@ -120,7 +120,7 @@ test("parse_ok: 29 cases", () => {
   for (const c of vectors.parse_ok) {
     assert.strictEqual(emt.parse(c.input), BigInt(c.unix_ns), c.input);
     assert.strictEqual(EMT.parse(c.input).unixNs, BigInt(c.unix_ns), c.input);
-    assert.strictEqual(ms.parse(c.input), Number(emt.floorDiv(BigInt(c.unix_ns), 1_000_000n)), c.input);
+    assert.ok([0, 1].includes(ms.parse(c.input) - Number(emt.floorDiv(BigInt(c.unix_ns), 1_000_000n))), c.input);
   }
 });
 
@@ -195,5 +195,54 @@ test("durations: 9 cases", () => {
     assert.strictEqual(d.format("md", 0), c.md0);
     assert.strictEqual(d.format("ud", 0), c.ud0);
     assert.strictEqual(d.format("µd", 0), c.ud0);
+  }
+});
+
+test("spec version matches the vectors", () => {
+  assert.strictEqual(vectors.spec_version, emt.SPEC_VERSION);
+});
+
+test("roundtrip: 407 rows; parsing returns the earliest nanosecond in the named interval", () => {
+  assert.strictEqual(vectors.roundtrip.length, 407);
+  for (const row of vectors.roundtrip) {
+    const ns = BigInt(row.unix_ns);
+    const t = new EMT(ns);
+    for (const p of [12, 14, 18]) {
+      const stamp = row[`stamp${p}`], mjd = row[`mjd${p}`], want = BigInt(row[`parsed${p}`]);
+      assert.strictEqual(t.stamp(p), stamp);
+      assert.strictEqual(t.mjd(p), mjd);
+      assert.strictEqual(emt.parse(stamp), want, stamp);
+      assert.strictEqual(emt.parse(mjd), want, mjd);
+      assert.strictEqual(t.truncate(p).unixNs, want);
+      assert.strictEqual(emt.formatStamp(want, p), stamp);
+      assert.strictEqual(emt.formatMjd(want, p), mjd);
+      assert.strictEqual(emt.parse(t.restricted(p)), want);
+      assert.strictEqual(emt.parseUrl(t.url(p)), want);
+    }
+    assert.strictEqual(BigInt(row.parsed14), ns);
+    assert.strictEqual(BigInt(row.parsed18), ns);
+    assert.strictEqual(t.time(18), row.time18);
+    assert.strictEqual(emt.parseTime(row.time18), t.nsOfDay);
+    assert.ok(EMT.parse(t.lossless()).equals(t) && t.lossless().length <= row.stamp14.length);
+    assert.ok(EMT.parse(JSON.parse(JSON.stringify(t))).equals(t));
+    // the same rule at Date's resolution: text finer than a millisecond carries a Date exactly
+    const whole = Number(emt.floorDiv(ns, 1_000_000n));
+    for (const p of [8, 12, 14, 18]) {
+      assert.strictEqual(ms.parse(ms.stamp(whole, p)), whole, `${whole} ${p}`);
+      assert.strictEqual(ms.parse(ms.mjd(whole, p)), whole, `${whole} ${p}`);
+    }
+  }
+});
+
+test("duration_ok: 17 cases; duration_bad: 20 strings are rejected", () => {
+  assert.strictEqual(vectors.duration_ok.length, 17);
+  for (const c of vectors.duration_ok) {
+    assert.strictEqual(emt.parseDuration(c.input), BigInt(c.ns), c.input);
+    assert.strictEqual(Duration.parse(c.input).ns, BigInt(c.ns), c.input);
+  }
+  assert.strictEqual(vectors.duration_bad.length, 20);
+  for (const s of vectors.duration_bad) {
+    assert.throws(() => emt.parseDuration(s), emt.EMTParseError, JSON.stringify(s));
+    assert.throws(() => Duration.parse(s), RangeError, JSON.stringify(s));
   }
 });

@@ -206,15 +206,32 @@ _TIME = re.compile(r"\A([0-9]{3})(?:\.([0-9]{1,15}))?(?:emt| EMT)\Z")
 _STAMP_SHAPE = re.compile(r"\A-?[0-9]{4,}@[0-9]{3}(?:\.[0-9]{1,18})?\Z")
 
 
-def frac_to_ns(digits: Optional[str]) -> int:
-    return int(int(digits) * NS_PER_DAY // 10 ** len(digits)) if digits else 0
+def _earliest(units: int, scale: int, per_day: int = NS_PER_DAY) -> int:
+    """Earliest whole tick inside [units/scale, (units+1)/scale) days, where a day has ``per_day``
+    ticks (nanoseconds by default); if the interval is narrower than a tick and contains none,
+    the floor of its start. This makes parse(format(t, p)) == t exactly once p >= 14, and
+    format(parse(s), p) == s for every s that format can produce."""
+    c = -((-units * per_day) // scale)  # ceiling of the interval start
+    return int(c) if c * scale < (units + 1) * per_day else int(units * per_day // scale)
+
+
+def frac_to_ns(digits: Optional[str], per_day: int = NS_PER_DAY) -> int:
+    return _earliest(int(digits), 10 ** len(digits), per_day) if digits else 0
 
 
 def parse(s: str) -> int:
     """Stamp (``'2026@346.534'``), restricted form (``'2026emt346.534'``) or day count
-    (``'mjd61384.534'``, ``'MJD 61384.534'``) -> Unix ns of the START of the named interval.
+    (``'mjd61384.534'``, ``'MJD 61384.534'``) -> Unix ns: the earliest nanosecond inside the
+    interval the text names (its start, for up to 11 fraction digits).
 
     Strict: the whole string must match. Raises :class:`ParseError` (a ``ValueError``)."""
+    return parse_ticks(s, NS_PER_DAY)
+
+
+def parse_ticks(s: str, per_day: int) -> int:
+    """:func:`parse` at another resolution: the result counts ticks since the Unix epoch, with
+    ``per_day`` ticks in a day (``86_400_000_000`` for microseconds). The rule is the same at
+    every resolution: the earliest representable instant inside the named interval."""
     if not isinstance(s, str):
         raise TypeError("parse() needs a str")
     m = _STAMP.match(s)
@@ -222,10 +239,10 @@ def parse(s: str) -> int:
         sign, y, _, d, f = m.groups()
         if (len(y) > 4 and y[0] == "0") or (sign and int(y) == 0):
             raise ParseError(f"non-canonical year: {s!r}")
-        try:
-            return to_unix_ns(-int(y) if sign else int(y), int(d), frac_to_ns(f))
-        except ValueError as e:
-            raise ParseError(f"{e}: {s!r}") from None
+        week_year, day = (-int(y) if sign else int(y)), int(d)
+        if day >= year_length(week_year):
+            raise ParseError(f"day {day} out of range for week-year {week_year}: {s!r}")
+        return (year_start(week_year) + day) * per_day + frac_to_ns(f, per_day)
     m = _MJD.match(s)
     if m:
         sign, n, f = m.groups()
@@ -237,7 +254,7 @@ def parse(s: str) -> int:
             if units == 0:
                 raise ParseError(f"negative zero: {s!r}")
             units = -units
-        return int(units * NS_PER_DAY // 10 ** len(f)) - MJD_UNIX_EPOCH * NS_PER_DAY
+        return _earliest(units, 10 ** len(f), per_day) - MJD_UNIX_EPOCH * per_day
     raise ParseError(f"not an Earth Metric Time string: {s!r}")
 
 
@@ -289,6 +306,23 @@ def format_duration(ns: int, unit: str = "d", precision: int = 3) -> str:
     sign = "-" if ns < 0 and units else ""
     return (f"{sign}{whole}" + (f".{str(frac).zfill(precision)}" if precision else "")
             + ("ud" if unit == "µd" else unit))
+
+
+_DUR = re.compile(r"\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|µd)\Z")
+
+
+def parse_duration(s: str) -> int:
+    """``'0.0625d'``, ``'62.5md'``, ``'10ud'``, ``'-1.5d'`` -> signed nanoseconds, truncated
+    toward zero. Strict: no whitespace, no leading zeros beyond a single 0."""
+    m = _DUR.match(s) if isinstance(s, str) else None
+    if not m:
+        raise ParseError(f"not an Earth Metric Time duration: {s!r}")
+    sign, n, f, unit = m.groups()
+    f = f or ""
+    if len(n) > 1 and n[0] == "0":
+        raise ParseError(f"non-canonical duration: {s!r}")
+    ns = int(int(n + f) * NS_PER_DAY // (_UNITS[unit] * 10 ** len(f)))
+    return -ns if sign else ns
 
 
 # ---------- ISO 8601 UTC text (exact to the nanosecond, any year) ----------

@@ -13,7 +13,7 @@ export const MS_PER_DAY = 86_400_000;
 /** MJD of 1970-01-01. */
 export const MJD_UNIX_EPOCH = 40_587;
 export const MAX_FRACTION_DIGITS = 18;
-export const SPEC_VERSION = "1.0-draft";
+export const SPEC_VERSION = "1.0-draft3";
 export const WEEKDAY_NAMES = [
   "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
 ] as const;
@@ -302,16 +302,37 @@ const MJD = /^(?:mjd|MJD ?)(-?)([0-9]+)(?:\.([0-9]{1,18}))?$/;
 const TIME = /^([0-9]{3})(?:\.([0-9]{1,15}))?(?:emt| EMT)$/;
 const STAMP_SHAPE = /^-?[0-9]{4,}@[0-9]{3}(?:\.[0-9]{1,18})?$/;
 
-function fracToNs(digits: string | undefined): bigint {
-  return digits ? (BigInt(digits) * NS_PER_DAY) / POW10[digits.length]! : 0n;
+/**
+ * Earliest whole tick inside [units/scale, (units+1)/scale) days, where a day has `perDay`
+ * ticks (nanoseconds by default); if the interval is narrower than a tick and contains none,
+ * the floor of its start. This makes parse(format(t, p)) equal t exactly once p >= 14, and
+ * format(parse(s), p) equal s for every s that format can produce.
+ */
+export function earliest(units: bigint, scale: bigint, perDay: bigint = NS_PER_DAY): bigint {
+  const c = -floorDiv(-units * perDay, scale); // ceiling of the interval start
+  return c * scale < (units + 1n) * perDay ? c : floorDiv(units * perDay, scale);
+}
+
+function fracToTicks(digits: string | undefined, perDay: bigint = NS_PER_DAY): bigint {
+  return digits ? earliest(BigInt(digits), POW10[digits.length]!, perDay) : 0n;
 }
 
 /**
  * Stamp (`'2026@346.534'`), restricted form (`'2026emt346.534'`) or day count
- * (`'mjd61384.534'`, `'MJD 61384.534'`) -> Unix ns of the START of the named interval.
+ * (`'mjd61384.534'`, `'MJD 61384.534'`) -> Unix ns: the earliest nanosecond inside the interval
+ * the text names (its start, for up to 11 fraction digits).
  * Strict: the whole string must match. Throws {@link EMTParseError}.
  */
 export function parse(s: string): bigint {
+  return parseTicks(s, NS_PER_DAY);
+}
+
+/**
+ * {@link parse} at another resolution: the result counts ticks since the Unix epoch, with
+ * `perDay` ticks in a day (`86_400_000n` for milliseconds). The rule is the same at every
+ * resolution: the earliest representable instant inside the named interval.
+ */
+export function parseTicks(s: string, perDay: bigint): bigint {
   if (typeof s !== "string") throw new TypeError("parse() needs a string");
   let m = STAMP.exec(s);
   if (m) {
@@ -325,7 +346,7 @@ export function parse(s: string): bigint {
     if (day >= yearLength(weekYear)) {
       throw new EMTParseError(`day ${day} out of range for week-year ${weekYear}: ${JSON.stringify(s)}`);
     }
-    return BigInt(yearStart(weekYear) + day) * NS_PER_DAY + fracToNs(f);
+    return BigInt(yearStart(weekYear) + day) * perDay + fracToTicks(f, perDay);
   }
   m = MJD.exec(s);
   if (m) {
@@ -339,8 +360,8 @@ export function parse(s: string): bigint {
       units = -units;
     }
     if (n.length > 13) throw new EMTParseError(`day count outside the supported range: ${JSON.stringify(s)}`);
-    const out = floorDiv(units * NS_PER_DAY, POW10[f.length]!) - BigInt(MJD_UNIX_EPOCH) * NS_PER_DAY;
-    if (out > BigInt(MAX_UNIX_DAY) * NS_PER_DAY || out < -BigInt(MAX_UNIX_DAY) * NS_PER_DAY) {
+    const out = earliest(units, POW10[f.length]!, perDay) - BigInt(MJD_UNIX_EPOCH) * perDay;
+    if (out > BigInt(MAX_UNIX_DAY) * perDay || out < -BigInt(MAX_UNIX_DAY) * perDay) {
       throw new EMTParseError(`day count outside the supported range: ${JSON.stringify(s)}`);
     }
     return out;
@@ -359,7 +380,7 @@ export function parseTime(s: string): bigint {
   if (typeof s !== "string") throw new TypeError("parseTime() needs a string");
   const m = TIME.exec(s);
   if (!m) throw new EMTParseError(`not an Earth Metric Time time of day: ${JSON.stringify(s)}`);
-  return fracToNs(m[1]! + (m[2] ?? ""));
+  return fracToTicks(m[1]! + (m[2] ?? ""));
 }
 
 /**
@@ -400,6 +421,21 @@ export function formatDuration(durationNs: bigint, unit: DurationUnit = "d", pre
   return `${sign}${units / scale}` +
     (precision ? "." + (units % scale).toString().padStart(precision, "0") : "") +
     (unit === "µd" ? "ud" : unit);
+}
+
+const DUR = /^(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|µd)$/;
+
+/**
+ * `'0.0625d'`, `'62.5md'`, `'10ud'`, `'-1.5d'` -> signed nanoseconds, truncated toward zero.
+ * Strict: no whitespace, no leading zeros beyond a single 0.
+ */
+export function parseDuration(s: string): bigint {
+  const m = typeof s === "string" ? DUR.exec(s) : null;
+  if (!m) throw new EMTParseError(`not an Earth Metric Time duration: ${JSON.stringify(s)}`);
+  const n = m[2]!, f = m[3] ?? "";
+  if (n.length > 1 && n[0] === "0") throw new EMTParseError(`non-canonical duration: ${JSON.stringify(s)}`);
+  const out = (BigInt(n + f) * NS_PER_DAY) / (UNITS[m[4]!]! * POW10[f.length]!);
+  return m[1] ? -out : out;
 }
 
 // ---------- ISO 8601 UTC text (exact to the nanosecond, any year) ----------

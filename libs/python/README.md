@@ -69,8 +69,8 @@ Fields(week_year=2026, day=346, ns_of_day=46147968000000, weekday=3, week=49, qu
 '2026@346.534 is 534emt on 2026@346'
 ```
 
-Parsing is strict (whole string, ASCII digits, real days only) and returns the **start** of the
-interval the text names:
+Parsing is strict (whole string, ASCII digits, real days only) and returns the **earliest
+instant** of the interval the text names:
 
 ```pycon
 >>> emt.EMT.parse("2026@346.534") == emt.EMT.parse("2026emt346.534") == emt.EMT.parse("mjd61384.534")
@@ -101,6 +101,10 @@ ValueError: day 370 does not exist in week-year 2027
 '62.5md'
 >>> str(Duration.of(millidays=62, microdays=500)), Duration.of(days=7) == WEEK
 ('0.062d', True)
+>>> Duration.parse("62.5md") == Duration.parse("0.0625d"), Duration.parse("10ud").ns
+(True, 864000000)
+>>> t.lossless(), EMT.parse(EMT(1796906947968000001).lossless()).unix_ns   # exact text
+('2026@346.53412', 1796906947968000001)
 ```
 
 There are no floats anywhere: `EMT(1.5)`, `Duration.of(days=0.5)` and `EMT.from_unix_seconds(time.time())`
@@ -221,16 +225,19 @@ Everything is also available as plain functions on integer nanoseconds, mirrorin
 implementation: `from_unix_ns`, `to_unix_ns`, `year_start`, `year_length`, `is_long_year`,
 `plus_years`, `format_stamp`, `format_date`, `format_restricted`, `format_url`, `format_short`,
 `format_time`, `format_clock`, `format_mjd`, `format_duration`, `parse`, `parse_url`,
-`parse_time`, plus `format_iso` / `parse_iso` and `is_stamp`.
+`parse_time`, `parse_duration`, plus `format_iso` / `parse_iso`, `parse_datetime` and `is_stamp`.
 
 ## Limits worth knowing
 
 - `datetime` covers Gregorian years 1–9999 at microsecond resolution; `EMT` itself is unbounded and
   nanosecond-exact. `to_datetime()` floors to the microsecond and raises `OverflowError` out of range.
 - Nanosecond `datetime64` / `Timestamp` cover 1677–2262.
-- A stamp with *n* digits names an interval; parsing gives its start. No number of digits is
-  guaranteed to reproduce an arbitrary nanosecond (18 digits can come back 1 ns early), so store
-  `unix_ns` when you need the exact instant back.
+- A stamp names an interval, and parsing gives the earliest instant inside it. Fewer than 14
+  digits is a *reading*, not a lossless encoding; 14 or more digits carry a nanosecond exactly
+  (`EMT.parse(t.stamp(14)) == t`). When text must not lose precision use `t.lossless()` (the
+  shortest exact stamp), or store `unix_ns` and carry the stamp beside it.
+- `datetime` has microseconds, so text goes to it best through `emt.parse_datetime(text)`,
+  which applies the same rule at microsecond resolution (11+ digits are exact).
 - Leap seconds are not representable (`23:59:60` is rejected), as in POSIX time.
 
 ## Tests

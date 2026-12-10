@@ -36,43 +36,75 @@ def test_matches_reference_fields_and_formats(ref):
             assert emt.format_duration(ns, unit, p) == ref.format_duration(ns, unit, p)
 
 
-def test_round_trip_law_every_precision():
-    """parse(format(t, p)) <= t < parse(format(t, p)) + 10**-p day."""
+def test_round_trip_laws_every_precision(ref):
+    """SPEC section 3: parse(format(t, p)) <= t, within 10**-p day; format(parse(s), p) == s;
+    and 14 or more digits carry a nanosecond exactly."""
     for ns in _instants(2, 4000):
         t = EMT(ns)
         assert EMT.of(t.week_year, t.day, t.ns_of_day) == t
         for p in range(0, 19):
-            for text, parser in ((t.stamp(p), EMT.parse), (t.restricted(p), EMT.parse),
-                                 (t.url(p), EMT.parse_url), (t.mjd(p), EMT.parse)):
-                start = parser(text).unix_ns
-                assert start <= ns, (ns, p, text)
-                if p <= 11:   # 10**-p day is a whole number of nanoseconds: the law is exact
-                    assert (ns - start) * 10**p < DAY, (ns, p, text)
-                else:         # the floored start may sit up to 1 ns below the true start
-                    assert (ns - start - 1) * 10**p < DAY, (ns, p, text)
+            for fmt, parser in ((t.stamp, EMT.parse), (t.restricted, EMT.parse),
+                                (t.url, EMT.parse_url), (t.mjd, EMT.parse)):
+                text = fmt(p)
+                back = parser(text)
+                assert back.unix_ns <= ns and (ns - back.unix_ns) * 10**p < DAY, (ns, p, text)
+                assert getattr(back, fmt.__name__)(p) == text, (ns, p, text)
+                if p >= 14:
+                    assert back == t, (ns, p, text)
+            assert emt.parse(t.stamp(p)) == ref.parse(ref.format_stamp(ns, p)) == t.truncate(p).unix_ns
             if p >= 3:
-                assert emt.parse_time(t.time(p)) <= t.ns_of_day
-                slack = 0 if p <= 11 else 1
-                assert (t.ns_of_day - emt.parse_time(t.time(p)) - slack) * 10**p < DAY
-            assert 0 <= ns - EMT.parse(t.stamp(18)).unix_ns <= 1
+                tod = emt.parse_time(t.time(p))
+                assert tod <= t.ns_of_day and (t.ns_of_day - tod) * 10**p < DAY
+                assert tod == ref.parse_time(t.time(p)) and (p < 14 or tod == t.ns_of_day)
+        assert EMT.parse(t.lossless()) == t
 
 
-def test_no_precision_round_trips_every_nanosecond(ref):
-    """A finding, pinned so that it is noticed if the reference changes: formatting truncates
-    below the nanosecond and parsing floors again, so even 18 digits can come back 1 ns early."""
-    t = EMT(-1)
-    assert t.stamp(18) == ref.format_stamp(-1, 18) == "1970@002.999999999999988425"
-    assert EMT.parse(t.stamp(18)).unix_ns == ref.parse(ref.format_stamp(-1, 18)) == -2
+def test_microsecond_rule_for_datetime():
+    """The same rule at datetime's resolution: once 10**-p day is under a microsecond
+    (11 digits), text carries a datetime exactly."""
+    import datetime as dt
+    rng = random.Random(8)
+    for _ in range(3000):
+        d = dt.datetime(1970, 1, 1, tzinfo=dt.timezone.utc) + dt.timedelta(microseconds=rng.randint(-6 * 10**16, 2 * 10**17))
+        t = EMT.from_datetime(d)
+        for p in (11, 12, 14, 18):
+            assert emt.parse_datetime(t.stamp(p)) == d
+            assert emt.parse_datetime(t.mjd(p)) == d
+        assert emt.parse_datetime(t.stamp(3)) == t.truncate(3).to_datetime()
+        assert EMT.parse(t.stamp(14)).to_datetime() == d
+    with pytest.raises(OverflowError):
+        emt.parse_datetime("10000@000")
+    with pytest.raises(emt.ParseError):
+        emt.parse_datetime("2025@364")
+
+
+def test_duration_text_agrees_with_reference(ref):
+    for ns in _instants(10, 3000):
+        d = Duration(ns)
+        for unit in ("d", "md", "ud"):
+            for p in (0, 3, 11, 18):
+                text = d.format(unit, p)
+                back = Duration.parse(text)
+                assert back.ns == ref.parse_duration(text)
+                assert abs(back.ns) <= abs(ns) and (back.ns == 0 or (back.ns < 0) == (ns < 0))
+                if p <= 3:   # the unit step is a whole number of nanoseconds: text is stable
+                    assert back.format(unit, p) == text or back.ns == 0
+        assert abs(ns - Duration.parse(d.format("d", 18)).ns) <= 1
+    # Pinned: durations still parse by truncation (draft 3), so unlike instants they can lose a
+    # nanosecond per format/parse cycle at high precision. Reported to the spec owner.
+    assert Duration.parse(Duration(86_399_999_999_999).format("d", 18)).ns == 86_399_999_999_998 \
+        == ref.parse_duration(ref.format_duration(86_399_999_999_999, "d", 18))
 
 
 def test_mutated_stamps_agree_with_reference_parser(ref):
     """Random edits of valid strings: both parsers accept or reject together, with equal results."""
     rng = random.Random(3)
-    alphabet = "0123456789@.-+ emtMJDjd%Z\n"
+    alphabet = "0123456789@.-+ emtMJDjdu\u00b5%Z\n"
     checked = rejected = 0
     for ns in _instants(4, 3000):
         t = EMT(ns)
-        for text in (t.stamp(rng.randint(0, 6)), t.mjd(rng.randint(0, 6)), t.restricted(3), t.time(4)):
+        for text in (t.stamp(rng.randint(0, 6)), t.mjd(rng.randint(0, 6)), t.restricted(3), t.time(4),
+                     Duration(ns).format(rng.choice(("d", "md", "ud")), rng.randint(0, 4))):
             chars = list(text)
             for _ in range(rng.randint(1, 2)):
                 i = rng.randrange(len(chars) + 1)
@@ -85,7 +117,7 @@ def test_mutated_stamps_agree_with_reference_parser(ref):
                     del chars[i]
             mutated = "".join(chars)
             for mine, theirs in ((emt.parse, ref.parse), (emt.parse_time, ref.parse_time),
-                                 (emt.parse_url, ref.parse_url)):
+                                 (emt.parse_url, ref.parse_url), (emt.parse_duration, ref.parse_duration)):
                 try:
                     want = theirs(mutated)
                 except ValueError:
@@ -95,7 +127,7 @@ def test_mutated_stamps_agree_with_reference_parser(ref):
                 else:
                     assert mine(mutated) == want
                 checked += 1
-    assert checked > 30000 and rejected > 10000
+    assert checked > 50000 and rejected > 20000
 
 
 def test_calendar_invariants():

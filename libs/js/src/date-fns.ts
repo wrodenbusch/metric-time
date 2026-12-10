@@ -36,7 +36,7 @@ export function formatEMTTime(date: DateArg, precision = 3): string {
   return fast.time(msOf(date), precision);
 }
 
-/** Strictly parse a stamp, restricted form or day count to a `Date` (start of the interval). */
+/** Strictly parse a stamp, restricted form or day count to a `Date` (earliest millisecond named). */
 export function parseEMT(text: string): Date {
   return new Date(fast.parse(text));
 }

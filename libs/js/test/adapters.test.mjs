@@ -116,7 +116,7 @@ test("date-fns", () => {
     assert.strictEqual(fns.getEMTFields(t).week + 1, dateFns.getISOWeek(local), row.unix_ns);
     assert.strictEqual(fns.getEMTFields(t).weekday + 1, dateFns.getISODay(local), row.unix_ns);
     assert.strictEqual(fns.formatEMTDate(t), row.date);
-    assert.ok([0, 1].includes(t - fns.parseEMT(fns.formatEMT(t, 9)).getTime())); // text names an interval: see README
+    assert.strictEqual(fns.parseEMT(fns.formatEMT(t, 9)).getTime(), t); // 8+ digits carry a millisecond
     n++;
   }
   assert.ok(n > 5000, String(n));
@@ -146,7 +146,7 @@ test("dayjs plugin", () => {
   for (const [t, row] of rows) {
     assert.strictEqual(dayjs(t).emtDate(), row.date);
     assert.strictEqual(dayjs(t).emtWeekYear(), row.week_year);
-    assert.ok([0, 1].includes(t - dayjs.emt(dayjs.utc(t).emtStamp(9)).valueOf()));
+    assert.strictEqual(dayjs.emt(dayjs.utc(t).emtStamp(9)).valueOf(), t);
   }
   assert.strictEqual(rows.length, 6576);
 });
@@ -174,7 +174,7 @@ test("moment plugin", () => {
     assert.strictEqual(u.emtDate(), row.date);
     assert.deepStrictEqual([u.emtWeekYear(), u.emt().isoWeek, u.emt().isoWeekday],
       [u.isoWeekYear(), u.isoWeek(), u.isoWeekday()], row.unix_ns);
-    assert.ok([0, 1].includes(t - moment.emt(u.emtStamp(9)).valueOf()));
+    assert.strictEqual(moment.emt(u.emtStamp(9)).valueOf(), t);
   }
   assert.strictEqual(rows.length, 6576);
 });

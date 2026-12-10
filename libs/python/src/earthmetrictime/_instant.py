@@ -54,6 +54,16 @@ class Duration:
                    + _int(microdays, "microdays") * c.NS_PER_MICRODAY + _int(ns, "ns"))
 
     @classmethod
+    def parse(cls, text: str) -> "Duration":
+        """Strictly parse ``'0.0625d'``, ``'62.5md'``, ``'10ud'`` or ``'-1.5d'`` (truncated
+        toward zero to the nanosecond).
+
+        >>> Duration.parse("62.5md") == Duration.of(millidays=62, microdays=500)
+        True
+        """
+        return cls(c.parse_duration(text))
+
+    @classmethod
     def from_timedelta(cls, td: _dt.timedelta) -> "Duration":
         """Exact: a ``timedelta`` is a whole number of microseconds."""
         return cls(_td_ns(td))
@@ -237,8 +247,9 @@ class EMT:
 
     @classmethod
     def parse(cls, text: str) -> "EMT":
-        """Strictly parse a stamp, restricted form or day count; the result is the START of the
-        interval the text names.
+        """Strictly parse a stamp, restricted form or day count; the result is the earliest
+        nanosecond of the interval the text names. 14 or more digits carry an instant exactly:
+        ``EMT.parse(t.stamp(14)) == t``.
 
         >>> EMT.parse("2026@346.534") == EMT.parse("2026emt346.534") == EMT.parse("mjd61384.534")
         True
@@ -526,11 +537,25 @@ class EMT:
         return EMT(c.year_start(self.fields.week_year) * NS_PER_DAY)
 
     def truncate(self, precision: int) -> "EMT":
-        """The start of the interval that ``stamp(precision)`` names."""
+        """What ``EMT.parse(self.stamp(precision))`` gives: the earliest instant of the interval
+        that the stamp names."""
         c._precision(precision)
         unit = 10**precision
         rem = self._ns % NS_PER_DAY
-        return EMT(self._ns - rem + (rem * unit // NS_PER_DAY) * NS_PER_DAY // unit)
+        return EMT(self._ns - rem + c._earliest(rem * unit // NS_PER_DAY, unit))
+
+    def lossless(self) -> str:
+        """The shortest stamp that parses back to exactly this instant (never more than 14
+        digits): use it, or ``unix_ns``, when text must not lose precision.
+
+        >>> EMT.parse("2026@346.534").lossless(), EMT(1).lossless()
+        ('2026@346.534', '1970@003.00000000000001')
+        """
+        for precision in range(0, 15):
+            text = c.format_stamp(self._ns, precision)
+            if c.parse(text) == self._ns:
+                return text
+        raise AssertionError("14 digits always carry a nanosecond")  # pragma: no cover
 
     @overload
     def __sub__(self, other: "EMT") -> Duration: ...
@@ -566,6 +591,19 @@ class EMT:
 
     def __ge__(self, other: "EMT") -> bool:
         return self._ns >= other._ns if isinstance(other, EMT) else NotImplemented
+
+
+def parse_datetime(text: str) -> _dt.datetime:
+    """Strictly parse EMT text straight to an aware UTC ``datetime``: the earliest *microsecond*
+    inside the named interval, so ``parse_datetime(EMT.from_datetime(d).stamp(11)) == d``.
+
+    (``EMT.parse(text).to_datetime()`` applies the rule at nanosecond resolution and then
+    floors, which can land one microsecond early.)"""
+    us = c.parse_ticks(text, 86_400_000_000)
+    try:
+        return _EPOCH + _dt.timedelta(microseconds=us)
+    except OverflowError:
+        raise OverflowError(f"{text!r} is outside the range of datetime") from None
 
 
 def now() -> EMT:

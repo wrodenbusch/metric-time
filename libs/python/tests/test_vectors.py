@@ -63,7 +63,7 @@ def test_instants_round_trip_through_text(vectors):
             ("mjd0", 0, emt.parse), ("mjd3", 3, emt.parse), ("mjd5", 5, emt.parse),
         ):
             start = parser(row[key])
-            assert start <= ns < start + emt.NS_PER_DAY // 10**digits + 1, (row["unix_ns"], key)
+            assert start <= ns and (ns - start) * 10**digits < emt.NS_PER_DAY, (row["unix_ns"], key)
             assert EMT(ns).truncate(digits).unix_ns == start, (row["unix_ns"], key)
         assert emt.parse_time(row["time5"]) <= int(row["ns_of_day"])
         assert emt.is_stamp(row["stamp5"]) and not emt.is_stamp(row["restricted3"])
@@ -149,3 +149,42 @@ def test_durations(vectors):
         assert d.format("md", 1) == case["md1"]
         assert d.format("md", 0) == case["md0"]
         assert d.format("ud", 0) == d.format("µd", 0) == case["ud0"]
+
+
+def test_spec_version(vectors):
+    assert vectors["spec_version"] == emt.SPEC_VERSION
+
+
+def test_roundtrip(vectors):
+    """Draft 2 rule: parsing returns the earliest nanosecond inside the named interval."""
+    assert len(vectors["roundtrip"]) == 407
+    for row in vectors["roundtrip"]:
+        ns = int(row["unix_ns"])
+        t = EMT(ns)
+        for p in (12, 14, 18):
+            stamp, mjd, want = row[f"stamp{p}"], row[f"mjd{p}"], int(row[f"parsed{p}"])
+            assert t.stamp(p) == stamp and t.mjd(p) == mjd, (row["unix_ns"], p)
+            assert emt.parse(stamp) == want == emt.parse(mjd), (row["unix_ns"], p)
+            assert EMT.parse(stamp).unix_ns == want == t.truncate(p).unix_ns
+            assert emt.format_stamp(want, p) == stamp and emt.format_mjd(want, p) == mjd
+            assert emt.parse(t.restricted(p)) == want == emt.parse_url(t.url(p))
+        assert int(row["parsed14"]) == ns == int(row["parsed18"])
+        assert t.time(18) == row["time18"]
+        assert emt.parse_time(row["time18"]) == t.ns_of_day
+        assert EMT.parse(t.lossless()) == t and len(t.lossless()) <= len(row["stamp14"])
+
+
+def test_duration_ok(vectors):
+    assert len(vectors["duration_ok"]) == 17
+    for case in vectors["duration_ok"]:
+        assert emt.parse_duration(case["input"]) == int(case["ns"]), case
+        assert Duration.parse(case["input"]).ns == int(case["ns"]), case
+
+
+def test_duration_bad(vectors):
+    assert len(vectors["duration_bad"]) == 20
+    for text in vectors["duration_bad"]:
+        with pytest.raises(emt.ParseError):
+            emt.parse_duration(text)
+        with pytest.raises(ValueError):
+            Duration.parse(text)

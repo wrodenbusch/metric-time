@@ -49,6 +49,7 @@ test("immutable, comparable, serialisable", () => {
   assert.deepStrictEqual([b, a].sort(EMT.compare), [a, b]);
   assert.strictEqual(EMT.compare(a, a), 0);
   assert.strictEqual(JSON.stringify({ at: T, took: Duration.DAY }), '{"at":"2026@346.53412","took":"86400000000000"}');
+  assert.strictEqual(JSON.stringify(new EMT(1n)), '"1970@003.00000000000001"'); // lossless, never longer than 14 digits
   assert.strictEqual(Object.prototype.toString.call(T), "[object EMT]");
   assert.ok(Duration.DAY < Duration.WEEK && Duration.DAY.equals(Duration.of({ days: 1 })));
 });
@@ -223,31 +224,63 @@ test("property: the millisecond path equals the bigint core for every form and p
   }
 });
 
-test("property: round-trip law at every precision, arbitrary bigint instants", () => {
+test("property: round-trip laws at every precision, arbitrary bigint instants", () => {
   const rand = rng(3);
   for (let i = 0; i < 3000; i++) {
     const ns = randomBig(rand, [10n ** 12n, 10n ** 15n, 10n ** 18n, 2n * 10n ** 20n, 10n ** 22n][i % 5]);
     const t = new EMT(ns);
     assert.ok(EMT.of(t.weekYear, t.day, t.nsOfDay).equals(t));
     assert.ok(EMT.fromIso(t.toIso()).equals(t));
+    assert.ok(EMT.parse(t.lossless()).equals(t));
     for (let p = 0; p <= 18; p++) {
-      for (const [text, parser] of [[t.stamp(p), emt.parse], [t.restricted(p), emt.parse],
-        [t.url(p), emt.parseUrl], [t.mjd(p), emt.parse]]) {
-        const start = parser(text);
-        // 10^-p day is a whole number of nanoseconds only up to p = 11; beyond that the floored
-        // start may sit up to 1 ns below the true start of the interval
-        const slack = p <= 11 ? 0n : 1n;
-        assert.ok(start <= ns && (ns - start - slack) * 10n ** BigInt(p) < NS_PER_DAY, `${ns} ${p} ${text}`);
+      for (const [name, parser] of [["stamp", emt.parse], ["restricted", emt.parse], ["url", emt.parseUrl], ["mjd", emt.parse]]) {
+        const text = t[name](p);
+        const back = parser(text);
+        // parse(format(t, p)) <= t, within 10^-p day; format(parse(s), p) = s; exact from 14 digits
+        assert.ok(back <= ns && (ns - back) * 10n ** BigInt(p) < NS_PER_DAY, `${ns} ${p} ${text}`);
+        assert.strictEqual(new EMT(back)[name](p), text);
+        if (p >= 14) assert.strictEqual(back, ns, `${ns} ${p} ${text}`);
+      }
+      if (p >= 3) {
+        const tod = emt.parseTime(t.time(p));
+        assert.ok(tod <= t.nsOfDay && (p < 14 || tod === t.nsOfDay));
       }
     }
   }
-  // pinned finding: no precision round-trips every nanosecond
   assert.strictEqual(new EMT(-1n).stamp(18), "1970@002.999999999999988425");
-  assert.strictEqual(emt.parse(new EMT(-1n).stamp(18)), -2n);
-  // the same effect at Date resolution: text -> Date can come back one millisecond early
+  assert.strictEqual(emt.parse(new EMT(-1n).stamp(18)), -1n);
+});
+
+test("property: text carries a Date exactly from 8 digits (the rule at millisecond resolution)", () => {
+  const rand = rng(5);
+  for (let i = 0; i < 5000; i++) {
+    const t = Math.floor((rand() * 2 - 1) * (i % 2 ? 4e12 : 8.6e15));
+    for (const p of [8, 9, 11, 12, 14, 18]) {
+      assert.strictEqual(ms.parse(ms.stamp(t, p)), t, `${t} ${p}`);
+      assert.strictEqual(ms.parse(ms.mjd(t, p)), t, `${t} ${p}`);
+      assert.strictEqual(ms.parse(ms.restricted(t, p)), t);
+    }
+    for (const p of [0, 3, 5, 7]) {
+      const back = ms.parse(ms.stamp(t, p));
+      assert.ok(back <= t && ms.stamp(back, p) === ms.stamp(t, p));
+    }
+    assert.strictEqual(EMT.parse(EMT.fromUnixMs(t).lossless()).toDate().getTime(), t);
+  }
   const d = new Date("2026-12-10T12:48:57.601Z");
-  assert.strictEqual(ms.parse(ms.stamp(d, 18)), d.getTime() - 1);
-  assert.strictEqual(EMT.parse(EMT.fromDate(d).stamp(18)).toDate().getTime(), d.getTime() - 1);
+  assert.strictEqual(ms.parse(ms.stamp(d, 8)), d.getTime());
+});
+
+test("durations parse strictly and truncate toward zero", () => {
+  assert.ok(Duration.parse("62.5md").equals(Duration.of({ millidays: 62, microdays: 500 })));
+  assert.ok(Duration.parse("0.0625d").equals(Duration.parse("62.5md")));
+  assert.strictEqual(Duration.parse("10µd").ns, 864_000_000n);
+  assert.strictEqual(Duration.parse("-1.5d").ns, -129_600_000_000_000n);
+  assert.strictEqual(Duration.parse("-0d").ns, 0n);
+  assert.strictEqual(Duration.parse(Duration.DAY.format("ud", 0)).ns, Duration.DAY.ns);
+  // Pinned: durations still parse by truncation (draft 3), so unlike instants they can lose a
+  // nanosecond per format/parse cycle at high precision.
+  assert.strictEqual(Duration.parse(new Duration(86_399_999_999_999n).format("d", 18)).ns, 86_399_999_999_998n);
+  assert.throws(() => emt.parseDuration(5), emt.EMTParseError);
 });
 
 test("property: untilNextTick lands exactly on the next change of the text", () => {

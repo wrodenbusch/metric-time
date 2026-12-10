@@ -218,7 +218,7 @@ def stamps(obj: Any, precision: int = 5) -> Any:
 def parse(obj: Any, errors: str = "raise") -> Any:
     """Series / Index / list of EMT strings -> UTC datetimes (``datetime64[ns, UTC]``).
 
-    The result is the START of the interval each string names. Instants outside the 64-bit
+    The result is the earliest nanosecond of the interval each string names. Instants outside the 64-bit
     nanosecond range (1677-2262) raise ``OverflowError`` (or become ``NaT`` with
     ``errors="coerce"``)."""
     is_series = isinstance(obj, pd.Series)

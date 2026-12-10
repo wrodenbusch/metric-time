@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { isIP } from "node:net";
 import { test } from "node:test";
 import { JSDOM } from "jsdom";
+import validator from "validator";
+import { z } from "zod";
 import { EMT, isStamp } from "../dist/esm/index.js";
 
 const STAMPS = ["2026@346.534", "2026@046.534", "2026@100.5"];
@@ -18,6 +20,18 @@ test("a stamp is not a URL, an IP address, a host name or a mention", () => {
     assert.ok(!/^@[A-Za-z_][A-Za-z0-9_]*$/.test(s)); // @mention
     assert.ok(!/(?<![\w.])@[A-Za-z_]\w*/.test(s)); // a mention inside text
   }
+});
+
+test("strict validators reject a stamp: validator.js and zod (pinned)", () => {
+  for (const s of STAMPS) {
+    assert.strictEqual(validator.isEmail(s), false);
+    assert.strictEqual(validator.isURL(s), false);
+    assert.strictEqual(validator.isFQDN(s), false);
+    assert.strictEqual(validator.isIP(s), false);
+    assert.strictEqual(z.string().email().safeParse(s).success, false);
+    assert.strictEqual(z.string().url().safeParse(s).success, false);
+  }
+  assert.strictEqual(validator.isEmail("someone@example.org"), true);
 });
 
 test("the HTML e-mail validators ARE fooled by a stamp, so guard first", () => {

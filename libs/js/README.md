@@ -79,18 +79,21 @@ t.plusDays(30).date();                                // => "2027@005"
 EMT.parse("2026@370").plusYears(1).date();            // => "2027@363"
 EMT.parse("2026@346.6").since(EMT.parse("2026@346.5375")).format("md", 1); // => "62.5md"
 t < t.plusDays(1);                                    // => true
+Duration.parse("62.5md").equals(Duration.parse("0.0625d")); // => true
 ```
 
 Fractions are truncated, never rounded. Parsing is strict (whole string, ASCII digits, real days
-only) and returns the **start** of the interval the text names:
+only) and returns the **earliest instant** of the interval the text names:
 
 ```js
-import { EMT, parseTime, EMTParseError } from "earthmetrictime";
+import { EMT, ms, parseTime, EMTParseError } from "earthmetrictime";
 
 EMT.parse("2026@346.534").equals(EMT.parse("mjd61384.534"));  // => true
 EMT.parseUrl("2026%40346.534").stamp(3);              // => "2026@346.534"
 parseTime("534.12emt");                               // => 46147968000000n
 try { EMT.parse("2025@364"); } catch (e) { e instanceof EMTParseError; } // 2025 is a short year
+EMT.parse(new EMT(1796906947968000001n).lossless()).unixNs; // => 1796906947968000001n
+ms.parse(ms.stamp(1796906937601, 8));                 // => 1796906937601
 ```
 
 **`ms`** is the same set of formatters on integer milliseconds (`Date.now()`, `date.getTime()`,
@@ -196,7 +199,7 @@ For server rendering, `renderClock(Date.now(), "stamp", 3)` gives the same text.
 ## A stamp is not an e-mail address
 
 `2026@346.534` has the shape of `user@host`, and the browser's own `<input type="email">`
-accepts it. Check first, and use the URL-safe or restricted spellings where they apply:
+accepts it (`validator.js` and `zod` reject it). Check first, and use the URL-safe or restricted spellings where they apply:
 
 ```js
 import { EMT, isStamp } from "earthmetrictime";
@@ -236,7 +239,8 @@ The tool reads the clock and never sets it.
 Everything is also exported as functions on `bigint` nanoseconds, mirroring the reference
 implementation: `fromUnixNs`, `toUnixNs`, `yearStart`, `yearLength`, `isLongYear`, `plusYears`,
 `formatStamp`, `formatDate`, `formatRestricted`, `formatUrl`, `formatShort`, `formatTime`,
-`formatClock`, `formatMjd`, `formatDuration`, `parse`, `parseUrl`, `parseTime`, plus
+`formatClock`, `formatMjd`, `formatDuration`, `parse`, `parseUrl`, `parseTime`,
+`parseDuration`, `parseTicks` (parse at another resolution), plus
 `formatIso` / `parseIso`, `isStamp`, and the floor-division helpers `floorDiv` / `floorMod`.
 
 ## Limits worth knowing
@@ -245,10 +249,10 @@ implementation: `fromUnixNs`, `toUnixNs`, `yearStart`, `yearLength`, `isLongYear
   `now()` from `earthmetrictime/temporal` uses the runtime's full clock resolution.
 - `Date` covers about ±273 000 years at millisecond resolution; `EMT` is nanosecond-exact for
   week-years of up to ten digits (about ±10 billion years). `toDate()` floors to the millisecond and throws outside Date's range.
-- A stamp with *n* digits names an interval and parsing gives its start, floored. So text does
-  not round-trip exactly: `EMT.parse(t.stamp(18))` can be 1 ns early, and
-  `ms.parse(ms.stamp(d, 18))` can be 1 ms early. Store `unixNs` (or the ISO text) when you need
-  the exact instant back.
+- A stamp names an interval, and parsing gives the earliest instant inside it. Fewer than 14
+  digits is a *reading*, not a lossless encoding; 14 or more digits carry a nanosecond exactly
+  (`EMT.parse(t.stamp(14))` equals `t`), and 8 or more carry a `Date` exactly on the `ms` path.
+  `t.lossless()` is the shortest exact stamp, and it is what `JSON.stringify(t)` writes.
 - Leap seconds are not representable (`23:59:60` is rejected), as in POSIX time.
 - Requires `bigint` (every browser since 2020, Node 10.4+); the builds target ES2022.
 
