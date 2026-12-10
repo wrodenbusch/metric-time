@@ -62,13 +62,31 @@ plus = []
 for (y, d, n) in [(2026, 346, 1), (2026, 364, 1), (2026, 370, 1), (2026, 370, 6), (2026, 370, -6), (2026, 363, 1), (2020, 365, 12), (2026, 0, -2026), (2026, 100, 400)]:
     ty, td = e.plus_years(y, d, n)
     plus.append({"week_year": y, "day": d, "years": n, "result_week_year": ty, "result_day": td, "clamped": td != d})
+dur_ok = ["0d", "1d", "0.0625d", "62.5md", "10ud", "10µd", "-1.5d", "-0d", "0.000000000000000001d", "1000md", "86400000ud",
+          "0.001md", "123456789.123456789d", "-62.5md", "1ud", "0.5ud", "7d"]
+dur_bad = ["", "1", "d", "1 d", "1.d", ".5d", "01d", "1D", "1Md", "+1d", "1dd", "1cd", "1.5", "1,5d", "1d ", " 1d", "1e3d", "1.1234567890123456789d", "--1d", "1µ"]
+for s_ in dur_bad:
+    try: e.parse_duration(s_)
+    except ValueError: continue
+    raise SystemExit(f"dur_bad accepted: {s_!r}")
+rt = []
+for ns in sorted(rng.sample(sorted(instants), 400)) + [1796906937000000000, 0, -1, 1, unix(1858, 11, 16, 6) + 1, unix(2026, 12, 10) + D - 1, unix(1858, 11, 15, 23, 59, 59, 999_999_999)]:
+    row = {"unix_ns": str(ns)}
+    for p in (12, 14, 18):
+        row[f"stamp{p}"] = e.format_stamp(ns, p); row[f"mjd{p}"] = e.format_mjd(ns, p)
+        back = e.parse(row[f"stamp{p}"]); assert e.format_stamp(back, p) == row[f"stamp{p}"]
+        backm = e.parse(row[f"mjd{p}"]); assert e.format_mjd(backm, p) == row[f"mjd{p}"]
+        if p >= 14: assert back == ns == backm, (ns, p, back, backm)
+        row[f"parsed{p}"] = str(back)
+    row["time18"] = e.format_time(ns, 18); assert e.parse_time(row["time18"]) == ns % D
+    rt.append(row)
 durs = []
 for ns in [0, 1, 86_400_000_000, 5_400_000_000_000, D, D * 7, -5_400_000_000_000, 86_399_999, 123_456_789_012_345]:
     durs.append({"ns": str(ns), "d3": e.format_duration(ns, "d", 3), "d6": e.format_duration(ns, "d", 6),
                  "md1": e.format_duration(ns, "md", 1), "md0": e.format_duration(ns, "md", 0), "ud0": e.format_duration(ns, "ud", 0)})
 
 out = {
-    "spec_version": "1.0-draft",
+    "spec_version": "1.0-draft4",
     "notes": "All big integers are decimal strings. Fractions are truncated. See SPEC.md.",
     "instants": rows,
     "parse_ok": [{"input": s, "unix_ns": str(e.parse(s))} for s in parse_ok],
@@ -79,6 +97,10 @@ out = {
     "years": years,
     "plus_years": plus,
     "durations": durs,
+    "roundtrip": rt,
+    "duration_ok": [{"input": x, "ns": str(e.parse_duration(x))} for x in dur_ok],
+    "duration_bad": dur_bad,
+    "spoken": [{"millidays": k, "text": e.spoken(k)} for k in range(1000)],
 }
 for s in parse_bad:
     try: e.parse(s)
