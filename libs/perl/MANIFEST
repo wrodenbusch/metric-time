@@ -1,4 +1,5 @@
-.gitignore
+LICENSE-APACHE
+LICENSE-MIT
 MANIFEST
 Makefile.PL
 README.md
@@ -6,8 +7,10 @@ STATUS.md
 lib/Time/EarthMetric.pm
 lib/Time/EarthMetric/DateTime.pm
 lib/Time/EarthMetric/TimePiece.pm
+t/00-vectors-copy.t
 t/01-vectors.t
 t/02-api.t
 t/03-adapters.t
 t/04-guards.t
+t/data/vectors.json
 t/lib.pl

@@ -4,7 +4,8 @@ use Test::More;
 use File::Basename qw(dirname);
 use lib dirname(__FILE__) . '/../lib';
 
-use Time::EarthMetric qw(parse_time format_time_of_day format_duration looks_like_stamp);
+use File::Spec;
+use Time::EarthMetric qw(parse_time format_time_of_day format_duration looks_like_stamp year_start year_length);
 
 my $t = Time::EarthMetric->parse('2026@346.534');
 
@@ -120,5 +121,69 @@ ok(abs($now->epoch - CORE::time()) <= 2, 'now() agrees with the system clock');
 
 ok(looks_like_stamp('2026@346.534') && !looks_like_stamp('someone@example.com') && !looks_like_stamp("2026\@346\n"),
    'looks_like_stamp');
+
+# --- regressions from the 2026-12-10 pre-release review ---
+
+# S1: every instant that can be constructed can be formatted (the limits follow the week-year range)
+{
+    my $max   = Time::EarthMetric->from_unix_day(year_start(999_999_999) + year_length(999_999_999) - 1, 86_399_999_999_999);
+    is($max->date, '999999999@' . sprintf('%03d', year_length(999_999_999) - 1), 'the last constructible day formats');
+    ok(!defined eval { $max->plus_ns(1) }, 'one nanosecond later is refused');
+    ok(!defined eval { Time::EarthMetric->from_unix_day(365_249_999_999) }, 'a day past week-year 999999999 is refused (it used to construct and then fail to stamp)');
+    ok(!defined eval { Time::EarthMetric->parse('999999999@363')->plus_days(400) }, 'plus_days past the last week-year dies instead of making an unformattable instant');
+    my $min = Time::EarthMetric->from_unix_day(year_start(-999_999_999));
+    is($min->date, '-999999999@000', 'the first constructible day formats');
+    ok(!defined eval { $min->plus_ns(-1) }, 'one nanosecond earlier is refused');
+    ok(!defined eval { Time::EarthMetric->from_epoch(86_400 * (year_start(-999_999_999) - 1)) }, 'from_epoch respects the lower limit');
+}
+
+# S2: string comparison works on the stamp; numeric comparison orders instants
+is($t, '2026@346.53400', 'Test::More is() against a stamp string');
+ok($t eq '2026@346.53400' && '2026@346.53400' eq $t && $t ne '2026@346.534', 'eq / ne compare stamp strings');
+is_deeply([grep { $_ eq '2026@346.53400' } ($t, $t->plus_days(1))], [$t], 'grep with eq');
+ok(Time::EarthMetric->parse('2026@346.534001') eq $t && Time::EarthMetric->parse('2026@346.534001') != $t,
+   'eq compares the five-digit strings, == compares instants');
+
+# S3: the SYNOPSIS example prints what its comments say
+{
+    my $s = Time::EarthMetric->from_epoch(1796906937, 600_000_000);
+    is($s->stamp(3), '2026@346.534', 'SYNOPSIS stamp');
+    is($s->time, '534emt', 'SYNOPSIS time');
+    is($s->words('display'), "Thursday \x{b7} week 50 \x{b7} Q4", 'SYNOPSIS display');
+    is($s->words, 'the 11th Thursday of Q4 2026', 'SYNOPSIS words');
+    is(Time::EarthMetric->from_epoch(1796906937)->stamp(3), '2026@346.533', 'the whole second alone is .533 (the old SYNOPSIS was wrong)');
+}
+
+# S4: format_duration refuses what from_unix_ns refuses
+for my $bad ('0x10', ' 5', "5\n", '+5', '1_000', '1e3', 'abc', '', undef) {
+    my $shown = defined $bad ? $bad : 'undef';
+    $shown =~ s/\n/\\n/;
+    ok(!defined eval { format_duration($bad) }, "format_duration refuses '$shown'");
+}
+is(format_duration('-100000000000000000000', 'd', 2), '-1157407.40d', 'a long decimal string still formats');
+
+# nit: plus_weeks with a huge count says the instant is out of range
+eval { $t->plus_weeks('999999999999999999') };
+like($@, qr/instant out of range/, 'plus_weeks overflow is reported as out of range');
+
+# S5: one version scheme, the same in all three modules
+is($Time::EarthMetric::VERSION, '0.1', 'decimal version 0.1');
+require Time::EarthMetric::TimePiece;
+is($Time::EarthMetric::TimePiece::VERSION, $Time::EarthMetric::VERSION, 'TimePiece version in sync');
+{
+    open my $fh, '<', File::Spec->catfile(dirname(__FILE__), '..', 'lib', 'Time', 'EarthMetric', 'DateTime.pm') or die $!;
+    my ($v) = map { /\$VERSION = '([^']+)'/ ? $1 : () } <$fh>;
+    is($v, $Time::EarthMetric::VERSION, 'DateTime adapter version in sync');
+}
+
+# draft 6: the 1-based labels on an instant
+is($t->quarter_number, 4, 'quarter_number');
+is($t->week_of_quarter, 11, 'week_of_quarter');
+is($t->weekday_name, 'Thursday', 'weekday_name');
+my $leap = Time::EarthMetric->parse('2026@366');
+ok(!defined $leap->quarter_number && !defined $leap->week_of_quarter, 'the leap week has no quarter number');
+is($leap->words, 'leap Wednesday 2026', 'leap week in words');
+is(Time::EarthMetric::ordinal($_->[0]), $_->[1], "ordinal $_->[0]") for [1,'1st'],[2,'2nd'],[3,'3rd'],[4,'4th'],[11,'11th'],[12,'12th'],[13,'13th'],[21,'21st'],[22,'22nd'],[53,'53rd'],[111,'111th'],[101,'101st'];
+is(Time::EarthMetric->from_words('the 3rd Monday of Spring 2026')->date, '2026@105', 'every third Monday of the quarter: day 105 in Q2');
 
 done_testing;
