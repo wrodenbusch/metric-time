@@ -33,7 +33,8 @@ using Dates
 export EMTInstant, EMTFormatError, fields, stamp, datestamp, restricted, urlstamp, shortstamp,
        timeofday, clockface, mjd, spoken, parseurl, parsetime, isstamp, plusyears, plusdays,
        nsbetween, formatduration, parseduration, yearstart, yearlength, islongyear, unixnanoseconds,
-       emtnow, NANOS_PER_DAY, MJD_UNIX_EPOCH, MAX_PRECISION, MIN_WEEK_YEAR, MAX_WEEK_YEAR
+       emtnow, labels, ordinal, words, parsewords, tryparsewords, nthweekdayofquarter, nthweekdayofyear,
+       nextquarterly, WEEKDAY_NAMES, SEASON_NAMES, NANOS_PER_DAY, MJD_UNIX_EPOCH, MAX_PRECISION, MIN_WEEK_YEAR, MAX_WEEK_YEAR
 
 "The length of every EMT day in nanoseconds: exactly 86 400 SI seconds."
 const NANOS_PER_DAY = Int64(86_400_000_000_000)
@@ -153,7 +154,8 @@ A point on the POSIX time scale with nanosecond resolution, read as Earth Metric
 
 Construct with `EMTInstant(week_year, day, ns_of_day=0)`, `EMTInstant(unix_ns=...)`,
 `EMTInstant(::DateTime)`, `EMTInstant(::Date)`, `parse(EMTInstant, "2026@346.534")` or
-[`emtnow`](@ref). Fields are read as properties, all counting from 0:
+[`emtnow`](@ref). Fields are read as properties. The arithmetic fields count from 0; the
+display labels (SPEC section 3a) count from 1:
 
 | property | meaning |
 |---|---|
@@ -163,6 +165,11 @@ Construct with `EMTInstant(week_year, day, ns_of_day=0)`, `EMTInstant(unix_ns=..
 | `weekday` | 0 = Monday ... 6 = Sunday |
 | `week` | 0-52; the ISO week number is `week + 1` |
 | `quarter` | 0-3; 4 means the leap week, which belongs to no quarter |
+| `iso_week` | display label 1-53, the ISO 8601 week number (`week + 1`) |
+| `iso_weekday` | display label 1 = Monday ... 7 = Sunday (`weekday + 1`) |
+| `quarter_number` | display label 1-4, or `nothing` in the leap week |
+| `week_of_quarter` | display label 1-13, or `nothing` in the leap week |
+| `weekday_name` | `"Monday"` ... `"Sunday"` |
 | `leap_week`, `long_year` | `Bool` |
 | `mjd_day`, `unix_day` | whole Modified Julian Date; days since 1970-01-01 |
 | `millidays` | thousandths of the day elapsed, 0-999 |
@@ -188,7 +195,8 @@ function EMTInstant(week_year::Integer, day::Integer, ns_of_day::Integer=0)
 end
 
 const PROPERTIES = (:week_year, :day, :ns_of_day, :weekday, :week, :quarter, :leap_week, :long_year,
-                    :mjd_day, :unix_day, :millidays, :unix_ns)
+                    :mjd_day, :unix_day, :millidays, :unix_ns, :iso_week, :iso_weekday, :quarter_number,
+                    :week_of_quarter, :weekday_name)
 
 Base.propertynames(::EMTInstant) = PROPERTIES
 
@@ -215,6 +223,11 @@ function Base.getproperty(t::EMTInstant, name::Symbol)
     name === :week && return day ÷ 7
     name === :quarter && return day ÷ 91
     name === :leap_week && return day >= 364
+    name === :iso_week && return day ÷ 7 + 1
+    name === :iso_weekday && return day % 7 + 1
+    name === :quarter_number && return day >= 364 ? nothing : day ÷ 91 + 1
+    name === :week_of_quarter && return day >= 364 ? nothing : (day % 91) ÷ 7 + 1
+    name === :weekday_name && return WEEKDAY_NAMES[day % 7 + 1]
     throw(ArgumentError("EMTInstant has no property $name (there is deliberately no `year`: use `week_year`)"))
 end
 
@@ -568,6 +581,216 @@ function parseduration(s::AbstractString)
     ns = earliest(parse(BigInt, n * f), scale * big(10)^length(f))
     ns <= typemax(Int128) || throw(EMTFormatError("duration out of range", s; outofrange=true))
     return isempty(sign) ? Int128(ns) : -Int128(ns)
+end
+
+# ---------- weeks, quarters and dates in words (SPEC section 3a, English) ----------
+
+"The English weekday names, Monday first (`WEEKDAY_NAMES[t.iso_weekday]`)."
+const WEEKDAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+"The casual names of quarters 1-4 (northern hemisphere; \"Autumn\" is also read as Q4)."
+const SEASON_NAMES = ("Winter", "Spring", "Summer", "Fall")
+
+function check_day(wy::Int64, day::Integer)
+    0 <= day < year_length(wy) || throw(DomainError(day, "no such day in week-year $wy"))
+    return Int64(day)
+end
+
+"""
+    ordinal(n) -> String
+
+The English ordinal: `ordinal(1) == "1st"`, `ordinal(11) == "11th"`, `ordinal(22) == "22nd"`.
+"""
+function ordinal(n::Integer)
+    suf = 10 <= mod(n, 100) <= 20 ? "th" : mod(n, 10) == 1 ? "st" : mod(n, 10) == 2 ? "nd" : mod(n, 10) == 3 ? "rd" : "th"
+    return string(n, suf)
+end
+
+"""
+    labels(week_year, day) -> NamedTuple
+    labels(t::EMTInstant) -> NamedTuple
+
+The 1-based display labels of SPEC section 3a: `(iso_week, iso_weekday, quarter_number,
+week_of_quarter, weekday_name, leap_week)`. `quarter_number` and `week_of_quarter` are
+`nothing` in the leap week (days 364-370), which belongs to no quarter.
+"""
+function labels(week_year::Integer, day::Integer)
+    wy = check_week_year(week_year)
+    d = check_day(wy, day)
+    leap = d >= 364
+    return (iso_week=d ÷ 7 + 1, iso_weekday=d % 7 + 1,
+            quarter_number=leap ? nothing : d ÷ 91 + 1,
+            week_of_quarter=leap ? nothing : (d % 91) ÷ 7 + 1,
+            weekday_name=WEEKDAY_NAMES[d % 7 + 1], leap_week=leap)
+end
+labels(t::EMTInstant) = (f = fields(t); labels(f.week_year, f.day))
+
+fmt_year(y::Int64) = string(y < 0 ? "-" : "", lpad(abs(y), 4, '0'))
+
+"""
+    words(week_year, day; style=:quarter) -> String
+    words(t::EMTInstant; style=:quarter) -> String
+
+A date written out in English, exactly as SPEC section 3a and the reference word it.
+For 2026@346:
+
+| `style` | result |
+|---|---|
+| `:day` | `"2026 day 346"` |
+| `:quarter` | `"the 11th Thursday of Q4 2026"` |
+| `:season` | `"the 11th Thursday of Fall 2026"` |
+| `:year` | `"the 50th Thursday of 2026"` |
+| `:week` | `"Thursday of week 50, 2026"` |
+| `:display` | `"Thursday · week 50 · Q4"` |
+
+In the leap week `:quarter` and `:season` give `"leap Thursday 2026"` and `:display` gives
+`"Thursday · leap week"`. Read the forms back with [`parsewords`](@ref).
+"""
+function words(week_year::Integer, day::Integer; style::Symbol=:quarter)
+    L = labels(week_year, day)
+    wd, y = L.weekday_name, fmt_year(Int64(week_year))
+    style === :day && return string(y, " day ", lpad(day, 3, '0'))
+    style === :display &&
+        return L.leap_week ? string(wd, " · leap week") : string(wd, " · week ", L.iso_week, " · Q", L.quarter_number)
+    L.leap_week && style in (:quarter, :season) && return string("leap ", wd, ' ', y)
+    style === :quarter && return string("the ", ordinal(L.week_of_quarter), ' ', wd, " of Q", L.quarter_number, ' ', y)
+    style === :season &&
+        return string("the ", ordinal(L.week_of_quarter), ' ', wd, " of ", SEASON_NAMES[L.quarter_number], ' ', y)
+    style === :year && return string("the ", ordinal(L.iso_week), ' ', wd, " of ", y)
+    style === :week && return string(wd, " of week ", L.iso_week, ", ", y)
+    throw(ArgumentError("style must be :day, :quarter, :season, :year, :week or :display"))
+end
+words(t::EMTInstant; style::Symbol=:quarter) = (f = fields(t); words(f.week_year, f.day; style=style))
+
+const W_YEAR = "(-?[0-9]{4,})"
+const W_WD = "(" * join(WEEKDAY_NAMES, '|') * ")"
+const W_ORD = "([1-9][0-9]?)(st|nd|rd|th)"
+const W_PATTERNS = (
+    (:day, Regex("\\A$W_YEAR day ([0-9]{3})\\z")),
+    (:quarter, Regex("\\Athe $W_ORD $W_WD of Q([1-4]) $W_YEAR\\z")),
+    (:season, Regex("\\Athe $W_ORD $W_WD of (Winter|Spring|Summer|Fall|Autumn) $W_YEAR\\z")),
+    (:year, Regex("\\Athe $W_ORD $W_WD of $W_YEAR\\z")),
+    (:week, Regex("\\A$W_WD of week ([1-9][0-9]?), $W_YEAR\\z")),
+    (:leap, Regex("\\Aleap $W_WD $W_YEAR\\z")),
+)
+
+function words_year(y::AbstractString, s::AbstractString)
+    neg = startswith(y, '-')
+    digits = neg ? y[2:end] : y
+    ((neg && all(==('0'), digits)) || (length(digits) > 4 && digits[1] == '0')) &&
+        throw(EMTFormatError("non-canonical year", s))
+    length(digits) > 9 && throw(EMTFormatError("week-year out of range", s; outofrange=true))
+    return parse(Int64, y)
+end
+
+weekday_index(name::AbstractString) = findfirst(==(name), WEEKDAY_NAMES) - 1
+
+function parsewords_(s::AbstractString)
+    isvalid(s) || throw(EMTFormatError("not an Earth Metric Time date in words", s))
+    for (kind, rx) in W_PATTERNS
+        m = match(rx, s)
+        m === nothing && continue
+        g = m.captures
+        if kind === :day
+            y, d = words_year(g[1], s), parse(Int64, g[2])
+        elseif kind === :leap
+            y, d = words_year(g[2], s), 364 + weekday_index(g[1])
+        elseif kind === :week
+            y, d = words_year(g[3], s), (parse(Int64, g[2]) - 1) * 7 + weekday_index(g[1])
+        else
+            n = parse(Int64, g[1])
+            ordinal(n) == g[1] * g[2] || throw(EMTFormatError("wrong ordinal suffix", s))
+            w = weekday_index(g[3])
+            if kind === :year
+                y, d = words_year(g[4], s), (n - 1) * 7 + w
+            else
+                q = kind === :quarter ? parse(Int64, g[4]) - 1 : g[4] == "Autumn" ? 3 : findfirst(==(g[4]), SEASON_NAMES) - 1
+                y = words_year(g[5], s)
+                n <= 13 || throw(EMTFormatError("a quarter has 13 weeks", s))
+                d = q * 91 + (n - 1) * 7 + w
+            end
+        end
+        d < year_length(y) || throw(EMTFormatError("no day $d in week-year $y", s; outofrange=true))
+        return (week_year=y, day=d)
+    end
+    throw(EMTFormatError("not an Earth Metric Time date in words", s))
+end
+
+"""
+    parsewords(s) -> (week_year, day)
+    tryparsewords(s) -> (week_year, day) or nothing
+
+The strict inverse of [`words`](@ref): reads exactly the forms it writes (styles `:day`,
+`:quarter`, `:season`, `:year`, `:week`, and `"leap Thursday 2026"`), with "Autumn"
+accepted as well as "Fall". Casing, single spaces and the correct ordinal suffix are
+required; a day that does not exist in that week-year is an [`EMTFormatError`](@ref)
+with `outofrange = true`. The `:display` line names no year and is not read.
+Use `EMTInstant(r.week_year, r.day)` for the instant at the start of the day.
+"""
+parsewords(s::AbstractString) = parsewords_(s)
+
+function tryparsewords(s::AbstractString)
+    try
+        return parsewords_(s)
+    catch e
+        e isa EMTFormatError || rethrow()
+        return nothing
+    end
+end
+
+# ---------- recurrences ----------
+
+function check_weekday(iso_weekday::Integer)
+    1 <= iso_weekday <= 7 || throw(DomainError(iso_weekday, "iso_weekday must be 1 (Monday) to 7 (Sunday)"))
+    return Int64(iso_weekday)
+end
+
+"""
+    nthweekdayofquarter(week_year, quarter_number, n, iso_weekday) -> Int64
+
+The day number of the `n`th given weekday (`iso_weekday` 1 = Monday ... 7 = Sunday) of
+quarter `quarter_number` (1-4). `n` is 1-13, or -1 to -13 counting from the end: the
+last Friday of a quarter is its 13th. Every quarter is exactly 13 weeks, so the answer
+is the same in every week-year: the third Monday of each quarter is day 14, 105, 196, 287.
+"""
+function nthweekdayofquarter(week_year::Integer, quarter_number::Integer, n::Integer, iso_weekday::Integer)
+    check_week_year(week_year)
+    1 <= quarter_number <= 4 || throw(DomainError(quarter_number, "quarter_number must be 1 to 4"))
+    (n != 0 && -13 <= n <= 13) || throw(DomainError(n, "n must be 1 to 13 or -1 to -13"))
+    w = check_weekday(iso_weekday)
+    week = n > 0 ? n - 1 : 13 + n
+    return Int64((quarter_number - 1) * 91 + week * 7 + w - 1)
+end
+
+"""
+    nthweekdayofyear(week_year, n, iso_weekday) -> Int64
+
+The day number of the `n`th given weekday of a week-year: `n` is 1 to 52 (53 in a long
+year), or negative counting from the end (-1 is in the leap week of a long year).
+The `n`th weekday of the year is in ISO week `n`.
+"""
+function nthweekdayofyear(week_year::Integer, n::Integer, iso_weekday::Integer)
+    wy = check_week_year(week_year)
+    weeks = year_length(wy) ÷ 7
+    (n != 0 && -weeks <= n <= weeks) || throw(DomainError(n, "n must be 1 to $weeks or -1 to -$weeks in week-year $wy"))
+    w = check_weekday(iso_weekday)
+    week = n > 0 ? n - 1 : weeks + n
+    return Int64(week * 7 + w - 1)
+end
+
+"""
+    nextquarterly(after::EMTInstant, n, iso_weekday) -> EMTInstant
+
+The start (00:00 UTC) of the next `n`th-weekday-of-the-quarter strictly after `after`:
+for example the next "third Monday of the quarter" is `nextquarterly(t, 3, 1)`. The leap
+week is skipped, as it belongs to no quarter.
+"""
+function nextquarterly(after::EMTInstant, n::Integer, iso_weekday::Integer)
+    y = after.week_year
+    for yy in (y, y + 1), q in 1:4
+        t = EMTInstant(yy, nthweekdayofquarter(yy, q, n, iso_weekday))
+        t > after && return t
+    end
+    error("unreachable")
 end
 
 end # module

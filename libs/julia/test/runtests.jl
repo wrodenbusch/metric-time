@@ -271,6 +271,88 @@ end
     @test emtnow() > t - Day(400)
 end
 
+# SPEC section 3a (draft 6): display labels, dates in words, strict reading, recurrences.
+@testset "words, words_bad" begin
+    rows = VECTORS["words"]
+    @test length(rows) == 377
+    bad = 0
+    for r in rows
+        y = r["week_year"]
+        d = parse(Int, split(r["day"], ' ')[end])
+        want = (iso_week=r["iso_week"], iso_weekday=r["iso_weekday"], quarter_number=r["quarter_number"],
+                week_of_quarter=r["week_of_quarter"], weekday_name=r["weekday_name"], leap_week=r["leap_week"])
+        t = EMTInstant(y, d, 12345)
+        ok = labels(y, d) == want && labels(t) == want
+        ok &= (t.iso_week, t.iso_weekday, t.quarter_number, t.week_of_quarter, t.weekday_name, t.leap_week) == Tuple(want)
+        ok &= t.iso_week == t.week + 1 && t.iso_weekday == t.weekday + 1
+        for style in (:day, :quarter, :season, :year, :week, :display)
+            ok &= words(y, d; style=style) == r[string(style)] && words(t; style=style) == r[string(style)]
+            style === :display && continue
+            ok &= parsewords(r[string(style)]) == (week_year=y, day=d) && tryparsewords(r[string(style)]) == (week_year=y, day=d)
+        end
+        ok &= words(y, d) == r["quarter"]
+        if occursin(" of Fall ", r["season"])
+            ok &= parsewords(replace(r["season"], "Fall" => "Autumn")) == (week_year=y, day=d)
+        end
+        ok || (bad += 1; bad <= 5 && @error "words row failed" r)
+    end
+    @test bad == 0
+    @test parsewords("the 11th Thursday of Autumn 2026") == (week_year=2026, day=346)
+    @test length(VECTORS["words_bad"]) == 17
+    for s in VECTORS["words_bad"]
+        @test_throws EMTFormatError parsewords(s)
+        @test tryparsewords(s) === nothing
+    end
+    # Beyond the vectors: range, canonical years, invalid UTF-8, unknown style.
+    for s in ("1000000000 day 000", "the 1st Monday of 01000", "-0000 day 000", "leap Thursday 2026\xff", "the 13th Monday of 2026 ")
+        @test tryparsewords(s) === nothing
+    end
+    err = try parsewords("leap Thursday 2025"); nothing catch e; e end
+    @test err isa EMTFormatError && err.outofrange
+    @test parsewords("-0001 day 000") == (week_year=-1, day=0)
+    @test_throws ArgumentError words(2026, 346; style=:month)
+    @test_throws DomainError words(2025, 364)
+    @test (ordinal(1), ordinal(2), ordinal(3), ordinal(4), ordinal(11), ordinal(12), ordinal(13), ordinal(21), ordinal(52), ordinal(113)) ==
+          ("1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "52nd", "113th")
+    t = parse(EMTInstant, "2026@346.534")
+    @test words(t; style=:display) == "Thursday · week 50 · Q4" && words(t) == "the 11th Thursday of Q4 2026"
+    @test t.quarter_number == 4 && t.week_of_quarter == 11
+    ny = EMTInstant(DateTime(2027, 1, 1))
+    @test ny.quarter_number === nothing && ny.week_of_quarter === nothing && words(ny) == "leap Friday 2026"
+    @test all(p in propertynames(t) for p in (:iso_week, :iso_weekday, :quarter_number, :week_of_quarter, :weekday_name))
+end
+
+@testset "recur_quarter, recur_year, next_quarterly" begin
+    @test length(VECTORS["recur_quarter"]) == 60
+    for c in VECTORS["recur_quarter"]
+        @test nthweekdayofquarter(c["week_year"], c["quarter_number"], c["n"], c["iso_weekday"]) == c["day"]
+    end
+    @test length(VECTORS["recur_year"]) == 25
+    for c in VECTORS["recur_year"]
+        @test nthweekdayofyear(c["week_year"], c["n"], c["iso_weekday"]) == c["day"]
+    end
+    @test length(VECTORS["next_quarterly"]) == 60
+    for c in VECTORS["next_quarterly"]
+        got = nextquarterly(EMTInstant(unix_ns=big128(c["after_unix_ns"])), c["n"], c["iso_weekday"])
+        @test got.unix_ns == big128(c["next_unix_ns"])
+    end
+    # "Every third Monday of the quarter" is days 014, 105, 196, 287 every year.
+    @test [nthweekdayofquarter(2030, q, 3, 1) for q in 1:4] == [14, 105, 196, 287]
+    @test nthweekdayofquarter(2026, 4, -1, 5) == nthweekdayofquarter(2026, 4, 13, 5)
+    for args in ((2026, 0, 1, 1), (2026, 5, 1, 1), (2026, 1, 0, 1), (2026, 1, 14, 1), (2026, 1, -14, 1), (2026, 1, 1, 0), (2026, 1, 1, 8))
+        @test_throws DomainError nthweekdayofquarter(args...)
+    end
+    @test nthweekdayofyear(2026, -1, 7) == 370 && nthweekdayofyear(2025, -1, 7) == 363
+    @test_throws DomainError nthweekdayofyear(2025, 53, 1)
+    @test_throws DomainError nthweekdayofyear(2026, 54, 1)
+    @test_throws DomainError nthweekdayofyear(2026, 1, 8)
+    # From inside the leap week, the next occurrence is in the next week-year.
+    @test datestamp(nextquarterly(EMTInstant(DateTime(2027, 1, 1)), 1, 1)) == "2027@000"
+    # Strictly after: from the occurrence itself, the next one is a quarter later.
+    t = EMTInstant(2026, 14)
+    @test nextquarterly(t, 3, 1) == EMTInstant(2026, 105) && nextquarterly(t - Nanosecond(1), 3, 1) == t
+end
+
 # SPEC section 4: a stamp must not be classified as an e-mail address, URL, host or mention.
 @testset "interoperability guards" begin
     @test all(isstamp, ("2026@346.534", "2026@046.534", "2026@100.5"))
