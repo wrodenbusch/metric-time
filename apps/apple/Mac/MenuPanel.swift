@@ -15,18 +15,22 @@ struct MenuPanel: View {
             ClockFace(reading: clock.reading, size: 64)
             LocalTimeRow()
             Divider()
-            Picker("Direction", selection: $showsFromEMT) {
-                Text(verbatim: "To EMT").tag(false)
-                Text(verbatim: "From EMT").tag(true)
+            // The panel cannot scroll, so the converter gives way while the clock-setting
+            // section is open.
+            if !showsSetClock {
+                Picker("Direction", selection: $showsFromEMT) {
+                    Text(verbatim: "To EMT").tag(false)
+                    Text(verbatim: "From EMT").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                if showsFromEMT {
+                    FromEMTConverter()
+                } else {
+                    ToEMTConverter()
+                }
+                Divider()
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            if showsFromEMT {
-                FromEMTConverter()
-            } else {
-                ToEMTConverter()
-            }
-            Divider()
             if showsSetClock {
                 SetClockSection(clock: clock, isShown: $showsSetClock)
             } else {

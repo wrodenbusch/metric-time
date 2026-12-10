@@ -185,6 +185,38 @@ final class AdapterTests: XCTestCase {
         XCTAssertEqual(clock.minimumResolution, .nanoseconds(1))
     }
 
+    // MARK: README and SPEC §4
+
+    func testTheReadmeExample() throws {
+        XCTAssertEqual(Date.now.formatted(.emt).count, "2026@346.53412".count)
+        let t = try EMTInstant(parsing: "2026@346.534")
+        XCTAssertEqual(t.timeAlone(), "534emt")
+        XCTAssertTrue((t.weekYear, t.day, t.weekday, t.week, t.quarter) == (2026, 346, 3, 49, 3))
+        XCTAssertEqual((t + .millidays(466)).stamp(precision: 3), "2026@347.000")
+    }
+
+    /// SPEC §4.2: in a URL a stamp goes in the path or query with %40, never after "//".
+    func testURLFormIsNotMistakenForUserAtHost() throws {
+        for text in ["2026@346.534", "2026@046.534", "2026@100.5"] {
+            let t = try EMTInstant(parsing: text)
+            let precision = text.split(separator: ".")[1].count
+            let escaped = t.urlStamp(precision: precision)
+            XCTAssertFalse(escaped.contains("@"))
+            for string in ["https://earthmetrictime.com/at/\(escaped)", "https://earthmetrictime.com/?t=\(escaped)"] {
+                let components = try XCTUnwrap(URLComponents(string: string), string)
+                XCTAssertEqual(components.host, "earthmetrictime.com", string)
+                XCTAssertNil(components.user, string)
+                XCTAssertTrue((components.path + (components.query ?? "")).contains(text), string)
+                // And what comes back out of the URL parses to the same instant.
+                let carried = components.queryItems?.first?.value ?? String(components.path.dropFirst(4))
+                XCTAssertEqual(try EMTInstant(parsing: carried), t, string)
+            }
+            // The hazard itself: directly after "//", the same characters are a user name and a host.
+            let hazard = URLComponents(string: "http://\(text)/")
+            XCTAssertEqual(hazard?.user, String(text.prefix(4)), "a stamp after // is read as user@host")
+        }
+    }
+
     // MARK: Compile-time shape
 
     func testConformances() {

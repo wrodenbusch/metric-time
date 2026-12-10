@@ -38,6 +38,8 @@ struct ToEMTConverter: View {
                 ConverterRowView(row: row)
             }
         }
+        // The Mac panel keeps this view alive between openings: start from the present each time.
+        .onAppear { date = Date() }
     }
 }
 

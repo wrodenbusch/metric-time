@@ -29,6 +29,7 @@ struct EMTMenuBarApp: App {
 /// A repeating 86.4 s timer would drift against the boundaries after sleep; instead each
 /// tick asks `EMTTickSequence` (tested on Linux) for the next boundary and schedules exactly
 /// that. Waking from sleep and any change to the system clock trigger an immediate refresh.
+/// The timer and both notifications are delivered on the main run loop, hence `assumeIsolated`.
 @MainActor
 final class MenuClock: ObservableObject {
     @Published private(set) var reading = EMTReading(EMTInstant.now, fractionDigits: 3)
@@ -40,18 +41,23 @@ final class MenuClock: ObservableObject {
 
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
+    private var activity: NSObjectProtocol?
 
     init() {
+        // A menu-bar app has no window, so macOS would otherwise let it nap and deliver the
+        // milliday timer late, leaving a stale reading on screen.
+        activity = ProcessInfo.processInfo.beginActivity(
+            options: .userInitiatedAllowingIdleSystemSleep, reason: "Keeping the menu bar clock on time")
         let center = NotificationCenter.default
         observers.append(
             center.addObserver(forName: .NSSystemClockDidChange, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.refresh() }
+                MainActor.assumeIsolated { self?.refresh() }
             })
         observers.append(
             NSWorkspace.shared.notificationCenter.addObserver(
                 forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
             ) { [weak self] _ in
-                Task { @MainActor in self?.refresh() }
+                MainActor.assumeIsolated { self?.refresh() }
             })
         refresh()
     }
@@ -61,7 +67,7 @@ final class MenuClock: ObservableObject {
         reading = EMTReading(EMTInstant(now), fractionDigits: 3)
         timer?.invalidate()
         let next = Timer(fire: EMTTickSequence.nextTick(after: now), interval: 0, repeats: false) { [weak self] _ in
-            Task { @MainActor in self?.refresh() }
+            MainActor.assumeIsolated { self?.refresh() }
         }
         next.tolerance = 0.05
         RunLoop.main.add(next, forMode: .common)

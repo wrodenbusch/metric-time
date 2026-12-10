@@ -20,6 +20,7 @@ struct ClockScreen: View {
                     TimelineView(EMTTickSchedule(fractionDigits: digits)) { context in
                         face(at: context.date)
                     }
+                    .id(digits)  // a new schedule when the precision changes
                     Divider()
                     LocalTimeRow()
                     Spacer(minLength: 0)

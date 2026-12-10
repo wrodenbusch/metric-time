@@ -48,6 +48,51 @@ struct EMTWidgetView: View {
 
 // MARK: - Pieces
 
+/// Text colour that survives every rendering mode.
+///
+/// In full colour the widget uses the design's own ink. In the vibrant and accented modes
+/// (Lock Screen, StandBy at night, tinted watch faces, a faded Mac desktop) the system maps
+/// luminance to opacity, where the light appearance's near-black ink would come out faint —
+/// so there the system's own primary and secondary styles are used instead.
+struct Ink: ViewModifier {
+    enum Level {
+        case primary, secondary
+    }
+
+    let level: Level
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    func body(content: Content) -> some View {
+        content.foregroundStyle(color)
+    }
+
+    private var color: Color {
+        let fullColor = renderingMode == .fullColor
+        switch level {
+        case .primary: return fullColor ? Theme.primary : Color.primary
+        case .secondary: return fullColor ? Theme.secondary : Color.secondary
+        }
+    }
+}
+
+extension View {
+    func ink(_ level: Ink.Level = .primary) -> some View {
+        modifier(Ink(level: level))
+    }
+}
+
+/// The small tracked-out label, in widget ink.
+struct WidgetLabel: View {
+    let text: String
+
+    var body: some View {
+        Text(verbatim: text.uppercased())
+            .font(Theme.label)
+            .tracking(Theme.labelTracking)
+            .ink(.secondary)
+    }
+}
+
 /// The point and the digits.
 struct WidgetReading: View {
     let entry: EMTWidgetEntry
@@ -63,7 +108,7 @@ struct WidgetReading: View {
             }
             Text(verbatim: EMTWidgetText.headline(entry.planned))
                 .font(Theme.face(size))
-                .foregroundStyle(Theme.primary)
+                .ink()
         }
         .lineLimit(1)
         .minimumScaleFactor(0.4)
@@ -105,17 +150,17 @@ struct SmallWidget: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            CapsLabel(text: "EMT")
+            WidgetLabel(text: "EMT")
             Spacer(minLength: 0)
             WidgetReading(entry: entry, size: 50)
             WidgetDayLine(entry: entry)
             Spacer(minLength: 0)
             StampText(stamp: EMTWidgetText.dateLine(entry.planned), style: .footnote)
-                .foregroundStyle(Theme.primary)
+                .ink()
             if !entry.planned.isExpired {
                 Text(verbatim: entry.reading.shortCalendarLine)
                     .font(.caption2)
-                    .foregroundStyle(Theme.secondary)
+                    .ink(.secondary)
                     .lineLimit(1)
             }
         }
@@ -129,14 +174,14 @@ struct MediumWidget: View {
     var body: some View {
         HStack(alignment: .center, spacing: 20) {
             VStack(alignment: .leading, spacing: 8) {
-                CapsLabel(text: "Earth Metric Time")
+                WidgetLabel(text: "Earth Metric Time")
                 WidgetReading(entry: entry, size: 58)
                 WidgetDayLine(entry: entry)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .leading, spacing: 4) {
                 StampText(stamp: EMTWidgetText.stampLine(entry.planned), style: .subheadline)
-                    .foregroundStyle(Theme.primary)
+                    .ink()
                 if !entry.planned.isExpired {
                     Text(verbatim: entry.reading.weekdayName)
                     Text(verbatim: entry.reading.weekLabel)
@@ -144,7 +189,7 @@ struct MediumWidget: View {
                 }
             }
             .font(.footnote)
-            .foregroundStyle(Theme.secondary)
+            .ink(.secondary)
             .lineLimit(1)
         }
     }

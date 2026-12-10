@@ -77,12 +77,12 @@ struct EMTTimelineProvider: TimelineProvider {
     let planner: EMTWidgetTimelinePlanner
 
     func placeholder(in context: Context) -> EMTWidgetEntry {
-        EMTWidgetEntry(planner.sample)
+        EMTWidgetEntry(planner.snapshot(at: Date()))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (EMTWidgetEntry) -> Void) {
-        // The gallery shows a fixed, recognisable reading; anywhere else, the present one.
-        completion(EMTWidgetEntry(context.isPreview ? planner.sample : planner.snapshot(at: Date())))
+        // A clock's best preview is the present time, in the gallery as anywhere else.
+        completion(EMTWidgetEntry(planner.snapshot(at: Date())))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<EMTWidgetEntry>) -> Void) {

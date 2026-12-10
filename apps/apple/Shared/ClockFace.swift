@@ -53,8 +53,8 @@ struct DayLine: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let width = geometry.size.width
-            let x = width * min(max(fraction, 0), 1)
+            let width: CGFloat = geometry.size.width
+            let x: CGFloat = width * CGFloat(min(max(fraction, 0), 1))
             ZStack(alignment: .topLeading) {
                 // the track and the elapsed part
                 Capsule()
@@ -70,14 +70,14 @@ struct DayLine: View {
                     Rectangle()
                         .fill(Theme.tertiary.opacity(0.6))
                         .frame(width: 1, height: 5)
-                        .offset(x: width * Double(index) / 10, y: 25)
+                        .offset(x: width * CGFloat(index) / 10, y: 25)
                 }
                 // bands
                 ForEach(bands, id: \.self) { band in
                     Capsule()
                         .fill(Theme.secondary)
-                        .frame(width: max(width * (band.end - band.start), 2), height: 2)
-                        .offset(x: width * band.start, y: 33)
+                        .frame(width: max(width * CGFloat(band.end - band.start), 2), height: 2)
+                        .offset(x: width * CGFloat(band.start), y: 33)
                 }
                 if showsPoint {
                     Circle()

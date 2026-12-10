@@ -1,0 +1,74 @@
+# Status — libs/swift
+
+**Built and tested on Linux only.** Never built with Xcode or run on any Apple platform.
+
+## What was run
+
+Toolchain: the official `swift:6.1` Docker image (Swift 6.1.3, x86_64 Linux), as an
+unprivileged user:
+
+```sh
+docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/w -w /w/libs/swift swift:6.1 swift test
+```
+
+Result on the last run before this file was written (2026-12-10): `swift build` completed
+with no warnings; **69 tests, 0 failures.** The package is in Swift 6 language mode, so
+complete strict-concurrency checking is on and its violations are errors.
+
+### The shared vectors (`vectors/vectors.json`, read from the repository root, in full)
+
+| Section | Cases | Result |
+|---|---|---|
+| `instants` | 6 576 | all pass field-for-field: 9 fields and 14 written forms each, plus parse round trips. **0 skipped.** 1 279 of them lie outside 64-bit nanoseconds and are checked through the wide path. |
+| `parse_ok` | 29 | pass |
+| `parse_bad` | 41 | all rejected |
+| `parse_url_ok` | 3 | pass |
+| `time_ok` | 9 | pass |
+| `time_bad` | 17 | all rejected |
+| `years` | 863 | pass (start day, length, long-year flag) |
+| `plus_years` | 9 | pass, in both clamp and reject modes |
+| `durations` | 9 | pass (5 formats each) |
+
+### Beyond the vectors
+
+- The hand-written wide arithmetic is cross-checked against native `Int128` on every vector instant.
+- `Date` → `EMTInstant` is checked against 73 values computed with exact rational arithmetic in Python (including subnormals, negative zero-crossings and dates 30 million years out).
+- Week-year, week and weekday agree with Foundation's ISO 8601 calendar on the 5 893 vector instants in years 1600–2500.
+- `FormatStyle`, `ParseStrategy`, `Codable`, `Duration`, `InstantProtocol` and `EMTClock` (a real 50 ms sleep) are exercised.
+- A source scan asserts that no public declaration is named plain `year` and none exposes a floating-point value.
+- EMTKit: the widget timeline planner is checked for its central property — every entry is true for the whole time it would be on screen — from 8 awkward starting points and a 140-step sweep of one day; plus spoken forms for all 1 000 readings, the converter (which stays strict: 36 of the 41 `parse_bad` strings, the rest being the white-space and URL/time forms the converter deliberately accepts), "my day" mapping in three time zones across a daylight-saving change, and civil-date conversion on all 6 576 instants.
+
+### Clock setting
+
+`ClockSetCommand` only builds a string and is tested as a string. `ClockSetRunner` was
+executed exactly one way: as an unprivileged user with no elevation, inside the container,
+where the test asserts that the operating system **refuses** ("Operation not permitted") and
+that the clock did not move. The test skips itself if it finds it is root. The elevated path
+(`osascript … with administrator privileges`) has **never been executed**. No clock was
+changed at any point, and nothing was run with `--privileged` or `CAP_SYS_TIME`.
+
+## Never executed
+
+- Anything on macOS, iOS, watchOS, tvOS or visionOS. The code has no Apple-only imports, and
+  `#if canImport` guards the Foundation and concurrency adapters, but the `@available`
+  annotation on the `Int128` accessors and the declared platform minimums have not met an
+  Apple compiler.
+- 32-bit `Int` (Apple Watch Series 4–8, `arm64_32`). All arithmetic is written in `Int64`
+  for that reason, and week-years are limited so they fit in 32 bits, but it has only run
+  where `Int` is 64 bits.
+- Swift 6.0 (the manifest's minimum). Only 6.1.3 was used.
+- `ClockSetRunner` with `.administratorPrompt`.
+
+## Decisions worth knowing
+
+- **Storage**: (Unix day, nanosecond of day) as two `Int64`s rather than one 128-bit
+  integer; see the README. Supported range ±1 000 000 000 week-years; outside it,
+  constructors throw `EMTError.outOfSupportedRange` and the `+` operator traps as integer
+  overflow does (`adding(_:)` throws instead).
+- **Out-of-range precision** in the direct formatters is a `precondition` failure, where the
+  reference raises `ValueError`. `EMTFormatStyle` clamps instead.
+- **Spoken forms** beyond the specification's one example ("five thirty-four E-M-T") are
+  this package's own: see `EMTSpoken`.
+- **Licence**: none chosen by the owner. No `LICENSE` file; SwiftPM manifests have no
+  licence field.
+- Not published to any registry.

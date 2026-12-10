@@ -24,6 +24,11 @@ settings:
     # The package is built in Swift 6 mode (complete strict concurrency) and is tested on
     # Linux. The apps use Swift 5 mode so that code nobody has compiled yet does not also
     # have to satisfy concurrency checking sight unseen. Raise it once they build.
+    #
+    # Target (and so module) names are EMTPhone / EMTWatch / EMTMac rather than "EMT" or
+    # "EarthMetricTime": the package already has a module called EarthMetricTime and a type
+    # called EMT, and a module that shares a name with either invites lookup trouble.
+    # What people see is CFBundleDisplayName, "EMT".
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
@@ -33,7 +38,7 @@ settings:
 
 targets:
   # ---------------------------------------------------------------- iPhone and iPad
-  EMT:
+  EMTPhone:
     type: application
     platform: iOS
     sources:
@@ -49,13 +54,14 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.earthmetrictime.app
-        PRODUCT_NAME: EMT
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
-      path: Generated/EMT-Info.plist
+      path: Generated/EMTPhone-Info.plist
       properties:
         CFBundleDisplayName: EMT
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         ITSAppUsesNonExemptEncryption: false
         UISupportedInterfaceOrientations:
@@ -90,6 +96,8 @@ targets:
       path: Generated/EMTWidgets-Info.plist
       properties:
         CFBundleDisplayName: EMT
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
 
@@ -112,7 +120,6 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.earthmetrictime.app.watchkitapp
-        PRODUCT_NAME: EMT
         TARGETED_DEVICE_FAMILY: "4"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SKIP_INSTALL: YES
@@ -120,6 +127,8 @@ targets:
       path: Generated/EMTWatch-Info.plist
       properties:
         CFBundleDisplayName: EMT
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WKApplication: true
         WKCompanionAppBundleIdentifier: com.earthmetrictime.app
         WKRunsIndependentlyOfCompanionApp: true
@@ -146,6 +155,8 @@ targets:
       path: Generated/EMTWatchWidgets-Info.plist
       properties:
         CFBundleDisplayName: EMT
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
 
@@ -165,7 +176,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.earthmetrictime.mac
-        PRODUCT_NAME: EMT
+        CODE_SIGN_IDENTITY: "-"  # ad hoc ("Sign to Run Locally") until a team is set
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_HARDENED_RUNTIME: YES
         # Deliberately NOT sandboxed: "Set this Mac's clock" asks macOS to run /bin/date with
@@ -174,6 +185,8 @@ targets:
       path: Generated/EMTMac-Info.plist
       properties:
         CFBundleDisplayName: EMT
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSUIElement: true
         LSApplicationCategoryType: public.app-category.utilities
     scheme: {}
@@ -193,12 +206,15 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.earthmetrictime.mac.widgets
+        CODE_SIGN_IDENTITY: "-"  # must be signed for its sandbox entitlement to take effect
         SKIP_INSTALL: YES
         ENABLE_HARDENED_RUNTIME: YES
     info:
       path: Generated/EMTMacWidgets-Info.plist
       properties:
         CFBundleDisplayName: EMT
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     # macOS only loads app extensions that are sandboxed.
