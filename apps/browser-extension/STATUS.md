@@ -43,7 +43,7 @@ In Chromium, with the real extension loaded:
   elements added later and changed `datetime` attributes are followed; running it twice is
   harmless; switching it off unregisters it.
 
-`npm run lint`: `web-ext lint` 8.x on `dist/firefox` and `dist/firefox-newtab`: **0 errors,
+`npm run lint`: `web-ext lint` 8.10 on `dist/firefox` and `dist/firefox-newtab`: **0 errors,
 0 warnings, 0 notices**.
 
 ## Exactly how the opt-in path was tested, and what that leaves out
@@ -59,11 +59,14 @@ the script through `chrome.scripting`, and the browser injects it into the fixtu
 - "Annotate this page" through the toolbar button. `activeTab` is granted only by a real click
   on the toolbar icon; the test runs the same script through `chrome.scripting.executeScript`
   with the granted origin instead.
-- **Firefox, at all.** The Firefox builds were linted, not loaded. Whether Firefox 128+ accepts
-  the popup, the optional permission flow and `scripting.registerContentScripts` exactly as
-  Chrome does is **untested**. To check: `npx web-ext run --source-dir dist/firefox`, open the
-  popup, tick "Always", accept the prompt, and open a page containing
-  `<time datetime="2026-12-10T12:48:57Z">`.
+- **Firefox beyond installation.** One manual run of
+  `MOZ_HEADLESS=1 npx web-ext run --source-dir dist/firefox --firefox <Playwright's Firefox 142.0.1>`
+  reported "Installed ... as a temporary add-on" with no manifest error, so Firefox accepts
+  the package. That is all: the popup was not opened in Firefox, and whether the optional
+  permission flow and `scripting.registerContentScripts` behave exactly as in Chrome is
+  **untested**. To check by hand: `npx web-ext run --source-dir dist/firefox`, open the popup,
+  tick "Always", accept the prompt, and open a page containing
+  `<time datetime="2026-12-10T12:48:57Z">`. This run is not part of `npm test`.
 - Edge, Brave, Opera, Safari (Safari would need Xcode's converter; no attempt was made).
 - Chrome's stable channel (Chrome for Testing 151 was used) and Chrome below 151.
 - Packaging (`web-ext build`, a Chrome `.zip`/`.crx`) and any store review.
