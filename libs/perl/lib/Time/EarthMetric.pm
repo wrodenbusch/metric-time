@@ -6,12 +6,13 @@ use warnings;
 use Carp qw(croak);
 use Exporter qw(import);
 
-our $VERSION = '0.1.0';
+our $VERSION = '0.1';
 
 our @EXPORT_OK = qw(
     parse_time format_time_of_day format_duration parse_duration spoken
     year_start year_length is_long_year
     looks_like_stamp
+    ordinal labels words parse_words nth_weekday_of_quarter nth_weekday_of_year
 );
 
 use constant {
@@ -25,18 +26,18 @@ use constant {
     # Week-years are limited to nine digits so that every intermediate value stays
     # far inside a signed 64-bit integer.
     _MAX_YEAR           => 999_999_999,
-    _MAX_UNIX_DAY       => 365_250_000_000,
 };
 
+# Numeric comparison (<=>, ==, <, ...) orders instants. String operators (eq, ne, cmp, lt, ...)
+# are not overloaded: they compare the stringified five-digit stamps, so that
+# is($t, '2026@346.53400') and grep { $_ eq $str } work as they do for any string.
 use overload
     '""'  => sub { $_[0]->stamp },
     '<=>' => sub { my ($a, $b, $swap) = @_; my $r = _cmp($a, $b); $swap ? -$r : $r },
-    'cmp' => sub { my ($a, $b, $swap) = @_; my $r = _cmp($a, $b); $swap ? -$r : $r },
     '==' => sub { _cmp($_[0], $_[1]) == 0 },
-    'eq' => sub { _cmp($_[0], $_[1]) == 0 },
     '!=' => sub { _cmp($_[0], $_[1]) != 0 },
-    'ne' => sub { _cmp($_[0], $_[1]) != 0 },
-    'bool' => sub { 1 };
+    'bool' => sub { 1 },
+    fallback => 1;
 
 croak 'Time::EarthMetric needs a perl with 64-bit integers'
     unless ~0 > 4_294_967_295;
@@ -127,6 +128,11 @@ sub _year_start {
     return $jan4 - _weekday_of_unix_day($jan4);
 }
 
+# The first and last Unix day of the supported week-years, so that every instant that can be
+# constructed can also be formatted.
+my $MIN_UNIX_DAY = _year_start(-_MAX_YEAR());
+my $MAX_UNIX_DAY = _year_start(_MAX_YEAR + 1) - 1;
+
 # Unix day of day 0 of a week-year: the Monday of the week containing 4 January.
 sub year_start { return _year_start(_check_year($_[0])) }
 
@@ -142,7 +148,7 @@ sub is_long_year { return year_length($_[0]) == 371 ? 1 : 0 }
 sub _new {
     my ($class, $unix_day, $ns_of_day) = @_;
     $class = ref $class if ref $class;
-    croak 'instant out of range' if $unix_day > _MAX_UNIX_DAY || $unix_day < -_MAX_UNIX_DAY();
+    croak 'instant out of range' if $unix_day > $MAX_UNIX_DAY || $unix_day < $MIN_UNIX_DAY;
     return bless [$unix_day, $ns_of_day], $class;
 }
 
@@ -165,7 +171,7 @@ sub from_epoch {
     $seconds     = _int_arg($seconds,          'seconds');
     $nanoseconds = _int_arg($nanoseconds // 0, 'nanoseconds');
     croak 'nanoseconds out of range' if $nanoseconds < 0 || $nanoseconds > 999_999_999;
-    croak 'instant out of range' if abs($seconds) > 86_400 * _MAX_UNIX_DAY;
+    croak 'instant out of range' if $seconds > 86_400 * ($MAX_UNIX_DAY + 1) || $seconds < 86_400 * $MIN_UNIX_DAY;
     my ($day, $sod) = _fdivmod($seconds, 86_400);
     return $class->_new($day, $sod * 1_000_000_000 + $nanoseconds);
 }
@@ -212,7 +218,7 @@ sub _resolve {
     my $unix_day = $self->[_UNIX_DAY];
     my $wy = _civil_year($unix_day - _weekday_of_unix_day($unix_day) + 3);
     $self->[_WEEK_YEAR] = $wy;
-    $self->[_DAY]       = $unix_day - year_start($wy);
+    $self->[_DAY]       = $unix_day - _year_start($wy);
     return;
 }
 
@@ -289,7 +295,12 @@ sub plus_days {
     return $self->_new($self->[_UNIX_DAY] + _int_arg($n, 'days'), $self->[_NS_OF_DAY]);
 }
 
-sub plus_weeks { return $_[0]->plus_days(7 * _int_arg($_[1], 'weeks')) }
+sub plus_weeks {
+    my ($self, $n) = @_;
+    $n = _int_arg($n, 'weeks');
+    croak 'instant out of range' if abs($n) > 1_000_000_000_000;    # far beyond any week-year, and 7n stays an integer
+    return $self->plus_days(7 * $n);
+}
 
 # Same day number $n week-years on. A leap-week day (364-370) landing in a short year
 # clamps to day 363, or dies with overflow => 'error'.
@@ -531,8 +542,10 @@ sub format_duration {
         $whole =~ s/\A0+(?=[0-9])//;
     }
     else {
+        croak 'duration must be an integer count of nanoseconds'
+            unless defined $ns && (ref $ns || $ns =~ /\A-?[0-9]+\z/);
         require Math::BigInt;
-        my $big = ref $ns ? $ns->copy : Math::BigInt->new($ns // 'x');
+        my $big = ref $ns ? $ns->copy : Math::BigInt->new($ns);
         croak 'duration must be an integer count of nanoseconds'
             if !$big->isa('Math::BigInt') || $big->is_nan || $big->is_inf;
         $negative = $big->is_neg;
@@ -589,6 +602,174 @@ sub spoken {
     return "$ONES[$h] $tail E M T";
 }
 
+# ---------- dates in words (SPEC section 3a, English) ----------
+
+my @WEEKDAYS = qw(Monday Tuesday Wednesday Thursday Friday Saturday Sunday);
+my @SEASONS  = qw(Winter Spring Summer Fall);
+my %WEEKDAY_INDEX = map { $WEEKDAYS[$_] => $_ } 0 .. 6;
+my %SEASON_INDEX  = (Winter => 0, Spring => 1, Summer => 2, Fall => 3, Autumn => 3);
+
+# 1 -> '1st', 11 -> '11th', 22 -> '22nd'.
+sub ordinal {
+    my $n = _int_arg(@_ > 1 ? $_[1] : $_[0], 'n');
+    my $m = (_fdivmod($n, 100))[1];
+    my $suf = $m >= 10 && $m <= 20 ? 'th' : ({ 1 => 'st', 2 => 'nd', 3 => 'rd' }->{ $m % 10 } // 'th');
+    return "$n$suf";
+}
+
+# (week_year, day, rest...) from a function call, or from an instant when called as a method.
+sub _year_day_args {
+    my ($first, @rest) = @_;
+    if (ref $first && eval { $first->isa(__PACKAGE__) }) {
+        return ($first->week_year, $first->day, @rest);
+    }
+    my @args = @_;
+    shift @args if defined $first && !ref $first && $first eq __PACKAGE__;
+    my ($week_year, $day, @more) = @args;
+    $week_year = _check_year($week_year);
+    $day       = _int_arg($day, 'day');
+    croak 'day out of range for year' if $day < 0 || $day >= year_length($week_year);
+    return ($week_year, $day, @more);
+}
+
+# The 1-based display labels of a day (SPEC section 3a), as a hash reference:
+# iso_week (1-53), iso_weekday (1 = Monday), quarter_number (1-4) and week_of_quarter (1-13),
+# both undef in the leap week, weekday_name and leap_week.
+sub labels {
+    my ($week_year, $day) = _year_day_args(@_);
+    my $leap = $day >= 364 ? 1 : 0;
+    return {
+        iso_week        => _fdiv($day, 7) + 1,
+        iso_weekday     => $day % 7 + 1,
+        quarter_number  => $leap ? undef : _fdiv($day, 91) + 1,
+        week_of_quarter => $leap ? undef : _fdiv($day % 91, 7) + 1,
+        weekday_name    => $WEEKDAYS[ $day % 7 ],
+        leap_week       => $leap,
+    };
+}
+
+sub quarter_number  { return $_[0]->leap_week ? undef : $_[0]->quarter + 1 }
+sub week_of_quarter { return $_[0]->leap_week ? undef : _fdiv($_[0]->day % 91, 7) + 1 }
+sub weekday_name    { return $WEEKDAYS[ $_[0]->weekday ] }
+
+# The English written-out form. Styles: day, quarter (the default), season, year, week, display.
+sub words {
+    my ($week_year, $day, $style) = _year_day_args(@_);
+    $style //= 'quarter';
+    my $L  = labels($week_year, $day);
+    my $wd = $L->{weekday_name};
+    my $y  = _fmt_year($week_year);
+    return sprintf('%s day %03d', $y, $day) if $style eq 'day';
+    if ($style eq 'display') {
+        return $L->{leap_week} ? "$wd \x{b7} leap week"
+                               : "$wd \x{b7} week $L->{iso_week} \x{b7} Q$L->{quarter_number}";
+    }
+    return "leap $wd $y" if $L->{leap_week} && ($style eq 'quarter' || $style eq 'season');
+    return 'the ' . ordinal($L->{week_of_quarter}) . " $wd of Q$L->{quarter_number} $y" if $style eq 'quarter';
+    return 'the ' . ordinal($L->{week_of_quarter}) . " $wd of $SEASONS[$L->{quarter_number} - 1] $y"
+        if $style eq 'season';
+    return 'the ' . ordinal($L->{iso_week}) . " $wd of $y" if $style eq 'year';
+    return "$wd of week $L->{iso_week}, $y" if $style eq 'week';
+    croak "unknown style '$style'";
+}
+
+my $W_YEAR = qr/(-?[0-9]{4,})/;
+my $W_WD   = qr/(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)/;
+my $W_ORD  = qr/([1-9][0-9]?)(st|nd|rd|th)/;
+
+sub _words_year {
+    my ($s, $whole) = @_;
+    (my $digits = $s) =~ s/\A-//;
+    croak "non-canonical year in '$whole'"
+        if ($s =~ /\A-/ && $digits =~ /\A0+\z/) || (length($digits) > 4 && $digits =~ /\A0/);
+    croak "week_year out of range in '$whole'" if length($digits) > 9;
+    return 0 + $s;
+}
+
+# Strict inverse of words(): returns the list (week_year, day). Exact casing and spacing; the
+# ordinal suffix must be the right one for the number; 'Autumn' is accepted as well as 'Fall'.
+sub parse_words {
+    my $s = @_ > 1 ? $_[1] : $_[0];    # function or class method
+    croak 'not an Earth Metric Time date in words: undef' unless defined $s;
+    croak 'not an Earth Metric Time date in words' if ref $s;
+    my ($y, $d);
+    if ($s =~ /\A$W_YEAR day ([0-9]{3})\z/) {
+        ($y, $d) = (_words_year($1, $s), 0 + $2);
+    }
+    elsif ($s =~ /\Athe $W_ORD $W_WD of (?:Q([1-4])|(Winter|Spring|Summer|Fall|Autumn)) $W_YEAR\z/) {
+        my ($n, $suf, $wd, $q, $season, $ys) = ($1, $2, $3, $4, $5, $6);
+        croak "wrong ordinal suffix in '$s'" if ordinal($n) ne "$n$suf";
+        croak "a quarter has 13 weeks: '$s'" if $n > 13;
+        $q = defined $q ? $q - 1 : $SEASON_INDEX{$season};
+        ($y, $d) = (_words_year($ys, $s), $q * 91 + ($n - 1) * 7 + $WEEKDAY_INDEX{$wd});
+    }
+    elsif ($s =~ /\Athe $W_ORD $W_WD of $W_YEAR\z/) {
+        my ($n, $suf, $wd, $ys) = ($1, $2, $3, $4);
+        croak "wrong ordinal suffix in '$s'" if ordinal($n) ne "$n$suf";
+        ($y, $d) = (_words_year($ys, $s), ($n - 1) * 7 + $WEEKDAY_INDEX{$wd});
+    }
+    elsif ($s =~ /\A$W_WD of week ([1-9][0-9]?), $W_YEAR\z/) {
+        ($y, $d) = (_words_year($3, $s), ($2 - 1) * 7 + $WEEKDAY_INDEX{$1});
+    }
+    elsif ($s =~ /\Aleap $W_WD $W_YEAR\z/) {
+        ($y, $d) = (_words_year($2, $s), 364 + $WEEKDAY_INDEX{$1});
+    }
+    else {
+        croak "not an Earth Metric Time date in words: '$s'";
+    }
+    croak "no such day in that year: '$s'" if $d >= year_length($y);
+    return ($y, $d);
+}
+
+# The instant at the start (00:00 UTC) of a day written in words.
+sub from_words {
+    my ($class, $s) = @_;
+    return $class->from_fields(parse_words($s));
+}
+
+# ---------- recurrences ----------
+
+# Day number of the nth (1..13, or -1..-13 counting from the end) given weekday (1 = Monday)
+# of a quarter (1..4) of a week-year.
+sub nth_weekday_of_quarter {
+    shift if @_ == 5;    # class method
+    my ($week_year, $quarter_number, $n, $iso_weekday) = @_;
+    _check_year($week_year);
+    $quarter_number = _int_arg($quarter_number, 'quarter_number');
+    $n              = _int_arg($n,              'n');
+    $iso_weekday    = _int_arg($iso_weekday,    'iso_weekday');
+    croak 'out of range'
+        if $quarter_number < 1 || $quarter_number > 4 || $iso_weekday < 1 || $iso_weekday > 7
+        || $n == 0 || $n < -13 || $n > 13;
+    my $week = $n > 0 ? $n - 1 : 13 + $n;
+    return ($quarter_number - 1) * 91 + $week * 7 + $iso_weekday - 1;
+}
+
+# Day number of the nth (1..52 or 53, or negative from the end) given weekday of a week-year.
+sub nth_weekday_of_year {
+    shift if @_ == 4;    # class method
+    my ($week_year, $n, $iso_weekday) = @_;
+    my $weeks = year_length($week_year) / 7;
+    $n           = _int_arg($n,           'n');
+    $iso_weekday = _int_arg($iso_weekday, 'iso_weekday');
+    croak 'out of range' if $iso_weekday < 1 || $iso_weekday > 7 || $n == 0 || $n < -$weeks || $n > $weeks;
+    my $week = $n > 0 ? $n - 1 : $weeks + $n;
+    return $week * 7 + $iso_weekday - 1;
+}
+
+# The start (00:00 UTC) of the next nth-weekday-of-the-quarter strictly after this instant.
+sub next_quarterly {
+    my ($self, $n, $iso_weekday) = @_;
+    my $y = $self->week_year;
+    for my $yy ($y, $y + 1) {
+        for my $q (1 .. 4) {
+            my $t = $self->from_fields($yy, nth_weekday_of_quarter($yy, $q, $n, $iso_weekday));
+            return $t if $t > $self;
+        }
+    }
+    croak 'unreachable';
+}
+
 1;
 
 __END__
@@ -599,17 +780,23 @@ __END__
 
 Time::EarthMetric - Earth Metric Time: one decimal clock and calendar for the whole Earth
 
+=head1 VERSION
+
+0.1 (specification 1.0 draft 6). Not yet published on CPAN.
+
 =head1 SYNOPSIS
 
     use Time::EarthMetric;
 
-    my $t = Time::EarthMetric->from_epoch(1796906937);   # whole POSIX seconds
-    print $t->stamp(3), "\n";      # 2026@346.534
-    print $t->time, "\n";          # 534emt
-    print $t->week_year, ' ', $t->day, ' ', $t->weekday, "\n";   # 2026 346 3
+    my $t = Time::EarthMetric->from_epoch(1796906937, 600_000_000);   # POSIX seconds + ns
+    print $t->stamp(3), "\n";          # 2026@346.534
+    print $t->time, "\n";              # 534emt
+    print $t->words('display'), "\n";  # Thursday · week 50 · Q4
+    print $t->words, "\n";             # the 11th Thursday of Q4 2026
 
     my $u = Time::EarthMetric->parse('2026@346.534');
-    print $u->unix_ns, "\n";       # 1796906937600000000 (a decimal string)
+    print $u->unix_ns, "\n";           # 1796906937600000000 (a decimal string)
+    print $u->week_year, ' ', $u->day, "\n";   # 2026 346
 
 =head1 DESCRIPTION
 
@@ -625,8 +812,13 @@ years, or pass such a value in), and when parsing a fraction of 12 or more digit
 
 B<There is no C<year> method.> The year number is the ISO 8601 week-numbering year and
 differs from the Gregorian year on a few days around most New Years (1 January 2027 is
-C<2026@368>), so it is always called C<week_year>. Days, weeks, weekdays and quarters count
-from 0; weekday 0 is Monday.
+C<2026@368>), so it is always called C<week_year>. Week-years are limited to
+-999 999 999 .. 999 999 999.
+
+The day number counts from 0 (it measures days elapsed). The arithmetic fields C<week>,
+C<weekday> and C<quarter> also count from 0 (weekday 0 is Monday). For display use the
+1-based labels C<iso_week> (1-53), C<iso_weekday> (1 = Monday), C<quarter_number> (1-4) and
+C<week_of_quarter> (1-13); the leap week (days 364-370) has no quarter number.
 
 =head1 CONSTRUCTORS
 
@@ -635,9 +827,11 @@ from 0; weekday 0 is Monday.
 =item from_unix_ns($ns)
 
 Nanoseconds since 1970-01-01T00:00:00Z as a native integer, a decimal string of any length
-or a L<Math::BigInt>. A floating-point number is refused.
+or a L<Math::BigInt> (not a Math::BigFloat). A floating-point number is refused.
 
 =item from_epoch($seconds, $nanoseconds = 0), from_epoch_ms($ms)
+
+Whole POSIX seconds plus nanoseconds (0 .. 999_999_999); milliseconds. Integers only.
 
 =item from_unix_day($unix_day, $ns_of_day = 0), from_mjd_day($mjd_day, $ns_of_day = 0)
 
@@ -648,13 +842,18 @@ Dies if the day does not exist in that week-year.
 =item parse($string)
 
 Strict parser for the stamp (C<2026@346.534>), the restricted form (C<2026emt346.534>) and
-the day count (C<mjd61384.534>, C<MJD 61384.534>). Returns the B<earliest nanosecond inside the interval> the string names (the floor of its
-start when the interval is narrower than a nanosecond and holds none), so that
-C<< parse($t->stamp($p))->stamp($p) >> is always the same string and C<< parse($t->stamp(14)) == $t >>. Dies on anything else.
+the day count (C<mjd61384.534>, C<MJD 61384.534>). Returns the B<earliest nanosecond inside
+the interval> the string names (the floor of its start when the interval is narrower than a
+nanosecond and holds none), so that C<< parse($t->stamp($p))->stamp($p) >> is always the same
+string and C<< parse($t->stamp(14)) == $t >>. Dies on anything else.
 
 =item parse_url($string)
 
 As C<parse>, also accepting C<2026%40346.534>.
+
+=item from_words($string)
+
+The start (00:00 UTC) of a day written in words; see L</DATES IN WORDS>.
 
 =item now
 
@@ -664,10 +863,55 @@ Reads the system clock (microsecond resolution, as integers).
 
 =head1 FIELDS
 
-C<week_year>, C<day>, C<ns_of_day>, C<weekday>, C<week>, C<quarter> (4 means the leap week),
-C<leap_week>, C<long_year>, C<mjd_day>, C<unix_day>, C<iso_week>, C<iso_weekday>, C<fields>
-(a hash reference of the nine specification fields), C<epoch> (whole seconds, floored),
-C<nanosecond>, C<epoch_ms> (a Math::BigInt when beyond 64 bits), C<unix_ns> (decimal string), C<unix_ns_bigint>.
+All return native integers unless stated.
+
+=over 4
+
+=item week_year, day, ns_of_day, unix_day, mjd_day
+
+=item week, weekday, quarter
+
+0-based, for arithmetic. C<quarter> is 4 in the leap week.
+
+=item iso_week, iso_weekday, quarter_number, week_of_quarter
+
+1-based display labels. C<quarter_number> and C<week_of_quarter> are C<undef> in the leap week.
+
+=item weekday_name
+
+C<Monday> .. C<Sunday>.
+
+=item leap_week, long_year
+
+1 or 0.
+
+=item fields
+
+A hash reference of the nine specification fields (week_year, day, ns_of_day, weekday, week,
+quarter, leap_week, long_year, mjd_day).
+
+=item labels
+
+A hash reference of the six display labels (iso_week, iso_weekday, quarter_number,
+week_of_quarter, weekday_name, leap_week). Also a function, C<labels($week_year, $day)>.
+
+=item epoch, nanosecond
+
+Whole POSIX seconds (floored) and the nanoseconds within that second.
+
+=item epoch_ms
+
+Milliseconds, floored: a native integer, or a L<Math::BigInt> beyond about 290 000 years from 1970.
+
+=item unix_ns
+
+Nanoseconds since the epoch as a B<decimal string> (it overflows 64 bits outside about 1678-2262).
+
+=item unix_ns_bigint
+
+The same as a L<Math::BigInt>.
+
+=back
 
 =head1 FORMATTING
 
@@ -682,36 +926,132 @@ Fractions are truncated, never rounded. The precision is the number of fraction 
     $t->clock($p = 3)        .534                clock faces only
     $t->mjd($p = 5)          mjd61384.53412
 
-Stringification (C<"$t">) gives C<stamp(5)>. C<< <=> >>, C<==>, C<eq> and friends compare instants.
+Stringification (C<"$t">) gives C<stamp(5)>.
+
+=head1 COMPARISON
+
+C<< <=> >>, C<==>, C<!=>, C<< < >> and the other numeric operators compare instants (and die if
+the other operand is not a Time::EarthMetric); C<compare($other)> returns -1, 0 or 1.
+The string operators C<eq>, C<ne>, C<cmp> and C<lt> are not overloaded: they compare the
+five-digit stamp strings, so C<< is($t, '2026@346.53400') >> works. C<cmp> is B<not> instant
+order (it ignores digits beyond the fifth, and negative or five-digit years sort wrongly);
+sort instants with C<< <=> >>.
 
 =head1 ARITHMETIC
 
-C<plus_ns($n)>, C<plus_days($n)>, C<plus_weeks($n)>, C<diff_ns($other)>, and
+C<plus_ns($n)>, C<plus_days($n)>, C<plus_weeks($n)>, and
 C<< plus_years($n, overflow => 'clamp' | 'error') >>, which keeps the day number; a leap-week
-day landing in a short year clamps to day 363 by default.
+day landing in a short year clamps to day 363 by default. Each returns a new instant and dies
+if the result lies outside the supported week-years.
+
+C<diff_ns($other)> returns C<$self - $other> in nanoseconds: a native integer under about
+290 years, otherwise a L<Math::BigInt>.
+
+=head1 DATES IN WORDS
+
+English only. For 2026@346:
+
+    $t->words('day')       2026 day 346
+    $t->words('quarter')   the 11th Thursday of Q4 2026     (the default)
+    $t->words('season')    the 11th Thursday of Fall 2026
+    $t->words('year')      the 50th Thursday of 2026
+    $t->words('week')      Thursday of week 50, 2026
+    $t->words('display')   Thursday · week 50 · Q4          (a character string; U+00B7)
+
+In the leap week the quarter and season styles give C<leap Thursday 2026> and the display gives
+C<Thursday · leap week>. Seasons are names for quarters (Q1 Winter, Q2 Spring, Q3 Summer, Q4 Fall),
+not astronomical seasons; use Q1-Q4 in schedules and software.
+
+C<words($week_year, $day, $style)> is also a function. C<parse_words($string)> returns the list
+C<($week_year, $day)> and accepts exactly those forms (exact casing and spacing, the correct
+ordinal suffix, C<Autumn> as well as C<Fall>); it dies on anything else. C<ordinal($n)> gives
+C<1st>, C<11th>, C<22nd>.
+
+=head1 RECURRENCES
+
+=over 4
+
+=item nth_weekday_of_quarter($week_year, $quarter_number, $n, $iso_weekday)
+
+The day number of the C<$n>th (1..13, or -1..-13 counting from the end) given weekday
+(1 = Monday) of a quarter (1..4). "Every third Monday of the quarter" is days 14, 105, 196, 287
+in every year.
+
+=item nth_weekday_of_year($week_year, $n, $iso_weekday)
+
+The day number of the C<$n>th (1..52 or 53, or negative) given weekday of a week-year.
+
+=item $t->next_quarterly($n, $iso_weekday)
+
+The start (00:00 UTC) of the next C<$n>th-weekday-of-the-quarter strictly after C<$t>, as an instant.
+
+=back
 
 =head1 FUNCTIONS
 
-Exported on request: C<parse_time($string)> (C<534emt>, C<534.12emt>, C<534 EMT> to nanoseconds
-of day), C<format_time_of_day($ns_of_day, $p = 3)>, C<format_duration($ns, $unit = 'd', $p = 3)>
-with units C<d>, C<md>, C<ud>; C<parse_duration($string)> (C<0.0625d>, C<62.5md>, C<10ud>, C<-1.5d> to signed
-nanoseconds: the smallest magnitude inside the written interval, so that formatting it again gives
-the same string; a L<Math::BigInt> when the result needs more than 18 digits); C<spoken($millidays)>,
-also a method C<< $t->spoken >> (C<five thirty-four E M T>); C<year_start($week_year)> (a Unix day), C<year_length($week_year)>,
-C<is_long_year($week_year)>, C<looks_like_stamp($string)>.
+Exported on request:
+
+=over 4
+
+=item parse_time($string)
+
+C<534emt>, C<534.12emt>, C<534 EMT> to nanoseconds of day (a native integer).
+
+=item format_time_of_day($ns_of_day, $p = 3)
+
+=item format_duration($ns, $unit = 'd', $p = 3)
+
+Units C<d>, C<md>, C<ud> (C<µd> is accepted and written C<ud>). C<$ns> is an integer, a string
+of decimal digits with an optional leading C<->, or a L<Math::BigInt>. Truncated toward zero.
+
+=item parse_duration($string)
+
+C<0.0625d>, C<62.5md>, C<10ud>, C<-1.5d> to signed nanoseconds: the smallest magnitude inside
+the written interval, so that formatting it again gives the same string. Returns a native
+integer, or a L<Math::BigInt> when the result needs more than 18 digits.
+
+=item spoken($millidays)
+
+C<five thirty-four E M T>. Also a method, C<< $t->spoken >>.
+
+=item year_start($week_year), year_length($week_year), is_long_year($week_year)
+
+The Unix day of day 0, the length (364 or 371) and whether it is 371.
+
+=item looks_like_stamp($string)
+
+=item ordinal, labels, words, parse_words, nth_weekday_of_quarter, nth_weekday_of_year
+
+See L</DATES IN WORDS> and L</RECURRENCES>.
+
+=back
 
 =head1 A STAMP IS NOT AN E-MAIL ADDRESS
 
 C<2026@346.534> has the shape of C<user@host>. Never pass a stamp to an e-mail validator, a
 linkifier or a tool taking C<user@host>; C<looks_like_stamp> lets you test for one first.
-See F<STATUS.md> for what L<Email::Valid> does with stamps.
+L<Email::Valid> B<accepts> C<2026@346.534>, C<2026@046.534> and C<2026@100.5> with its
+default settings and rejects them only with C<< -tldcheck => 1 >>. Inside a URL use
+C<< $t->url >> (it writes C<%40>); where C<@> is forbidden use C<< $t->restricted >>.
 
 =head1 SEE ALSO
 
 L<Time::EarthMetric::DateTime>, L<Time::EarthMetric::TimePiece>, L<https://earthmetrictime.com>
 
+=head1 BUGS AND REPOSITORY
+
+Source: L<https://github.com/wrodenbusch/metric-time> (directory F<libs/perl>).
+Report bugs at L<https://github.com/wrodenbusch/metric-time/issues>.
+
 =head1 AUTHOR
 
 Earth Metric Time contributors
+
+=head1 COPYRIGHT AND LICENSE
+
+Copyright 2026 Earth Metric Time contributors.
+
+Licensed under either of the MIT licence or the Apache License 2.0, at your option. The texts
+are in the files F<LICENSE-MIT> and F<LICENSE-APACHE> of this distribution.
 
 =cut

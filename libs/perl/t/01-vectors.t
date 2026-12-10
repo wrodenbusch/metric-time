@@ -6,15 +6,17 @@ use lib dirname(__FILE__) . '/../lib';
 use File::Spec;
 require(File::Spec->rel2abs('lib.pl', dirname(__FILE__)));
 
-use Time::EarthMetric qw(parse_time format_duration parse_duration year_start year_length is_long_year);
+use Time::EarthMetric qw(parse_time format_duration parse_duration year_start year_length is_long_year
+                         labels words parse_words nth_weekday_of_quarter nth_weekday_of_year);
 
 my $v = load_vectors();
 
 # Section sizes are pinned so that a truncated or partly loaded file cannot pass.
 my %expect = (instants => 6576, parse_ok => 29, parse_bad => 41, parse_url_ok => 3, time_ok => 9,
               time_bad => 17, years => 863, plus_years => 9, durations => 9, roundtrip => 407,
-              duration_ok => 17, duration_bad => 20, duration_roundtrip => 200, spoken => 1000);
-is($v->{spec_version}, '1.0-draft5', 'the vectors are specification 1.0 draft 5');
+              duration_ok => 17, duration_bad => 20, duration_roundtrip => 200, spoken => 1000,
+              words => 377, words_bad => 17, recur_quarter => 60, recur_year => 25, next_quarterly => 60);
+is($v->{spec_version}, '1.0-draft6', 'the vectors are specification 1.0 draft 6');
 is(scalar @{ $v->{$_} }, $expect{$_}, "$_ has $expect{$_} cases") for sort keys %expect;
 
 subtest 'instants: every row, field for field' => sub {
@@ -241,6 +243,106 @@ subtest 'spoken' => sub {
     is($bad, 0, 'all 1000 spoken forms');
     is(Time::EarthMetric->parse('2026@346.534999')->spoken, 'five thirty-four E M T', 'as a method: truncated, never rounded');
     ok(!defined eval { Time::EarthMetric::spoken($_) }, "spoken refuses '$_'") for -1, 1000, '5.5', 'abc';
+};
+
+subtest 'words (draft 6): labels, every style, and strict reading' => sub {
+    my ($bad, $n, $leap) = (0, 0, 0);
+    for my $r (@{ $v->{words} }) {
+        $n++;
+        my $y   = $r->{week_year};
+        my $day = ($r->{iso_week} - 1) * 7 + $r->{iso_weekday} - 1;
+        $leap++ if $r->{leap_week};
+        my $t   = Time::EarthMetric->from_fields($y, $day, 12_345);
+        my $L   = labels($y, $day);
+        my %got = (
+            (map { $_ => $L->{$_} } qw(iso_week iso_weekday quarter_number week_of_quarter weekday_name)),
+            leap_week => $L->{leap_week},
+            (map { $_ => words($y, $day, $_) } qw(day quarter season year week display)),
+        );
+        my %meth = (
+            iso_week => $t->iso_week, iso_weekday => $t->iso_weekday, quarter_number => $t->quarter_number,
+            week_of_quarter => $t->week_of_quarter, weekday_name => $t->weekday_name, leap_week => $t->leap_week,
+            (map { $_ => $t->words($_) } qw(day quarter season year week display)),
+        );
+        for my $k (sort keys %got) {
+            my $want = $r->{$k};
+            $want = $want ? 1 : 0 if $k eq 'leap_week';
+            for my $pair (['function', $got{$k}], ['method', $meth{$k}], ['labels method', $t->labels->{$k}]) {
+                next if $k !~ /\A(?:iso_week|iso_weekday|quarter_number|week_of_quarter|weekday_name|leap_week)\z/
+                     && $pair->[0] eq 'labels method';
+                my $g = $pair->[1];
+                next if (!defined $g && !defined $want) || (defined $g && defined $want && "$g" eq "$want");
+                $bad++;
+                diag("$y day $day: $pair->[0] $k is '" . ($g // 'undef') . "', expected '" . ($want // 'undef') . "'") if $bad <= 20;
+            }
+        }
+        $bad++, diag("default style for $y day $day") unless $t->words eq $r->{quarter};
+        # every written form reads back to the same day
+        my @forms = @$r{qw(day quarter season year week)};
+        (my $autumn = $r->{season}) =~ s/ of Fall / of Autumn /;
+        push @forms, $autumn;
+        for my $s (@forms) {
+            my ($gy, $gd) = eval { parse_words($s) };
+            next if defined $gd && $gy == $y && $gd == $day;
+            $bad++;
+            diag("parse_words('$s') gave " . ($@ || "($gy, $gd)") . ", expected ($y, $day)") if $bad <= 20;
+        }
+        my $fw = Time::EarthMetric->from_words($r->{week});
+        $bad++, diag("from_words('$r->{week}')") unless $fw->week_year == $y && $fw->day == $day && $fw->ns_of_day == 0;
+    }
+    is($n, 377, 'all 377 rows visited');
+    ok($leap > 0, "$leap rows are in the leap week");
+    is($bad, 0, 'no mismatches');
+    is(words(2026, 346, 'display'), "Thursday \x{b7} week 50 \x{b7} Q4", 'the display line uses U+00B7');
+    ok(!defined eval { words(2026, 346, 'month') }, 'an unknown style dies');
+    ok(!defined eval { labels(2025, 364) }, 'labels refuses a day the year does not have');
+};
+
+subtest 'words_bad: every one rejected' => sub {
+    for my $s (@{ $v->{words_bad} }) {
+        my @r = eval { parse_words($s) };
+        ok(!@r && $@, "parse_words refuses '$s'");
+    }
+    ok(!defined eval { Time::EarthMetric->from_words('the 14th Thursday of Q4 2026') }, 'from_words refuses too');
+    ok(!eval { parse_words(undef); 1 }, 'parse_words refuses undef');
+};
+
+subtest 'recur_quarter' => sub {
+    my $bad = 0;
+    for my $c (@{ $v->{recur_quarter} }) {
+        my $got = nth_weekday_of_quarter(@$c{qw(week_year quarter_number n iso_weekday)});
+        next if $got == $c->{day};
+        $bad++;
+        diag("nth_weekday_of_quarter(@$c{qw(week_year quarter_number n iso_weekday)}) is $got, expected $c->{day}");
+    }
+    is($bad, 0, 'all 60 cases');
+    ok(!defined eval { nth_weekday_of_quarter(2026, 1, $_->[0], $_->[1]) }, "refuses n=$_->[0], weekday=$_->[1]")
+        for [0, 1], [14, 1], [-14, 1], [1, 0], [1, 8];
+    ok(!defined eval { nth_weekday_of_quarter(2026, 5, 1, 1) }, 'refuses quarter 5');
+};
+
+subtest 'recur_year' => sub {
+    my $bad = 0;
+    for my $c (@{ $v->{recur_year} }) {
+        my $got = nth_weekday_of_year(@$c{qw(week_year n iso_weekday)});
+        next if $got == $c->{day};
+        $bad++;
+        diag("nth_weekday_of_year(@$c{qw(week_year n iso_weekday)}) is $got, expected $c->{day}");
+    }
+    is($bad, 0, 'all 25 cases');
+    ok(!defined eval { nth_weekday_of_year(2025, 53, 1) }, 'a short year has no 53rd week');
+    ok(defined eval { nth_weekday_of_year(2026, 53, 1) }, 'a long year has one');
+};
+
+subtest 'next_quarterly' => sub {
+    my $bad = 0;
+    for my $c (@{ $v->{next_quarterly} }) {
+        my $got = Time::EarthMetric->from_unix_ns($c->{after_unix_ns})->next_quarterly($c->{n}, $c->{iso_weekday})->unix_ns;
+        next if $got eq $c->{next_unix_ns};
+        $bad++;
+        diag("next_quarterly after $c->{after_unix_ns} (n $c->{n}, weekday $c->{iso_weekday}) is $got, expected $c->{next_unix_ns}");
+    }
+    is($bad, 0, 'all 60 cases');
 };
 
 done_testing;
