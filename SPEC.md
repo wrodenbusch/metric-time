@@ -1,4 +1,4 @@
-# Earth Metric Time — Specification 1.0 (draft 2)
+# Earth Metric Time — Specification 1.0 (draft 3)
 
 Earth Metric Time (EMT) writes any instant as plain decimal numbers that every person on
 Earth reads the same way: a year, a day number, and the fraction of the day elapsed.
@@ -92,6 +92,9 @@ Rules:
 - A stamp of fewer than 14 digits is a *reading*, not a lossless encoding. Serialisers that must
   not lose precision either write 14+ digits (18 is the maximum) or store the native instant and
   carry the stamp beside it (§4.3).
+- Durations parse as `-?DIGITS[.DIGITS](d|md|ud|µd)`: no whitespace, no leading zeros beyond a
+  single `0`, at most 18 fraction digits, result in signed nanoseconds truncated toward zero.
+  Formatting writes `ud`, never `µd`.
 - Spoken English: `534emt` is "five thirty-four E-M-T"; the suffix is always said.
 
 ## 4. Interoperability hazards (normative guards)
@@ -121,7 +124,8 @@ A conforming library:
 3. Passes every case in `vectors/vectors.json`: all `instants` rows field-for-field (to the
    platform's instant resolution — a platform with microsecond instants tests the vectors it can
    represent and states so), all `parse_ok`, `parse_url_ok`, `time_ok`, `years`, `plus_years`,
-   `durations`, and rejects every string in `parse_bad` and `time_bad`.
+   `durations`, `roundtrip`, `duration_ok`, and rejects every string in `parse_bad`, `time_bad`
+   and `duration_bad`.
 4. Obeys the naming rule (no bare `year`) and the no-float rule.
 5. Provides adapters to the platform's major date/time libraries that go through the instant.
 
