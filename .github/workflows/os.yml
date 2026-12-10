@@ -127,8 +127,14 @@ jobs:
         run: cat /tmp/plasmoid.log || true
 
   macos:
-    name: macOS (macos-latest)
-    runs-on: macos-latest
+    # Apple silicon is the main target; the Intel image adds x86_64 coverage and, on days when the
+    # arm64 pool is short of machines (twice on 2026-12-10), still gets the script run on a Mac.
+    name: macOS (${{ matrix.image }})
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.image }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
