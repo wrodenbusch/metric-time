@@ -122,7 +122,7 @@ class VectorsTest {
     /** The draft-2 `roundtrip` section: 12, 14 and 18 digits, stamps, day counts and time alone. */
     @Test
     void roundtrip() {
-        assertEquals("1.0-draft2", Vectors.root().get("spec_version").asText());
+        assertEquals("1.0-draft3", Vectors.root().get("spec_version").asText());
         int rows = 0;
         for (JsonNode r : Vectors.root().get("roundtrip")) {
             BigInteger ns = big(r.get("unix_ns"));
@@ -272,5 +272,73 @@ class VectorsTest {
         }
         assertEquals(9, rows);
         assertFalse(EmtDuration.format(Duration.ofNanos(-1)).startsWith("-"), "no negative zero");
+    }
+
+    /** Draft 3: every `duration_ok` row parses to its nanoseconds, exactly, in both return types. */
+    @Test
+    void durationOk() {
+        int rows = 0;
+        for (JsonNode r : Vectors.root().get("duration_ok")) {
+            String in = r.get("input").asText();
+            BigInteger ns = big(r.get("ns"));
+            assertEquals(ns, EmtDuration.parseNanos(in), in);
+            Duration d = EmtDuration.parse(in);
+            assertEquals(ns, EmtDuration.toNanos(d), in);
+            // Writing the parsed value with all 18 decimals in its own unit and parsing that again
+            // can only truncate further: never away from zero, and by less than one nanosecond's worth.
+            for (Unit u : Unit.values()) {
+                BigInteger back = EmtDuration.parseNanos(EmtDuration.formatNanos(ns, u, 18));
+                assertEquals(ns.signum() == 0 ? 0 : ns.signum(), back.signum() == 0 ? ns.signum() : back.signum(), in);
+                assertTrue(back.abs().compareTo(ns.abs()) <= 0, in);
+                assertTrue(ns.abs().subtract(back.abs()).compareTo(BigInteger.ONE) <= 0, in + " via " + u);
+            }
+            rows++;
+        }
+        assertEquals(17, rows);
+    }
+
+    @Test
+    void durationBad() {
+        int rows = 0;
+        for (JsonNode r : Vectors.root().get("duration_bad")) {
+            String in = r.asText();
+            assertThrows(DateTimeParseException.class, () -> EmtDuration.parseNanos(in), "should reject: " + in);
+            assertThrows(DateTimeParseException.class, () -> EmtDuration.parse(in), "should reject: " + in);
+            rows++;
+        }
+        assertEquals(20, rows);
+        assertThrows(NullPointerException.class, () -> EmtDuration.parseNanos(null));
+        assertThrows(DateTimeParseException.class, () -> EmtDuration.parseNanos("1d\n"));
+        assertThrows(DateTimeParseException.class, () -> EmtDuration.parseNanos("\u0661d"), "ASCII digits only");
+        assertThrows(DateTimeParseException.class, () -> EmtDuration.parseNanos("1\u03BCd"), "Greek mu is not the micro sign");
+        // Too large for java.time.Duration, still exact as nanoseconds.
+        String huge = "99999999999999999999999999d";
+        assertEquals(new BigInteger("99999999999999999999999999").multiply(DAY), EmtDuration.parseNanos(huge));
+        assertThrows(DateTimeParseException.class, () -> EmtDuration.parse(huge));
+    }
+
+    /** format then parse on the `durations` section: every written form parses, truncated toward zero. */
+    @Test
+    void durationsFormatThenParse() {
+        int rows = 0;
+        for (JsonNode r : Vectors.root().get("durations")) {
+            BigInteger ns = big(r.get("ns"));
+            for (String key : new String[] {"d3", "d6", "md1", "md0", "ud0"}) {
+                String text = r.get(key).asText();
+                BigInteger back = EmtDuration.parseNanos(text);
+                assertTrue(back.abs().compareTo(ns.abs()) <= 0, text);
+                assertTrue(back.signum() == 0 || back.signum() == ns.signum(), text);
+                // parse(format(parse(s))) is stable: the written form names that value exactly.
+                Unit u = key.startsWith("md") ? Unit.MILLIDAYS : key.startsWith("ud") ? Unit.MICRODAYS : Unit.DAYS;
+                int p = Integer.parseInt(key.replaceAll("[a-z]", ""));
+                assertEquals(text.startsWith("-0.000") || text.equals("-0md") ? text.substring(1) : text,
+                        EmtDuration.formatNanos(back, u, p), text);
+            }
+            // 18 decimals of a day lose less than a nanosecond.
+            assertTrue(ns.abs().subtract(EmtDuration.parseNanos(EmtDuration.formatNanos(ns, Unit.DAYS, 18)).abs())
+                    .compareTo(BigInteger.ONE) <= 0);
+            rows++;
+        }
+        assertEquals(9, rows);
     }
 }

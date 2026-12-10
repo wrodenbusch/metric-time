@@ -28,6 +28,7 @@ class EmtModuleTest {
         ObjectMapper stamps = new ObjectMapper().registerModule(new EmtModule(5));
         ObjectMapper defaults = new ObjectMapper().registerModule(new EmtModule());
         ObjectMapper stamps9 = new ObjectMapper().registerModule(new EmtModule(9));
+        ObjectMapper stamps14 = new ObjectMapper().registerModule(new EmtModule(EmtModule.LOSSLESS_PRECISION));
         ObjectMapper exact = new ObjectMapper().registerModule(EmtModule.lossless());
         int rows = 0;
         for (JsonNode r : Vectors.root().get("instants")) {
@@ -38,9 +39,11 @@ class EmtModuleTest {
             // Lossless mode round-trips exactly; either mapper reads either form.
             assertEquals(t, exact.readValue(exact.writeValueAsString(t), EmtInstant.class));
             assertEquals(t, stamps.readValue(exact.writeValueAsString(t), EmtInstant.class));
-            // The default module writes 14-digit stamps and times, which round-trip exactly.
+            // The default module writes 18-digit stamps and times, which round-trip exactly.
             String json = defaults.writeValueAsString(t);
-            assertEquals('"' + t.formatStamp(14) + '"', json);
+            assertEquals('"' + t.formatStamp(18) + '"', json);
+            // 14 digits is the shortest lossless form and is read back exactly too.
+            assertEquals(t, defaults.readValue(stamps14.writeValueAsString(t), EmtInstant.class));
             assertEquals(t, defaults.readValue(json, EmtInstant.class));
             assertEquals(t.getTime(), defaults.readValue(defaults.writeValueAsString(t.getTime()), EmtTime.class));
             // A five-digit stamp names the containing interval: it reads back as the start of it.
@@ -59,7 +62,7 @@ class EmtModuleTest {
         Event e = mapper.readValue("{\"name\":\"x\",\"at\":\"2026@346.534\",\"daily\":\"534 EMT\"}", Event.class);
         assertEquals(EmtInstant.parse("2026@346.534"), e.at);
         assertEquals(EmtTime.parse("534emt"), e.daily);
-        assertEquals("{\"name\":\"x\",\"at\":\"2026@346.53400000000000\",\"daily\":\"534.00000000000emt\"}",
+        assertEquals("{\"name\":\"x\",\"at\":\"2026@346.534000000000000000\",\"daily\":\"534.000000000000000emt\"}",
                 mapper.writeValueAsString(e));
         assertEquals(e.at, mapper.readValue("\"2026emt346.534\"", EmtInstant.class));
         assertEquals(e.at, mapper.readValue("\"mjd61384.534\"", EmtInstant.class));
@@ -68,7 +71,7 @@ class EmtModuleTest {
 
         Map<EmtInstant, Integer> map = Collections.singletonMap(e.at, 1);
         String json = mapper.writeValueAsString(map);
-        assertEquals("{\"2026@346.53400000000000\":1}", json);
+        assertEquals("{\"2026@346.534000000000000000\":1}", json);
         assertEquals(map, mapper.readValue(json, new TypeReference<Map<EmtInstant, Integer>>() { }));
 
         // Numbers are refused: no floating-point day counts, and no guessing at units.
@@ -85,5 +88,27 @@ class EmtModuleTest {
         }
         assertThrows(JsonMappingException.class, () -> mapper.readValue("\"-\"", EmtInstant.class));
         assertThrows(IllegalArgumentException.class, () -> new EmtModule(19));
+    }
+
+    /** The draft-2 `roundtrip` rows through JSON: the default (18 digits) and 14 digits are exact. */
+    @Test
+    void roundtripVectorsThroughJson() throws Exception {
+        ObjectMapper defaults = new ObjectMapper().registerModule(new EmtModule());
+        int rows = 0;
+        for (JsonNode r : Vectors.root().get("roundtrip")) {
+            EmtInstant t = EmtInstant.ofUnixNanos(new BigInteger(r.get("unix_ns").asText()));
+            assertEquals('"' + r.get("stamp18").asText() + '"', defaults.writeValueAsString(t));
+            assertEquals('"' + r.get("time18").asText() + '"', defaults.writeValueAsString(t.getTime()));
+            for (String p : new String[] {"12", "14", "18"}) {
+                EmtInstant want = EmtInstant.ofUnixNanos(new BigInteger(r.get("parsed" + p).asText()));
+                assertEquals(want, defaults.readValue('"' + r.get("stamp" + p).asText() + '"', EmtInstant.class));
+                assertEquals(want, defaults.readValue('"' + r.get("mjd" + p).asText() + '"', EmtInstant.class));
+            }
+            Map<EmtInstant, Integer> map = Collections.singletonMap(t, 1);
+            assertEquals(map, defaults.readValue(defaults.writeValueAsString(map),
+                    new TypeReference<Map<EmtInstant, Integer>>() { }));
+            rows++;
+        }
+        assertEquals(407, rows);
     }
 }

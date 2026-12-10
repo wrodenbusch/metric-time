@@ -4,10 +4,13 @@ import static com.earthmetrictime.EmtCalendar.NS_PER_DAY;
 
 import java.math.BigInteger;
 import java.time.Duration;
+import java.time.format.DateTimeParseException;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Durations in decimal days. Earth Metric Time uses {@link java.time.Duration} as its duration
- * type; this class creates and writes them in days, millidays and microdays.
+ * type; this class creates, writes and parses them in days, millidays and microdays.
  *
  * <p>A day is exactly 86 400 s, a milliday 86.4 s, a microday 86.4 ms. There is no year-length
  * unit. Deciday and centiday have no symbol and are always written as words.
@@ -21,6 +24,10 @@ public final class EmtDuration {
 
     private static final BigInteger BIG_DAY = BigInteger.valueOf(NS_PER_DAY);
     private static final BigInteger BIG_NANOS_PER_SECOND = BigInteger.valueOf(1_000_000_000L);
+
+    /** {@code -?DIGITS[.DIGITS](d|md|ud|µd)}; ASCII digits only, matched against the whole string. */
+    private static final Pattern DURATION =
+            Pattern.compile("(-?)([0-9]+)(?:\\.([0-9]{1,18}))?(d|md|ud|\u00B5d)");
 
     /** The unit a duration is written in. */
     public enum Unit {
@@ -108,5 +115,48 @@ public final class EmtDuration {
             sb.append(f);
         }
         return sb.append(unit.suffix).toString();
+    }
+
+    /**
+     * Parses {@code 0.0625d}, {@code 62.5md}, {@code 10ud} ({@code 10µd}), {@code -1.5d} into a
+     * signed count of nanoseconds, truncated toward zero. Strict: no whitespace, no {@code +},
+     * no leading zeros beyond a single {@code 0}, at most 18 fraction digits, lower-case units.
+     * The result is exact for any number of integer digits, which is why it is a
+     * {@code BigInteger}: {@code 123456789.123456789d} does not fit a {@code long}.
+     *
+     * @throws DateTimeParseException if the text is not a duration
+     */
+    public static BigInteger parseNanos(CharSequence text) {
+        if (text == null) {
+            throw new NullPointerException("text");
+        }
+        Matcher m = DURATION.matcher(text);
+        if (!m.matches()) {
+            throw new DateTimeParseException("not an Earth Metric Time duration", text, 0);
+        }
+        String whole = m.group(2);
+        String frac = m.group(3) == null ? "" : m.group(3);
+        if (whole.length() > 1 && whole.charAt(0) == '0') {
+            throw new DateTimeParseException("non-canonical duration (leading zero)", text, 0);
+        }
+        String unit = m.group(4);
+        long perDay = unit.equals("d") ? 1L : unit.equals("md") ? 1_000L : 1_000_000L;
+        BigInteger ns = new BigInteger(whole + frac).multiply(BIG_DAY)
+                .divide(BigInteger.valueOf(perDay).multiply(BigInteger.TEN.pow(frac.length())));
+        return m.group(1).isEmpty() ? ns : ns.negate();
+    }
+
+    /**
+     * As {@link #parseNanos(CharSequence)}, as a {@link Duration}. A {@code Duration} holds about
+     * ±292 billion years, far more than any instant this library can represent.
+     *
+     * @throws DateTimeParseException if the text is not a duration, or is too large for a {@code Duration}
+     */
+    public static Duration parse(CharSequence text) {
+        BigInteger[] sn = parseNanos(text).divideAndRemainder(BIG_NANOS_PER_SECOND);
+        if (sn[0].bitLength() > 63) {
+            throw new DateTimeParseException("duration out of range", text, 0);
+        }
+        return Duration.ofSeconds(sn[0].longValue(), sn[1].longValue());
     }
 }

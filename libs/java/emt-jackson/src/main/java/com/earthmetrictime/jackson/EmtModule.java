@@ -20,8 +20,8 @@ import java.time.DateTimeException;
  *
  * <p>Values are always JSON <em>strings</em>, never numbers (SPEC 4.5: no binary floating-point
  * day counts). {@code new EmtModule()} is <strong>lossless</strong>: it writes an
- * {@code EmtInstant} as a stamp with 14 fraction digits and an {@code EmtTime} with 14 digits,
- * which carry a nanosecond exactly (SPEC 3). {@code new EmtModule(precision)} writes shorter
+ * {@code EmtInstant} as a stamp with 18 fraction digits (the maximum) and an {@code EmtTime} with 18
+ * digits; 14 or more carry a nanosecond exactly (SPEC 3). {@code new EmtModule(precision)} writes shorter
  * (or longer) stamps; below 14 digits that is a reading, not a lossless encoding.
  * {@link #lossless()} writes the exact instant as a decimal string of Unix nanoseconds instead.
  * The deserializer accepts stamps of any precision, the restricted and day-count forms and
@@ -33,12 +33,15 @@ public final class EmtModule extends SimpleModule {
 
     private static final long serialVersionUID = 1L;
 
-    /** Fraction digits that carry a nanosecond instant exactly. */
+    /** The fewest fraction digits that carry a nanosecond instant exactly. */
     public static final int LOSSLESS_PRECISION = 14;
 
-    /** Writes stamps with 14 fraction digits, {@code "2026@346.53412000000000"}. Lossless. */
+    /** Fraction digits written by {@code new EmtModule()}: the maximum the specification allows. */
+    public static final int DEFAULT_PRECISION = 18;
+
+    /** Writes stamps with 18 fraction digits, {@code "2026@346.534120000000000000"}. Lossless. */
     public EmtModule() {
-        this(LOSSLESS_PRECISION, false);
+        this(DEFAULT_PRECISION, false);
     }
 
     /**
@@ -68,7 +71,7 @@ public final class EmtModule extends SimpleModule {
      * {@code "1796906937600000000"}. Round-trips every {@code EmtInstant}.
      */
     public static EmtModule lossless() {
-        return new EmtModule(LOSSLESS_PRECISION, true);
+        return new EmtModule(DEFAULT_PRECISION, true);
     }
 
     static EmtInstant read(String text) {
