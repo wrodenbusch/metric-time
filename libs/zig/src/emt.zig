@@ -727,8 +727,10 @@ pub fn formatDuration(buf: *Buffer, ns: i128, unit: Unit, precision: u8) Error![
 }
 
 /// Parses a duration written in decimal days ("0.0625d"), millidays ("62.5md") or
-/// microdays ("10ud", also with the micro sign) into signed nanoseconds, truncated
-/// toward zero. Strict: an optional '-', digits with no leading zeros beyond a single
+/// microdays ("10ud", also with the micro sign) into signed nanoseconds. The magnitude
+/// is the smallest one inside the interval the digits name (else truncated toward
+/// zero), so a formatted duration parses back to a value that formats identically, and
+/// 14 fraction digits of a day carry a nanosecond duration exactly. Strict: an optional '-', digits with no leading zeros beyond a single
 /// 0, an optional '.' with 1 to 18 digits, then the unit; no white space. A value that
 /// does not fit `i128` is `error.Range`.
 pub fn parseDuration(input: []const u8) Error!i128 {
@@ -764,7 +766,12 @@ pub fn parseDuration(input: []const u8) Error!i128 {
     }
     const product = @mulWithOverflow(whole, per);
     if (product[1] != 0) return error.Range;
-    const part = @as(u128, smallInt(frac)) * per / pow10(frac.len);
+    // The last term follows the same rule as for instants: the digits name an interval
+    // per / 10^len ns wide; take the smallest whole nanosecond inside it, else the floor.
+    const pow = pow10(frac.len);
+    const scaled = @as(u128, smallInt(frac)) * per;
+    const rem = scaled % pow;
+    const part = scaled / pow + @as(u128, if (rem != 0 and pow - rem < per) 1 else 0);
     const total = @addWithOverflow(product[0], part);
     if (total[1] != 0 or total[0] > (1 << 127) - 1) return error.Range;
     const magnitude: i128 = @intCast(total[0]);

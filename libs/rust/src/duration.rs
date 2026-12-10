@@ -106,8 +106,10 @@ impl Duration {
     }
 
     /// Parses a duration written in decimal days (`0.0625d`), millidays (`62.5md`) or
-    /// microdays (`10ud`; the spelling `10µd` is accepted too), truncated toward zero to
-    /// the nanosecond.
+    /// microdays (`10ud`; the spelling `10µd` is accepted too). The magnitude is the
+    /// smallest one inside the interval the digits name (else it is truncated toward
+    /// zero), so `Duration::parse(&d.format(unit, p)?)` formats back identically, and 14
+    /// fraction digits of a day carry a nanosecond duration exactly.
     ///
     /// Parsing is strict: an optional `-`, digits with no leading zeros beyond a single
     /// `0`, an optional `.` with 1 to 18 digits, then the unit; no white space.
@@ -153,8 +155,10 @@ impl Duration {
             }
             Some(_) => return Err(Error::Syntax),
         };
-        // |ns| = floor((whole + 0.frac) * per) = whole * per + floor(frac * per / 10^len),
-        // which is the reference's formula split so that nothing overflows silently.
+        // |ns| = whole * per + (frac * per / 10^len), where the last term is resolved by the
+        // same rule as for instants: the digits name an interval per / 10^len ns wide, and
+        // the result is the smallest whole nanosecond inside it, or the floor of its start
+        // if it holds none. (The reference's formula, split so that nothing overflows silently.)
         let mut ns: u128 = 0;
         for c in whole {
             ns = ns
@@ -165,9 +169,12 @@ impl Duration {
         let f = frac
             .iter()
             .fold(0u128, |v, c| v * 10 + u128::from(c - b'0')); // < 10^18
+        let pow = 10u128.pow(frac.len() as u32);
+        let (floor, rem) = (f * per / pow, f * per % pow);
+        let part = floor + u128::from(rem != 0 && pow - rem < per); // ceil(start) < start + width
         let ns = ns
             .checked_mul(per)
-            .and_then(|v| v.checked_add(f * per / 10u128.pow(frac.len() as u32)))
+            .and_then(|v| v.checked_add(part))
             .ok_or(Error::Range)?;
         let ns = i128::try_from(ns).map_err(|_| Error::Range)?;
         Ok(Duration(if neg { -ns } else { ns }))

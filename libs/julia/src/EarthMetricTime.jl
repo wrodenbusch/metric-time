@@ -551,7 +551,10 @@ formatduration(p::Dates.FixedPeriod; kwargs...) = formatduration(Dates.tons(p); 
     parseduration(s) -> Int128
 
 Parse a duration written in decimal days (`"0.0625d"`), millidays (`"62.5md"`) or
-microdays (`"10ud"`, also `"10µd"`) into signed nanoseconds, truncated toward zero.
+microdays (`"10ud"`, also `"10µd"`) into signed nanoseconds. The magnitude is the
+smallest one inside the interval the digits name (else truncated toward zero), so a
+formatted duration parses back to a value that formats identically, and 14 fraction
+digits of a day carry a nanosecond duration exactly.
 Strict: an optional `-`, digits with no leading zeros beyond a single `0`, an optional
 `.` with 1 to 18 digits, then the unit; no white space.
 """
@@ -561,7 +564,8 @@ function parseduration(s::AbstractString)
     sign, n, f, unit = m.captures[1], m.captures[2], something(m.captures[3], ""), m.captures[4]
     length(n) > 1 && n[1] == '0' && throw(EMTFormatError("non-canonical duration", s))
     scale = unit == "d" ? 1 : unit == "md" ? 1_000 : 1_000_000
-    ns = parse(BigInt, n * f) * NANOS_PER_DAY ÷ (scale * big(10)^length(f))
+    # The same rule as for instants, applied to the magnitude.
+    ns = earliest(parse(BigInt, n * f), scale * big(10)^length(f))
     ns <= typemax(Int128) || throw(EMTFormatError("duration out of range", s; outofrange=true))
     return isempty(sign) ? Int128(ns) : -Int128(ns)
 end

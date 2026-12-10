@@ -9,7 +9,7 @@ ship with GHC (`base`, `time`, `containers`).
 | What | How | Result |
 |---|---|---|
 | Warnings | `cabal build --offline all --ghc-options=-Werror` (with `-Wall -Wcompat`) | clean |
-| Shared vectors, read at run time from `../../vectors/vectors.json` by a small JSON reader in `test/JsonMin.hs` (no converted copy is committed) | `cabal test --offline` | **6576 of 6576 instants pass field-for-field, 0 skipped**; all 29 `parse_ok`, 41 `parse_bad`, 3 `parse_url_ok`, 9 `time_ok`, 17 `time_bad`, 863 `years`, 9 `plus_years`, 9 `durations`, 407 `roundtrip`, 17 `duration_ok`, 20 `duration_bad`, 1000 `spoken` pass. 293,467 checks, 0 failures. |
+| Shared vectors, read at run time from `../../vectors/vectors.json` by a small JSON reader in `test/JsonMin.hs` (no converted copy is committed) | `cabal test --offline` | **6576 of 6576 instants pass field-for-field, 0 skipped**; all 29 `parse_ok`, 41 `parse_bad`, 3 `parse_url_ok`, 9 `time_ok`, 17 `time_bad`, 863 `years`, 9 `plus_years`, 9 `durations`, 407 `roundtrip`, 17 `duration_ok`, 20 `duration_bad`, 200 `duration_roundtrip` (SPEC draft 5), 1000 `spoken` pass. 297,268 checks, 0 failures. |
 | `time` package | same run | all 6576 instants round-trip exactly through `UTCTime` and `Day`, and week-year, ISO week and weekday agree with `Data.Time.Calendar.WeekDate.toWeekDate` on every row (it handles the whole range). |
 | Properties | same run | 50,000 random instants × random precision 0–18: parse(format) lands in the interval, exactly from 14 digits; format(parse(s)) == s; `show` round-trips; duration parse(format) equals the reference formula. |
 | Behaviour and SPEC §4 guards | same run | range and precision errors, `plusYears`, flooring of picoseconds before 1970, `isStamp` on the spec examples. |

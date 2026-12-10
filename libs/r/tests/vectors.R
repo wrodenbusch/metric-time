@@ -189,6 +189,19 @@ if (requireNamespace("bit64", quietly = TRUE)) {
   cat("bit64 is not installed: the integer64 paths were NOT tested\n")
 }
 
+# ---------- duration_roundtrip ----------
+dr <- v$duration_roundtrip
+count(dr, 200, "duration_roundtrip")
+for (f in list(list("d18", "d", 18), list("d14", "d", 14), list("md15", "md", 15), list("ud12", "ud", 12), list("d6", "d", 6))) {
+  text <- dr[[f[[1]]]]
+  want <- dr[[paste0("parsed_", f[[1]])]]
+  same(emt_format_duration(dr$ns, f[[2]], f[[3]]), text, paste("format", f[[1]]))
+  same(emt_parse_duration(text), want, paste("parse", f[[1]]))
+  again <- emt_format_duration(want, f[[2]], f[[3]])
+  same(again == text | paste0("-", again) == text, rep(TRUE, 200), paste("format(parse(s)) == s for", f[[1]]))
+  if (f[[1]] != "d6") same(want, dr$ns, paste(f[[1]], "carries the duration exactly"))
+}
+
 # ---------- roundtrip ----------
 rt <- v$roundtrip
 count(rt, 407, "roundtrip")

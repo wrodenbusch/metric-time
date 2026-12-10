@@ -217,6 +217,31 @@ test "durations, duration_ok, duration_bad" {
     try done();
 }
 
+test "duration_roundtrip: the smallest magnitude in the named interval" {
+    const v = try vectors();
+    var b: emt.Buffer = undefined;
+    const forms = [_]struct { key: []const u8, parsed: []const u8, unit: emt.Unit, p: u8 }{
+        .{ .key = "d18", .parsed = "parsed_d18", .unit = .d, .p = 18 },
+        .{ .key = "d14", .parsed = "parsed_d14", .unit = .d, .p = 14 },
+        .{ .key = "md15", .parsed = "parsed_md15", .unit = .md, .p = 15 },
+        .{ .key = "ud12", .parsed = "parsed_ud12", .unit = .ud, .p = 12 },
+        .{ .key = "d6", .parsed = "parsed_d6", .unit = .d, .p = 6 },
+    };
+    for (try rows(v, "duration_roundtrip", 200)) |c| {
+        const ns = try big(c, "ns");
+        for (forms) |f| {
+            const text = str(c, f.key);
+            const want = try big(c, f.parsed);
+            same(try emt.formatDuration(&b, ns, f.unit, f.p), text, f.key);
+            check((try emt.parseDuration(text)) == want, "parseDuration", text);
+            const again = try emt.formatDuration(&b, want, f.unit, f.p);
+            check(eql(u8, again, text) or (text[0] == '-' and eql(u8, again, text[1..])), "format(parse(s)) == s for", text);
+            if (!eql(u8, f.key, "d6")) check(want == ns, "does not carry the duration exactly:", text);
+        }
+    }
+    try done();
+}
+
 test "roundtrip: the earliest nanosecond in the named interval" {
     const v = try vectors();
     var b: emt.Buffer = undefined;
@@ -336,8 +361,15 @@ test "properties: format, parse, round trip at every precision" {
             const value = @abs(dur) * u.scale * qpow / @as(u128, @intCast(day128));
             const text = try emt.formatDuration(&b, dur, u.u, q);
             const parsed = try emt.parseDuration(text);
-            const want_back = value * @as(u128, @intCast(day128)) / (u.scale * qpow);
-            check(@abs(parsed) == want_back and (parsed == 0 or (parsed < 0) == (dur < 0)), "duration round trip", text);
+            // The reference's rule: the smallest whole nanosecond inside
+            // [value, value + 1) * day / (scale * 10^q), else the floor of its start.
+            const dayu: u128 = @intCast(day128);
+            const scale = u.scale * qpow;
+            var want_back = value * dayu / scale;
+            if (value * dayu % scale != 0 and (want_back + 1) * scale < value * dayu + dayu) want_back += 1;
+            check(@abs(parsed) == want_back and @abs(parsed) <= @abs(dur) and (parsed == 0 or (parsed < 0) == (dur < 0)), "duration round trip", text);
+            const again = try emt.formatDuration(&b2, parsed, u.u, q);
+            check(eql(u8, again, text) or (text[0] == '-' and eql(u8, again, text[1..])), "format(parse(s)) == s for", text);
             // The digits themselves: strip sign, point and suffix and compare with the formula.
             var digits: u128 = 0;
             for (text) |c| {

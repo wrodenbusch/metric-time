@@ -8,7 +8,7 @@ image). No other version or platform was tried.
 | What | How | Result |
 |---|---|---|
 | Formatting, warnings | `mix format --check-formatted`, `mix compile --warnings-as-errors`, `mix test --warnings-as-errors` | clean |
-| Shared vectors, read from `../../vectors/vectors.json` with the built-in `JSON` | `mix test` | **6576 of 6576 instants pass field-for-field, 0 skipped**; all 29 `parse_ok`, 41 `parse_bad`, 3 `parse_url_ok`, 9 `time_ok`, 17 `time_bad`, 863 `years`, 9 `plus_years`, 9 `durations`, 407 `roundtrip`, 17 `duration_ok`, 20 `duration_bad`, 1000 `spoken` pass. 29 tests (11 tests, 18 doctests), all passing. |
+| Shared vectors, read from `../../vectors/vectors.json` with the built-in `JSON` | `mix test` | **6576 of 6576 instants pass field-for-field, 0 skipped**; all 29 `parse_ok`, 41 `parse_bad`, 3 `parse_url_ok`, 9 `time_ok`, 17 `time_bad`, 863 `years`, 9 `plus_years`, 9 `durations`, 407 `roundtrip`, 17 `duration_ok`, 20 `duration_bad`, 200 `duration_roundtrip` (SPEC draft 5), 1000 `spoken` pass. 30 tests (12 tests, 18 doctests), all passing. |
 | `DateTime`, `NaiveDateTime`, `Date` | same run | 6384 instants round-trip (to the microsecond) and agree with `Date.day_of_week/1` and Erlang's `:calendar.iso_week_number/1`; **192 are outside DateTime's range** (years beyond ±9999) and are checked to return `{:error, :out_of_range}`. |
 | `~E` sigil, `Inspect`, `JSON.Encoder` | same run | `inspect/1` output evaluates back to the same instant for the 407 `roundtrip` rows and 30,000 random instants; JSON round-trips exactly. |
 | Properties | same run | 30,000 random instants × random precision 0–18: parse(format) lands in the interval, exactly from 14 digits; format(parse(s)) == s. |

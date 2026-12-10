@@ -580,8 +580,10 @@ formatDuration unit p ns
     (whole, frac) = units `quotRem` (10 ^ p)
 
 -- | Parses a duration written in decimal days (@"0.0625d"@), millidays (@"62.5md"@) or
--- microdays (@"10ud"@, also with the micro sign) into signed nanoseconds, truncated
--- toward zero. Strict: an optional @-@, digits with no leading zeros beyond a single
+-- microdays (@"10ud"@, also with the micro sign) into signed nanoseconds. The magnitude
+-- is the smallest one inside the interval the digits name (else truncated toward zero),
+-- so a formatted duration parses back to a value that formats identically, and 14
+-- fraction digits of a day carry a nanosecond duration exactly. Strict: an optional @-@, digits with no leading zeros beyond a single
 -- @0@, an optional @.@ with 1 to 18 digits, then the unit; no white space.
 --
 -- >>> parseDuration "62.5md"
@@ -598,7 +600,8 @@ parseDuration s = do
       (whole, s2) = span isDigit s1
   if null whole || (length whole > 1 && take 1 whole == "0") then Left SyntaxError else Right ()
   frac <- maybe (Left SyntaxError) Right (optionalFraction maxPrecision s2)
-  let ns = digitsToInteger (whole ++ frac) * nanosPerDay `quot` (scale * 10 ^ length frac)
+  -- the same rule as for instants, applied to the magnitude
+  let ns = earliest (digitsToInteger (whole ++ frac)) (scale * 10 ^ length frac)
   Right (if neg then negate ns else ns)
 
 -- ---------- adapters: everything goes through the instant ----------

@@ -983,14 +983,19 @@ emt_parse_duration <- function(x, strict = TRUE, as = c("character", "numeric", 
     e <- .UNIT_E[[if (g[i, 4] == "\u00b5d") "ud" else g[i, 4]]]
     f <- g[i, 3]
     len <- nchar(f)
-    # |ns| = whole * 864 * 10^e + floor(frac * 864 * 10^e / 10^len), each part below 2^53.
+    # |ns| = whole * 864 * 10^e + (frac * 864 * 10^e / 10^len), each part below 2^53.
     part <- if (len == 0) {
       0
     } else if (len <= e) {
       as.numeric(f) * 864 * 10^(e - len)
     } else {
       hi <- if (e > 0) as.numeric(substr(f, 1, e)) else 0
-      hi * 864 + (as.numeric(substr(f, e + 1, len)) * 864) %/% 10^(len - e)
+      # The same rule as for instants: the digits name an interval 864 / p ns wide that
+      # starts at ... + rem / p; take the smallest whole nanosecond inside it, else the floor.
+      p <- 10^(len - e)
+      lo <- as.numeric(substr(f, e + 1, len)) * 864
+      rem <- lo %% p
+      hi * 864 + lo %/% p + (rem != 0 && p - rem < 864)
     }
     mag <- .big_add(paste0(.big_mul_small(g[i, 2], 864), strrep("0", e)), sprintf("%.0f", part))
     out[i] <- if (g[i, 1] == "-" && mag != "0") paste0("-", mag) else mag

@@ -8,7 +8,7 @@ Everything below was run on Linux x86-64 with R 4.6.2 (official `r-base` image, 
 | What | How | Result |
 |---|---|---|
 | Package build and check | `R CMD build`, `R CMD check --no-manual` with `EMT_VECTORS` pointing at the vectors | all checks OK (code, documentation, examples, both test files) with **1 WARNING: the non-standard licence field** (see below). |
-| Shared vectors, read from `vectors/vectors.json` | `tests/vectors.R` | **6576 of 6576 instants pass field-for-field, 0 skipped**, checked a whole column at a time through the vectorised functions; all 29 `parse_ok`, 41 `parse_bad`, 3 `parse_url_ok`, 9 `time_ok`, 17 `time_bad`, 863 `years`, 9 `plus_years`, 9 `durations`, 407 `roundtrip`, 17 `duration_ok`, 20 `duration_bad`, 1000 `spoken` pass. 368,143 individual checks. |
+| Shared vectors, read from `vectors/vectors.json` | `tests/vectors.R` | **6576 of 6576 instants pass field-for-field, 0 skipped**, checked a whole column at a time through the vectorised functions; all 29 `parse_ok`, 41 `parse_bad`, 3 `parse_url_ok`, 9 `time_ok`, 17 `time_bad`, 863 `years`, 9 `plus_years`, 9 `durations`, 407 `roundtrip`, 17 `duration_ok`, 20 `duration_bad`, 200 `duration_roundtrip` (SPEC draft 5), 1000 `spoken` pass. 371,943 individual checks. |
 | Independent calendar check | same run | ISO week-year, week and weekday agree with R's own `format(Date, "%G %V %u")` for 6214 rows; the other 362 have years outside 0001–9999, where the comparison is not attempted. |
 | `POSIXct` | same run | all 6576 rows convert and come back within a millisecond; the 4602 rows within about a century of 1970 come back to the microsecond (that is the precision of the double). |
 | `Date` | same run | all rows, exact |
