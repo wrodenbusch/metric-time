@@ -9,32 +9,49 @@ Specification: `SPEC.md` at the repository root. Project: https://earthmetrictim
 
 ## Install
 
-Not published to any repository yet. Use it from source as a Gradle included build:
+**Not yet published.** Version 0.1.0 is prepared for Maven Central; once it is published, this will work:
 
 ```kotlin
-// settings.gradle.kts
-includeBuild("path/to/libs/kotlin")
-
-// build.gradle.kts
+// build.gradle.kts — once published to Maven Central (not yet)
 dependencies {
     implementation("com.earthmetrictime:emt:0.1.0")
     implementation("com.earthmetrictime:emt-kotlinx-datetime:0.1.0")   // only if you use kotlinx-datetime
 }
 ```
 
-Kotlin 2.5, Kotlin Multiplatform with all logic in `commonMain`. Two targets are built and pass the
-shared vectors: the JVM (17 bytecode; works on Android from API 26) and JavaScript (Node.js). The
-`java.time` adapters are JVM-only; the `kotlinx-datetime` module is JVM-only for now.
+Maven (not Gradle) users depend on the JVM artifact directly, because the root `emt` artifact resolves
+only through Gradle module metadata:
+
+```xml
+<!-- once published to Maven Central (not yet) -->
+<dependency>
+  <groupId>com.earthmetrictime</groupId>
+  <artifactId>emt-jvm</artifactId>
+  <version>0.1.0</version>
+</dependency>
+```
+
+Until then, use it from source as a Gradle included build: `includeBuild("path/to/libs/kotlin")` in
+`settings.gradle.kts`, with the same `implementation(...)` lines.
+
+Requires **Kotlin 2.4 or later** in the consuming project (the library depends on kotlin-stdlib 2.5.0;
+a Kotlin 2.3 compiler refuses it — checked). Kotlin Multiplatform with all logic in `commonMain`. Two
+targets are built and pass the shared vectors: the JVM (17 bytecode; works on Android from API 26) and
+JavaScript (Node.js). The `java.time` adapters are JVM-only; the `kotlinx-datetime` module is JVM-only
+for now. From Java, the factories are static (`EmtInstant.parse(...)`); the Java library in
+`libs/java` is the more natural choice for Java code.
 
 ## Example
 
 ```kotlin
-val t = EmtInstant.now()
-println(t.formatStamp(3))        // 2026@346.534
-println(t.formatTime())          // 534emt
-println("${t.weekYear} day ${t.day}, weekday ${t.weekday}, week ${t.week}, quarter ${t.quarter}")
-val parsed = EmtInstant.parse("2026@346.534")          // strict; start of the interval it names
-println(parsed.plusDays(7).plusMillidays(250).formatStamp(3))   // 2026@353.784
+import com.earthmetrictime.*
+
+val t = EmtInstant.parse("2026@346.534")                 // strict; start of the interval it names
+println(t.formatTime())                                  // 534emt
+println(t.words(WordsStyle.DISPLAY))                     // Thursday · week 50 · Q4
+println(t.words())                                       // the 11th Thursday of Q4 2026
+println(t.plusDays(7).plusMillidays(250).formatStamp(3)) // 2026@353.784
+println(EmtInstant.now().formatStamp(3))                 // the current stamp
 ```
 
 ## Written forms
@@ -51,6 +68,43 @@ println(parsed.plusDays(7).plusMillidays(250).formatStamp(3))   // 2026@353.784
 | URL `2026%40346.534` | `formatUrl(precision = 5)` | `EmtInstant.parseUrl` |
 | Duration `62.5md` | `EmtDuration.format(ns, EmtUnit.MILLIDAY, 1)`, `Duration.toEmtString()` | `EmtDuration.parse` → `EmtSpan` (`toNanos()`, `toDuration()`) |
 | Spoken "five thirty-four E M T" | `spokenTime()`, `EmtInstant.spokenTime(millidays)` | — |
+| In words "the 11th Thursday of Q4 2026" | `words(style)`, `EmtWords.format(weekYear, day, style)` | `EmtInstant.parseWords`, `EmtWords.parse` → start of that day |
+
+## Weeks, quarters and dates in words (SPEC §3a)
+
+Day numbers count from 0 (they measure days elapsed). Weeks, weekdays and quarters are *labels*, and
+for display they count from 1, as on every calendar. The 0-based `week`, `weekday` and `quarter`
+fields stay for arithmetic; show people these:
+
+| Property | 2026@346 | Leap week (2026@367) |
+|---|---|---|
+| `isoWeek` (1–53, the ISO week number) | 50 | 53 |
+| `isoWeekday` (1 = Monday … 7 = Sunday) | 4 | 4 |
+| `quarterNumber` (1–4) | 4 | `null` |
+| `weekOfQuarter` (1–13) | 11 | `null` |
+| `weekdayName` | Thursday | Thursday |
+| `isLeapWeek` | false | true |
+
+`labels()` returns them together as an `EmtLabels`. `words(style)` writes, with the reference's
+exact English wording:
+
+| `WordsStyle` | 2026@346 | 2026@367 |
+|---|---|---|
+| `DAY` | 2026 day 346 | 2026 day 367 |
+| `QUARTER` (default) | the 11th Thursday of Q4 2026 | leap Thursday 2026 |
+| `SEASON` (casual) | the 11th Thursday of Fall 2026 | leap Thursday 2026 |
+| `YEAR` | the 50th Thursday of 2026 | the 53rd Thursday of 2026 |
+| `WEEK` | Thursday of week 50, 2026 | Thursday of week 53, 2026 |
+| `DISPLAY` | Thursday · week 50 · Q4 | Thursday · leap week |
+
+`EmtWords.parse` reads every form except `DISPLAY` strictly (exact casing and spacing, the right
+ordinal suffix; "Autumn" is accepted for "Fall") and rejects anything else. Season names are
+northern-hemisphere names for quarters, not astronomical seasons; use Q1–Q4 in software.
+
+Recurrences: `EmtCalendar.nthWeekdayOfQuarter(weekYear, quarterNumber, n, isoWeekday)` (n = 1…13, or
+−1…−13 from the end), `EmtCalendar.nthWeekdayOfYear(weekYear, n, isoWeekday)`, and
+`t.nextQuarterly(n, isoWeekday)` — the start of the next such day strictly after `t`. "Every third
+Monday of the quarter" is days 014, 105, 196 and 287 in every week-year.
 
 Fractions are truncated, never rounded. A written value names an interval, and parsing returns the
 earliest nanosecond inside it, so `parse(s)` formats back to `s`, and 14 or more fraction digits carry
@@ -59,7 +113,8 @@ a nanosecond exactly; a stamp with fewer digits is a reading, not a lossless enc
 
 Arithmetic: `plusDays`, `plusWeeks`, `plusMillidays`, `plusNanos`, `plus(Duration)`,
 `plusYears(n, YearOverflow.CLAMP | THROW)`, `nanosUntil`, `daysUntil`, `truncatedTo(precision)`,
-`nextReadingChange(precision)` (when a clock showing that many digits must next change).
+`nextReadingChange(precision)` (when a clock showing that many digits must next change), and
+`b - a` (a `kotlin.time.Duration`). `toString()` is the 14-digit stamp, which is lossless.
 
 ## Adapters
 
@@ -83,11 +138,19 @@ kotlinx-datetime 0.7+ uses `kotlin.time.Instant` as its instant type, so that ad
 The EMT year is the ISO 8601 week-numbering year. It differs from the Gregorian year on a few days
 around most New Years: 1 January 2027 is `2026@368`. There is deliberately no property called `year`;
 it is `weekYear`. Never build an EMT date by copying a Gregorian year number, and never the reverse —
-convert through the instant (`toJavaInstant()`, `atZone(...)`). Days, weeks, weekdays (0 = Monday) and
-quarters all count from 0.
+convert through the instant (`toJavaInstant()`, `atZone(...)`). Days always count from 0; the
+`week`, `weekday` (0 = Monday) and `quarter` fields count from 0 for arithmetic, and the display
+labels above count from 1.
 
 ## Range
 
 `EmtInstant` holds a whole day count plus nanoseconds of the day, so it is exact far beyond the
-1677–2262 span of 64-bit nanoseconds (week-years to ±999 999 999). `toUnixNanos()` throws outside the
-64-bit span; `toUnixNanosString()` always works.
+1677–2262 span of 64-bit nanoseconds: week-years −999 999 999 to 999 999 999, so every instant it
+accepts formats as a stamp that parses back. `toUnixNanos()` throws outside the 64-bit span;
+`toUnixNanosString()` always works. `java.time.Instant.MAX`/`MIN` lie just outside (week-year 10⁹)
+and are rejected with `EmtRangeException`.
+
+## License
+
+MIT OR Apache-2.0, at your option (`LICENSE-MIT`, `LICENSE-APACHE`; both texts are also inside the
+published jars).
