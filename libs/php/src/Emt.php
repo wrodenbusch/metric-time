@@ -274,6 +274,45 @@ final class Emt implements \Stringable
         return 'mjd-' . (-$mjd - 1) . '.' . Ns::complement($frac);
     }
 
+    /**
+     * Spoken English for the time of day, to the milliday: "five thirty-four E M T".
+     * See spokenMillidays().
+     */
+    public function spoken(): string
+    {
+        return self::spokenMillidays($this->milliday());
+    }
+
+    /**
+     * Spoken English for a three-digit time (millidays 0..999): the first digit as a word, then
+     * the last two digits as a number, then the letters E, M, T. A final "00" is "hundred"
+     * (500 "five hundred", 0 "zero hundred"), "0n" is "oh n" (505 "five oh five"), a leading 0 is
+     * "zero" (41 "zero forty-one"). English only; the suffix is always said.
+     *
+     * @throws EmtException outside 0..999
+     */
+    public static function spokenMillidays(int $millidays): string
+    {
+        if ($millidays < 0 || $millidays > 999) {
+            throw new EmtException('millidays must be 0..999');
+        }
+        static $ones = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven',
+            'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+        static $tens = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+        $h = intdiv($millidays, 100);
+        $r = $millidays % 100;
+        if ($r === 0) {
+            $tail = 'hundred';
+        } elseif ($r < 10) {
+            $tail = 'oh ' . $ones[$r];
+        } elseif ($r < 20) {
+            $tail = $ones[$r];
+        } else {
+            $tail = $tens[intdiv($r, 10)] . ($r % 10 !== 0 ? '-' . $ones[$r % 10] : '');
+        }
+        return $ones[$h] . ' ' . $tail . ' E M T';
+    }
+
     /** "534emt" for a nanosecond-of-day value. */
     public static function formatTimeOfDay(int $nsOfDay, int $precision = 3): string
     {

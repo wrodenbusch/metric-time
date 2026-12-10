@@ -30,7 +30,7 @@ final class VectorsTest extends TestCase
     public function testFileShape(): void
     {
         $v = self::vectors();
-        self::assertSame('1.0-draft3', $v['spec_version']);
+        self::assertSame('1.0-draft5', $v['spec_version']);
         self::assertCount(6576, $v['instants']);
         self::assertCount(29, $v['parse_ok']);
         self::assertCount(41, $v['parse_bad']);
@@ -43,6 +43,8 @@ final class VectorsTest extends TestCase
         self::assertCount(407, $v['roundtrip']);
         self::assertCount(17, $v['duration_ok']);
         self::assertCount(20, $v['duration_bad']);
+        self::assertCount(200, $v['duration_roundtrip']);
+        self::assertCount(1000, $v['spoken']);
     }
 
     public function testInstantsFieldForField(): void
@@ -355,6 +357,140 @@ final class VectorsTest extends TestCase
             }
         }
         self::assertSame(20, $rejected);
+    }
+
+    /**
+     * The draft-5 `duration_roundtrip` section: parsing a duration returns the smallest magnitude
+     * inside the written interval, so the 18- and 14-digit day forms, 15-digit millidays and
+     * 12-digit microdays all carry the nanoseconds exactly, and format(parse(s)) is s.
+     */
+    public function testDurationRoundtrip(): void
+    {
+        $forms = ['d18' => ['d', 18], 'd14' => ['d', 14], 'md15' => ['md', 15], 'ud12' => ['ud', 12], 'd6' => ['d', 6]];
+        $rows = 0;
+        foreach (self::vectors()['duration_roundtrip'] as $c) {
+            $d = Duration::ofNanos($c['ns']);
+            foreach ($forms as $key => [$unit, $precision]) {
+                $s = $c[$key];
+                self::assertSame($s, $d->format($unit, $precision), "$c[ns] as $key");
+                $back = Duration::parse($s);
+                self::assertSame($c["parsed_$key"], $back->toNanos(), "parse($s)");
+                self::assertSame($c["parsed_$key"], Duration::parseNanos($s), "parseNanos($s)");
+                self::assertSame($s, $back->format($unit, $precision), "format(parse($s))");
+                if ($key !== 'd6') {
+                    self::assertSame($c['ns'], $back->toNanos(), "$key carries the nanoseconds exactly");
+                }
+                if (bccompLike($c["parsed_$key"])) {
+                    self::assertSame((int) $c["parsed_$key"], Duration::parseNanosInt($s), $s);
+                }
+            }
+            ++$rows;
+        }
+        self::assertSame(200, $rows);
+    }
+
+    /** format(parse(s)) === s for the microday form at its longest (24 fraction digits of a day). */
+    public function testDurationFormatParseIsStableOnEveryDurationRow(): void
+    {
+        $v = self::vectors();
+        $all = array_merge(array_column($v['durations'], 'ns'), array_column($v['duration_roundtrip'], 'ns'));
+        self::assertCount(209, $all);
+        foreach ($all as $ns) {
+            $d = Duration::ofNanos($ns);
+            foreach ([['d', 18], ['d', 14], ['d', 13], ['d', 0], ['md', 18], ['md', 11], ['ud', 18], ['ud', 8], ['ud', 0]] as [$unit, $p]) {
+                $s = $d->format($unit, $p);
+                $back = Duration::parse($s);
+                self::assertSame($s, $back->format($unit, $p), "$ns as $unit/$p");
+                // never past the original
+                self::assertTrue($back->abs()->compareTo($d->abs()) <= 0, "$ns as $unit/$p");
+            }
+            self::assertTrue(Duration::parse($d->format('md', 18))->equals($d), "$ns md18");
+            self::assertTrue(Duration::parse($d->format('ud', 18))->equals($d), "$ns ud18");
+        }
+    }
+
+    /** The draft-4 `spoken` section: all 1000 millidays. */
+    public function testSpoken(): void
+    {
+        $rows = 0;
+        $seen = [];
+        foreach (self::vectors()['spoken'] as $c) {
+            self::assertSame($c['text'], Emt::spokenMillidays($c['millidays']), (string) $c['millidays']);
+            // through an instant: the last nanosecond of that milliday still speaks the same
+            $t = Emt::of(2026, 346, $c['millidays'] * 86_400_000_000 + 86_399_999_999);
+            self::assertSame($c['text'], $t->spoken(), (string) $c['millidays']);
+            $seen[$c['millidays']] = true;
+            ++$rows;
+        }
+        self::assertSame(1000, $rows);
+        self::assertCount(1000, $seen);
+        foreach ([-1, 1000, PHP_INT_MIN, PHP_INT_MAX] as $bad) {
+            try {
+                Emt::spokenMillidays($bad);
+                self::fail("spokenMillidays($bad) did not throw");
+            } catch (EmtException) {
+            }
+        }
+    }
+
+    /**
+     * DateInterval adapter: exact on every vector duration that is a whole number of microseconds
+     * and fits the 64-bit day count; sub-microsecond values throw unless truncation is asked for.
+     */
+    public function testDateIntervalAdapter(): void
+    {
+        $v = self::vectors();
+        $all = array_merge(array_column($v['durations'], 'ns'), array_column($v['duration_ok'], 'ns'), array_column($v['duration_roundtrip'], 'ns'));
+        $epoch = new \DateTimeImmutable('2026-12-10T00:00:00.000000', new \DateTimeZone('UTC'));
+        $exact = 0;
+        $truncated = 0;
+        foreach ($all as $ns) {
+            $d = Duration::ofNanos($ns);
+            $whole = $d->abs()->nsOfDay() % 1000 === 0;
+            if (!$whole) {
+                try {
+                    $d->toDateInterval();
+                    self::fail("toDateInterval() accepted $ns ns without truncate");
+                } catch (EmtException) {
+                }
+            }
+            $i = $d->toDateInterval(truncate: true);
+            self::assertSame(0, $i->y);
+            self::assertSame(0, $i->m);
+            // expected: the magnitude truncated to the microsecond, then the sign
+            $a = $d->abs();
+            $expected = Duration::ofDaysAndNanos($a->days(), $a->nsOfDay() - $a->nsOfDay() % 1000);
+            $expected = $d->isNegative() ? $expected->negated() : $expected;
+            self::assertTrue(Duration::fromDateInterval($i)->equals($expected), "$ns ns through DateInterval");
+            self::assertSame($expected->isNegative() ? 1 : 0, $expected->isZero() ? 0 : $i->invert);
+            // and PHP itself moves a UTC DateTime by exactly that much (within DateTime's year range)
+            if ($a->days() < 3_000_000) {
+                $moved = $epoch->add($i);
+                self::assertTrue(Emt::fromDateTime($epoch)->until(Emt::fromDateTime($moved))->equals($expected), "$ns ns added by PHP");
+            }
+            $whole ? ++$exact : ++$truncated;
+        }
+        self::assertSame(226, \count($all));
+        self::assertSame(226, $exact + $truncated);
+        self::assertGreaterThan(20, $exact);
+        self::assertGreaterThan(100, $truncated);
+        // every microsecond value of f is stored exactly
+        foreach ([1, 9, 10, 99, 123456, 499999, 500000, 999998, 999999] as $us) {
+            $i = Duration::ofNanos($us * 1000)->toDateInterval();
+            self::assertSame($us * 1000, Duration::fromDateInterval($i)->toNanosInt());
+        }
+        for ($us = 0; $us < 1_000_000; $us += 7) {
+            self::assertSame($us * 1000, Duration::fromDateInterval(Duration::ofNanos($us * 1000)->toDateInterval())->toNanosInt());
+        }
+        // intervals with no fixed length are refused; diff() results use their total day count
+        try {
+            Duration::fromDateInterval(new \DateInterval('P1M'));
+            self::fail('P1M accepted');
+        } catch (EmtException) {
+        }
+        $later = new \DateTimeImmutable('2027-03-01T06:00:00.250000', new \DateTimeZone('UTC'));
+        self::assertSame('81.250002893d', Duration::fromDateInterval($epoch->diff($later))->format('d', 9));
+        self::assertTrue(Duration::fromDateInterval($later->diff($epoch))->equals(Duration::fromDateTimes($later, $epoch)));
     }
 }
 

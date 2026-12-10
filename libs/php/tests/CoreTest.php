@@ -260,9 +260,15 @@ final class CoreTest extends TestCase
         self::assertSame(5_400_000_000_000, Duration::parseNanosInt('62.5md'));
         self::assertSame('864000000', Duration::parseNanos("10\u{b5}d"));
         self::assertSame('62500ud', Duration::parse("62500\u{b5}d")->format('ud', 0));
-        // truncation is toward zero: the sign is applied after truncating
-        self::assertSame('-1', Duration::parseNanos('-0.00000000000002d'));
-        self::assertSame('1', Duration::parseNanos('0.00000000000002d'));
+        // draft 5: the smallest magnitude inside the written interval ([1.728, 2.592) ns here), then the sign
+        self::assertSame('-2', Duration::parseNanos('-0.00000000000002d'));
+        self::assertSame('2', Duration::parseNanos('0.00000000000002d'));
+        self::assertSame('1', Duration::parseNanos('0.00000000000001d'));
+        // an interval holding no whole nanosecond gives its start truncated toward zero
+        self::assertSame('1', Duration::parseNanos('0.000000000000020000d'));
+        // the interval is half-open: [day - 0.864 ns, day) holds no whole nanosecond
+        self::assertSame('86399999999999', Duration::parseNanos('0.99999999999999d'));
+        self::assertSame('86399999999999', Duration::parseNanos('0.999999999999999999d'));
         self::assertSame('0', Duration::parseNanos('-0.000000000000000001d'));
         self::assertFalse(Duration::parse('-0d')->isNegative());
         // the widest fraction: 18 written digits after a microday shift of 6

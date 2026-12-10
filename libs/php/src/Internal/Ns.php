@@ -173,6 +173,36 @@ final class Ns
         return ($rem === 0 || $rem < 864) ? $floor : $floor + 1;
     }
 
+    /**
+     * The same rule for a fraction of ANY length (durations in microdays can carry 24 digits):
+     * the smallest whole number of nanoseconds inside [0.<digits>, 0.<digits> + 10^-len) day,
+     * else the floor of its start. The result is 0..86.4e12 inclusive (the top value means
+     * "one whole day"). Exact: the product digits * 86.4e12 is built as a decimal string.
+     */
+    public static function fracEarliest(string $digits): int
+    {
+        $len = \strlen($digits);
+        if ($len === 0) {
+            return 0;
+        }
+        // schoolbook multiplication by D, least significant digit first; carry stays below D
+        $product = '';
+        $carry = 0;
+        for ($i = $len - 1; $i >= 0; --$i) {
+            $t = (\ord($digits[$i]) - 48) * self::D + $carry;     // < 10 * 86.4e12
+            $product = \chr(48 + $t % 10) . $product;
+            $carry = intdiv($t, 10);
+        }
+        $floor = $carry;                       // digits * D div 10^len, below D
+        if (trim($product, '0') === '') {
+            return $floor;                     // the start is itself a whole nanosecond
+        }
+        // the next nanosecond is (10^len - rem) / 10^len ns after the start: inside iff 10^len - rem < D
+        $gap = ltrim(self::complement($product), '0');
+        $inside = \strlen($gap) < 14 || (\strlen($gap) === 14 && (int) $gap < self::D);
+        return $inside ? $floor + 1 : $floor;
+    }
+
     /** 10^len(digits) - digits, as a string of the same length. Requires digits != 0. */
     public static function complement(string $digits): string
     {

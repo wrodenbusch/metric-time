@@ -84,7 +84,10 @@ $t->plusYears(1, YearOverflow::Reject);        // ... or throws EmtException ins
 ```
 
 Written durations parse strictly (`-?DIGITS[.DIGITS]` then `d`, `md`, `ud` or `µd`; no spaces, no `+`,
-no leading zeros, at most 18 fraction digits), exact to the nanosecond and truncated toward zero:
+no leading zeros, at most 18 fraction digits). A written duration names an interval, and parsing returns
+the smallest whole-nanosecond magnitude inside it (else its start truncated toward zero), then the sign —
+the same rule as for instants. So `Duration::parse($d->format($u, $p))->format($u, $p)` never changes, and
+`format('d', 14)` (or `'md', 15`, `'ud', 12`) carries a nanosecond duration exactly:
 
 ```php
 Duration::parse('62.5md');                     // a Duration; ParseException if not one
@@ -93,8 +96,16 @@ Duration::parseNanosInt('-1.5d');              // -129600000000000 (int; EmtExce
 Duration::tryParse('1 d');                     // null
 ```
 
-There is no year-length duration unit: week-years are 364 or 371 days long. There is no
-`DateInterval` adapter either: its fraction is a float and its months have no fixed length.
+There is no year-length duration unit: week-years are 364 or 371 days long.
+
+`DateInterval`: `$d->toDateInterval()` gives days, hours, minutes, seconds and microseconds (never months
+or years; `invert` for negative durations) and throws if the duration is not a whole number of
+microseconds unless you pass `truncate: true`. `Duration::fromDateInterval($i)` accepts an interval with
+no month or year part, or one made by `diff()` (its total day count is used). A day is 86 400 s, so add
+the result to UTC values.
+
+Spoken English (optional part of the spec): `$t->spoken()` and `Emt::spokenMillidays(534)` give
+`"five thirty-four E M T"`.
 
 ## A stamp is not an e-mail address
 

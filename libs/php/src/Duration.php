@@ -73,8 +73,11 @@ final class Duration implements \Stringable
      * Strict parser for a written duration: "0.0625d", "62.5md", "10ud", "10µd", "-1.5d".
      *
      * Grammar: -?DIGITS[.DIGITS](d|md|ud|µd). No whitespace, no "+", no leading zeros beyond a
-     * single 0, at most 18 fraction digits. The result is exact to the nanosecond and truncated
-     * toward zero (the sign is applied after truncating). Exact integer arithmetic; no floats.
+     * single 0, at most 18 fraction digits. A written duration names an interval of magnitudes;
+     * the result is the smallest whole-nanosecond magnitude inside it (else the interval's start
+     * truncated toward zero), then the sign. So parse($d->format($u, $p))->format($u, $p) is
+     * unchanged, and 14 fraction digits of a day carry a nanosecond duration exactly.
+     * Exact integer arithmetic; no floats.
      *
      * @throws ParseException when the string is not a duration
      * @throws EmtException   when it is one but lies outside the supported range
@@ -99,14 +102,16 @@ final class Duration implements \Stringable
         if (\strlen($whole) > 12) {
             throw new EmtException('duration outside the supported range');
         }
-        // floor(0.frac * day) by Horner's rule from the last digit; floor((a + floor(y)) / 10)
-        // equals floor((a + y) / 10) for an integer a, so the nested truncation is exact, and no
-        // intermediate value exceeds 10 * 86.4e12.
-        $ns = 0;
-        for ($i = \strlen($frac) - 1; $i >= 0; --$i) {
-            $ns = intdiv((\ord($frac[$i]) - 48) * Calendar::NS_PER_DAY + $ns, 10);
+        // Draft 5: the same rule as for instants, applied to the magnitude. The whole days are
+        // exact; of the fraction take the smallest nanosecond count inside the written interval,
+        // else the floor of its start. It can come to exactly one more day.
+        $days = $whole === '' ? 0 : (int) $whole;
+        $ns = Ns::fracEarliest($frac);
+        if ($ns === Calendar::NS_PER_DAY) {
+            ++$days;
+            $ns = 0;
         }
-        $d = new self($whole === '' ? 0 : (int) $whole, $ns);
+        $d = new self($days, $ns);
         return $sign === '-' ? $d->negated() : $d;
     }
 
@@ -121,7 +126,7 @@ final class Duration implements \Stringable
     }
 
     /**
-     * A written duration as signed nanoseconds, truncated toward zero, as a decimal string
+     * A written duration as signed nanoseconds (see parse() for the rule), as a decimal string
      * (it need not fit in 64 bits: "123456789.123456789d" is 10666666580266666569600).
      */
     public static function parseNanos(string $s): string
@@ -133,6 +138,60 @@ final class Duration implements \Stringable
     public static function parseNanosInt(string $s): int
     {
         return self::parse($s)->toNanosInt();
+    }
+
+    /**
+     * From a DateInterval that has a fixed length: one with no years or months (or one made by
+     * DateTime::diff(), whose total day count is used). Days count as exactly 86 400 s, which is
+     * what they are between UTC values. Exact to the microsecond, DateInterval's resolution.
+     *
+     * @throws EmtException for an interval with a month or year part and no total day count
+     */
+    public static function fromDateInterval(\DateInterval $interval): self
+    {
+        if ($interval->days !== false) {
+            $days = $interval->days;                       // from diff(): the total, months included
+        } elseif ($interval->y !== 0 || $interval->m !== 0) {
+            throw new EmtException('a DateInterval with months or years has no fixed length');
+        } else {
+            $days = $interval->d;
+        }
+        // f is the interval's integer microsecond count divided by 1e6, so rounding recovers it exactly
+        $micros = (int) round($interval->f * 1_000_000);
+        $seconds = $interval->h * 3600 + $interval->i * 60 + $interval->s;
+        $d = self::ofDaysAndNanos($days, $seconds * 1_000_000_000 + $micros * 1000);
+        return $interval->invert === 1 ? $d->negated() : $d;
+    }
+
+    /**
+     * As a DateInterval of days, hours, minutes, seconds and microseconds (never months or
+     * years), negative durations with invert = 1. Days are 86 400 s: add the result to UTC
+     * values. DateInterval holds whole microseconds, so a duration that is not a whole number
+     * of microseconds throws unless $truncate is true, in which case it is truncated toward zero.
+     *
+     * @throws EmtException when sub-microsecond precision would be lost and $truncate is false
+     */
+    public function toDateInterval(bool $truncate = false): \DateInterval
+    {
+        $a = $this->abs();
+        if ($a->nsOfDay % 1000 !== 0 && !$truncate) {
+            throw new EmtException('duration is not a whole number of microseconds; pass truncate: true to drop the rest');
+        }
+        $micros = intdiv($a->nsOfDay, 1000);
+        $secs = intdiv($micros, 1_000_000);
+        $interval = new \DateInterval(sprintf('P%dDT%dH%dM%dS', $a->days, intdiv($secs, 3600), intdiv($secs, 60) % 60, $secs % 60));
+        $us = $micros % 1_000_000;
+        if ($us !== 0) {
+            // The only way in is the float property f, which PHP converts to its integer
+            // microsecond field by truncating f * 1e6. Aim at the middle of the microsecond so
+            // that no float error can reach either neighbour, then check what was stored.
+            $interval->f = ($us + 0.5) / 1_000_000;
+            if ((int) round($interval->f * 1_000_000) !== $us) {
+                throw new EmtException('this PHP build did not store the microseconds exactly');
+            }
+        }
+        $interval->invert = $this->isNegative() ? 1 : 0;
+        return $interval;
     }
 
     /** floor(duration / 1 day); negative durations floor toward minus infinity. */

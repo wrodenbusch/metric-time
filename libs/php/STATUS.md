@@ -1,13 +1,13 @@
 # Status — libs/php (`earthmetrictime/emt`)
 
-Tested on Linux x86-64 in Docker, 2026-12-10, against spec 1.0 draft 3 (`spec_version` `1.0-draft3` is asserted). Nothing here has been published to Packagist.
+Tested on Linux x86-64 in Docker, 2026-12-10, against spec 1.0 draft 5 (`spec_version` `1.0-draft5` is asserted). Nothing here has been published to Packagist.
 
 ## What was run, and what passed
 
 | Run | PHP | PHPUnit | Carbon | Result |
 |---|---|---|---|---|
-| `composer install && vendor/bin/phpunit` in the `composer:2` image | 8.5.13 | 11.5.58 | 3.15.2 | 42 tests, 699 839 assertions, 0 failures, 0 warnings/deprecations/notices |
-| the same test files in the `php:8.1-cli` image (dependencies resolved for PHP 8.1.0 in a vendor directory outside the repository) | 8.1.34 | 10.5.67 | 3.15.2 | 42 tests, 699 839 assertions, 0 failures |
+| `composer install && vendor/bin/phpunit` in the `composer:2` image | 8.5.13 | 11.5.58 | 3.15.2 | 46 tests, 855 831 assertions, 0 failures, 0 warnings/deprecations/notices |
+| the same test files in the `php:8.1-cli` image (dependencies resolved for PHP 8.1.0 in a vendor directory outside the repository) | 8.1.34 | 10.5.67 | 3.15.2 | 46 tests, 855 831 assertions, 0 failures |
 
 `composer validate --strict`: valid. Neither image has `bcmath` or `gmp` loaded on the 8.1 run, so
 the claim "no extensions required" was exercised, not assumed.
@@ -34,12 +34,26 @@ the claim "no extensions required" was exercised, not assumed.
 - parse_ok 29/29, parse_bad 41/41 rejected, parse_url_ok 3/3, time_ok 9/9, time_bad 17/17 rejected,
   years 863/863, plus_years 9/9 (clamp mode, and the reject mode throws exactly on the 3 clamped
   rows), durations 9/9 (each from both string and int input).
-- **Duration parsing (draft 3):** duration_ok 17/17 and duration_bad 20/20 rejected, counts pinned.
+- **Duration parsing (drafts 3 and 5):** duration_ok 17/17 and duration_bad 20/20 rejected, counts pinned.
   `Duration::parse()` returns a `Duration`; `Duration::parseNanos()` gives the signed nanoseconds as a
   decimal string and is checked on all 17 rows; `Duration::parseNanosInt()` is checked on the 16 rows
   that fit a 64-bit int and asserted to throw on the one that does not
-  (`123456789.123456789d` = 10666666580266666569600 ns). Truncation is toward zero, in integer
-  arithmetic only.
+  (`123456789.123456789d` = 10666666580266666569600 ns). Parsing follows the draft-5 rule — the
+  smallest whole-nanosecond magnitude inside the written interval, else its start truncated toward
+  zero, then the sign — in integer and digit-string arithmetic only (fractions reach 24 digits in
+  microdays).
+- **duration_roundtrip (draft 5): 200 of 200 rows.** Each of d18, d14, md15, ud12 and d6 formats from
+  `ns` to the given string, parses to the given `parsed_*`, and formats back to the same string; the
+  first four parse back to `ns` exactly. In addition `format(parse(s)) === s` is checked at nine
+  unit/precision combinations on all 209 `durations` + `duration_roundtrip` values.
+- **spoken (draft 4): 1000 of 1000 rows** through `Emt::spokenMillidays()` and through `$t->spoken()`
+  on an instant in each milliday; values outside 0–999 throw.
+- **DateInterval adapter:** `toDateInterval(truncate: true)` then `fromDateInterval()` returns the
+  duration truncated toward zero to the microsecond on all 226 values of `durations`, `duration_ok` and
+  `duration_roundtrip`; without `truncate` the sub-microsecond ones throw; PHP's own
+  `DateTimeImmutable::add()` moves a UTC value by exactly that much (durations under 3 000 000 days).
+  Every seventh microsecond value 0–999 999 round-trips through the float property `f`. Intervals with
+  months are refused; `diff()` results are read through their total day count.
 
 ### Adapters
 
@@ -62,9 +76,10 @@ the claim "no extensions required" was exercised, not assumed.
 
 - **Carbon 2 is not supported and not tested.** Composer refuses to install any 2.72–2.73 release
   because of open security advisories, so the constraint is `^3.0`.
-- **No `DateInterval` adapter for durations, deliberately.** `DateInterval` keeps its sub-second part
-  in the float property `f`, and its months and years have no fixed length, so a conversion could be
-  neither float-free nor exact. Use `Duration::fromDateTimes()` or `Duration::ofSeconds()` instead.
+- `DateInterval` stores microseconds, reachable only through the float property `f`. The adapter writes
+  the middle of the target microsecond and checks what PHP stored, and throws if that ever differs; this
+  was exercised on PHP 8.1.34 and 8.5.13 only. A `DateInterval` day is a calendar day: the conversion
+  is exact for UTC values, not for a zone with daylight saving.
 - The package has no JSON serialisation (`JsonSerializable` is not implemented), so there is no
   serialiser default to set; a caller who needs a lossless text form should write `format(18)`.
 - Durations are limited to about ±7.3 × 10^11 days; a well-formed duration beyond that throws
