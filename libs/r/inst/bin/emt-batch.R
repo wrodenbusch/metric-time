@@ -40,6 +40,13 @@ request <- function(line) {
   if (op == "plusyears" && length(p) == 4) {
     return(emt_unix_ns(emt_plus_years(emt_from_unix_ns(int(p[2])), as.numeric(int(p[3])), overflow = match.arg(p[4], c("clamp", "error")))))
   }
+  if (op == "yearinfo" && length(p) == 2) {
+    y <- as.numeric(int(p[2]))
+    return(sprintf("%.0f %.0f", emt_year_start(y), emt_year_length(y)))
+  }
+  if (op == "fromfields" && length(p) == 4) {
+    return(emt_unix_ns(emt_from_fields(as.numeric(int(p[2])), as.numeric(int(p[3])), as.numeric(int(p[4])))))
+  }
   stop("bad request")
 }
 
