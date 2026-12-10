@@ -144,8 +144,8 @@ the machine. Steps 7-9 change the system clock or register a scheduled task and 
 | Windows | 10 or 11, x64 | |
 | PowerShell 7 | 7.4 or later | `winget install Microsoft.PowerShell`; check `pwsh -v` |
 | Windows PowerShell | 5.1 (built in) | check `powershell -c $PSVersionTable.PSVersion` |
-| Pester | 5.5.0 or later (6.3.0 was used on Linux) | `Invoke-Tests.ps1` downloads it to `%TEMP%\emt-psmodules` by itself if no Pester 5+ is installed. Windows ships Pester 3.4, which does not count. To install it properly instead: `Install-Module Pester -MinimumVersion 5.5.0 -Force -SkipPublisherCheck -Scope CurrentUser` (once in `pwsh`, once in `powershell`) |
-| .NET SDK | 8.0.x | `winget install Microsoft.DotNet.SDK.8`; check `dotnet --version` |
+| Pester | 5.5.0 or later (5.9.0 on the Windows runner, 6.3.0 on Linux) | `Invoke-Tests.ps1` downloads it to `%TEMP%\emt-psmodules` by itself if no Pester 5+ is installed. Windows ships Pester 3.4, which does not count. To install it properly instead: `Install-Module Pester -MinimumVersion 5.5.0 -Force -SkipPublisherCheck -Scope CurrentUser` (once in `pwsh`, once in `powershell`) |
+| .NET SDK | 8.0 or later (the CI runner built with 11.0.100) | `winget install Microsoft.DotNet.SDK.8`; check `dotnet --version`. Running the tray needs the .NET 8 Desktop Runtime |
 | git | any | `winget install Git.Git` |
 
 If scripts are blocked: `Set-ExecutionPolicy -Scope Process Bypass` in that window.
