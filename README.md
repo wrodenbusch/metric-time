@@ -30,7 +30,7 @@ combination here. `apps/apple` is not built by this workflow at all.
 
 | Library | Linux | Windows | macOS |
 |---|---|---|---|
-| Python (`libs/python`) | Python 3.9; Python 3.12; Python 3.14 | Python 3.12 | Python 3.12 |
+| Python (`libs/python`) | Python 3.12; Python 3.14; Python 3.9 | Python 3.12 | Python 3.12 |
 | JavaScript / TypeScript (`libs/js`) | Node 18; Node 20; Node 22 | Node 22 | Node 22 |
 | Browser extension (`apps/browser-extension`) | Chromium (tests), Firefox (lint and install only) | not run | not run |
 | Go (`libs/go`) | Go 1.22; Go stable | Go stable | Go stable |

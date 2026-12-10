@@ -110,8 +110,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        python: ["3.9", "3.12", "3.14"]
+        python: ["3.12", "3.14"]
         include:
+          # the oldest supported Python is no longer offered for ubuntu-latest
+          - { os: ubuntu-24.04, python: "3.9" }
           - { os: windows-latest, python: "3.12" }
           - { os: macos-latest, python: "3.12" }
     defaults:
@@ -324,7 +326,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
-      - run: dotnet test tests/EarthMetricTime.NetStandard20.Tests -p:TargetFramework=net48
+      - name: Retarget the test project in this checkout only (nothing is committed)
+        run: sed -i 's|<TargetFramework>net8.0</TargetFramework>|<TargetFramework>net48</TargetFramework>|' tests/EarthMetricTime.NetStandard20.Tests/EarthMetricTime.NetStandard20.Tests.csproj
+      - run: dotnet test tests/EarthMetricTime.NetStandard20.Tests
 
   java:
     name: java (${{ matrix.os }}, JDK ${{ matrix.java }})
@@ -417,6 +421,12 @@ jobs:
       - uses: actions/checkout@v4
       - run: perl -v | head -2
       - name: Core modules only (the DateTime and Email::Valid subtests skip)
+        if: runner.os != 'Windows'
+        run: prove -r t
+      # Git Bash carries its own perl libraries, which clash with Strawberry Perl's prove
+      - name: Core modules only, Strawberry Perl
+        if: runner.os == 'Windows'
+        shell: pwsh
         run: prove -r t
       - name: perl Makefile.PL && make test
         if: runner.os == 'Linux'
@@ -439,11 +449,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dart-lang/setup-dart@v1
       - run: dart pub get
+      - name: Embed the vectors for the JavaScript run (an untracked file the analyzer also needs)
+        run: dart run tool/gen_vectors.dart
       - run: dart analyze
       - run: dart test -p vm
       - name: The same suite compiled to JavaScript
         if: runner.os == 'Linux'
-        run: dart run tool/gen_vectors.dart && dart test -p node
+        run: dart test -p node
 
   r:
     name: r (${{ matrix.os }})
@@ -465,7 +477,7 @@ jobs:
       - uses: r-lib/actions/setup-r@v2
         with:
           use-public-rspm: true
-      - run: Rscript -e 'install.packages(c("jsonlite", "bit64"))'
+      - run: Rscript -e 'install.packages(c("jsonlite", "bit64"), repos = "https://cloud.r-project.org")'
       - run: R CMD build .
       - run: R CMD check --no-manual earthmetrictime_*.tar.gz
       - name: Show the check log if it failed

@@ -81,6 +81,7 @@ def table():
         key = (LABELS[job_id], WHERE[job_id])
         cells = rows.setdefault(key, {os: [] for os, _ in OSES})
         for os, detail, experimental in legs(job_id, job):
+            os = "ubuntu-latest" if os.startswith("ubuntu-") else os  # pinned Ubuntu images are still Linux
             cells[os].append(detail + (" (experimental: allowed to fail)" if experimental else ""))
     lines = ["| Library | " + " | ".join(name for _, name in OSES) + " |", "|---|" + "---|" * len(OSES)]
     for (label, where), cells in rows.items():
