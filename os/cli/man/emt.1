@@ -58,13 +58,28 @@ names the interval that contains the instant.
 .BR iso " (ISO 8601),"
 .BR unix ", " unix\-ns ,
 .BR fields " (name=value lines),"
-.BR json " or"
-.BR spoken " (five thirty-four E M T)."
+.BR json ,
+.BR spoken " (five thirty-four E M T),"
+or a date in words:
+.BR words\-quarter " (the 11th Thursday of Q4 2026),"
+.BR words\-season " (the 11th Thursday of Fall 2026),"
+.BR words\-year " (the 50th Thursday of 2026),"
+.BR words\-week " (Thursday of week 50, 2026),"
+.BR words\-day " (2026 day 346) or"
+.BR words\-display " (Thursday \[pc] week 50 \[pc] Q4)."
+In the leap week the quarter and season forms are
+.BR "leap Thursday 2026" .
+Weeks, weekdays and quarters in words are counted from 1; season names are for
+casual use, and schedules and software should use Q1\(enQ4.
 .TP
 .B \-\-say
 Same as
 .BR \-\-form=spoken :
 the time as it is said in English. The suffix is always said.
+.TP
+.B \-\-words
+Same as
+.BR \-\-form=words\-quarter .
 .TP
 .BR \-I ", " \-\-iso
 Same as
@@ -153,6 +168,13 @@ A week-year that starts with a minus sign is accepted as the argument of an opti
 where an instant is a positional argument, put
 .B \-\-
 before it.
+.TP
+.B "the 11th Thursday of Q4 2026"
+a date in words, in any of the forms
+.B \-\-form=words\-*
+writes except the display line (Autumn is read as well as Fall); quote it. It
+names the whole day and is read as its start. Casing, spacing and the ordinal
+suffix must be exact; free-form English is not understood.
 .SH TEMPLATES
 An argument starting with
 .B +
@@ -167,8 +189,12 @@ A number between % and the letter sets the precision.
 %R  restricted form (5)              %U  URL form (5)
 %Y  week-year                        %D  day, 000-370
 %m  milliday, 000-999                %F  fraction digits of the day (3)
-%w  weekday, 0 = Monday              %W  week, 00-52
-%Q  quarter, 0-3; 4 = leap week      %A %a  weekday name
+%V  ISO week, 1-53                   %i  ISO weekday, 1 = Monday
+%q  quarter, 1-4 (empty in the leap week)
+%k  week of the quarter, 1-13 (empty in the leap week)
+%P  Thursday \[pc] week 50 \[pc] Q4          %A %a  weekday name
+%w  weekday, 0-6, 0-based            %W  week, 00-52, 0-based
+%Q  quarter, 0-3, 0-based; 4 = leap week   (the 0-based three are for arithmetic)
 %L  1 in the leap week               %G  days in the week-year, 364 or 371
 %I  ISO 8601 UTC (N = sub-second digits)
 %u  Unix seconds                     %v  spoken English
@@ -188,6 +214,24 @@ A running clock that redraws exactly when its last digit changes.
 .BR "emt explain" " [" \-l "] [\fIWHEN\fR]"
 Everything about an instant in words: fields, the interval a stamp names, and
 the same instant in ISO 8601, Unix time, MJD and local wall-clock time.
+.TP
+.BR "emt next" " [" \-d " \fIWHEN\fR] [" \-n " \fICOUNT\fR] [" every "] \fIORDINAL\fR \fIWEEKDAY\fR " "of the quarter"
+The next day (from 00:00 UTC) that is the given weekday of its quarter, strictly
+after now or after
+.IR WHEN ,
+as a date stamp and in words; with
+.BR \-n ,
+the next
+.I COUNT
+of them.
+.I ORDINAL
+is first to thirteenth, 1st to 13th, or last;
+.I WEEKDAY
+is Monday to Sunday, capitalised.
+.B "emt next third Monday of the quarter"
+prints
+.BR "2027@014  the 3rd Monday of Q1 2027" ;
+every quarter has 13 weeks, so the third Monday is always day 014, 105, 196 or 287.
 .TP
 .BR "emt at" " [" \-\-wait | \-\-systemd | \-\-atd | \-\-print "] [" \-\-grace " \fIDUR\fR] \fIWHEN\fR [" \-\- "] \fICOMMAND\fR..."
 Run a command once at an instant.
@@ -215,10 +259,16 @@ a UTC offset as stamps:
 .B "ls \-l \-\-time\-style=+%FT%T%z | emt filter"
 .TP
 .BR "emt is" " [" \-d " \fIWHEN\fR] \fICONDITION\fR..."
-Exit 0 if every condition holds:
-.BR day= ", " weekday= ", " week= ", " quarter= ", " week\-year=
-(each takes a list such as
-.BR 0,91,182,273 " or " 364\-370 ),
+Exit 0 if every condition holds. Counted from 1, as people say them:
+.BR iso\-week= " (1\(en53), " iso\-weekday= " (1 = Monday), " quarter\-number= " (1\(en4), "
+.BR week\-of\-quarter= " (1\(en13);"
+the last two never match in the leap week. Counted from 0, as the arithmetic fields are:
+.BR day= ", " weekday= ", " week= ", " quarter= " (4 = leap week);"
+and
+.BR week\-year= .
+Each takes a list such as
+.BR 0,91,182,273 " or " 364\-370 .
+Also
 .BR leap\-week ", " long\-year .
 .TP
 .BR "emt diff" " [" \-u " \fIUNIT\fR] [" \-p " \fIN\fR] \fIWHEN\fR [\fIWHEN\fR]"
@@ -309,6 +359,8 @@ emt +'%A, day %D, %T'                Thursday, day 346, 534emt
 emt \-d 2026\-12\-25T09:00\-06:00       what is that in EMT?
 emt \-I \-l \-d 2026@359.625            and back, in local time
 emt explain 2027\-01\-01               why 1 January 2027 is 2026@368
+emt \-\-words                         the 11th Thursday of Q4 2026
+emt next \-n 4 last Friday of the quarter
 emt at 750emt \-\- notify\-send "three quarters of the day"
 emt timer \-N backup \-o ~/.config/systemd/user every day at 125emt \-\- /usr/bin/backup
 emt cron day 0 of every quarter \-\- /usr/local/bin/quarterly\-report
@@ -317,8 +369,15 @@ sudo emt \-s 534emt \-\-dry\-run
 .fi
 .SH CAVEATS
 The week-year is the ISO 8601 week-numbering year, not the Gregorian year: they
-differ on a few days around most New Years (1 January 2027 is 2026@368). Days,
-weeks, weekdays and quarters count from 0.
+differ on a few days around most New Years (1 January 2027 is 2026@368). Day
+numbers count from 0 (days elapsed). Weeks, weekdays and quarters are labels and
+are shown counted from 1 (week 50, Q4); the 0-based fields
+.BR weekday ", " week " and " quarter
+remain in
+.B \-\-form=fields
+and
+.B json
+for arithmetic.
 .PP
 A stamp has the shape of an e-mail address and of
 .IR user@host .

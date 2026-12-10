@@ -137,7 +137,9 @@ fi
 
 echo "== cal"
 cal=$($EMT cal --color=never 2026)
-eq "$(printf '%s\n' "$cal" | grep -c '^Quarter')" 2 "two rows of quarters"
+eq "$(printf '%s\n' "$cal" | grep -c '^Q[13]  ')" 2 "two rows of quarters"
+has "$cal" "Q1  (days 000-090)                  Q2  (days 091-181)" "quarters are labelled Q1-Q4"
+has "$cal" " 1 000 001" "weeks are numbered from 1"
 has "$cal" "Leap week" "long year shows the leap week"
 days=$(printf '%s\n' "$cal" | grep -E '^ ?[0-9]+ ' | sed 's/\[/ /g; s/\]/ /g' | tr -s ' ' '\n' | grep -E '^[0-9]{3}$' | sort -u | wc -l | tr -d ' ')
 eq "$days" 371 "2026 shows days 000-370 exactly once each"
@@ -145,8 +147,9 @@ cal=$($EMT cal -1 --color=never 2027)
 case $cal in *"Leap week"*) bad "short year must not show a leap week" ;; *) ok ;; esac
 days=$(printf '%s\n' "$cal" | grep -E '^ ?[0-9]+ ' | tr -s ' ' '\n' | grep -E '^[0-9]{3}$' | sort -u | wc -l | tr -d ' ')
 eq "$days" 364 "2027 shows days 000-363"
-has "$($EMT cal -g 2027)" "2027-01-04   0 000" "week 0 of 2027 starts on Monday 2027-01-04"
-has "$($EMT cal -g 2026)" "2026-12-28  52 364" "leap week of 2026 starts 2026-12-28"
+has "$($EMT cal -g 2027)" "2027-01-04   1 000" "week 1 of 2027 starts on Monday 2027-01-04"
+has "$($EMT cal -g 2026)" "2026-12-28  53 364" "leap week (week 53) of 2026 starts 2026-12-28"
+has "$($EMT cal --color=never)" "Today is $($EMT -f date): $($EMT -f words-display)." "cal names today with the labels"
 has "$($EMT cal --color=always)" $'\033[7m' "today is highlighted"
 has "$($EMT cal --color=never)" "[$($EMT +%D)" "today is bracketed without colour"
 rc 2 "cal rejects a non-number" $EMT cal twenty
@@ -154,7 +157,14 @@ rc 1 "cal rejects an out-of-range year" $EMT cal 1000000000
 
 echo "== explain / is / diff"
 out=$($EMT explain 2026@346.534)
-has "$out" "weekday 3 (Thursday; 0 = Monday), week 49 (ISO week 50)" "explain weekday"
+has "$out" "346: Thursday, week 50, Q4 (week 11 of the quarter's 13)" "explain shows the 1-based labels"
+has "$out" "weekday 3, week 49, quarter 3" "explain still shows the 0-based arithmetic fields, labelled"
+has "$out" "quarter  the 11th Thursday of Q4 2026" "explain: the quarter form"
+has "$out" "season   the 11th Thursday of Fall 2026" "explain: the season form"
+has "$out" "year     the 50th Thursday of 2026" "explain: the year form"
+has "$out" "week     Thursday of week 50, 2026" "explain: the week form"
+has "$out" "day      2026 day 346" "explain: the day form"
+has "$($EMT explain 2026@366)" "quarter  leap Wednesday 2026" "explain: the leap-week form"
 has "$out" "up to, not including, 2026@346.535" "explain interval"
 has "$out" "2026-12-10T12:48:57.600000000Z" "explain ISO"
 has "$($EMT explain unix:-0.25)" "Unix       -0.250000000 s" "explain negative unix"
@@ -165,6 +175,34 @@ rc 0 "is day list" $EMT is -d 2026@346 day=0,346 weekday=3 week=49 quarter=3 lon
 rc 1 "is false" $EMT is -d 2026@346 day=0
 rc 0 "is range" $EMT is -d 2026@368 day=364-370 leap-week quarter=4
 rc 1 "is leap-week false" $EMT is -d 2026@346 leap-week
+rc 0 "is: 1-based labels" $EMT is -d 2026@346 iso-week=50 iso-weekday=4 quarter-number=4 week-of-quarter=11
+rc 1 "is: quarter-number never matches in the leap week" $EMT is -d 2026@366 quarter-number=1-4
+rc 1 "is: week-of-quarter never matches in the leap week" $EMT is -d 2026@366 week-of-quarter=1-13
+
+echo "== dates in words and recurrences"
+eq "$($EMT -d 2026@346.534 --words)" "the 11th Thursday of Q4 2026" "--words"
+eq "$($EMT -d 2026@346 -f words-display)" "Thursday · week 50 · Q4" "words-display"
+eq "$($EMT -d 2026@094 -f words-season)" "the 1st Thursday of Spring 2026" "words-season"
+eq "$($EMT -d 2026@366 -f words-quarter)" "leap Wednesday 2026" "words in the leap week"
+eq "$($EMT -d 'the 11th Thursday of Autumn 2026' -f date)" "2026@346" "Autumn is read as well as Fall"
+eq "$($EMT -d 'Thursday of week 50, 2026+500md')" "2026@346.500" "words take a +DURATION"
+has "$($EMT -d 'leap Thursday 2025' 2>&1)" "no leap week" "words: no such day"
+eq "$($EMT -d 2026@346 +'%V %i %q %k|%P')" "50 4 4 11|Thursday · week 50 · Q4" "template labels"
+eq "$($EMT -d 2026@346 -f json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["iso_week"], d["quarter_number"], d["week_of_quarter"], d["weekday_name"])')" \
+   "50 4 11 Thursday" "json labels"
+eq "$($EMT -d 2026@366 -f json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["quarter_number"], d["week_of_quarter"])')" \
+   "None None" "json: no quarter in the leap week"
+eq "$($EMT next -d 2026@346 third Monday of the quarter)" "2027@014  the 3rd Monday of Q1 2027" "next, unquoted"
+eq "$($EMT next -d 2026@346 -n 4 'every 3rd Monday of the quarter' | cut -c1-8 | tr '\n' ' ')" \
+   "2027@014 2027@105 2027@196 2027@287 " "every third Monday: the same day numbers each year"
+eq "$($EMT next -d 2026@346 'last Friday of the quarter')" "2026@361  the 13th Friday of Q4 2026" "next: last"
+eq "$($EMT next -d 2027@014 'third Monday of the quarter' | cut -c1-8)" "2027@105" "next is strictly after"
+rc 2 "next: wrong ordinal suffix" $EMT next '3th Monday of the quarter'
+rc 2 "next: fourteenth is not a week of a quarter" $EMT next '14th Monday of the quarter'
+rc 2 "next: lower-case weekday is not a reference phrasing" $EMT next 'third monday of the quarter'
+rc 2 "next: of the year is not offered" $EMT next 'third Monday of the year'
+rc 2 "next: count out of range" $EMT next -n 0 'third Monday of the quarter'
+
 rc 2 "is unknown" $EMT is tuesday
 eq "$($EMT diff 2026@000 2026@346.5)" "346.500d" "diff"
 eq "$($EMT diff -u md -p 1 2026@346.5 2026@346.4375)" "-62.5md" "diff negative millidays"
