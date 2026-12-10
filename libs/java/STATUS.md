@@ -11,12 +11,13 @@ Command, from the repository root (the root is mounted so the tests can read `ve
       -v /tmp/emt-java-m2:/tmp/.m2 -v "$PWD":/w -w /w/libs/java \
       maven:3.9-eclipse-temurin-17 mvn -B -Dmaven.repo.local=/tmp/.m2/repository clean verify
 
-Last run on 2026-12-10 against spec **1.0-draft3** (the "earliest instant in the interval" parse rule, the
-`roundtrip` vectors, and duration parsing with the `duration_ok` / `duration_bad` vectors), BUILD SUCCESS,
+Last run on 2026-12-10 against spec **1.0-draft5** (the "earliest instant in the interval" parse rule for instants
+and, since draft 5, for durations; the `roundtrip`, `duration_ok` / `duration_bad`, `duration_roundtrip` and
+`spoken` vectors), BUILD SUCCESS,
 0 failures, 0 errors, 0 skipped on each JDK:
 
-- **JDK 17 and JDK 21: 32 tests** (core 24, Jackson 2: 3, Jackson 3: 3, Joda 2).
-- **JDK 8: 29 tests** (core 24, Jackson 2: 3, Joda 2). The Jackson 3 module needs Java 17 and is left out of
+- **JDK 17 and JDK 21: 34 tests** (core 26, Jackson 2: 3, Jackson 3: 3, Joda 2). JDK 21 was re-run for this draft.
+- **JDK 8: 31 tests** (core 26, Jackson 2: 3, Joda 2). The Jackson 3 module needs Java 17 and is left out of
   the build on older JDKs by a Maven profile; it was therefore not built or run on JDK 8.
 
 | Image | JVM |
@@ -42,9 +43,11 @@ The tests assert the row counts, so a short or missing file fails rather than pa
 | `time_bad` | 17 | all rejected |
 | `years` | 863 | start day and length, plus first/last-day checks |
 | `plus_years` | 9 | clamp mode; error mode throws exactly on the clamped rows |
-| `durations` | 9 | pass; every written form also parses back, truncated toward zero, and `format(parse(s))` reproduces it (apart from the sign of a negative zero) |
+| `durations` | 9 | pass; every written form parses back to a value no larger in magnitude, `format(parse(s))` reproduces it (apart from the sign of a negative zero), and 14 or 18 decimals of a day parse back to the exact nanoseconds |
 | `duration_ok` | 17 | `EmtDuration.parseNanos` (BigInteger) and `EmtDuration.parse` (`java.time.Duration`) both give the row's nanoseconds exactly |
 | `duration_bad` | 20 | all rejected by both |
+| `duration_roundtrip` | 200 | for d18, d14, md15, ud12 and d6: `formatNanos(ns)` gives the string, `parseNanos`/`parse` give `parsed_*`, `format(parse(s))` gives `s`; the first four carry `ns` exactly |
+| `spoken` | 1000 | `EmtTime.spoken(millidays)`, `EmtTime#toSpoken()` and `EmtInstant#toSpoken()` all match |
 | `roundtrip` | 407 | at 12, 14 and 18 digits: `formatStamp`/`formatMjd` equal `stampN`/`mjdN`; parsing the stamp, restricted, URL and day-count forms gives `parsedN`; `format(parse(s), p) == s`; `time18` formats and parses to the row's nanoseconds of day |
 
 All 6576 instants (years -5000 to 20000) fit in `java.time.Instant`, so nothing is skipped for range.

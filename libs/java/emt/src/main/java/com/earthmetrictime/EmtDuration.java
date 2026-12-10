@@ -119,8 +119,14 @@ public final class EmtDuration {
 
     /**
      * Parses {@code 0.0625d}, {@code 62.5md}, {@code 10ud} ({@code 10µd}), {@code -1.5d} into a
-     * signed count of nanoseconds, truncated toward zero. Strict: no whitespace, no {@code +},
+     * signed count of nanoseconds. Strict: no whitespace, no {@code +},
      * no leading zeros beyond a single {@code 0}, at most 18 fraction digits, lower-case units.
+     *
+     * <p>The magnitude is found by the same rule as for instants: the smallest whole number of
+     * nanoseconds inside the interval the digits name, or the start of that interval truncated
+     * toward zero if it holds none. So {@code format(parse(s))} gives {@code s} back, and
+     * 14 or more decimals of a day (15 of a milliday, 12 of a microday) carry a nanosecond
+     * duration exactly.
      * The result is exact for any number of integer digits, which is why it is a
      * {@code BigInteger}: {@code 123456789.123456789d} does not fit a {@code long}.
      *
@@ -141,8 +147,19 @@ public final class EmtDuration {
         }
         String unit = m.group(4);
         long perDay = unit.equals("d") ? 1L : unit.equals("md") ? 1_000L : 1_000_000L;
-        BigInteger ns = new BigInteger(whole + frac).multiply(BIG_DAY)
-                .divide(BigInteger.valueOf(perDay).multiply(BigInteger.TEN.pow(frac.length())));
+        // The same rule as for instants, applied to the magnitude: the smallest whole number of
+        // nanoseconds inside [units, units + 1) / scale days, else the floor of its start.
+        BigInteger units = new BigInteger(whole + frac);
+        BigInteger scale = BigInteger.valueOf(perDay).multiply(BigInteger.TEN.pow(frac.length()));
+        BigInteger start = units.multiply(BIG_DAY);
+        BigInteger[] qr = start.divideAndRemainder(scale); // non-negative: the quotient is the floor
+        BigInteger ns = qr[0];
+        if (qr[1].signum() != 0) {
+            BigInteger ceil = qr[0].add(BigInteger.ONE);
+            if (ceil.multiply(scale).compareTo(start.add(BIG_DAY)) < 0) {
+                ns = ceil;
+            }
+        }
         return m.group(1).isEmpty() ? ns : ns.negate();
     }
 

@@ -75,8 +75,12 @@ Parse failures throw `java.time.format.DateTimeParseException`.
 leap-week day to day 363 in a short year; `plusYears(n, YearOverflow.ERROR)` throws instead.
 Durations are `java.time.Duration`; `EmtDuration.ofDays / ofMillidays / ofMicrodays` create them.
 `EmtDuration.parse("62.5md")` reads `-?DIGITS[.DIGITS](d|md|ud|µd)` strictly (no spaces, no `+`, no leading
-zeros, at most 18 decimals) and truncates toward zero to the nanosecond; `parseNanos` returns the same value as
-a `BigInteger` for durations too long for a `long`.
+zeros beyond a single `0`, at most 18 decimals) and `EmtDuration.parseNanos` returns a `BigInteger` for durations
+too long for a `long`. Parsing uses the same rule as for instants, on the magnitude, so `format(parse(s))`
+gives `s` back and **14 or more decimals of a day carry a nanosecond duration exactly**.
+
+`EmtTime.spoken(534)`, `time.toSpoken()` and `instant.toSpoken()` give the spoken English form,
+"five thirty-four E M T".
 
 ## Adapters
 

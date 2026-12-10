@@ -264,7 +264,12 @@ public final class EmtInstant implements Comparable<EmtInstant>, TemporalAccesso
         return day;
     }
 
-    /** Nanoseconds since 00:00 UTC of this day. */
+    /** Spoken English form of the time of day, truncated to the milliday: "five thirty-four E M T". */
+    public String toSpoken() {
+        return EmtTime.spoken((int) (nsOfDay / 86_400_000_000L));
+    }
+
+    /** Nanoseconds since the start of the UTC day. */
     public long getNsOfDay() {
         return nsOfDay;
     }

@@ -58,7 +58,45 @@ public final class EmtTime implements Comparable<EmtTime>, Serializable {
         return nsOfDay;
     }
 
-    /** Whole millidays elapsed, 0-999 (truncated). */
+    /** Spoken English form of this time, truncated to the milliday: "five thirty-four E M T". */
+    public String toSpoken() {
+        return spoken(getMilliday());
+    }
+
+    private static final String[] ONES = {"zero", "one", "two", "three", "four", "five", "six", "seven", "eight",
+        "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
+        "nineteen"};
+    private static final String[] TENS = {"", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy",
+        "eighty", "ninety"};
+
+    /**
+     * Spoken English form of a three-digit time: {@code 534} is "five thirty-four E M T". The first
+     * digit as a word, then the last two digits as a number; a final {@code 00} is "hundred",
+     * {@code 0n} is "oh n", a leading {@code 0} is "zero". The suffix is always said.
+     *
+     * @param millidays 0-999
+     * @throws IllegalArgumentException outside that range
+     */
+    public static String spoken(int millidays) {
+        if (millidays < 0 || millidays > 999) {
+            throw new IllegalArgumentException("millidays out of range: " + millidays);
+        }
+        int h = millidays / 100;
+        int r = millidays % 100;
+        String tail;
+        if (r == 0) {
+            tail = "hundred";
+        } else if (r < 10) {
+            tail = "oh " + ONES[r];
+        } else if (r < 20) {
+            tail = ONES[r];
+        } else {
+            tail = TENS[r / 10] + (r % 10 != 0 ? "-" + ONES[r % 10] : "");
+        }
+        return ONES[h] + " " + tail + " E M T";
+    }
+
+    /** The milliday of the day, 0-999 (truncated). */
     public int getMilliday() {
         return (int) EmtFormat.fracUnits(nsOfDay, 3);
     }
