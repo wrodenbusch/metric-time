@@ -287,6 +287,10 @@ int emt_fields_from_wide(emt_wide_t t, emt_fields_t *out)
     out->leap_week = out->day >= 364;
     out->long_year = year_length(wy) == 371;
     out->mjd_day = t.unix_day + EMT_MJD_UNIX_EPOCH;
+    out->iso_week = out->week + 1;
+    out->iso_weekday = wd + 1;
+    out->quarter_number = out->leap_week ? 0 : out->quarter + 1;
+    out->week_of_quarter = out->leap_week ? 0 : (out->day % 91) / 7 + 1;
     return EMT_OK;
 }
 
@@ -664,6 +668,8 @@ int emt_format_iso8601(char *buf, size_t size, int64_t unix_ns, int subsec_digit
 
 /* ---------- templates ---------- */
 
+static int words_fields(char *buf, size_t size, const emt_fields_t *f, emt_words_style style);
+
 static const char *const WEEKDAY_NAMES[7] = {"Monday", "Tuesday", "Wednesday", "Thursday",
                                              "Friday", "Saturday", "Sunday"};
 
@@ -701,6 +707,8 @@ int emt_format_template_wide(char *buf, size_t size, const char *tmpl, emt_wide_
                 p++;
             }
         }
+        if (prec >= 0 && !strchr("SRUJhTCFI", *p))
+            return w_fail(buf, size, *p ? EMT_EINVAL : EMT_ESYNTAX);
         switch (*p) {
         case 'S': form = EMT_FORM_STAMP; is_form = 1; if (prec < 0) prec = 5; break;
         case 'R': form = EMT_FORM_RESTRICTED; is_form = 1; if (prec < 0) prec = 5; break;
@@ -723,6 +731,16 @@ int emt_format_template_wide(char *buf, size_t size, const char *tmpl, emt_wide_
                 return w_fail(buf, size, EMT_EINVAL);
             frac_digits(f.ns_of_day, prec, d);
             w_mem(&w, d, (size_t)prec);
+            break;
+        case 'V': w_u64(&w, (uint64_t)f.iso_week, 1); break;
+        case 'i': w_u64(&w, (uint64_t)f.iso_weekday, 1); break;
+        case 'q': if (f.quarter_number) w_u64(&w, (uint64_t)f.quarter_number, 1); break;
+        case 'k': if (f.week_of_quarter) w_u64(&w, (uint64_t)f.week_of_quarter, 1); break;
+        case 'P':
+            rc = words_fields(tmp, sizeof tmp, &f, EMT_WORDS_DISPLAY);
+            if (rc < 0)
+                return w_fail(buf, size, rc);
+            w_mem(&w, tmp, (size_t)rc);
             break;
         case 'w': w_u64(&w, (uint64_t)f.weekday, 1); break;
         case 'W': w_u64(&w, (uint64_t)f.week, 2); break;
@@ -1182,4 +1200,378 @@ int emt_format_spoken(char *buf, size_t size, int64_t unix_ns)
     emt_wide_t t = emt_wide_from_unix_ns(unix_ns);
     /* the milliday, truncated: ns_of_day * 1000 / 86400e9 */
     return emt_spoken(buf, size, (int)(t.ns_of_day / EMT_NS_PER_MILLIDAY));
+}
+
+/* ---------- weeks, quarters and dates in words (SPEC section 3a) ---------- */
+
+static const char *const SEASON_NAMES[4] = {"Winter", "Spring", "Summer", "Fall"};
+
+const char *emt_weekday_name(int iso_weekday)
+{
+    return iso_weekday >= 1 && iso_weekday <= 7 ? WEEKDAY_NAMES[iso_weekday - 1] : NULL;
+}
+
+static const char *ordinal_suffix(int n)
+{
+    int t = n % 100;
+    if (t >= 10 && t <= 20)
+        return "th";
+    switch (n % 10) {
+    case 1: return "st";
+    case 2: return "nd";
+    case 3: return "rd";
+    default: return "th";
+    }
+}
+
+static void w_ordinal(writer *w, int n)
+{
+    w_u64(w, (uint64_t)n, 1);
+    w_str(w, ordinal_suffix(n));
+}
+
+int emt_ordinal(char *buf, size_t size, int n)
+{
+    writer w;
+    if (n < 0)
+        return w_fail(buf, size, EMT_EINVAL);
+    w_init(&w, buf, size);
+    w_ordinal(&w, n);
+    return w_finish(&w);
+}
+
+int emt_labels(int64_t week_year, int day, emt_labels_t *out)
+{
+    if (!out)
+        return EMT_EINVAL;
+    if (!week_year_ok(week_year))
+        return EMT_ERANGE;
+    if (day < 0 || day >= year_length(week_year))
+        return EMT_ENODAY;
+    out->leap_week = day >= 364;
+    out->iso_week = day / 7 + 1;
+    out->iso_weekday = day % 7 + 1;
+    out->quarter_number = out->leap_week ? 0 : day / 91 + 1;
+    out->week_of_quarter = out->leap_week ? 0 : (day % 91) / 7 + 1;
+    out->weekday_name = WEEKDAY_NAMES[day % 7];
+    return EMT_OK;
+}
+
+static int words_fields(char *buf, size_t size, const emt_fields_t *f, emt_words_style style)
+{
+    writer w;
+    const char *wd = WEEKDAY_NAMES[f->day % 7];
+    w_init(&w, buf, size);
+    switch (style) {
+    case EMT_WORDS_DAY:
+        w_year(&w, f->week_year);
+        w_str(&w, " day ");
+        w_u64(&w, (uint64_t)f->day, 3);
+        break;
+    case EMT_WORDS_DISPLAY:
+        w_str(&w, wd);
+        if (f->leap_week) {
+            w_str(&w, " \xc2\xb7 leap week");
+        } else {
+            w_str(&w, " \xc2\xb7 week ");
+            w_u64(&w, (uint64_t)f->iso_week, 1);
+            w_str(&w, " \xc2\xb7 Q");
+            w_u64(&w, (uint64_t)f->quarter_number, 1);
+        }
+        break;
+    case EMT_WORDS_QUARTER:
+    case EMT_WORDS_SEASON:
+        if (f->leap_week) {
+            w_str(&w, "leap ");
+            w_str(&w, wd);
+            w_char(&w, ' ');
+        } else {
+            w_str(&w, "the ");
+            w_ordinal(&w, f->week_of_quarter);
+            w_char(&w, ' ');
+            w_str(&w, wd);
+            if (style == EMT_WORDS_QUARTER) {
+                w_str(&w, " of Q");
+                w_u64(&w, (uint64_t)f->quarter_number, 1);
+            } else {
+                w_str(&w, " of ");
+                w_str(&w, SEASON_NAMES[f->quarter_number - 1]);
+            }
+            w_char(&w, ' ');
+        }
+        w_year(&w, f->week_year);
+        break;
+    case EMT_WORDS_YEAR:
+        w_str(&w, "the ");
+        w_ordinal(&w, f->iso_week);
+        w_char(&w, ' ');
+        w_str(&w, wd);
+        w_str(&w, " of ");
+        w_year(&w, f->week_year);
+        break;
+    case EMT_WORDS_WEEK:
+        w_str(&w, wd);
+        w_str(&w, " of week ");
+        w_u64(&w, (uint64_t)f->iso_week, 1);
+        w_str(&w, ", ");
+        w_year(&w, f->week_year);
+        break;
+    default:
+        return w_fail(buf, size, EMT_EINVAL);
+    }
+    return w_finish(&w);
+}
+
+int emt_words(char *buf, size_t size, int64_t week_year, int day, emt_words_style style)
+{
+    emt_wide_t t;
+    emt_fields_t f;
+    int rc = emt_fields_to_wide(week_year, day, 0, &t);
+    if (rc)
+        return w_fail(buf, size, rc);
+    rc = emt_fields_from_wide(t, &f);
+    if (rc)
+        return w_fail(buf, size, rc);
+    return words_fields(buf, size, &f, style);
+}
+
+int emt_format_words_wide(char *buf, size_t size, emt_wide_t t, emt_words_style style)
+{
+    emt_fields_t f;
+    int rc = emt_fields_from_wide(t, &f);
+    if (rc)
+        return w_fail(buf, size, rc);
+    return words_fields(buf, size, &f, style);
+}
+
+int emt_format_words(char *buf, size_t size, int64_t unix_ns, emt_words_style style)
+{
+    return emt_format_words_wide(buf, size, emt_wide_from_unix_ns(unix_ns), style);
+}
+
+/* --- strict reading: a tiny cursor over (s, len) --- */
+
+typedef struct {
+    const char *s;
+    size_t len, i;
+} cursor;
+
+static int c_lit(cursor *c, const char *lit)
+{
+    size_t n = strlen(lit);
+    if (c->len - c->i < n || memcmp(c->s + c->i, lit, n) != 0)
+        return 0;
+    c->i += n;
+    return 1;
+}
+
+/* One of the names; returns its index or -1.  No name is a prefix of another. */
+static int c_name(cursor *c, const char *const *names, int count)
+{
+    int k;
+    for (k = 0; k < count; k++)
+        if (c_lit(c, names[k]))
+            return k;
+    return -1;
+}
+
+/* [1-9][0-9]? */
+static int c_small(cursor *c, int *n)
+{
+    if (c->i >= c->len || c->s[c->i] < '1' || c->s[c->i] > '9')
+        return 0;
+    *n = c->s[c->i++] - '0';
+    if (c->i < c->len && is_digit(c->s[c->i]))
+        *n = *n * 10 + (c->s[c->i++] - '0');
+    return 1;
+}
+
+/* [1-9][0-9]?(st|nd|rd|th), and the suffix must be the right one for the number. */
+static int c_ordinal(cursor *c, int *n)
+{
+    if (!c_small(c, n) || c->len - c->i < 2)
+        return 0;
+    if (memcmp(c->s + c->i, ordinal_suffix(*n), 2) != 0)
+        return 0;
+    c->i += 2;
+    return 1;
+}
+
+/* -?[0-9]{4,} to the end of the string, canonical (no -0000, no leading zero beyond four
+ * digits).  EMT_OK, EMT_ESYNTAX or EMT_ERANGE. */
+static int c_year_to_end(cursor *c, int64_t *week_year)
+{
+    size_t k, nd;
+    int neg = 0;
+    int64_t v = 0;
+    if (c->i < c->len && c->s[c->i] == '-') {
+        neg = 1;
+        c->i++;
+    }
+    nd = c->len - c->i;
+    if (nd < 4)
+        return EMT_ESYNTAX;
+    for (k = c->i; k < c->len; k++)
+        if (!is_digit(c->s[k]))
+            return EMT_ESYNTAX;
+    if (nd > 4 && c->s[c->i] == '0')
+        return EMT_ESYNTAX;
+    if (neg && all_zero(c->s + c->i, nd))
+        return EMT_ESYNTAX;
+    if (nd > 9)
+        return EMT_ERANGE;
+    for (k = c->i; k < c->len; k++)
+        v = v * 10 + (c->s[k] - '0');
+    *week_year = neg ? -v : v;
+    c->i = c->len;
+    return EMT_OK;
+}
+
+int emt_parse_words_n(const char *s, size_t len, int64_t *week_year, int *day)
+{
+    static const char *const SEASONS_IN[5] = {"Winter", "Spring", "Summer", "Fall", "Autumn"};
+    cursor c;
+    int64_t y = 0;
+    int d = -1, rc, wd, n, q;
+
+    if (!s || !week_year || !day)
+        return EMT_EINVAL;
+    c.s = s;
+    c.len = len;
+    c.i = 0;
+    if (c_lit(&c, "the ")) {
+        /* the ORD WEEKDAY of (Q[1-4] |SEASON )?YEAR */
+        if (!c_ordinal(&c, &n) || !c_lit(&c, " ") || (wd = c_name(&c, WEEKDAY_NAMES, 7)) < 0 || !c_lit(&c, " of "))
+            return EMT_ESYNTAX;
+        q = -1;
+        if (c_lit(&c, "Q")) {
+            if (c.i >= c.len || c.s[c.i] < '1' || c.s[c.i] > '4')
+                return EMT_ESYNTAX;
+            q = c.s[c.i++] - '1';
+            if (!c_lit(&c, " "))
+                return EMT_ESYNTAX;
+        } else if ((q = c_name(&c, SEASONS_IN, 5)) >= 0) {
+            if (q == 4)
+                q = 3;
+            if (!c_lit(&c, " "))
+                return EMT_ESYNTAX;
+        }
+        if ((rc = c_year_to_end(&c, &y)) != EMT_OK)
+            return rc;
+        if (q < 0) {
+            d = (n - 1) * 7 + wd;
+        } else {
+            if (n > 13)
+                return EMT_ESYNTAX; /* a quarter has 13 weeks */
+            d = q * 91 + (n - 1) * 7 + wd;
+        }
+    } else if (c_lit(&c, "leap ")) {
+        /* leap WEEKDAY YEAR */
+        if ((wd = c_name(&c, WEEKDAY_NAMES, 7)) < 0 || !c_lit(&c, " "))
+            return EMT_ESYNTAX;
+        if ((rc = c_year_to_end(&c, &y)) != EMT_OK)
+            return rc;
+        d = 364 + wd;
+    } else if ((wd = c_name(&c, WEEKDAY_NAMES, 7)) >= 0) {
+        /* WEEKDAY of week N, YEAR */
+        if (!c_lit(&c, " of week ") || !c_small(&c, &n) || !c_lit(&c, ", "))
+            return EMT_ESYNTAX;
+        if ((rc = c_year_to_end(&c, &y)) != EMT_OK)
+            return rc;
+        d = (n - 1) * 7 + wd;
+    } else {
+        /* YEAR day DDD: the year ends at the first space */
+        size_t sp = 0;
+        cursor yc;
+        while (sp < len && s[sp] != ' ')
+            sp++;
+        c.i = sp;
+        if (!c_lit(&c, " day ") || c.len - c.i != 3 || !is_digit(s[c.i]) || !is_digit(s[c.i + 1]) ||
+            !is_digit(s[c.i + 2]))
+            return EMT_ESYNTAX;
+        d = (s[c.i] - '0') * 100 + (s[c.i + 1] - '0') * 10 + (s[c.i + 2] - '0');
+        yc.s = s;
+        yc.len = sp;
+        yc.i = 0;
+        if ((rc = c_year_to_end(&yc, &y)) != EMT_OK)
+            return rc;
+    }
+    if (d < 0 || d >= year_length(y))
+        return EMT_ENODAY;
+    *week_year = y;
+    *day = d;
+    return EMT_OK;
+}
+
+int emt_parse_words(const char *s, int64_t *week_year, int *day)
+{
+    return s ? emt_parse_words_n(s, strlen(s), week_year, day) : EMT_EINVAL;
+}
+
+/* ---------- recurrences ---------- */
+
+int emt_nth_weekday_of_quarter(int64_t week_year, int quarter_number, int n, int iso_weekday, int *day)
+{
+    if (!day)
+        return EMT_EINVAL;
+    if (!week_year_ok(week_year))
+        return EMT_ERANGE;
+    if (quarter_number < 1 || quarter_number > 4 || iso_weekday < 1 || iso_weekday > 7 || n == 0 || n < -13 ||
+        n > 13)
+        return EMT_EINVAL;
+    *day = (quarter_number - 1) * 91 + (n > 0 ? n - 1 : 13 + n) * 7 + iso_weekday - 1;
+    return EMT_OK;
+}
+
+int emt_nth_weekday_of_year(int64_t week_year, int n, int iso_weekday, int *day)
+{
+    int weeks;
+    if (!day)
+        return EMT_EINVAL;
+    if (!week_year_ok(week_year))
+        return EMT_ERANGE;
+    weeks = year_length(week_year) / 7;
+    if (iso_weekday < 1 || iso_weekday > 7 || n == 0 || n < -weeks || n > weeks)
+        return EMT_EINVAL;
+    *day = (n > 0 ? n - 1 : weeks + n) * 7 + iso_weekday - 1;
+    return EMT_OK;
+}
+
+int emt_next_quarterly_wide(emt_wide_t after, int n, int iso_weekday, emt_wide_t *out)
+{
+    emt_fields_t f;
+    int64_t yy;
+    int q, d, rc;
+    if (!out)
+        return EMT_EINVAL;
+    if (iso_weekday < 1 || iso_weekday > 7 || n == 0 || n < -13 || n > 13)
+        return EMT_EINVAL;
+    rc = emt_fields_from_wide(after, &f);
+    if (rc)
+        return rc;
+    for (yy = f.week_year; yy <= f.week_year + 1; yy++) {
+        for (q = 1; q <= 4; q++) {
+            emt_wide_t t;
+            rc = emt_nth_weekday_of_quarter(yy, q, n, iso_weekday, &d);
+            if (rc == EMT_OK)
+                rc = emt_fields_to_wide(yy, d, 0, &t);
+            if (rc)
+                return rc;
+            if (emt_wide_cmp(t, after) > 0) {
+                *out = t;
+                return EMT_OK;
+            }
+        }
+    }
+    return EMT_ERANGE; /* unreachable: every quarter has every nth weekday */
+}
+
+int emt_next_quarterly(int64_t after_unix_ns, int n, int iso_weekday, int64_t *out)
+{
+    emt_wide_t t;
+    int rc;
+    if (!out)
+        return EMT_EINVAL;
+    rc = emt_next_quarterly_wide(emt_wide_from_unix_ns(after_unix_ns), n, iso_weekday, &t);
+    return rc ? rc : emt_wide_to_unix_ns(t, out);
 }

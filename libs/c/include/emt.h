@@ -20,7 +20,9 @@
  *   The year number is the ISO week-numbering year and is NOT the Gregorian year
  *   on a few days around most New Years (1 January 2027 is 2026@368).  It is
  *   therefore always called week_year here.  Days, weeks, weekdays and quarters
- *   count from 0.
+ *   count from 0 for arithmetic (week, weekday, quarter); the 1-based display
+ *   labels (SPEC section 3a) are iso_week, iso_weekday, quarter_number and
+ *   week_of_quarter.  Show those to people: "Thursday - week 50 - Q4".
  *
  * RETURN VALUES
  *   Formatters return the number of characters written (excluding the NUL), like
@@ -38,7 +40,7 @@ extern "C" {
 #endif
 
 #define EMT_VERSION_STRING "0.1.0"
-#define EMT_SPEC_VERSION "1.0-draft5"
+#define EMT_SPEC_VERSION "1.0-draft6"
 
 #define EMT_NS_PER_DAY INT64_C(86400000000000)
 #define EMT_MJD_UNIX_EPOCH 40587 /* MJD of 1970-01-01 */
@@ -77,6 +79,12 @@ typedef struct emt_fields_t {
     int leap_week;     /* 1 if day >= 364 */
     int long_year;     /* 1 if the week-year has 371 days */
     int64_t mjd_day;   /* unix_day + 40587 */
+    /* 1-based display labels (SPEC section 3a).  Use these, not week/weekday/quarter, in
+     * anything a person reads. */
+    int iso_week;        /* week + 1: 1..53, the ISO 8601 week number */
+    int iso_weekday;     /* weekday + 1: 1 = Monday .. 7 = Sunday */
+    int quarter_number;  /* quarter + 1: 1..4; 0 in the leap week, which has no quarter */
+    int week_of_quarter; /* 1..13; 0 in the leap week */
 } emt_fields_t;
 
 /* ---- instants ---------------------------------------------------------- */
@@ -158,13 +166,20 @@ int emt_format_time_of_day(char *buf, size_t size, int64_t ns_of_day, int precis
  *   %S stamp (5)      %E date            %R restricted (5)   %U URL form (5)
  *   %h short (3)      %T time alone (3)  %C clock face (3)   %J day count (5)
  *   %Y week-year      %D day (000-370)   %m milliday (000-999)
- *   %F fraction digits of the day (3)    %w weekday (0-6)    %W week (00-52)
- *   %Q quarter (0-3, 4 = leap week)      %A Monday..Sunday   %a Mon..Sun
+ *   %F fraction digits of the day (3)    %A Monday..Sunday   %a Mon..Sun
+ *   Display labels, counted from 1 (SPEC section 3a):
+ *   %V ISO week (1-53)   %i ISO weekday (1 = Monday .. 7)
+ *   %q quarter number (1-4; empty in the leap week)
+ *   %k week of the quarter (1-13; empty in the leap week)
+ *   %P display line, "Thursday \u00b7 week 50 \u00b7 Q4" or "Thursday \u00b7 leap week"
+ *   Arithmetic fields, counted from 0 (do not show these to people as week/quarter numbers):
+ *   %w weekday (0-6)     %W week (00-52)     %Q quarter (0-3, 4 = leap week)
  *   %L 1 in the leap week, else 0        %G 371 or 364 (length of the week-year)
  *   %I ISO 8601 UTC, N fractional-second digits (0)          %u Unix seconds
  *   %v spoken English, "five thirty-four E M T"
  *   %n newline   %t tab   %% percent
- * Unknown directives give EMT_ESYNTAX. */
+ * Unknown directives give EMT_ESYNTAX; a precision on a directive that takes none
+ * (e.g. %5Y) gives EMT_EINVAL. */
 int emt_format_template(char *buf, size_t size, const char *tmpl, int64_t unix_ns);
 int emt_format_template_wide(char *buf, size_t size, const char *tmpl, emt_wide_t t);
 
@@ -228,6 +243,67 @@ int emt_parse_duration_n(const char *s, size_t len, int64_t *ns);
 int emt_spoken(char *buf, size_t size, int millidays);
 /* The same for the milliday (truncated) of an instant. */
 int emt_format_spoken(char *buf, size_t size, int64_t unix_ns);
+
+/* ---- weeks, quarters and dates in words (SPEC section 3a, English) ---- */
+
+/* The 1-based display labels of a day of a week-year (reference: labels). */
+typedef struct emt_labels_t {
+    int iso_week;             /* 1..53 */
+    int iso_weekday;          /* 1 = Monday .. 7 = Sunday */
+    int quarter_number;       /* 1..4; 0 in the leap week ("none") */
+    int week_of_quarter;      /* 1..13; 0 in the leap week ("none") */
+    int leap_week;            /* 1 for days 364..370 */
+    const char *weekday_name; /* "Monday" .. "Sunday" */
+} emt_labels_t;
+
+/* EMT_ENODAY if the day does not exist in that week-year, EMT_ERANGE for the week-year. */
+int emt_labels(int64_t week_year, int day, emt_labels_t *out);
+/* "Monday" .. "Sunday" for iso_weekday 1..7; NULL otherwise. */
+const char *emt_weekday_name(int iso_weekday);
+/* "1st", "2nd", "11th", "23rd" ... for n >= 0. */
+int emt_ordinal(char *buf, size_t size, int n);
+
+/* Written-out forms, exactly the reference's wording (reference: words).  For 2026@346:
+ *   EMT_WORDS_DAY      "2026 day 346"
+ *   EMT_WORDS_QUARTER  "the 11th Thursday of Q4 2026"        leap week: "leap Thursday 2026"
+ *   EMT_WORDS_SEASON   "the 11th Thursday of Fall 2026"      leap week: "leap Thursday 2026"
+ *   EMT_WORDS_YEAR     "the 50th Thursday of 2026"
+ *   EMT_WORDS_WEEK     "Thursday of week 50, 2026"
+ *   EMT_WORDS_DISPLAY  "Thursday \u00b7 week 50 \u00b7 Q4"  leap week: "Thursday \u00b7 leap week"
+ * The display line contains U+00B7 MIDDLE DOT, written as UTF-8 (2 bytes).  Every result
+ * fits EMT_BUFSIZE.  Season names are for casual use; schedules and software use Q1-Q4. */
+typedef enum emt_words_style {
+    EMT_WORDS_DAY = 0,
+    EMT_WORDS_QUARTER,
+    EMT_WORDS_SEASON,
+    EMT_WORDS_YEAR,
+    EMT_WORDS_WEEK,
+    EMT_WORDS_DISPLAY
+} emt_words_style;
+
+int emt_words(char *buf, size_t size, int64_t week_year, int day, emt_words_style style);
+int emt_format_words(char *buf, size_t size, int64_t unix_ns, emt_words_style style);
+int emt_format_words_wide(char *buf, size_t size, emt_wide_t t, emt_words_style style);
+
+/* Strict inverse of emt_words for the day, quarter, season, year, week and leap forms
+ * ("Autumn" is accepted as well as "Fall"; the display line is not a date and is not
+ * read).  Exact casing and single spaces; the ordinal suffix must be the right one.
+ * EMT_ESYNTAX if it is not one of those forms, EMT_ENODAY if the day does not exist in
+ * that week-year, EMT_ERANGE beyond week-years +-999 999 999.  Free-form English is out
+ * of scope. */
+int emt_parse_words(const char *s, int64_t *week_year, int *day);
+int emt_parse_words_n(const char *s, size_t len, int64_t *week_year, int *day);
+
+/* Recurrences.  n counts from 1, or from the end when negative (-1 is the last).
+ * The day number of the nth given weekday (iso_weekday 1 = Monday .. 7) of a quarter
+ * (quarter_number 1..4; n = 1..13 or -1..-13).  EMT_EINVAL for an argument out of range. */
+int emt_nth_weekday_of_quarter(int64_t week_year, int quarter_number, int n, int iso_weekday, int *day);
+/* The same in a whole week-year: n = 1..52 (53 in a long year), or -1..-52/-53. */
+int emt_nth_weekday_of_year(int64_t week_year, int n, int iso_weekday, int *day);
+/* The start (00:00 UTC) of the next nth-weekday-of-the-quarter strictly after an instant:
+ * "every third Monday of the quarter" is n = 3, iso_weekday = 1. */
+int emt_next_quarterly(int64_t after_unix_ns, int n, int iso_weekday, int64_t *out);
+int emt_next_quarterly_wide(emt_wide_t after, int n, int iso_weekday, emt_wide_t *out);
 
 /* ---- proleptic Gregorian helpers (for adapters; UTC) --------------------- */
 

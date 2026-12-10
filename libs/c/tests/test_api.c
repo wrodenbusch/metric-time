@@ -343,6 +343,84 @@ int main(void)
         CHECK(emt_now(NULL) == EMT_EINVAL);
     }
 
+    /* --- draft 6: labels, words, reading words, recurrences --- */
+    {
+        emt_labels_t L;
+        int64_t py;
+        int pd, n;
+        CHECK(emt_fields_from_unix_ns(t, &f) == EMT_OK && f.iso_week == 50 && f.iso_weekday == 4 &&
+              f.quarter_number == 4 && f.week_of_quarter == 11);
+        CHECK(emt_labels(2026, 364, &L) == EMT_OK && L.leap_week && L.quarter_number == 0 &&
+              L.week_of_quarter == 0 && L.iso_week == 53 && strcmp(L.weekday_name, "Monday") == 0);
+        CHECK(emt_labels(2025, 364, &L) == EMT_ENODAY);
+        CHECK(emt_labels(2026, -1, &L) == EMT_ENODAY);
+        CHECK(emt_labels(EMT_WEEK_YEAR_MAX + 1, 0, &L) == EMT_ERANGE);
+        CHECK(emt_labels(2026, 0, NULL) == EMT_EINVAL);
+        CHECK(emt_weekday_name(0) == NULL && emt_weekday_name(8) == NULL);
+        STR_EQ(emt_weekday_name(7), "Sunday");
+        for (n = 0; n < 125; n++) {
+            static const char *const W[] = {"0th", "1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st",
+                                            "22nd", "23rd", "101st", "111th", "112th", "120th", "121st"};
+            static const int N[] = {0, 1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101, 111, 112, 120, 121};
+            if ((size_t)n < sizeof N / sizeof N[0]) {
+                emt_ordinal(b, sizeof b, N[n]);
+                STR_EQ(b, W[n]);
+            }
+        }
+        CHECK(emt_ordinal(b, sizeof b, -1) == EMT_EINVAL);
+        CHECK(emt_format_words(b, sizeof b, t, EMT_WORDS_QUARTER) > 0);
+        STR_EQ(b, "the 11th Thursday of Q4 2026");
+        CHECK(emt_format_words(b, sizeof b, t, EMT_WORDS_DISPLAY) == 25);
+        STR_EQ(b, "Thursday \xc2\xb7 week 50 \xc2\xb7 Q4");
+        CHECK(emt_words(b, sizeof b, 2026, 346, (emt_words_style)99) == EMT_EINVAL && b[0] == '\0');
+        CHECK(emt_words(b, sizeof b, 2025, 364, EMT_WORDS_DAY) == EMT_ENODAY);
+        CHECK(emt_words(small, sizeof small, 2026, 346, EMT_WORDS_DAY) == EMT_ENOSPC && small[0] == '\0');
+        /* the longest words: every one fits EMT_BUFSIZE */
+        CHECK(emt_words(b, EMT_BUFSIZE, -999999999, 2, EMT_WORDS_SEASON) == 38);
+        STR_EQ(b, "the 1st Wednesday of Winter -999999999");
+        CHECK(emt_words(b, EMT_BUFSIZE, -999999998, 268, EMT_WORDS_SEASON) > 0);
+        STR_EQ(b, "the 13th Wednesday of Summer -999999998");
+        CHECK(emt_parse_words("the 11th Thursday of Q4 2026", &py, &pd) == EMT_OK && py == 2026 && pd == 346);
+        CHECK(emt_parse_words("the 11th Thursday of Autumn 2026", &py, &pd) == EMT_OK && pd == 346);
+        CHECK(emt_parse_words("the 1st Thursday of Spring 2026", &py, &pd) == EMT_OK && pd == 94);
+        CHECK(emt_parse_words("-0001 day 000", &py, &pd) == EMT_OK && py == -1 && pd == 0);
+        CHECK(emt_parse_words("999999999 day 000", &py, &pd) == EMT_OK && py == 999999999);
+        CHECK(emt_parse_words("1000000000 day 000", &py, &pd) == EMT_ERANGE);
+        CHECK(emt_parse_words("the 1st Monday of 02026", &py, &pd) == EMT_ESYNTAX);
+        CHECK(emt_parse_words("the 54th Monday of 2026", &py, &pd) == EMT_ENODAY);
+        CHECK(emt_parse_words("the 13th Sunday of Q4 2026", &py, &pd) == EMT_OK && pd == 363);
+        CHECK(emt_parse_words("Thursday \xc2\xb7 week 50 \xc2\xb7 Q4", &py, &pd) == EMT_ESYNTAX);
+        CHECK(emt_parse_words("", &py, &pd) == EMT_ESYNTAX);
+        CHECK(emt_parse_words(" day 000", &py, &pd) == EMT_ESYNTAX);
+        CHECK(emt_parse_words(NULL, &py, &pd) == EMT_EINVAL);
+        CHECK(emt_parse_words_n("2026 day 346 and more", 12, &py, &pd) == EMT_OK && pd == 346);
+        /* recurrences: "every third Monday of the quarter" is days 014, 105, 196, 287 */
+        CHECK(emt_nth_weekday_of_quarter(2026, 2, 3, 1, &pd) == EMT_OK && pd == 105);
+        CHECK(emt_nth_weekday_of_quarter(2026, 4, -1, 5, &pd) == EMT_OK && pd == 361);
+        CHECK(emt_nth_weekday_of_quarter(2026, 0, 1, 1, &pd) == EMT_EINVAL);
+        CHECK(emt_nth_weekday_of_quarter(2026, 1, 0, 1, &pd) == EMT_EINVAL);
+        CHECK(emt_nth_weekday_of_quarter(2026, 1, 14, 1, &pd) == EMT_EINVAL);
+        CHECK(emt_nth_weekday_of_quarter(2026, 1, 1, 8, &pd) == EMT_EINVAL);
+        CHECK(emt_nth_weekday_of_year(2026, 53, 7, &pd) == EMT_OK && pd == 370);
+        CHECK(emt_nth_weekday_of_year(2025, 53, 7, &pd) == EMT_EINVAL);
+        CHECK(emt_nth_weekday_of_year(2025, -52, 1, &pd) == EMT_OK && pd == 0);
+        CHECK(emt_next_quarterly(t, 3, 1, &r) == EMT_OK);
+        CHECK(emt_fields_from_unix_ns(r, &f) == EMT_OK && f.week_year == 2027 && f.day == 14 && f.ns_of_day == 0);
+        /* strictly after: from the very start of day 014 the next one is day 105 */
+        CHECK(emt_next_quarterly(r, 3, 1, &r) == EMT_OK && emt_fields_from_unix_ns(r, &f) == EMT_OK && f.day == 105);
+        CHECK(emt_next_quarterly(INT64_MAX, 1, 1, &r) == EMT_ERANGE);
+        CHECK(emt_next_quarterly(t, 3, 0, &r) == EMT_EINVAL);
+        /* templates: the 1-based labels, and a precision where none is taken */
+        CHECK(emt_format_template(b, sizeof b, "%V %i %q %k|%P", t) > 0);
+        STR_EQ(b, "50 4 4 11|Thursday \xc2\xb7 week 50 \xc2\xb7 Q4");
+        CHECK(emt_fields_to_unix_ns(2026, 366, 0, &r) == EMT_OK);
+        CHECK(emt_format_template(b, sizeof b, "%V %i [%q] [%k] %P", r) > 0);
+        STR_EQ(b, "53 3 [] [] Wednesday \xc2\xb7 leap week");
+        CHECK(emt_format_template(b, sizeof b, "%5Y", t) == EMT_EINVAL);
+        CHECK(emt_format_template(b, sizeof b, "%7D", t) == EMT_EINVAL);
+        CHECK(emt_format_template(b, sizeof b, "%3", t) == EMT_ESYNTAX);
+    }
+
     printf("test_api: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
