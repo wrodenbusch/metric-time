@@ -225,8 +225,10 @@ public final class EmtInstant implements Comparable<EmtInstant>, TemporalAccesso
     /**
      * Strictly parses a stamp ({@code 2026@346.534}), a date ({@code 2026@346}), the restricted
      * form ({@code 2026emt346.534}) or a day count ({@code mjd61384.534}, {@code MJD 61384.534}).
-     * The whole text must match. The result is the <em>start</em> of the interval the text
-     * names, floored to the nanosecond.
+     * The whole text must match. The result is the <em>earliest nanosecond inside</em> the
+     * interval the text names (the floor of its start if the interval contains none), so
+     * {@code parse(t.formatStamp(p))} equals {@code t} exactly for {@code p >= 14} and
+     * {@code parse(s).formatStamp(p)} gives {@code s} back.
      *
      * @throws DateTimeParseException if the text is not one of those forms, or names a day that
      *     does not exist ({@code 2025@364})
@@ -459,9 +461,9 @@ public final class EmtInstant implements Comparable<EmtInstant>, TemporalAccesso
 
     /**
      * The stamp with the library default of five fraction digits, {@code 2026@346.53412}.
-     * Truncated, so it names the 0.864 s interval containing the instant. No stamp precision
-     * round-trips an arbitrary nanosecond: persist {@link #toInstant()} or
-     * {@link #toUnixNanos()} when the exact instant matters.
+     * Truncated, so it names the 0.864 s interval containing the instant. A stamp of fewer than
+     * 14 digits is a reading, not a lossless encoding: use {@code formatStamp(14)} (or more, up
+     * to 18), {@link #toInstant()} or {@link #toUnixNanos()} when the exact instant matters.
      */
     @Override
     public String toString() {

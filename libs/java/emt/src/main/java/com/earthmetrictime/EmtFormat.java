@@ -148,29 +148,33 @@ final class EmtFormat {
 
     // ---------- parsing ----------
 
-    /** floor(0.digits * NS_PER_DAY); digits has at most 18 ASCII digits and may be null. */
-    static long fracToNs(String digits) {
-        return fracToNs(digits, false);
+    private static final java.math.BigInteger BIG_NS_PER_DAY = java.math.BigInteger.valueOf(NS_PER_DAY);
+
+    /**
+     * SPEC 3 (draft 2): the earliest whole nanosecond inside the interval
+     * [units, units + 1) x 10^-len day; if the interval is narrower than a nanosecond and
+     * contains none, the floor of its start. {@code units} may be negative (day counts).
+     * The result lies in (-NS_PER_DAY, NS_PER_DAY) for |units| &lt; 10^len, or equals -NS_PER_DAY.
+     */
+    static long earliest(long units, int len) {
+        if (len <= 11) {
+            return units * 864L * POW10[11 - len]; // the interval start is a whole nanosecond
+        }
+        java.math.BigInteger scale = java.math.BigInteger.TEN.pow(len);
+        java.math.BigInteger start = java.math.BigInteger.valueOf(units).multiply(BIG_NS_PER_DAY);
+        java.math.BigInteger[] qr = start.divideAndRemainder(scale); // truncates toward zero
+        java.math.BigInteger floor = qr[1].signum() < 0 ? qr[0].subtract(java.math.BigInteger.ONE) : qr[0];
+        java.math.BigInteger ceil = qr[1].signum() == 0 ? floor : floor.add(java.math.BigInteger.ONE);
+        java.math.BigInteger end = start.add(BIG_NS_PER_DAY); // (units + 1) * NS_PER_DAY
+        return (ceil.multiply(scale).compareTo(end) < 0 ? ceil : floor).longValueExact();
     }
 
-    private static long fracToNs(String digits, boolean ceiling) {
+    /** Fraction digits of a day (at most 18 ASCII digits, may be null) to nanoseconds of the day. */
+    static long fracToNs(String digits) {
         if (digits == null || digits.isEmpty()) {
             return 0;
         }
-        int len = digits.length();
-        long v = Long.parseLong(digits);
-        if (len <= 11) {
-            return v * 864L * POW10[11 - len]; // exact
-        }
-        long scale = POW10[len - 11];
-        long a = v / scale;
-        long b = v % scale;
-        long low = b * 864L;
-        long ns = a * 864L + low / scale;
-        if (ceiling && low % scale != 0) {
-            ns += 1;
-        }
-        return ns;
+        return earliest(Long.parseLong(digits), digits.length());
     }
 
     private static DateTimeParseException bad(String message, CharSequence text) {
@@ -182,8 +186,8 @@ final class EmtFormat {
     }
 
     /**
-     * Stamp, restricted form or day count. Returns {unixDay, nsOfDay} of the start of the named
-     * interval, floored to the nanosecond.
+     * Stamp, restricted form or day count. Returns {unixDay, nsOfDay} of the earliest nanosecond
+     * inside the named interval (SPEC 3; the floor of its start if it contains none).
      */
     static long[] parse(CharSequence text) {
         if (text == null) {
@@ -235,13 +239,14 @@ final class EmtFormat {
             if (!negative) {
                 return new long[] {whole - MJD_UNIX_EPOCH, fracToNs(f)};
             }
-            // -(whole + 0.f) days, floored to the nanosecond: the fraction rounds away from zero.
-            long c = fracToNs(f, true);
-            if (whole == 0 && c == 0) {
+            // -(whole + 0.f) days: the earliest nanosecond in the named interval (it runs toward zero).
+            long fraction = f == null || f.isEmpty() ? 0 : Long.parseLong(f);
+            if (whole == 0 && fraction == 0) {
                 throw bad("negative zero", text);
             }
+            long e = f == null || f.isEmpty() ? 0 : earliest(-fraction, f.length()); // -NS_PER_DAY..0
             long unixDay = -whole - MJD_UNIX_EPOCH;
-            return c == 0 ? new long[] {unixDay, 0} : new long[] {unixDay - 1, NS_PER_DAY - c};
+            return e == 0 ? new long[] {unixDay, 0} : new long[] {unixDay - 1, NS_PER_DAY + e};
         }
         throw bad("not an Earth Metric Time string", text);
     }

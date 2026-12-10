@@ -25,7 +25,8 @@ class EmtModuleTest {
 
     @Test
     void everyVectorInstantThroughJson() throws Exception {
-        ObjectMapper stamps = new ObjectMapper().registerModule(new EmtModule());
+        ObjectMapper stamps = new ObjectMapper().registerModule(new EmtModule(5));
+        ObjectMapper defaults = new ObjectMapper().registerModule(new EmtModule());
         ObjectMapper stamps9 = new ObjectMapper().registerModule(new EmtModule(9));
         ObjectMapper exact = new ObjectMapper().registerModule(EmtModule.lossless());
         int rows = 0;
@@ -37,7 +38,12 @@ class EmtModuleTest {
             // Lossless mode round-trips exactly; either mapper reads either form.
             assertEquals(t, exact.readValue(exact.writeValueAsString(t), EmtInstant.class));
             assertEquals(t, stamps.readValue(exact.writeValueAsString(t), EmtInstant.class));
-            // Stamp mode names the containing interval: it reads back as the start of it.
+            // The default module writes 14-digit stamps and times, which round-trip exactly.
+            String json = defaults.writeValueAsString(t);
+            assertEquals('"' + t.formatStamp(14) + '"', json);
+            assertEquals(t, defaults.readValue(json, EmtInstant.class));
+            assertEquals(t.getTime(), defaults.readValue(defaults.writeValueAsString(t.getTime()), EmtTime.class));
+            // A five-digit stamp names the containing interval: it reads back as the start of it.
             EmtInstant back = exact.readValue(stamps.writeValueAsString(t), EmtInstant.class);
             assertEquals(EmtInstant.parse(r.get("stamp5").asText()), back);
             assertTrue(back.compareTo(t) <= 0 && back.until(t).toNanos() < 864_000_000L);
@@ -53,7 +59,8 @@ class EmtModuleTest {
         Event e = mapper.readValue("{\"name\":\"x\",\"at\":\"2026@346.534\",\"daily\":\"534 EMT\"}", Event.class);
         assertEquals(EmtInstant.parse("2026@346.534"), e.at);
         assertEquals(EmtTime.parse("534emt"), e.daily);
-        assertEquals("{\"name\":\"x\",\"at\":\"2026@346.53400\",\"daily\":\"534.00emt\"}", mapper.writeValueAsString(e));
+        assertEquals("{\"name\":\"x\",\"at\":\"2026@346.53400000000000\",\"daily\":\"534.00000000000emt\"}",
+                mapper.writeValueAsString(e));
         assertEquals(e.at, mapper.readValue("\"2026emt346.534\"", EmtInstant.class));
         assertEquals(e.at, mapper.readValue("\"mjd61384.534\"", EmtInstant.class));
         assertEquals(e.at, mapper.readValue("\"1796906937600000000\"", EmtInstant.class));
@@ -61,7 +68,7 @@ class EmtModuleTest {
 
         Map<EmtInstant, Integer> map = Collections.singletonMap(e.at, 1);
         String json = mapper.writeValueAsString(map);
-        assertEquals("{\"2026@346.53400\":1}", json);
+        assertEquals("{\"2026@346.53400000000000\":1}", json);
         assertEquals(map, mapper.readValue(json, new TypeReference<Map<EmtInstant, Integer>>() { }));
 
         // Numbers are refused: no floating-point day counts, and no guessing at units.

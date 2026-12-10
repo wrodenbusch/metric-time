@@ -93,12 +93,63 @@ class VectorsTest {
                 BigInteger expect = BigInteger.valueOf(t.getNsOfDay()).multiply(BigInteger.TEN.pow(p)).divide(DAY);
                 assertEquals(expect.longValue(), EmtFormat.fracUnits(t.getNsOfDay(), p));
                 String digits = String.format("%0" + p + "d", expect);
-                BigInteger nsBack = expect.multiply(DAY).divide(BigInteger.TEN.pow(p));
+                // SPEC 3 (draft 2): earliest nanosecond in the interval, else the floor of its start.
+                BigInteger scale = BigInteger.TEN.pow(p);
+                BigInteger floor = expect.multiply(DAY).divide(scale);
+                BigInteger ceil = floor.multiply(scale).equals(expect.multiply(DAY)) ? floor : floor.add(BigInteger.ONE);
+                BigInteger nsBack = ceil.multiply(scale).compareTo(expect.add(BigInteger.ONE).multiply(DAY)) < 0 ? ceil : floor;
                 assertEquals(nsBack.longValue(), EmtFormat.fracToNs(digits), digits);
+                // format(parse(s), p) == s for every string format can produce
+                assertEquals(expect.longValue(), EmtFormat.fracUnits(EmtFormat.fracToNs(digits), p), digits);
+            }
+            // 14 or more digits carry a nanosecond exactly, in every instant form
+            for (int p = 14; p <= 18; p++) {
+                assertEquals(t, EmtInstant.parse(t.formatStamp(p)));
+                assertEquals(t, EmtInstant.parse(t.formatRestricted(p)));
+                assertEquals(t, EmtInstant.parseUrl(t.formatUrl(p)));
+                assertEquals(t, EmtInstant.parse(t.formatMjd(p)));
+                assertEquals(t.getTime(), EmtTime.parse(t.formatTime(p)));
+            }
+            for (int p : precisions) {
+                assertEquals(t.formatStamp(p), EmtInstant.parse(t.formatStamp(p)).formatStamp(p));
+                assertEquals(t.formatMjd(p), EmtInstant.parse(t.formatMjd(p)).formatMjd(p));
             }
             rows++;
         }
         assertEquals(6576, rows);
+    }
+
+    /** The draft-2 `roundtrip` section: 12, 14 and 18 digits, stamps, day counts and time alone. */
+    @Test
+    void roundtrip() {
+        assertEquals("1.0-draft2", Vectors.root().get("spec_version").asText());
+        int rows = 0;
+        for (JsonNode r : Vectors.root().get("roundtrip")) {
+            BigInteger ns = big(r.get("unix_ns"));
+            EmtInstant t = EmtInstant.ofUnixNanos(ns);
+            for (int p : new int[] {12, 14, 18}) {
+                String stamp = r.get("stamp" + p).asText();
+                String mjd = r.get("mjd" + p).asText();
+                BigInteger parsed = big(r.get("parsed" + p));
+                assertEquals(stamp, t.formatStamp(p), stamp);
+                assertEquals(mjd, t.formatMjd(p), mjd);
+                assertEquals(parsed, EmtInstant.parse(stamp).toUnixNanos(), stamp);
+                assertEquals(parsed, EmtInstant.parse(mjd).toUnixNanos(), mjd);
+                assertEquals(parsed, EmtInstant.parse(stamp.replace("@", "emt")).toUnixNanos(), stamp);
+                assertEquals(parsed, EmtInstant.parseUrl(stamp.replace("@", "%40")).toUnixNanos(), stamp);
+                assertEquals(stamp, EmtInstant.parse(stamp).formatStamp(p), stamp);
+                assertEquals(mjd, EmtInstant.parse(mjd).formatMjd(p), mjd);
+                if (p >= 14) {
+                    assertEquals(ns, parsed, stamp);
+                }
+            }
+            String time18 = r.get("time18").asText();
+            assertEquals(time18, t.formatTime(18), time18);
+            assertEquals(t.getNsOfDay(), EmtTime.parse(time18).getNsOfDay(), time18);
+            assertEquals(time18, EmtTime.parse(time18).format(18), time18);
+            rows++;
+        }
+        assertEquals(407, rows);
     }
 
     @Test

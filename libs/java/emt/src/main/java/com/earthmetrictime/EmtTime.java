@@ -44,7 +44,8 @@ public final class EmtTime implements Comparable<EmtTime>, Serializable {
 
     /**
      * Strictly parses {@code 534emt}, {@code 534.12emt} or the prose form {@code 534 EMT}. The
-     * result is the start of the interval the text names, floored to the nanosecond.
+     * result is the earliest nanosecond inside the interval the text names (the floor of its
+     * start if the interval contains none).
      *
      * @throws DateTimeParseException if the text is anything else
      */

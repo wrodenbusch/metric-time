@@ -11,8 +11,10 @@ Command, from the repository root (the root is mounted so the tests can read `ve
       -v /tmp/emt-java-m2:/tmp/.m2 -v "$PWD":/w -w /w/libs/java \
       maven:3.9-eclipse-temurin-17 mvn -B -Dmaven.repo.local=/tmp/.m2/repository clean verify
 
-Run on 2026-12-10 with three JDKs, same result each time: **24 tests, 0 failures, 0 errors, 0 skipped**
-(core 20, Jackson 2, Joda 2), BUILD SUCCESS.
+Last run on 2026-12-10 against spec **1.0-draft2** (the "earliest instant in the interval" parse rule and
+the `roundtrip` vectors) on JDK 8 and JDK 17, same result each time: **25 tests, 0 failures, 0 errors,
+0 skipped** (core 21, Jackson 2, Joda 2), BUILD SUCCESS. JDK 21 was last run against draft 1 (24 tests,
+all passing) and has **not been re-run** since the draft-2 change.
 
 | Image | JVM |
 |---|---|
@@ -38,14 +40,17 @@ The tests assert the row counts, so a short or missing file fails rather than pa
 | `years` | 863 | start day and length, plus first/last-day checks |
 | `plus_years` | 9 | clamp mode; error mode throws exactly on the clamped rows |
 | `durations` | 9 | pass |
+| `roundtrip` | 407 | at 12, 14 and 18 digits: `formatStamp`/`formatMjd` equal `stampN`/`mjdN`; parsing the stamp, restricted, URL and day-count forms gives `parsedN`; `format(parse(s), p) == s`; `time18` formats and parses to the row's nanoseconds of day |
 
 All 6576 instants (years -5000 to 20000) fit in `java.time.Instant`, so nothing is skipped for range.
 
 Beyond the vectors, over all 6576 instants:
 
 - `parse(format(t, p)) <= t < parse(format(t, p)) + 10^-p day` for stamp, restricted, URL and day-count
-  forms at precisions 0, 1, 3, 5, 9, 14 and 18; the overflow-free 64-bit fraction arithmetic is checked
-  against `BigInteger` at all precisions 1-18.
+  forms at precisions 0, 1, 3, 5, 9, 14 and 18; the fraction arithmetic and the earliest-instant rule are
+  checked against an independent `BigInteger` computation at all precisions 1-18.
+- `parse(format(t, p)) == t` exactly for every p from 14 to 18, in the stamp, restricted, URL, day-count
+  and time-alone forms; `format(parse(s), p) == s` for every string the formatters produce.
 - Adapters: `Instant`, `OffsetDateTime`, `ZonedDateTime` (including non-UTC zones), `LocalDate` as a UTC
   day, `java.sql.Timestamp` (exact), `java.util.Date` and epoch milliseconds (floor), `TemporalAccessor`
   (`Instant.from`, `OffsetDateTime.from`, `ZonedDateTime.from`, `LocalDate.from`) and
@@ -53,7 +58,9 @@ Beyond the vectors, over all 6576 instants:
 - Independent oracles: `java.time`'s `IsoFields.WEEK_BASED_YEAR` / `WEEK_OF_WEEK_BASED_YEAR` /
   `DayOfWeek` / `JulianFields.MODIFIED_JULIAN_DAY`, and Joda-Time's `weekyear` / `weekOfWeekyear` /
   `dayOfWeek`, agree with `getWeekYear()`, `getWeek()+1`, `getWeekday()+1`, `getMjdDay()` on every row.
-- Jackson: stamp output equals `stamp5`/`stamp9` on every row; lossless mode round-trips every row;
+- Jackson: the default module now writes 14-digit stamps and times (values and map keys) and round-trips
+  every row exactly; `new EmtModule(5)`/`(9)` output equals `stamp5`/`stamp9`; the Unix-nanosecond mode
+  (`EmtModule.lossless()`) round-trips every row; all forms are read whichever mode wrote them;
   every `parse_bad` and `time_bad` string is rejected through JSON; JSON numbers are rejected.
 - Joda-Time: millisecond floor on every row, zone independence.
 - Also: range limits (`Instant.MIN`/`MAX`), precision argument checks, Java serialization, `now(Clock)`.

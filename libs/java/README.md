@@ -61,8 +61,10 @@ Days, weeks, weekdays and quarters count from 0. Weekday 0 is Monday. Quarter 4 
 | Duration `0.062d`, `62.5md`, `62500ud` | `EmtDuration.format(duration, unit, precision)` | not specified, not parsed |
 
 Fractions are **truncated, never rounded**: a stamp names the interval that contains the instant, and
-parsing returns the start of that interval. Consequently no stamp precision round-trips an arbitrary
-nanosecond. Store `toInstant()` or `toUnixNanos()` when the exact instant matters, and show the stamp.
+parsing returns the earliest nanosecond inside that interval (the floor of its start if it holds none).
+So `parse(s).formatStamp(p)` always gives `s` back, and **14 or more fraction digits carry a nanosecond
+exactly**: `EmtInstant.parse(t.formatStamp(14)).equals(t)`. A shorter stamp is a reading, not a lossless
+encoding; to persist an instant write 14+ digits (18 at most) or store `toInstant()` / `toUnixNanos()`.
 Parse failures throw `java.time.format.DateTimeParseException`.
 
 ## Arithmetic
@@ -89,7 +91,7 @@ used to find the instant and then dropped; on the way out everything is UTC.
 | `java.sql.Timestamp` | `EmtSql.toEmt(ts)` | `EmtSql.toTimestamp(emt)` | exact (nanoseconds) |
 | epoch milliseconds | `EmtInstant.ofEpochMilli(ms)` | `toEpochMilli()` | floors |
 | Unix nanoseconds | `EmtInstant.ofUnixNanos(long or BigInteger)` | `toUnixNanos()`, `toUnixNanosExact()` | exact |
-| Jackson (`emt-jackson`) | `mapper.registerModule(new EmtModule())` | | JSON strings only; stamp output is lossy, `EmtModule.lossless()` writes Unix nanoseconds as a string; reads either |
+| Jackson (`emt-jackson`) | `mapper.registerModule(new EmtModule())` | | JSON strings only; the default writes 14-digit stamps (lossless), `new EmtModule(5)` writes shorter readings, `EmtModule.lossless()` writes Unix nanoseconds as a string; reads all of them |
 | Joda-Time (`emt-joda`) | `EmtJoda.toEmt(readableInstant)`, `EmtJoda.ofUtcDay(localDate)` | `EmtJoda.toJodaInstant`, `toDateTime`, `toUtcLocalDate` | Joda is millisecond resolution: to Joda floors |
 
 ## A stamp looks like an e-mail address
