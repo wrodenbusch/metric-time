@@ -114,7 +114,7 @@ final class ArithmeticTests: XCTestCase {
         XCTAssertEqual(try EMTDuration(nanosecondsString: "0"), .zero)
     }
 
-    func testDurations() {
+    func testDurations() throws {
         XCTAssertEqual(EMTDuration.millidays(62).formatted(.millidays, precision: 1), "62.0md")
         XCTAssertEqual(EMTDuration(nanoseconds: 5_400_000_000_000).formatted(.days, precision: 4), "0.0625d")
         XCTAssertEqual(EMTDuration(nanoseconds: 5_400_000_000_000).formatted(.millidays, precision: 1), "62.5md")
@@ -130,6 +130,13 @@ final class ArithmeticTests: XCTestCase {
         XCTAssertEqual(EMTDuration.weeks(1), .days(7))
         XCTAssertEqual(EMTDuration.millidays(1).nanoseconds, 86_400_000_000)
         XCTAssertNil(EMTDuration.days(200_000).nanoseconds)
+        // Negative durations within a day of Int64.min still fit (regression: they gave nil).
+        XCTAssertEqual(try EMTDuration(parsing: "-106751.991d").nanoseconds, -9_223_372_022_400_000_000)
+        XCTAssertEqual(EMTDuration(nanoseconds: Int64.min).nanoseconds, Int64.min)
+        XCTAssertEqual(EMTDuration(nanoseconds: Int64.min + 1).nanoseconds, Int64.min + 1)
+        XCTAssertEqual(EMTDuration(nanoseconds: Int64.max).nanoseconds, Int64.max)
+        XCTAssertNil((EMTDuration(nanoseconds: Int64.min) - EMTDuration(nanoseconds: 1)).nanoseconds)
+        XCTAssertNil((EMTDuration(nanoseconds: Int64.max) + EMTDuration(nanoseconds: 1)).nanoseconds)
         XCTAssertEqual(EMTDuration.days(200_000).nanosecondsString, "17280000000000000000")
         XCTAssertTrue(EMTDuration.microdays(-1) < .zero && .zero < EMTDuration.microdays(1))
         XCTAssertEqual([EMTDuration.days(1), .millidays(1), .zero].sorted(), [.zero, .millidays(1), .days(1)])

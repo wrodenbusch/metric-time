@@ -61,8 +61,15 @@ public struct EMTDuration: Sendable, Hashable {
 
     /// The duration in nanoseconds, or nil if that does not fit in 64 bits (beyond ~292 years).
     public var nanoseconds: Int64? {
-        let (product, o1) = wholeDays.multipliedReportingOverflow(by: EMT.nanosecondsPerDay)
-        let (sum, o2) = product.addingReportingOverflow(nanos)
+        // For a negative duration, borrow a day so that days and nanoseconds share a sign:
+        // then the product overflows only when the whole value does (down to Int64.min).
+        var days = wholeDays, rest = nanos
+        if days < 0 && rest > 0 {
+            days += 1
+            rest -= EMT.nanosecondsPerDay
+        }
+        let (product, o1) = days.multipliedReportingOverflow(by: EMT.nanosecondsPerDay)
+        let (sum, o2) = product.addingReportingOverflow(rest)
         return (o1 || o2) ? nil : sum
     }
 
