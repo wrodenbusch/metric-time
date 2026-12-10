@@ -27,6 +27,13 @@ local function rows(key, n)
 end
 local function raises(f, ...) return not pcall(f, ...) end
 local NS = emt.NS_PER_DAY
+-- Review B3: on Lua 5.3/5.4 every whole number must be an integer, so that it prints as
+-- "346", not "346.0". Comparing numbers (346.0 == 346) cannot see this; text can.
+local function D(x) return string.format("%d", x) end
+local function whole_text(got, want, what)
+  check(type(got) == "number" and tostring(got) == D(want) and (not math.type or math.type(got) == "integer"),
+    tostring(what) .. ": got " .. tostring(got) .. ", want the integer " .. D(want))
+end
 local I = function(x) return string.format("%.0f", x) end
 
 -- Compares two non-negative decimal strings numerically.
@@ -48,10 +55,26 @@ for _, r in ipairs(rows("instants", 6576)) do
   eq(t:leap_week(), r.leap_week, id .. " leap_week")
   eq(t:long_year(), r.long_year, id .. " long_year")
   eq(t:mjd_day(), r.mjd_day, id .. " mjd_day")
+  whole_text(t:week_year(), r.week_year, id .. " week_year as text")
+  whole_text(t:day(), r.day, id .. " day as text")
+  whole_text(t:weekday(), r.weekday, id .. " weekday as text")
+  whole_text(t:week(), r.week, id .. " week as text")
+  whole_text(t:quarter(), r.quarter, id .. " quarter as text")
+  whole_text(t:mjd_day(), r.mjd_day, id .. " mjd_day as text")
+  whole_text(t:iso_week(), r.week + 1, id .. " iso_week as text")
+  whole_text(t:iso_weekday(), r.weekday + 1, id .. " iso_weekday as text")
+  whole_text(t:ns_of_day(), tonumber(r.ns_of_day), id .. " ns_of_day as text")
+  whole_text(t:unix_day(), t:mjd_day() - emt.MJD_UNIX_EPOCH, id .. " unix_day as text")
   local f = t:fields()
   check(f.week_year == r.week_year and f.day == r.day and I(f.ns_of_day) == r.ns_of_day and f.weekday == r.weekday
     and f.week == r.week and f.quarter == r.quarter and f.leap_week == r.leap_week and f.long_year == r.long_year
     and f.mjd_day == r.mjd_day, id .. " fields()")
+  for _, key in ipairs({ "week_year", "day", "weekday", "week", "quarter", "mjd_day", "ns_of_day" }) do
+    whole_text(f[key], tonumber(r[key]), id .. " fields()." .. key .. " as text")
+  end
+  check(f.iso_week == r.week + 1 and f.iso_weekday == r.weekday + 1
+    and f.quarter_number == (not r.leap_week and r.quarter + 1 or nil)
+    and f.week_of_quarter == (not r.leap_week and (r.day % 91 - r.day % 7) / 7 + 1 or nil), id .. " fields() labels")
   eq(t:date(), r.date, id)
   eq(t:stamp(0), r.date, id)
   eq(t:stamp(3), r.stamp3, id)
@@ -112,6 +135,7 @@ end
 for _, c in ipairs(rows("time_ok", 9)) do
   local ns = emt.parse_time(c.input)
   eq(ns and I(ns), c.ns_of_day, "parse_time " .. c.input)
+  whole_text(ns, tonumber(c.ns_of_day), "parse_time as text " .. c.input)
 end
 for _, s in ipairs(rows("time_bad", 17)) do
   check(emt.parse_time(s) == nil, string.format("time_bad %q", s))
@@ -121,6 +145,8 @@ end
 for _, c in ipairs(rows("years", 863)) do
   local y, len = c.week_year, c.length
   eq(emt.year_start(y), c.start_unix_day, "year_start " .. y)
+  whole_text(emt.year_start(y), c.start_unix_day, "year_start as text " .. y)
+  whole_text(emt.year_length(y), len, "year_length as text " .. y)
   eq(emt.year_length(y), len, "year_length " .. y)
   eq(emt.is_long_year(y), len == 371, "is_long_year " .. y)
   local first = emt.from_fields(y, 0)
@@ -195,6 +221,87 @@ for _, c in ipairs(rows("spoken", 1000)) do
 end
 check(raises(emt.spoken, 1000) and raises(emt.spoken, -1) and raises(emt.spoken, 1.5), "spoken out of range")
 
+-- ---------- weeks, quarters and dates in words (SPEC section 3a) ----------
+local STYLES = { "day", "quarter", "season", "year", "week", "display" }
+for _, r in ipairs(rows("words", 377)) do
+  local y, d = r.week_year, tonumber(r.day:match(" day (%d+)$"))
+  local id = r.day
+  local L = emt.labels(y, d)
+  check(L.iso_week == r.iso_week and L.iso_weekday == r.iso_weekday and L.quarter_number == r.quarter_number
+    and L.week_of_quarter == r.week_of_quarter and L.weekday_name == r.weekday_name and L.leap_week == r.leap_week,
+    id .. " labels")
+  local t = emt.from_fields(y, d, 12345)
+  check(t:iso_week() == r.iso_week and t:iso_weekday() == r.iso_weekday and t:quarter_number() == r.quarter_number
+    and t:week_of_quarter() == r.week_of_quarter and t:weekday_name() == r.weekday_name, id .. " instant labels")
+  for _, style in ipairs(STYLES) do
+    eq(emt.words(y, d, style), r[style], id .. " words " .. style)
+    eq(t:words(style), r[style], id .. " instant:words " .. style)
+    if style ~= "display" then
+      local py, pd = emt.parse_words(r[style])
+      check(py == y and pd == d, "parse_words " .. r[style])
+      -- The year as text, with no ".0" on Lua 5.3/5.4.
+      eq(py and tostring(py), tostring(r.week_year), "parse_words year text " .. r[style])
+    end
+  end
+  eq(emt.words(y, d), r.quarter, id .. " default style is quarter")
+  if r.season:find(" of Fall ") then
+    local py, pd = emt.parse_words((r.season:gsub(" of Fall ", " of Autumn ")))
+    check(py == y and pd == d, "Autumn is read as Fall: " .. r.season)
+  end
+end
+for _, s in ipairs(rows("words_bad", 17)) do
+  local y, err = emt.parse_words(s)
+  check(y == nil and type(err) == "string", string.format("words_bad %q", s))
+end
+for _, c in ipairs(rows("recur_quarter", 60)) do
+  eq(emt.nth_weekday_of_quarter(c.week_year, c.quarter_number, c.n, c.iso_weekday), c.day,
+    string.format("nth_weekday_of_quarter(%d, %d, %d, %d)", c.week_year, c.quarter_number, c.n, c.iso_weekday))
+end
+for _, c in ipairs(rows("recur_year", 25)) do
+  eq(emt.nth_weekday_of_year(c.week_year, c.n, c.iso_weekday), c.day,
+    string.format("nth_weekday_of_year(%d, %d, %d)", c.week_year, c.n, c.iso_weekday))
+end
+for _, c in ipairs(rows("next_quarterly", 60)) do
+  local t = emt.next_quarterly(emt.from_unix_ns(c.after_unix_ns), c.n, c.iso_weekday)
+  eq(t and t:unix_ns(), c.next_unix_ns, "next_quarterly after " .. c.after_unix_ns)
+end
+do
+  eq(emt.ordinal(1) .. emt.ordinal(2) .. emt.ordinal(3) .. emt.ordinal(4), "1st2nd3rd4th", "ordinal")
+  eq(emt.ordinal(11) .. emt.ordinal(12) .. emt.ordinal(13) .. emt.ordinal(21) .. emt.ordinal(112), "11th12th13th21st112th", "ordinal teens")
+  eq(emt.ordinal(-1), "-1th", "ordinal of a negative number, as in the reference")
+  local t = emt.parse("2026@346.534")
+  eq(t:words("display"), "Thursday \194\183 week 50 \194\183 Q4", "display line of 2026@346")
+  eq(t:words(), "the 11th Thursday of Q4 2026", "2026@346 in words")
+  check(t:iso_week() == 50 and t:quarter_number() == 4 and t:week_of_quarter() == 11 and t:week() == 49 and t:quarter() == 3,
+    "1-based labels beside the 0-based fields")
+  local leap = emt.parse("2026@368")
+  check(leap:quarter_number() == nil and leap:week_of_quarter() == nil and leap:iso_week() == 53, "the leap week has no quarter")
+  eq((emt.parse_words("the first Thursday of Spring 2026")), nil, "words are digits, not spelled ordinals")
+  local y, d = emt.parse_words("the 1st Thursday of Spring 2026")
+  check(y == 2026 and d == 94, "the first Thursday of Spring 2026 is 2026@094")
+  for _, s in ipairs({ "2026 day 014", "the 3rd Monday of Q1 2026" }) do
+    local _, dd = emt.parse_words(s); eq(dd, 14, s)
+  end
+  check(emt.parse_words("1000000000 day 000") == nil and emt.parse_words("-0001 day 000") == -1, "parse_words year range")
+  check(emt.words(2025, 364) == nil and emt.labels(2025, 364) == nil and emt.labels(2026, -1) == nil, "no such day")
+  check(raises(emt.words, 2026, 0, "month") and raises(emt.words, 2026, 1.5) and raises(emt.labels, 2026.5, 0), "bad arguments raise")
+  check(emt.nth_weekday_of_quarter(2026, 5, 1, 1) == nil and emt.nth_weekday_of_quarter(2026, 1, 0, 1) == nil
+    and emt.nth_weekday_of_quarter(2026, 1, 14, 1) == nil and emt.nth_weekday_of_quarter(2026, 1, 1, 8) == nil
+    and emt.nth_weekday_of_quarter(2026, 1, -14, 1) == nil, "nth_weekday_of_quarter out of range")
+  eq(emt.nth_weekday_of_quarter(2026, 1, -1, 5), 88, "the last Friday of Q1 is its 13th")
+  check(emt.nth_weekday_of_year(2025, 53, 1) == nil and emt.nth_weekday_of_year(2026, 53, 1) == 364
+    and emt.nth_weekday_of_year(2025, -52, 1) == 0, "nth_weekday_of_year and long years")
+  for y = 2026, 2030 do
+    for q = 1, 4 do eq(emt.nth_weekday_of_quarter(y, q, 3, 1), ({ 14, 105, 196, 287 })[q], "third Monday, same days every year") end
+  end
+  local n1 = emt.next_quarterly(emt.from_fields(2026, 14, 0), 3, 1)
+  eq(n1:date(), "2026@105", "next_quarterly is strictly after a start of day")
+  eq(emt.next_quarterly(emt.from_fields(2026, 300), 3, 1):date(), "2027@014", "next_quarterly crosses the year")
+  check(emt.next_quarterly(emt.parse("999999999@300"), 3, 1) == nil, "next_quarterly at the end of the range")
+  check(raises(emt.next_quarterly, "2026@100", 3, 1), "next_quarterly needs an instant")
+end
+io.write("words, words_bad, recur_quarter, recur_year, next_quarterly: all rows checked\n")
+
 -- ---------- behaviour the vectors do not cover ----------
 do
   local t = emt.parse("2026@346.534")
@@ -238,6 +345,25 @@ do
   check(emt.is_instant(t) and not emt.is_instant("2026@346") and not emt.is_instant({}), "is_instant")
   eq(emt.format_duration("-9223372036854775808", "ud", 3), "-106751991167.300ud", "format_duration of -2^63")
   eq(emt.format_duration("123456789123456789123456789", "d", 2), "1428898022262.23d", "format_duration beyond 2^64")
+  -- Review S5: everything parse_duration accepts can be formatted (values from the reference).
+  eq(emt.format_duration(string.rep("9", 30), "d", 3), "11574074074074074.074d", "format_duration of 30 nines")
+  local huge = emt.parse_duration(string.rep("9", 40) .. "d")
+  eq(emt.format_duration(huge, "d", 0), string.rep("9", 40) .. "d", "format(parse) of a 40-digit day count")
+  eq(emt.format_duration("-" .. huge, "md", 1), "-" .. string.rep("9", 40) .. "000.0md", "negative, in millidays")
+  -- Review B3: the remaining public numbers are integers too.
+  local sec, nsec = t:to_time()
+  whole_text(sec, 1796906937, "to_time seconds as text")
+  whole_text(nsec, 600000000, "to_time nanoseconds as text")
+  local py, pd = emt.plus_years(2026, 346, 1)
+  whole_text(py, 2027, "plus_years week_year as text")
+  whole_text(pd, 346, "plus_years day as text")
+  check(("day " .. t:day()) == "day 346", "string concatenation shows day 346")
+  -- Review N1, N2: errors point at the caller and name the problem.
+  local ok, err = pcall(function() local r = t:plus_years(1.5); return r end) -- not a tail call
+  check(not ok and err:find("whole number") and err:find("run.lua"), "plus_years error points at the caller: " .. tostring(err))
+  ok, err = pcall(function() return t < 5 end)
+  -- (Lua 5.1 and LuaJIT never call __lt for a table and a number; they raise their own error.)
+  check(not ok and (err:find("instant") or _VERSION == "Lua 5.1"), "comparing with a number names the problem: " .. tostring(err))
 end
 
 -- SPEC section 4: a stamp must not be classified as an e-mail address, URL, host or mention.
@@ -262,11 +388,12 @@ end
 -- every Lua version.)
 do
   local seed = 20261210
+  -- MINSTD (Park and Miller): every product stays below 2^47, so doubles and 64-bit
+  -- integers give the same draws and every interpreter runs exactly the same checks.
+  local function next31() seed = math.fmod(seed * 48271, 2147483647); return seed end
   local function below(n) -- 0 .. n-1, n up to about 2^45
-    seed = math.fmod(seed * 1103515245 + 12345, 2147483648)
-    local hi = seed
-    seed = math.fmod(seed * 1103515245 + 12345, 2147483648)
-    return math.fmod(hi * 32768 + math.floor(seed / 65536), n)
+    local hi = next31()
+    return math.fmod(math.fmod(hi, 1073741824) * 32768 + math.floor(next31() / 65536), n)
   end
   local lo, hi = emt.parse("-999999999@000"):unix_day(), emt.parse("999999999@363"):unix_day()
   local n = 20000

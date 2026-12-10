@@ -1,6 +1,9 @@
 --- Earth Metric Time (https://earthmetrictime.com): one decimal clock and one calendar
 -- for the whole Earth.
 --
+-- SPDX-License-Identifier: MIT OR Apache-2.0
+-- Copyright (c) Earth Metric Time contributors. https://github.com/wrodenbusch/metric-time
+--
 --     2026@346.534    week-year 2026, day 346, 53.4 % of the UTC day elapsed
 --     534emt          the time of day alone
 --
@@ -8,10 +11,14 @@
 --     local t = emt.parse("2026@346.534")
 --     print(t, t:stamp(3), t:time())            --> 2026@346.53400  2026@346.534  534emt
 --     print(t:week_year(), t:day(), t:weekday())   --> 2026  346  3
+--     print(t:words("display"), t:words())      --> Thursday · week 50 · Q4  the 11th Thursday of Q4 2026
 --
 -- The year of an EMT date is the ISO 8601 week-numbering year, NOT the Gregorian year:
 -- 1 January 2027 is 2026@368. The accessor is therefore week_year(); nothing here is
--- called plain "year". Days, weeks, weekdays and quarters count from 0.
+-- called plain "year". Days count from 0 (a day number measures days elapsed). The
+-- week(), weekday() and quarter() fields also count from 0, for arithmetic; displays use
+-- the 1-based labels iso_week() (1-53), iso_weekday() (1 = Monday), quarter_number()
+-- (1-4) and week_of_quarter() (1-13), as in "Thursday · week 50 · Q4".
 --
 -- Numbers. This one file runs unchanged on Lua 5.1, 5.2, 5.3, 5.4 and LuaJIT. Lua 5.1
 -- and LuaJIT have only double-precision numbers, exact up to 2^53, and nanoseconds since
@@ -36,6 +43,12 @@ emt.MIN_WEEK_YEAR, emt.MAX_WEEK_YEAR = MIN_WEEK_YEAR, MAX_WEEK_YEAR
 
 local floor, fmod, format = math.floor, math.fmod, string.format
 
+-- On Lua 5.3 and 5.4 the / operator always gives a float, so a day number computed as
+-- (a - r) / b would print as "346.0". Every whole number this module hands out goes
+-- through toint, which makes it an integer subtype there and is the identity on Lua 5.1,
+-- 5.2 and LuaJIT, where there is only one number type.
+local toint = math.tointeger or function(x) return x end
+
 -- ---------- exact floor division for whole numbers below 2^53 ----------
 -- The % operator of Lua 5.1 and LuaJIT is computed as a - floor(a/b)*b, which can be
 -- off for large operands, and the // operator does not exist before 5.3. math.fmod is
@@ -44,11 +57,11 @@ local floor, fmod, format = math.floor, math.fmod, string.format
 local function mod(a, b) -- b > 0; result in [0, b)
   local r = fmod(a, b)
   if r < 0 then r = r + b end
-  return r + 0 -- fmod gives -0 for negative multiples of b; adding 0 makes it +0
+  return toint(r + 0) -- fmod gives -0 for negative multiples of b; adding 0 makes it +0
 end
 
 local function div(a, b) -- floor(a / b), exact
-  return (a - mod(a, b)) / b + 0
+  return toint((a - mod(a, b)) / b + 0)
 end
 
 local function int(x) -- a whole number as decimal text, on every Lua version
@@ -106,13 +119,13 @@ end
 -- containing 4 January of that Gregorian year.
 function emt.year_start(week_year)
   check_week_year(week_year)
-  return year_start(week_year)
+  return toint(year_start(week_year))
 end
 
 --- The number of days in a week-year: 364, or 371 in a long year.
 function emt.year_length(week_year)
   check_week_year(week_year)
-  return year_length(week_year)
+  return toint(year_length(week_year))
 end
 
 --- Whether a week-year has a leap week (371 days). 71 years in every 400 are long.
@@ -134,26 +147,34 @@ function emt.plus_years(week_year, day, n, overflow)
   if y < MIN_WEEK_YEAR or y > MAX_WEEK_YEAR then return nil, "week_year out of range" end
   if day >= year_length(y) then
     if overflow == "error" then return nil, "no such day in target week-year" end
-    return y, 363, true
+    return toint(y), 363, true
   end
-  return y, day, false
+  return toint(y), toint(day), false
 end
 
 -- ---------- exact decimal strings <-> (day, ns) ----------
 
 -- Long division of a string of digits by NS_PER_DAY, two digits at a time so that the
--- running remainder times 100 stays below 2^53. Returns quotient, remainder, or nil if
--- the quotient would not be exact.
-local function divmod_day(digits)
+-- running remainder times 100 stays below 2^53. Returns the quotient as a string of
+-- digits (any size) and the remainder as a number.
+local function divmod_day_text(digits)
   if #digits % 2 == 1 then digits = "0" .. digits end
-  local q, r = 0, 0
+  local q, r = {}, 0
   for k = 1, #digits, 2 do
     r = r * 100 + tonumber(digits:sub(k, k + 1))
-    q = q * 100 + div(r, NS_PER_DAY)
+    q[#q + 1] = format("%02.0f", div(r, NS_PER_DAY)) -- r < 100 * NS_PER_DAY, so 0..99
     r = mod(r, NS_PER_DAY)
-    if q > 4e12 then return nil end
   end
-  return q, r
+  local text = table.concat(q):gsub("^0+", "")
+  return text == "" and "0" or text, r
+end
+
+-- The same with the quotient as a number, or nil if it exceeds 4e12 days (far beyond
+-- the range of instants, and still exact as a double).
+local function divmod_day(digits)
+  local q, r = divmod_day_text(digits)
+  if #q > 13 or tonumber(q) > 4e12 then return nil end
+  return toint(tonumber(q)), r
 end
 
 local function is_integer_text(s)
@@ -196,7 +217,7 @@ local Instant = {}
 Instant.__index = Instant
 
 local function new(day, ns)
-  return setmetatable({ _day = day, _ns = ns }, Instant)
+  return setmetatable({ _day = toint(day), _ns = toint(ns) }, Instant)
 end
 
 local function checked(day, ns)
@@ -267,15 +288,16 @@ function Instant:long_year() return year_length(self:week_year()) == 371 end
 --- The thousandths of the day elapsed, 0-999, truncated.
 function Instant:millidays() return div(self._ns, NS_PER_DAY / 1000) end
 
---- Every field at once, as a table.
+--- Every field at once, as a table: the 0-based fields above and the 1-based display
+-- labels iso_week, iso_weekday, quarter_number and week_of_quarter (both nil in the
+-- leap week) and weekday_name.
 function Instant:fields()
   local wy = self:week_year()
+  local f = self:labels()
   local day = self._day - year_start(wy)
-  return {
-    week_year = wy, day = day, ns_of_day = self._ns, weekday = weekday_of_unix_day(self._day),
-    week = div(day, 7), quarter = div(day, 91), leap_week = day >= 364,
-    long_year = year_length(wy) == 371, mjd_day = self._day + MJD_UNIX_EPOCH,
-  }
+  f.week_year, f.day, f.ns_of_day, f.weekday = wy, day, self._ns, weekday_of_unix_day(self._day)
+  f.week, f.quarter, f.long_year, f.mjd_day = div(day, 7), div(day, 91), year_length(wy) == 371, self._day + MJD_UNIX_EPOCH
+  return f
 end
 
 --- Nanoseconds since the Unix epoch as an exact decimal string.
@@ -398,9 +420,18 @@ function Instant:__tostring() return self:stamp(5) end
 
 -- ----- comparison and arithmetic -----
 
+local function check_pair(a, b)
+  if getmetatable(a) ~= Instant or getmetatable(b) ~= Instant then error("can only compare two instants", 3) end
+end
 function Instant.__eq(a, b) return a._day == b._day and a._ns == b._ns end
-function Instant.__lt(a, b) return a._day < b._day or (a._day == b._day and a._ns < b._ns) end
-function Instant.__le(a, b) return not Instant.__lt(b, a) end
+function Instant.__lt(a, b)
+  check_pair(a, b)
+  return a._day < b._day or (a._day == b._day and a._ns < b._ns)
+end
+function Instant.__le(a, b)
+  check_pair(a, b)
+  return not (b._day < a._day or (b._day == a._day and b._ns < a._ns))
+end
 
 --- The instant n days later (earlier if negative), at the same time of day.
 -- Returns nil, message if the result is out of range.
@@ -420,6 +451,8 @@ end
 
 --- The same day number and time of day n week-years on; see emt.plus_years.
 function Instant:plus_years(n, overflow)
+  if not is_whole(n) then error("years must be a whole number", 2) end
+  if overflow ~= nil and overflow ~= "clamp" and overflow ~= "error" then error('overflow must be "clamp" or "error"', 2) end
   local wy = self:week_year()
   local y, d = emt.plus_years(wy, self._day - year_start(wy), n, overflow)
   if not y then return nil, d end
@@ -438,6 +471,253 @@ function Instant:diff_days(other) return self._day - other._day end
 
 --- The instant at which this day began (fraction .000).
 function Instant:start_of_day() return new(self._day, 0) end
+
+-- ---------- weeks, quarters and dates in words (SPEC section 3a) ----------
+-- Days count from 0 (a day number measures days elapsed). Weeks, weekdays and quarters
+-- are labels and, for display, count from 1: iso_week 1-53 (the ISO 8601 week number),
+-- iso_weekday 1 = Monday ... 7 = Sunday, quarter_number 1-4 and week_of_quarter 1-13.
+-- The leap week (days 364-370) has no quarter number and no week of the quarter. The
+-- 0-based week(), weekday() and quarter() above remain, for arithmetic.
+
+local WEEKDAYS = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" }
+local WEEKDAY_INDEX = {}
+for k, name in ipairs(WEEKDAYS) do WEEKDAY_INDEX[name] = k - 1 end
+local SEASONS = { "Winter", "Spring", "Summer", "Fall" }
+local SEASON_INDEX = { Winter = 0, Spring = 1, Summer = 2, Fall = 3, Autumn = 3 }
+local MIDDLE_DOT = "\194\183" -- U+00B7, in UTF-8
+emt.WEEKDAYS, emt.SEASONS = {}, {}
+for k, v in ipairs(WEEKDAYS) do emt.WEEKDAYS[k] = v end
+for k, v in ipairs(SEASONS) do emt.SEASONS[k] = v end
+
+local function check_whole(x, what)
+  if not is_whole(x) then error(what .. " must be a whole number", 3) end
+end
+
+--- An English ordinal: emt.ordinal(1) is "1st", 11 "11th", 22 "22nd", 113 "113th".
+function emt.ordinal(n)
+  check_whole(n, "n")
+  local suffix = "th" -- floor modulo, as in the reference, so negative numbers end in "th" too
+  local last2, last = mod(n, 100), mod(n, 10)
+  if last2 < 10 or last2 > 20 then
+    if last == 1 then suffix = "st" elseif last == 2 then suffix = "nd" elseif last == 3 then suffix = "rd" end
+  end
+  return int(n) .. suffix
+end
+
+local function fmt_week_year(wy)
+  return (wy < 0 and "-" or "") .. format("%04.0f", math.abs(wy))
+end
+
+local function labels(week_year, day)
+  local leap = day >= 364
+  return {
+    iso_week = toint(div(day, 7) + 1), iso_weekday = toint(mod(day, 7) + 1),
+    quarter_number = (not leap) and toint(div(day, 91) + 1) or nil,
+    week_of_quarter = (not leap) and toint(div(mod(day, 91), 7) + 1) or nil,
+    weekday_name = WEEKDAYS[mod(day, 7) + 1], leap_week = leap,
+  }
+end
+
+local function check_day(week_year, day)
+  check_week_year(week_year)
+  check_whole(day, "day")
+  return day >= 0 and day < year_length(week_year)
+end
+
+--- The 1-based display labels of a day of a week-year, as a table: iso_week (1-53),
+-- iso_weekday (1 = Monday), quarter_number (1-4) and week_of_quarter (1-13), both nil in
+-- the leap week, weekday_name ("Thursday") and leap_week. Returns nil, message if the
+-- day does not exist in that week-year.
+function emt.labels(week_year, day)
+  if not check_day(week_year, day) then return nil, "no such day in week_year" end
+  return labels(week_year, day)
+end
+
+local STYLES = { day = true, quarter = true, season = true, year = true, week = true, display = true }
+
+local function words(week_year, day, style)
+  local L, y = labels(week_year, day), fmt_week_year(week_year)
+  local wd = L.weekday_name
+  if style == "day" then return y .. " day " .. format("%03.0f", day) end
+  if style == "display" then
+    if L.leap_week then return wd .. " " .. MIDDLE_DOT .. " leap week" end
+    return wd .. " " .. MIDDLE_DOT .. " week " .. int(L.iso_week) .. " " .. MIDDLE_DOT .. " Q" .. int(L.quarter_number)
+  end
+  if L.leap_week and (style == "quarter" or style == "season") then return "leap " .. wd .. " " .. y end
+  if style == "quarter" then
+    return "the " .. emt.ordinal(L.week_of_quarter) .. " " .. wd .. " of Q" .. int(L.quarter_number) .. " " .. y
+  elseif style == "season" then
+    return "the " .. emt.ordinal(L.week_of_quarter) .. " " .. wd .. " of " .. SEASONS[L.quarter_number] .. " " .. y
+  elseif style == "year" then
+    return "the " .. emt.ordinal(L.iso_week) .. " " .. wd .. " of " .. y
+  end
+  return wd .. " of week " .. int(L.iso_week) .. ", " .. y -- "week"
+end
+
+local function check_style(style)
+  style = style or "quarter"
+  if not STYLES[style] then error('style must be "day", "quarter", "season", "year", "week" or "display"', 3) end
+  return style
+end
+
+--- A day of a week-year written out in English (SPEC section 3a), for 2026 day 346:
+--   "day"      2026 day 346
+--   "quarter"  the 11th Thursday of Q4 2026        (the default)
+--   "season"   the 11th Thursday of Fall 2026      (casual; Q1-Q4 are Winter, Spring, Summer, Fall)
+--   "year"     the 50th Thursday of 2026
+--   "week"     Thursday of week 50, 2026
+--   "display"  Thursday · week 50 · Q4
+-- In the leap week "quarter" and "season" give "leap Thursday 2026" and "display" gives
+-- "Thursday · leap week". Returns nil, message if the day does not exist in that week-year.
+function emt.words(week_year, day, style)
+  style = check_style(style)
+  if not check_day(week_year, day) then return nil, "no such day in week_year" end
+  return words(week_year, day, style)
+end
+
+local WORDS_BAD = "not an Earth Metric Time date in words"
+
+-- A week-year as written in words: 4 or more digits, optional "-", canonical.
+local function words_year(text)
+  local sign, digits = text:match("^(%-?)([0-9]+)$")
+  if not digits or #digits < 4 then return nil, WORDS_BAD end
+  if (#digits > 4 and digits:sub(1, 1) == "0") or (sign == "-" and digits:match("^0+$")) then
+    return nil, "non-canonical year"
+  end
+  if #digits > 9 then return nil, "Earth Metric Time value out of range" end
+  local y = tonumber(digits)
+  return toint(sign == "-" and -y or y)
+end
+
+-- "11", "th" -> 11 if the suffix is the right one for the number, else nil.
+local function words_ordinal(digits, suffix)
+  local n = tonumber(digits)
+  if emt.ordinal(n) ~= digits .. suffix then return nil end
+  return n
+end
+
+--- The strict inverse of emt.words: returns week_year, day, or nil and a message. Only the
+-- exact forms emt.words writes are read (casing, single spaces and the correct ordinal
+-- suffix are required), plus "Autumn" as well as "Fall"; free-form text is not.
+function emt.parse_words(s)
+  if type(s) ~= "string" then return nil, WORDS_BAD end
+  local y, d, err
+  local ytext, dtext = s:match("^(%-?[0-9]+) day ([0-9][0-9][0-9])$")
+  if ytext then
+    y, err = words_year(ytext)
+    d = tonumber(dtext)
+  else
+    local num, suffix, wd, rest = s:match("^the ([1-9][0-9]?)([a-z][a-z]) ([A-Za-z]+) of (.*)$")
+    if num then
+      local n = words_ordinal(num, suffix)
+      local w = WEEKDAY_INDEX[wd]
+      if not n or not w then return nil, WORDS_BAD end
+      local q, qyear = rest:match("^Q([1-4]) (%-?[0-9]+)$")
+      local season, syear = rest:match("^([A-Za-z]+) (%-?[0-9]+)$")
+      if q or season then
+        q = q and tonumber(q) - 1 or SEASON_INDEX[season]
+        if not q then return nil, WORDS_BAD end
+        if n > 13 then return nil, "a quarter has 13 weeks" end
+        y, err = words_year(qyear or syear)
+        d = q * 91 + (n - 1) * 7 + w
+      elseif rest:match("^%-?[0-9]+$") then
+        y, err = words_year(rest)
+        d = (n - 1) * 7 + w
+      else
+        return nil, WORDS_BAD
+      end
+    else
+      local wd2, week, wyear = s:match("^([A-Za-z]+) of week ([1-9][0-9]?), (%-?[0-9]+)$")
+      local wd3, lyear = s:match("^leap ([A-Za-z]+) (%-?[0-9]+)$")
+      local w = WEEKDAY_INDEX[wd2 or wd3 or ""]
+      if not w then return nil, WORDS_BAD end
+      if wd2 then
+        y, err = words_year(wyear)
+        d = (tonumber(week) - 1) * 7 + w
+      else
+        y, err = words_year(lyear)
+        d = 364 + w
+      end
+    end
+  end
+  if not y then return nil, err end
+  if d >= year_length(y) then return nil, "no such day in that year" end
+  return y, toint(d)
+end
+
+-- ----- recurrences -----
+
+local function check_weekday(iso_weekday)
+  check_whole(iso_weekday, "iso_weekday")
+  return iso_weekday >= 1 and iso_weekday <= 7
+end
+
+--- The day number (0-based) of the nth given weekday of a quarter: quarter_number 1-4,
+-- n 1-13 or -1..-13 counting from the end (the last is the 13th), iso_weekday 1 = Monday.
+-- "Every third Monday of the quarter" is days 14, 105, 196 and 287 in every week-year.
+-- Returns nil, message for values out of range.
+function emt.nth_weekday_of_quarter(week_year, quarter_number, n, iso_weekday)
+  check_week_year(week_year)
+  check_whole(quarter_number, "quarter_number")
+  check_whole(n, "n")
+  if not check_weekday(iso_weekday) or quarter_number < 1 or quarter_number > 4 or n == 0 or n < -13 or n > 13 then
+    return nil, "out of range"
+  end
+  local week = n > 0 and n - 1 or 13 + n
+  return toint((quarter_number - 1) * 91 + week * 7 + iso_weekday - 1)
+end
+
+--- The day number of the nth given weekday of a week-year: n 1-52 (53 in a long year) or
+-- negative counting from the end; iso_weekday 1 = Monday. The 50th Thursday is in ISO
+-- week 50. Returns nil, message for values out of range.
+function emt.nth_weekday_of_year(week_year, n, iso_weekday)
+  check_week_year(week_year)
+  check_whole(n, "n")
+  local weeks = div(year_length(week_year), 7)
+  if not check_weekday(iso_weekday) or n == 0 or n < -weeks or n > weeks then return nil, "out of range" end
+  local week = n > 0 and n - 1 or weeks + n
+  return toint(week * 7 + iso_weekday - 1)
+end
+
+--- The start (fraction .000) of the next nth-weekday-of-the-quarter strictly after an
+-- instant, as an instant: emt.next_quarterly(t, 3, 1) is the next "third Monday of the
+-- quarter". n is 1-13 or -1..-13; returns nil, message if out of range.
+function emt.next_quarterly(after, n, iso_weekday)
+  if not emt.is_instant(after) then error("after must be an instant", 2) end
+  check_whole(n, "n")
+  if not check_weekday(iso_weekday) or n == 0 or n < -13 or n > 13 then return nil, "out of range" end
+  local y = after:week_year()
+  for yy = y, y + 1 do
+    if yy > MAX_WEEK_YEAR then break end
+    for q = 1, 4 do
+      local t = new(year_start(yy) + emt.nth_weekday_of_quarter(yy, q, n, iso_weekday), 0)
+      if t > after then return t end
+    end
+  end
+  return nil, "out of range"
+end
+
+--- The 1-based display labels of this instant's day; see emt.labels.
+function Instant:labels()
+  local wy = self:week_year()
+  return labels(wy, self._day - year_start(wy))
+end
+--- The ISO 8601 week number, 1-53 (week() + 1).
+function Instant:iso_week() return toint(self:week() + 1) end
+--- 1 = Monday ... 7 = Sunday (weekday() + 1).
+function Instant:iso_weekday() return toint(self:weekday() + 1) end
+--- The quarter, 1-4; nil in the leap week.
+function Instant:quarter_number() return self:labels().quarter_number end
+--- The week of the quarter, 1-13; nil in the leap week.
+function Instant:week_of_quarter() return self:labels().week_of_quarter end
+--- "Monday" ... "Sunday".
+function Instant:weekday_name() return WEEKDAYS[self:weekday() + 1] end
+--- This instant's day written out in English; see emt.words. The default style is "quarter".
+function Instant:words(style)
+  style = check_style(style)
+  local wy = self:week_year()
+  return words(wy, self._day - year_start(wy), style)
+end
 
 -- ---------- parsing (strict) ----------
 
@@ -567,7 +847,7 @@ function emt.parse_time(s)
   local millidays = body and body:match("^%d%d%d")
   local decimals = millidays and optional_fraction(body:sub(4), MAX_PRECISION - 3)
   if not decimals then return nil, "not an Earth Metric Time time of day" end
-  return frac_to_ns(millidays .. decimals)
+  return toint(frac_to_ns(millidays .. decimals))
 end
 
 --- Whether s is a valid stamp or date in the "@" form ("2026@346.534").
@@ -627,10 +907,9 @@ function emt.format_duration(ns, unit, precision)
     error("ns must be a whole number or a decimal integer string", 2)
   end
   local neg = ns:sub(1, 1) == "-"
-  local days, rem = divmod_day(neg and ns:sub(2) or ns)
-  if not days then error("duration too long to format", 2) end
+  local days, rem = divmod_day_text(neg and ns:sub(2) or ns)
   local per = 864 * 10 ^ e
-  local whole = big_add(int(days) .. string.rep("0", 11 - e), int(div(rem, per)))
+  local whole = big_add(days .. string.rep("0", 11 - e), int(div(rem, per)))
   local frac = frac_digits(mod(rem, per), per, precision)
   local nonzero = whole ~= "0" or frac:match("[1-9]") ~= nil
   return (neg and nonzero and "-" or "") .. whole .. (precision > 0 and ("." .. frac) or "") .. unit
