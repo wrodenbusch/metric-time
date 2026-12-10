@@ -46,10 +46,12 @@ Found by running, and fixed:
   passes the local weekday of the next run. If daylight saving later moves that instant across
   local midnight, re-create the trigger.
 
-Observed, not fixed: after the restore, restarting Windows Time let its Hyper-V provider
-("VM IC Time Synchronization Provider") move the clock about 86 s away from the verified
-restored time, and `w32tm /resync /force` answered "no time data was available". On a physical
-machine syncing from the internet this provider is not involved.
+Observed on both runs: right after the restore, restarting Windows Time let its Hyper-V
+provider ("VM IC Time Synchronization Provider") move the clock back by exactly the size of the
+test's first step (about 86 s), apparently from a stale sample, while `w32tm /resync /force`
+answered "no time data was available". Thirty seconds later the provider had put the clock back
+to within 1 ms of true time. A physical machine syncing from the internet does not use this
+provider.
 
 ## Verified on Linux before any Windows machine was available
 
