@@ -90,7 +90,7 @@ jobs:
           EMT_ALLOW_CLOCK_SET: throwaway-vm
         run: |
           cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 -DEMT_USE_SETTIMEOFDAY -Ilibs/c/include os/cli/src/*.c libs/c/src/emt.c libs/c/src/emt_adapters.c -o /tmp/emt-stod
-          /tmp/emt-stod --set 2026@346.534 --dry-run 2>&1 | grep -q settimeofday && echo "dry run names settimeofday"
+          /tmp/emt-stod --set 2026@346.534 --dry-run | grep "= settimeofday({tv_sec = 1796906937, tv_usec = 600000}, NULL)"
           os/ci/clock-set.sh /tmp/emt-stod
       - name: Remove the package
         if: ${{ !cancelled() }}
@@ -231,7 +231,7 @@ jobs:
           EMT_ALLOW_CLOCK_SET: throwaway-vm
         run: |
           cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 -DEMT_USE_SETTIMEOFDAY -Ilibs/c/include os/cli/src/*.c libs/c/src/emt.c libs/c/src/emt_adapters.c -o /tmp/emt-stod
-          /tmp/emt-stod --set 2026@346.534 --dry-run 2>&1 | grep -q settimeofday && echo "dry run names settimeofday"
+          /tmp/emt-stod --set 2026@346.534 --dry-run | grep "= settimeofday({tv_sec = 1796906937, tv_usec = 600000}, NULL)"
           os/ci/clock-set.sh /tmp/emt-stod
 
   deb-arm64:
@@ -272,11 +272,14 @@ jobs:
         run: |
           make -C libs/c && make -C libs/c check
           make -C os/cli test
-      - name: The preload shim from the package
+      - name: The preload shim - the packaged one, then the native build's real-program suite
         if: ${{ !cancelled() }}
         run: |
-          [ "$(LD_PRELOAD=/usr/lib/libemt_preload.so python3 -c 'import time; print(time.strftime("%c", time.gmtime(1796906937)))')" != "" ] && echo "python ran under the shim"
-          LD_PRELOAD=/usr/lib/libemt_preload.so python3 -c 'import time; print(time.strftime("%c", time.gmtime(1796906937)))'
+          got=$(EMT_PRELOAD=1 LD_PRELOAD=/usr/lib/libemt_preload.so python3 -c 'import time; print(time.strftime("%c", time.gmtime(1796906937)))')
+          echo "python strftime under the packaged shim: $got"; case $got in 2026@346.533*) ;; *) exit 1 ;; esac
+          got=$(emtrun date +%c 2>/dev/null || true); echo "emtrun date +%c: $got"
+          sudo apt-get install -y -qq tmux gawk >/dev/null
+          make -C os/linux/preload test
       - name: REAL clock set (throw-away VM only) with the cross-built emt
         if: ${{ !cancelled() }}
         env:
@@ -371,7 +374,6 @@ jobs:
         run: C:\msys64\usr\bin\bash.exe -lc "pacman -S --noconfirm --needed gcc make python >/dev/null 2>&1; gcc --version | head -1; uname -a; make -C libs/c build/test_vectors build/test_api build/vectors.txt && libs/c/build/test_vectors libs/c/build/vectors.txt | tail -3 && libs/c/build/test_api && make -C os/cli && os/cli/build/emt --version && os/cli/build/emt && (cd os/cli && EMT=build/emt EMT_SKIP_SLOW=1 tests/run-tests.sh | tail -15)"
       - name: "Step 6: the unprivileged paths, from a Basic User token (runas /trustlevel)"
         if: ${{ !cancelled() }}
-        continue-on-error: true   # first runs: runas on a CI runner is itself unproven
         run: os\windows\ci\unprivileged.ps1 -TrayExe $env:TRAY_EXE
       - name: "Steps 7 and 8: REAL clock set (throw-away VM only) - Set-EmtDate, read back, restore"
         if: ${{ !cancelled() }}

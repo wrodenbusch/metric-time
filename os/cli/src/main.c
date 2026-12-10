@@ -193,7 +193,11 @@ static int do_set(const char *arg, int local, int dry_run)
         printf("emt: dry run: would set the system clock (CLOCK_REALTIME) to\n");
         printf("  %s\n", stamp);
         printf("  = %s\n", iso);
+#if defined(EMT_USE_SETTIMEOFDAY)
+        printf("  = settimeofday({tv_sec = %lld, tv_usec = %ld}, NULL)\n", (long long)ts.tv_sec, (long)(ts.tv_nsec / 1000));
+#else
         printf("  = clock_settime(CLOCK_REALTIME, {tv_sec = %lld, tv_nsec = %ld})\n", (long long)ts.tv_sec, (long)ts.tv_nsec);
+#endif
         printf("  a step of %s%s (%s) from the present reading\n", delta > 0 ? "+" : "", dur_d, fmt_seconds(secs, sizeof secs, delta));
         if (w.day_implied)
             printf("  (a time alone was given: the day stays today, UTC)\n");
