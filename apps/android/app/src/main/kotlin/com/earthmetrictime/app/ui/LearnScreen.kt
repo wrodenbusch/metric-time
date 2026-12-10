@@ -1,5 +1,7 @@
 package com.earthmetrictime.app.ui
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -8,16 +10,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.earthmetrictime.app.R
+import com.earthmetrictime.app.widget.ClockWidgetProvider
+import com.earthmetrictime.app.widget.DateWidgetProvider
 import com.earthmetrictime.face.LocalEmtClock
 
 /** The short explainer. Its examples are the reading at the moment the screen was opened. */
@@ -44,6 +50,7 @@ fun LearnScreen(modifier: Modifier = Modifier) {
         Section(stringResource(R.string.learn_5_h), stringResource(R.string.learn_5_b))
         Section(stringResource(R.string.learn_6_h), stringResource(R.string.learn_6_b))
         Section(stringResource(R.string.learn_7_h), stringResource(R.string.learn_7_b))
+        AddWidgets()
         Spacer(Modifier.height(4.dp))
     }
 }
@@ -59,5 +66,24 @@ private fun Section(heading: String, body: String) {
         )
         Spacer(Modifier.height(4.dp))
         Text(body, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Offers to pin the widgets, on launchers that support it (the launcher shows its own confirmation). */
+@Composable
+private fun AddWidgets() {
+    val context = LocalContext.current
+    val manager = remember { AppWidgetManager.getInstance(context) }
+    if (manager == null || !manager.isRequestPinAppWidgetSupported) return
+    Column {
+        Section(stringResource(R.string.widget_add_heading), stringResource(R.string.widget_add_body))
+        Spacer(Modifier.height(8.dp))
+        FilledTonalButton(onClick = {
+            manager.requestPinAppWidget(ComponentName(context, ClockWidgetProvider::class.java), null, null)
+        }) { Text(stringResource(R.string.widget_add_clock)) }
+        Spacer(Modifier.height(4.dp))
+        FilledTonalButton(onClick = {
+            manager.requestPinAppWidget(ComponentName(context, DateWidgetProvider::class.java), null, null)
+        }) { Text(stringResource(R.string.widget_add_date)) }
     }
 }

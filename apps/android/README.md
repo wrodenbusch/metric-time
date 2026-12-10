@@ -9,6 +9,7 @@ the date as a year and a day number (`2026@346`). One Gradle project:
 | `wear` | The Wear OS app: watch app, complication data source, tile |
 | `watchface` | A Watch Face Format watch face (a resource-only APK, no code) |
 | `face` | Shared by all of them: the day ring, the palette, the spoken readings |
+| `tools/emulator/complication-probe` | Test fixture only: a bare watch face with three complication slots, used to see the complication on an emulator |
 
 The calendar and all written forms come from `libs/kotlin` (an included build) — there is one
 implementation, and it passes the shared test vectors.

@@ -71,6 +71,11 @@
     <string name="widget_date_placeholder" translatable="false">2026@346</string>
     <string name="widget_line_placeholder">Thursday · week 49 · quarter 3</string>
 
+    <string name="widget_add_heading">On your home screen</string>
+    <string name="widget_add_body">Two widgets keep the reading in view: a small clock and a date line.</string>
+    <string name="widget_add_clock">Add the clock widget</string>
+    <string name="widget_add_date">Add the date widget</string>
+
     <!-- Learn -->
     <string name="learn_title">How it works</string>
     <string name="learn_1_h">One clock for the whole Earth</string>

@@ -24,3 +24,8 @@ includeBuild("../../libs/kotlin") {
 }
 
 include(":face", ":app", ":wear", ":watchface")
+
+// Test fixture only, never shipped: a bare watch face whose three complication slots default to this
+// project's own data source, so the complication can be seen on an emulator.
+include(":complicationProbe")
+project(":complicationProbe").projectDir = file("tools/emulator/complication-probe")

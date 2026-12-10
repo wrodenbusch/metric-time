@@ -50,18 +50,55 @@ What the unit tests cover:
 - `screenshots/wear/` — watch app, tile (inflated by the real tile renderer library), tile fallback.
 - `screenshots/emulator-wear/`, `screenshots/emulator-phone/` — captures from running emulators.
 
-### On emulators
+### On emulators — exactly what was observed
 
-- **Phone app** installed and opened on Android 16; the clock screen showed `.343` when the device's own
-  UTC clock implied `.343`; no crash in the log. Only this one screen was captured on a device.
-- **Watch app** on Wear OS 6: showed the reading matching the device clock.
-- **Tile**: added through the system debug interface and displayed by the system's tile renderer with the
-  matching reading.
-- **Watch face (Watch Face Format, version 3)**: accepted and loaded by the system's declarative
-  watch-face runtime with no error, and it displayed the correct milliday reading and `2026@346`,
-  `Thu · w49 · q3` with the watch set to New York, to Honolulu (where the local date was the previous
-  day — the face correctly showed the UTC date) and to Kolkata (a half-hour offset). In ambient mode it
-  showed two digits and the outline ring, as designed.
+Every capture in `screenshots/emulator-*/` was looked at after the final run. Each line of the scripts'
+output pairs a capture with the device's own UTC clock, so "expected" below is computed, not assumed.
+The emulators' clocks were left alone (they follow real time); only their time zone and battery state
+were changed. All on 2026-12-10, unix day 20797 (`2026@346`).
+
+**Wear OS 6 (API 36, 454 px round)** — `tools/emulator/run wear tools/emulator/wear-checks.sh`
+
+| Capture | Device state | Expected | Shown |
+|---|---|---|---|
+| `watchface-America-New_York` | local 2026-12-10 03:33 EST | `.356` | `.356`, `2026@346`, `Thu · w49 · q3` |
+| `watchface-Pacific-Honolulu` | local 2026-12-**09** 22:33 HST | `.356`, UTC date | `.356`, `2026@346`, `Thu · w49 · q3` |
+| `watchface-Asia-Kolkata` | local 2026-12-10 14:03 IST (+5:30) | `.356` | `.356`, `2026@346`, `Thu · w49 · q3` |
+| `watchface-rollover-1-before` / `-2-after` | 3.9 s before / 3.4 s after a milliday boundary | `.356` → `.357` | `.356` → `.357` |
+| `watchface-ambient` | ambient mode | two digits | `.35`, outline ring |
+| `complications` (probe face) | — | `.357` | short `357` · `emt`; long `2026@346.357` · `Thu · w49 · q3`; ranged `0.357` of 0 to 1 |
+| `complications-rollover-1-before` / `-2-after` / `-3-later` | 3.9 s before / 3.3 s after / 28.6 s after a boundary | `.357` → `.358` | `357` → `358` → `358` in all three slots |
+| `watch-app` | — | `.358` | `.358`, `2026@346`, `Thu · w49 · q3`, `14:06 local` |
+| `tile` | added via the system debug interface, shown by the system tile renderer | `.358` | `.358`, `2026@346`, `Thu · w49 · q3` |
+
+The watch face was loaded by the system's declarative watch-face runtime (renderer 2.0.19) with no
+error in the log. The complication was shown through `tools/emulator/complication-probe`, a test-only
+face with three slots that default to this project's data source (the shipped face has no slot).
+
+One thing learned about complications: the timeline is honoured only when the watch face redraws. On
+the probe face as first written (nothing on it changing), the complication still read the old milliday
+3.4 s after a boundary; once the probe face had a seconds readout, forcing a redraw every second, it had
+switched by 3.3 s. So on a face that redraws once a minute, an EMT complication can be up to about a
+minute late. The first observation was from an earlier run and its capture was not kept.
+
+**Android 16 phone (API 36)** — `tools/emulator/run phone tools/emulator/phone-checks.sh`
+
+| Capture | What was done | Expected | Shown |
+|---|---|---|---|
+| `clock` | app opened, zone New York | `.362` | `.362`, `2026@346.362`, local 03:42, UTC−05:00 |
+| `clock-rollover-1-before` / `-2-after` | 3.9 s before / 3.7 s after a boundary | `.362` → `.363` | `.362` → `.363` (face and stamp) |
+| `widget-pin-dialog-clock`, `-date` | the app's "Add the … widget" buttons | launcher's dialog | shown; its preview is the bare ring without digits |
+| `widgets-on-launcher` | "Add to home screen" tapped for both | `.363` | clock widget `.363`; date widget `2026@346`, `Thursday · week 49 · quarter 3` |
+| `widgets-rollover-1-before` / `-2-after` | 3.9 s before / 5.9 s after a boundary, on the home screen | `.363` → `.364` | `.363` → `.364` |
+| `reminder-set` | reminder for `367emt` entered through the UI, notification permission allowed | — | listed as `367emt`, "03:48 your time, next 2026@346", switched on |
+| `reminder-fired` | waited; notification shade opened 9.1 s after `.367` began | a notification | "Earth Metric Time · now — 367emt — 03:48 your time" |
+
+`dumpsys alarm` on the device showed the widget tick as `type=RTC` (non-wakeup), `window=0`,
+`exactAllowReason=policy_permission`, due at 03:45:36.000 local — exactly the start of `.365`; and the
+reminder as `type=RTC_WAKEUP`, `window=0`, due at 03:48:28.800 — exactly the start of `.367`.
+In that final run the script stopped at its last diagnostic line (a `grep` that matched nothing), so
+its closing "crashes" count was not printed for that run; the earlier, shorter phone run reported 0, and
+the screenshots above are from the app running normally. The script has since been corrected.
 
 ## Answers to the open questions in the assignment
 
@@ -92,16 +129,14 @@ What the unit tests cover:
 
 ## Never executed — treat as unverified
 
-- **Widgets on a real launcher.** Never placed on a home screen. Rendering and alarm scheduling are
-  verified only under Robolectric; real alarm punctuality, behaviour in Doze, and resizing are untested.
-- **Reminders on a device.** Never fired on an emulator or phone; the notification-permission prompt and
-  the reboot path were not exercised outside Robolectric.
-- **The complication on a watch face.** The data source is unit-tested only; it was never shown in a
-  complication slot (the bundled watch face has none).
-- **Ticking over time.** Every device check was a single capture. Nobody watched a widget, tile or watch
-  face cross a milliday boundary, a midnight, a year end or a leap week on a device. For the watch face
-  those cases are covered only by the arithmetic checker; how often the system re-evaluates expressions
-  in ambient mode is an assumption (about once a minute).
+- **Widgets beyond what the table above shows.** They were on a real launcher for about a minute and
+  crossed one boundary. Behaviour over hours, in Doze, after reboot, when resized, and the battery cost
+  are untested. The exact-alarm-denied fallback (two digits) was exercised only under Robolectric.
+- **Reminders beyond one firing.** The next-day re-arm and the reboot path ran only under Robolectric.
+- **Long-running behaviour of anything.** Each rollover check is one boundary. Nothing was watched
+  across midnight UTC, a year end or a leap week on a device; for the watch face those cases are covered
+  only by the arithmetic checker. How often a watch face is redrawn in ambient mode was not measured.
+- **The complication on other people's watch faces**, and the 30-minute refresh of its timeline.
 - **TalkBack itself.** The spoken strings are asserted as accessibility semantics; no screen reader was
   run. The wording is the specification's (SPEC §3) and is tested against the `spoken` vectors.
 - **The official Watch Face Format validator** (`google/watchface`) was not run: building it was declined
@@ -117,6 +152,7 @@ What the unit tests cover:
   API 31 (4), `SharedPreferences.edit` KTX suggestions (3), `allowBackup` deprecation on wear (1),
   `watch_face_info` reported unused and resource shrinking off in the watch-face module (2, both required
   by the format).
+- The launcher's "add widget" dialog previews both widgets as a bare ring, without digits.
 - The widget's ring bitmap keeps its colours until the next tick after a light/dark switch (≤ 86.4 s).
 - The debug watch APK is 40 MB because it bundles the tile renderer for JVM screenshots; release is 2.2 MB.
 - The wear app and the phone app share the application id `com.earthmetrictime.app`; the watch face is
