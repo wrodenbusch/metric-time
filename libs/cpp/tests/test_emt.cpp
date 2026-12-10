@@ -85,7 +85,7 @@ std::int64_t i64(const std::string& s) { return std::strtoll(s.c_str(), nullptr,
 void test_instants(const json_min::value& v) {
     const auto& rows = v["instants"].array();
     CHECK_EQ(rows.size(), std::size_t{6576});
-    long in_int64 = 0;
+    long in_int64 = 0, time_t_rows = 0;
     for (const auto& r : rows) {
         const std::string& text = r["unix_ns"].str();
         const instant i = instant::from_unix_ns_string(text);
@@ -147,11 +147,20 @@ void test_instants(const json_min::value& v) {
             CHECK(std::to_string(*n) == text);
             CHECK(instant::from_time_point(i.to_time_point<ns>()) == i);
         }
-        const std::timespec ts = i.to_timespec();
-        CHECK(instant::from_timespec(ts) == i);
-        CHECK(instant::from_time_t(i.to_time_t()) + ns(ts.tv_nsec) == i);
+        // Review S7: where time_t is 32 bits, instants it cannot hold throw instead of wrapping.
+        const std::int64_t sec = i.unix_day() * 86'400 + i.ns_of_day() / 1'000'000'000;
+        if (sec >= static_cast<std::int64_t>(std::numeric_limits<std::time_t>::min()) &&
+            sec <= static_cast<std::int64_t>(std::numeric_limits<std::time_t>::max())) {
+            ++time_t_rows;
+            const std::timespec ts = i.to_timespec();
+            CHECK(instant::from_timespec(ts) == i);
+            CHECK(instant::from_time_t(i.to_time_t()) + ns(ts.tv_nsec) == i);
+        } else {
+            CHECK_NOTE(throws(emt::errc::range, [&] { (void)i.to_time_t(); }), text);
+            CHECK_NOTE(throws(emt::errc::range, [&] { (void)i.to_timespec(); }), text);
+        }
         const auto seconds = i.to_time_point<std::chrono::seconds>();  // covers the whole range
-        CHECK(instant::from_time_point(seconds) + ns(ts.tv_nsec) == i);
+        CHECK(instant::from_time_point(seconds) + ns(i.ns_of_day() % 1'000'000'000) == i);
 #if defined(__cpp_lib_format) && EMT_CPLUSPLUS >= 202002L
         // libstdc++'s own ISO 8601 week calendar (%G, %V, %u) is an independent check.
         const std::string iso = std::format("{:%G %V %u}", std::chrono::floor<std::chrono::days>(seconds));
@@ -164,8 +173,9 @@ void test_instants(const json_min::value& v) {
                        got_weekday == want.weekday + 1, iso);
 #endif
     }
-    std::printf("instants: %zu of %zu rows checked field-for-field, 0 skipped; %ld fit int64 nanoseconds\n",
-                rows.size(), rows.size(), in_int64);
+    std::printf("instants: %zu of %zu rows checked field-for-field, 0 skipped; %ld fit int64 nanoseconds; "
+                "%ld fit this platform's %zu-bit time_t (the rest checked to throw)\n",
+                rows.size(), rows.size(), in_int64, time_t_rows, sizeof(std::time_t) * 8);
 }
 
 void test_parse(const json_min::value& v) {
@@ -850,6 +860,12 @@ void test_precision_and_ranges() {
 void test_adapters() {
     const instant t = emt::parse("2026@346.534");
     CHECK_EQ(t.to_time_t(), std::time_t{1'796'906'937});
+    // Review S7: after 2038 a 32-bit time_t cannot hold the instant; it throws, never wraps.
+    const instant y2300 = emt::parse("2300@000");
+    if (sizeof(std::time_t) < 8)
+        CHECK(throws(emt::errc::range, [&] { (void)y2300.to_time_t(); }));
+    else
+        CHECK(static_cast<std::int64_t>(y2300.to_time_t()) == y2300.unix_day() * 86'400);
     const std::timespec ts = t.to_timespec();
     CHECK(ts.tv_sec == 1'796'906'937 && ts.tv_nsec == 600'000'000);
     CHECK(instant::from_timespec(ts) == t);

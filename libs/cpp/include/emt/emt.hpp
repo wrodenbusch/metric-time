@@ -13,7 +13,9 @@
 //
 // The year of an EMT date is the ISO 8601 week-numbering year, NOT the Gregorian year:
 // 1 January 2027 is 2026@368. The accessor is therefore week_year(); nothing here is
-// called plain "year". Days, weeks, weekdays and quarters count from 0.
+// called plain "year". Days count from 0; so do the week(), weekday() and quarter() fields
+// used for arithmetic. For display use the 1-based labels (iso_week, iso_weekday,
+// quarter_number, week_of_quarter) and words(): "Thursday · week 50 · Q4".
 //
 // With C++20 the header additionally provides instant::from_sys_time / to_sys_time and a
 // std::formatter<emt::instant> specialisation.
