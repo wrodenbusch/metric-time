@@ -1,0 +1,41 @@
+cabal-version:      2.4
+name:               earthmetrictime
+version:            0.1.0.0
+synopsis:           Earth Metric Time: one decimal clock and calendar for the whole Earth
+description:
+  Converts between ordinary UTC instants and Earth Metric Time, which writes an instant
+  as a week-year, a day number and the decimal fraction of the day elapsed
+  (@2026\@346.534@). Formats and strictly parses every written form of the
+  specification, with adapters for the @time@ package.
+homepage:           https://earthmetrictime.com
+-- The owner has not chosen a licence yet; do not upload to Hackage.
+license:            NONE
+author:             Earth Metric Time contributors
+maintainer:         Earth Metric Time contributors
+category:           Time
+build-type:         Simple
+extra-doc-files:    README.md
+
+common shared
+  default-language: Haskell2010
+  ghc-options:      -Wall -Wcompat
+
+library
+  import:           shared
+  hs-source-dirs:   src
+  exposed-modules:  EarthMetricTime
+  build-depends:    base >=4.14 && <5, time >=1.9 && <2
+
+executable emt
+  import:           shared
+  hs-source-dirs:   app
+  main-is:          Main.hs
+  build-depends:    base, earthmetrictime
+
+test-suite vectors
+  import:           shared
+  type:             exitcode-stdio-1.0
+  hs-source-dirs:   test
+  main-is:          Main.hs
+  other-modules:    JsonMin
+  build-depends:    base, containers, time, earthmetrictime
