@@ -80,10 +80,15 @@ mod format;
 mod parse;
 #[cfg(feature = "serde")]
 pub mod serde;
+mod words;
 
 pub use duration::{Duration, Unit};
 pub use format::{spoken, Form, Formatted};
 pub use parse::{is_stamp, parse_time_of_day};
+pub use words::{
+    labels, nth_weekday_of_quarter, nth_weekday_of_year, ordinal, parse_words, words, Labels,
+    WordStyle, SEASON_NAMES, WEEKDAY_NAMES,
+};
 
 use core::fmt;
 
@@ -164,11 +169,11 @@ const fn year_start_raw(week_year: i64) -> i64 {
     jan4 - weekday_of_unix_day(jan4)
 }
 
-const fn year_length_raw(week_year: i64) -> i64 {
+pub(crate) const fn year_length_raw(week_year: i64) -> i64 {
     year_start_raw(week_year + 1) - year_start_raw(week_year)
 }
 
-const fn week_year_ok(y: i64) -> bool {
+pub(crate) const fn week_year_ok(y: i64) -> bool {
     y >= MIN_WEEK_YEAR as i64 && y <= MAX_WEEK_YEAR as i64
 }
 
@@ -239,7 +244,11 @@ pub const fn plus_years(
 }
 
 /// Every EMT field of an instant. Returned by [`Emt::fields`].
+///
+/// These are the 0-based fields used for arithmetic. For display, use
+/// [`Fields::labels`]: weeks, weekdays and quarters counted from 1 (SPEC §3a).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct Fields {
     /// The ISO 8601 week-numbering year. Not the Gregorian year.
     pub week_year: i32,
@@ -249,7 +258,8 @@ pub struct Fields {
     pub ns_of_day: u64,
     /// 0 = Monday … 6 = Sunday.
     pub weekday: u8,
-    /// Week of the week-year, counting from 0. The ISO week number is `week + 1`.
+    /// Week of the week-year, counting from 0. The ISO week number is `week + 1`
+    /// ([`Labels::iso_week`]).
     pub week: u8,
     /// The 91-day quarter, 0–3; 4 means the leap week, which belongs to no quarter.
     pub quarter: u8,

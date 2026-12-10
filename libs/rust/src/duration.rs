@@ -7,6 +7,7 @@ use core::fmt;
 /// A unit for writing durations. Decidays and centidays are always written as words, so
 /// they have no unit here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum Unit {
     /// Days, suffix `d`.
     Days,

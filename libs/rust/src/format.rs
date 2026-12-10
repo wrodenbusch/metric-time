@@ -5,6 +5,7 @@ use core::fmt;
 
 /// One of the written forms of an instant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum Form {
     /// `2026@346.53412` — the canonical date and time. Precision 0–18.
     Stamp,
@@ -90,7 +91,7 @@ impl Formatted {
 
     /// The text.
     pub fn as_str(&self) -> &str {
-        // Only ASCII is ever pushed.
+        // Only whole UTF-8 strings and ASCII bytes are ever pushed.
         core::str::from_utf8(&self.buf[..self.len as usize]).unwrap_or_default()
     }
 }
