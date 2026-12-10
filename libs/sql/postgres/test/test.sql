@@ -38,7 +38,8 @@ END $$;
 -- section sizes are pinned so that a partly loaded file cannot pass
 SELECT emt_test.check('vectors: ' || k, jsonb_array_length(j->k)::bigint, n)
 FROM emt_test.doc, (VALUES ('instants', 6576), ('parse_ok', 29), ('parse_bad', 41), ('parse_url_ok', 3), ('time_ok', 9),
-                           ('time_bad', 17), ('years', 863), ('plus_years', 9), ('durations', 9), ('roundtrip', 407)) v(k, n);
+                           ('time_bad', 17), ('years', 863), ('plus_years', 9), ('durations', 9), ('roundtrip', 407), ('duration_ok', 17), ('duration_bad', 20)) v(k, n);
+SELECT emt_test.check('vectors: spec_version is 1.0-draft3', (j->>'spec_version' = '1.0-draft3')::int, 1) FROM emt_test.doc;
 
 -- 1. every instants row, field for field, through the exact (numeric nanosecond) functions
 SELECT emt_test.check('instants via *_ns: rows matching on all 23 values', count(*), 6576)
@@ -211,6 +212,24 @@ SELECT emt_test.check('durations', count(*) FILTER (WHERE
         AND emt.duration_ns((c->>'ns')::numeric, 'ud', 0) = c->>'ud0' AND emt.duration_ns((c->>'ns')::numeric, 'µd', 0) = c->>'ud0'), 9)
 FROM emt_test.doc, jsonb_array_elements(j->'durations') c;
 
+-- 4b. draft 3: duration parsing
+SELECT emt_test.check('duration_ok', count(*) FILTER (WHERE emt.parse_duration_ns(c->>'input') = (c->>'ns')::numeric), 17)
+FROM emt_test.doc, jsonb_array_elements(j->'duration_ok') c;
+SELECT emt_test.check('duration_bad: rejected by parse_duration_ns and parse_duration',
+       count(*) FILTER (WHERE emt_test.raises(format('SELECT emt.parse_duration_ns(%L)', s)) AND emt_test.raises(format('SELECT emt.parse_duration(%L)', s))), 20)
+FROM emt_test.doc, jsonb_array_elements_text(j->'duration_bad') s;
+-- An interval made of hours only tops out at 2^31 hours (about 245 000 years): one row is beyond it and must raise.
+SELECT emt_test.check('duration_ok as interval: equals the nanoseconds truncated toward zero to the microsecond (16 rows fit)',
+       count(*) FILTER (WHERE trunc(extract(epoch FROM emt.parse_duration(c->>'input')) * 1000000) = trunc((c->>'ns')::numeric / 1000)
+                          AND extract(day FROM emt.parse_duration(c->>'input')) = 0 AND extract(month FROM emt.parse_duration(c->>'input')) = 0), 16)
+FROM emt_test.doc, jsonb_array_elements(j->'duration_ok') c WHERE c->>'input' <> '123456789.123456789d';
+SELECT emt_test.check('duration_ok as interval: 123456789.123456789d is out of range and raises', emt_test.raises($q$SELECT emt.parse_duration('123456789.123456789d')$q$)::int, 1);
+SELECT emt_test.check('durations: parse(format) never passes the original and is at most 1 ns short (d at 18, md at 15, ud at 12 digits)',
+       count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM (VALUES ('d', 18), ('md', 15), ('ud', 12)) u(unit, p)
+            WHERE abs((c->>'ns')::numeric) - abs(emt.parse_duration_ns(emt.duration_ns((c->>'ns')::numeric, u.unit, u.p))) NOT BETWEEN 0 AND 1
+               OR sign(emt.parse_duration_ns(emt.duration_ns((c->>'ns')::numeric, u.unit, u.p))) NOT IN (0, sign((c->>'ns')::numeric)))), 9)
+FROM emt_test.doc, jsonb_array_elements(j->'durations') c;
+
 -- 5. spot checks, error paths, NULLs
 DO $$
 BEGIN
@@ -231,6 +250,9 @@ BEGIN
     ASSERT emt.duration(interval '90 minutes') = '0.062d' AND emt.duration(interval '90 minutes', 'md', 1) = '62.5md';
     ASSERT emt.duration(interval '-1 day -12 hours', 'd', 1) = '-1.5d';
     ASSERT emt.duration_ns(-1) = '0.000d', 'no negative zero';
+    ASSERT emt.parse_duration('0.0625d') = interval '1 hour 30 minutes' AND emt.parse_duration('-1.5d') = interval '-36 hours';
+    ASSERT emt.parse_duration_ns('-0.000000000000000001d') = 0 AND emt.parse_duration_ns(E'10\u00B5d') = 864000000;
+    ASSERT timestamptz '2026-12-10 00:00+00' + emt.parse_duration('500md') = timestamptz '2026-12-10 12:00+00';
     ASSERT emt.is_stamp('2026@346.534') AND NOT emt.is_stamp('someone@example.com') AND NOT emt.is_stamp(E'2026@346\n');
     ASSERT emt.stamp(NULL) IS NULL AND emt.parse(NULL) IS NULL AND emt.week_year(NULL) IS NULL, 'NULL in, NULL out';
     ASSERT emt.stamp('infinity') IS NULL AND emt.unix_ns('-infinity') IS NULL, 'infinity is not an instant';

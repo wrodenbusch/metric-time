@@ -32,6 +32,14 @@ BEGIN
     SET r = emt_parse_time(s);
     RETURN 0;
 END //
+DROP FUNCTION IF EXISTS emt_duration_raises //
+CREATE FUNCTION emt_duration_raises(s VARCHAR(1024) CHARACTER SET utf8mb4) RETURNS INT DETERMINISTIC
+BEGIN
+    DECLARE r DECIMAL(40,0);
+    DECLARE EXIT HANDLER FOR SQLSTATE '22007' RETURN 1;
+    SET r = emt_parse_duration(s);
+    RETURN 0;
+END //
 DROP FUNCTION IF EXISTS emt_plus_raises //
 CREATE FUNCTION emt_plus_raises(ns DECIMAL(40,0), n INT) RETURNS INT DETERMINISTIC
 BEGIN
@@ -73,6 +81,9 @@ CALL emt_check('vectors: years', JSON_LENGTH(@doc, '$.years'), 863);
 CALL emt_check('vectors: plus_years', JSON_LENGTH(@doc, '$.plus_years'), 9);
 CALL emt_check('vectors: durations', JSON_LENGTH(@doc, '$.durations'), 9);
 CALL emt_check('vectors: roundtrip', JSON_LENGTH(@doc, '$.roundtrip'), 407);
+CALL emt_check('vectors: duration_ok', JSON_LENGTH(@doc, '$.duration_ok'), 17);
+CALL emt_check('vectors: duration_bad', JSON_LENGTH(@doc, '$.duration_bad'), 20);
+CALL emt_check('vectors: spec_version is 1.0-draft3', JSON_UNQUOTE(JSON_EXTRACT(@doc, '$.spec_version')) = '1.0-draft3', 1);
 
 CALL emt_check('instants: rows matching on all nine fields', (SELECT COUNT(*) FROM emt_test_instants i WHERE
     emt_week_year(unix_ns) = week_year AND emt_day(unix_ns) = day AND emt_ns_of_day(unix_ns) = ns_of_day
@@ -170,6 +181,15 @@ CALL emt_check('durations', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.durations[
     WHERE BINARY emt_duration(ns, 'd', 3) = d3 AND BINARY emt_duration(ns, 'd', 6) = d6 AND BINARY emt_duration(ns, 'md', 1) = md1
       AND BINARY emt_duration(ns, 'md', 0) = md0 AND BINARY emt_duration(ns, 'ud', 0) = ud0 AND BINARY emt_duration(ns, 'µd', 0) = ud0), 9);
 
+CALL emt_check('duration_ok', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.duration_ok[*]' COLUMNS (input VARCHAR(100) CHARACTER SET utf8mb4 PATH '$.input', ns DECIMAL(40,0) PATH '$.ns')) c
+    WHERE emt_parse_duration(input) = ns), 17);
+CALL emt_check('duration_bad: rejected', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.duration_bad[*]' COLUMNS (s VARCHAR(100) CHARACTER SET utf8mb4 PATH '$')) c
+    WHERE emt_duration_raises(s) = 1), 20);
+CALL emt_check('durations: parse(format) never passes the original and is at most 1 ns short', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.durations[*]' COLUMNS (ns DECIMAL(40,0) PATH '$.ns')) c
+    WHERE ABS(ns) - ABS(emt_parse_duration(emt_duration(ns, 'd', 18))) BETWEEN 0 AND 1
+      AND ABS(ns) - ABS(emt_parse_duration(emt_duration(ns, 'md', 15))) BETWEEN 0 AND 1
+      AND ABS(ns) - ABS(emt_parse_duration(emt_duration(ns, 'ud', 12))) BETWEEN 0 AND 1), 9);
+
 CALL emt_check('spot checks', (SELECT
       (emt_stamp(emt_from_utc('2026-12-10 12:48:57.600000'), 3) = '2026@346.534')
     + (emt_date(emt_from_utc('2027-01-01 00:00:00')) = '2026@368')
@@ -207,5 +227,5 @@ UPDATE emt_test_events SET utc = '2027-01-01 00:00:00' WHERE id = 1;
 CALL emt_check('... and follows an UPDATE', (SELECT COUNT(*) FROM emt_test_events WHERE id = 1 AND stamp = '2026@368.00000'), 1);
 
 DROP TABLE emt_test_events; DROP TABLE emt_test_native; DROP TABLE emt_test_instants; DROP TABLE emt_test_roundtrip; DROP TABLE emt_test_roundtrip_us;
-DROP PROCEDURE emt_check; DROP FUNCTION emt_parse_raises; DROP FUNCTION emt_time_raises; DROP FUNCTION emt_plus_raises; DROP FUNCTION emt_stamp_raises;
+DROP PROCEDURE emt_check; DROP FUNCTION emt_parse_raises; DROP FUNCTION emt_time_raises; DROP FUNCTION emt_plus_raises; DROP FUNCTION emt_duration_raises; DROP FUNCTION emt_stamp_raises;
 SELECT 'ALL MYSQL TESTS PASSED' AS result;

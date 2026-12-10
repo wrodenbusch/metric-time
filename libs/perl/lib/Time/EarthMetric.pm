@@ -9,7 +9,7 @@ use Exporter qw(import);
 our $VERSION = '0.1.0';
 
 our @EXPORT_OK = qw(
-    parse_time format_time_of_day format_duration
+    parse_time format_time_of_day format_duration parse_duration
     year_start year_length is_long_year
     looks_like_stamp
 );
@@ -542,6 +542,24 @@ sub format_duration {
     return ($negative && $nonzero ? '-' : '') . $whole . ($precision ? ".$frac" : '') . $suffix;
 }
 
+# '0.0625d', '62.5md', '10ud', '-1.5d' -> signed nanoseconds, truncated toward zero. Strict: no
+# whitespace, no leading zeros beyond a single 0, at most 18 fraction digits. The micro sign is
+# accepted as the character U+00B5 or as its UTF-8 bytes. Returns a native integer when the
+# result has at most 18 digits, otherwise a Math::BigInt.
+sub parse_duration {
+    my $s = @_ > 1 ? $_[1] : $_[0];    # function or class method
+    croak 'not an Earth Metric Time duration: undef' unless defined $s;
+    croak "not an Earth Metric Time duration: '$s'"
+        unless !ref $s && $s =~ /\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|\x{b5}d|\xc2\xb5d)\z/;
+    my ($sign, $n, $f, $unit) = ($1, $2, $3 // '', $4);
+    croak "non-canonical duration: '$s'" if length($n) > 1 && substr($n, 0, 1) eq '0';
+    require Math::BigInt;
+    my $ns = Math::BigInt->new($n . $f)->bmul(NS_PER_DAY)
+        ->bdiv(Math::BigInt->new('1' . ('0' x ($UNIT_DIGITS{$unit} + length $f))));    # magnitude: floor = truncation
+    $ns->bneg if $sign && !$ns->is_zero;
+    return $ns->length <= 18 ? 0 + $ns->bstr : $ns;
+}
+
 1;
 
 __END__
@@ -647,7 +665,8 @@ day landing in a short year clamps to day 363 by default.
 
 Exported on request: C<parse_time($string)> (C<534emt>, C<534.12emt>, C<534 EMT> to nanoseconds
 of day), C<format_time_of_day($ns_of_day, $p = 3)>, C<format_duration($ns, $unit = 'd', $p = 3)>
-with units C<d>, C<md>, C<ud>; C<year_start($week_year)> (a Unix day), C<year_length($week_year)>,
+with units C<d>, C<md>, C<ud>; C<parse_duration($string)> (C<0.0625d>, C<62.5md>, C<10ud>, C<-1.5d> to signed
+nanoseconds truncated toward zero; a L<Math::BigInt> when the result needs more than 18 digits); C<year_start($week_year)> (a Unix day), C<year_length($week_year)>,
 C<is_long_year($week_year)>, C<looks_like_stamp($string)>.
 
 =head1 A STAMP IS NOT AN E-MAIL ADDRESS

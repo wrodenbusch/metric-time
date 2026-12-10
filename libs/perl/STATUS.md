@@ -1,14 +1,14 @@
 # Status — libs/perl (Time::EarthMetric 0.1.0)
 
-Tested against specification 1.0 draft 2; not published. Nothing here has been uploaded to CPAN.
+Tested against specification 1.0 draft 3; not published. Nothing here has been uploaded to CPAN.
 
 ## What was run
 
 | Where | Command | Result |
 |---|---|---|
-| Local perl 5.38.2 (no DateTime, no Email::Valid) | `prove -r t` | 4 files, 115 top-level tests, all pass; the DateTime and Email::Valid subtests skip |
-| `perl:5.38` Docker image (5.38.5) + DateTime, Email::Valid, Net::Domain::TLD from CPAN | `perl Makefile.PL && make test`, `make disttest` | 4 files, 115 tests, all pass, nothing skipped; the built tarball passes its own tests |
-| `perl:5.26` Docker image (5.26.3), core modules only | `prove t` | 115 tests pass (DateTime and Email::Valid subtests skip) |
+| Local perl 5.38.2 (no DateTime, no Email::Valid) | `prove -r t` | 4 files, 121 top-level tests, all pass; the DateTime and Email::Valid subtests skip |
+| `perl:5.38` Docker image (5.38.5) + DateTime, Email::Valid, Net::Domain::TLD from CPAN | `perl Makefile.PL && make test`, `make disttest` | 4 files, 121 tests, all pass, nothing skipped; the built tarball passes its own tests |
+| `perl:5.26` Docker image (5.26.3), core modules only | `prove t` | 121 tests pass (DateTime and Email::Valid subtests skip) |
 
 `t/01-vectors.t` reads the shared `vectors/vectors.json` (repository root, or `$EMT_VECTORS`) and pins
 the size of every section, so a partial file cannot pass:
@@ -21,6 +21,9 @@ the size of every section, so a partial file cannot pass:
   restricted and URL forms equal to `parsedN`, `format(parse(s)) eq s`, and `time18` formatted and parsed. In
   addition, over all 6576 instants: `parse(format(t, p)) == t` at 14 and 18 digits and `format(parse(s), p) eq s`
   at 11, 12 and 13 digits, for stamps and MJD.
+- `duration_ok` 17 (native integer result, or `Math::BigInt` for the one row beyond 18 digits) and `duration_bad`
+  20, all rejected (draft 3); `parse_duration(format_duration(...))` on the `durations` rows is never past the
+  original and at most 1 ns short.
 - `parse_ok` 29, `parse_bad` 41 (all rejected), `parse_url_ok` 3, `time_ok` 9, `time_bad` 17 (all rejected),
   `years` 863, `plus_years` 9 (clamp mode and error mode), `durations` 9 (native and `Math::BigInt` paths).
 
@@ -53,6 +56,7 @@ SPEC §4 guard (`t/04-guards.t`): `Email::Valid->address` **accepts** `2026@346.
 - Week-years beyond ±999 999 999 are refused (so that all arithmetic stays inside 64-bit integers).
 - A CPAN tarball would not contain `vectors/vectors.json`; `t/01-vectors.t` and `t/03-adapters.t` need
   `EMT_VECTORS` pointing at it when run outside the repository. Decide before publishing whether to ship a copy.
-- No duration parser: the specification defines how durations are written but gives no parsing grammar.
+- A written duration is not a lossless encoding: formatting and parsing both truncate toward zero, so
+  `parse_duration(format_duration($ns, 'd', 18))` can be 1 ns short of `$ns`. Keep integer nanoseconds for exactness.
 - `diff_ns` returns a native integer under about 290 years and a `Math::BigInt` beyond.
 - Licence: none chosen by the owner. `Makefile.PL` says `LICENSE => 'restricted'`; there is no LICENSE file.

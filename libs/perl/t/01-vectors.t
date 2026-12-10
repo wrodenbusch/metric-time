@@ -6,13 +6,15 @@ use lib dirname(__FILE__) . '/../lib';
 use File::Spec;
 require(File::Spec->rel2abs('lib.pl', dirname(__FILE__)));
 
-use Time::EarthMetric qw(parse_time format_duration year_start year_length is_long_year);
+use Time::EarthMetric qw(parse_time format_duration parse_duration year_start year_length is_long_year);
 
 my $v = load_vectors();
 
 # Section sizes are pinned so that a truncated or partly loaded file cannot pass.
 my %expect = (instants => 6576, parse_ok => 29, parse_bad => 41, parse_url_ok => 3, time_ok => 9,
-              time_bad => 17, years => 863, plus_years => 9, durations => 9, roundtrip => 407);
+              time_bad => 17, years => 863, plus_years => 9, durations => 9, roundtrip => 407,
+              duration_ok => 17, duration_bad => 20);
+is($v->{spec_version}, '1.0-draft3', 'the vectors are specification 1.0 draft 3');
 is(scalar @{ $v->{$_} }, $expect{$_}, "$_ has $expect{$_} cases") for sort keys %expect;
 
 subtest 'instants: every row, field for field' => sub {
@@ -176,6 +178,42 @@ subtest 'durations' => sub {
         is(format_duration($big, 'md', 1), $c->{md1}, '... md1 via Math::BigInt');
         is(format_duration($big, 'ud', 0), $c->{ud0}, '... ud0 via Math::BigInt');
     }
+};
+
+subtest 'duration_ok' => sub {
+    for my $c (@{ $v->{duration_ok} }) {
+        (my $shown = $c->{input}) =~ s/\x{b5}/u+00b5 /;
+        my $got = eval { parse_duration($c->{input}) };
+        is(defined $got ? "$got" : undef, $c->{ns}, "parse_duration('$shown')");
+        is(eval { '' . Time::EarthMetric->parse_duration($c->{input}) }, $c->{ns}, '... and as a class method');
+        ok(!ref $got || length($c->{ns}) > 18, '... a native integer unless it needs more than 18 digits');
+    }
+    my $bytes = "10\xc2\xb5d";
+    is(parse_duration($bytes), 864_000_000, 'the micro sign is also accepted as UTF-8 bytes');
+};
+
+subtest 'duration_bad' => sub {
+    for my $s (@{ $v->{duration_bad} }) {
+        my $r = eval { parse_duration($s) };
+        (my $shown = $s) =~ s/([^\x20-\x7e])/sprintf('\\x{%x}', ord $1)/ge;
+        ok(!defined $r && $@, "parse_duration rejects '$shown'");
+    }
+    ok(!defined eval { parse_duration(undef) }, 'parse_duration rejects undef');
+    ok(!defined eval { parse_duration("1d\n") }, 'parse_duration rejects a trailing newline');
+};
+
+subtest 'durations: what parse_duration(format_duration) gives back' => sub {
+    for my $c (@{ $v->{durations} }) {
+        # Both directions truncate toward zero, so the round trip never overshoots and is exact
+        # whenever the written form is.
+        for my $form (format_duration($c->{ns}, 'd', 18), format_duration($c->{ns}, 'md', 15), format_duration($c->{ns}, 'ud', 12)) {
+            my $back = parse_duration($form);
+            my $d = Math::BigInt->new($c->{ns})->bsub($back);
+            $d->bneg if $c->{ns} < 0;
+            ok($d >= 0 && $d <= 1, "$c->{ns} ns -> $form -> $back (never past the original, at most 1 ns short)");
+        }
+    }
+    is(parse_duration('0.0625d'), 5_400_000_000_000, 'the README example');
 };
 
 done_testing;

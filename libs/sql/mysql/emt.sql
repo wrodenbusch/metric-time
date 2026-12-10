@@ -367,6 +367,33 @@ BEGIN
     RETURN emt_frac_to_units(REGEXP_REPLACE(s, pat, '$1$2', 1, 0, 'c'), 86400000000000);
 END //
 
+-- '0.0625d', '62.5md', '10ud', '-1.5d' -> signed nanoseconds, truncated toward zero. Strict.
+DROP FUNCTION IF EXISTS emt_parse_duration //
+CREATE FUNCTION emt_parse_duration(s VARCHAR(1024) CHARACTER SET utf8mb4) RETURNS DECIMAL(40,0) DETERMINISTIC NO SQL
+BEGIN
+    DECLARE pat VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT CONCAT('^(-?)([0-9]+)(?:\\.([0-9]{1,18}))?(d|md|ud|', _utf8mb4 0xC2B5, 'd)\\z');
+    DECLARE n VARCHAR(1024);
+    DECLARE f VARCHAR(32);
+    DECLARE unit VARCHAR(8) CHARACTER SET utf8mb4;
+    DECLARE ns DECIMAL(65,0);
+    IF s IS NULL THEN RETURN NULL; END IF;
+    IF NOT REGEXP_LIKE(s, pat, 'c') THEN
+        SIGNAL SQLSTATE '22007' SET MESSAGE_TEXT = 'emt: not an Earth Metric Time duration';
+    END IF;
+    SET n = REGEXP_REPLACE(s, pat, '$2', 1, 0, 'c');
+    SET f = REGEXP_REPLACE(s, pat, '$3', 1, 0, 'c');
+    SET unit = REGEXP_REPLACE(s, pat, '$4', 1, 0, 'c');
+    IF CHAR_LENGTH(n) > 1 AND LEFT(n, 1) = '0' THEN
+        SIGNAL SQLSTATE '22007' SET MESSAGE_TEXT = 'emt: non-canonical duration';
+    END IF;
+    IF CHAR_LENGTH(n) > 30 THEN
+        SIGNAL SQLSTATE '22008' SET MESSAGE_TEXT = 'emt: duration out of range';
+    END IF;
+    SET ns = emt_nfdiv(CAST(CONCAT(n, f) AS DECIMAL(65,0)) * 86400000000000,
+                       emt_pow10(CHAR_LENGTH(f) + CASE CAST(unit AS BINARY) WHEN 'd' THEN 0 WHEN 'md' THEN 3 ELSE 6 END));
+    RETURN IF(LEFT(s, 1) = '-', -ns, ns);
+END //
+
 -- ---------- native types ----------
 
 -- A DATETIME read as UTC -> unix_ns. Pure arithmetic: the session time_zone plays no part.

@@ -15,7 +15,7 @@
 -- There is deliberately no emt.year(). Days, weeks, weekdays and quarters count from 0.
 --
 -- The script is idempotent (CREATE OR REPLACE) and runs in one transaction.
--- Implements specification 1.0 draft 2.
+-- Implements specification 1.0 draft 3.
 
 BEGIN;
 
@@ -335,6 +335,27 @@ $$;
 -- parsing (strict)
 -- ---------------------------------------------------------------------------
 
+-- '0.0625d', '62.5md', '10ud', '-1.5d' -> signed integer nanoseconds, truncated toward zero.
+-- No whitespace, no leading zeros beyond a single 0, at most 18 fraction digits.
+CREATE OR REPLACE FUNCTION emt.parse_duration_ns(s text) RETURNS numeric
+LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
+DECLARE
+    m  text[];
+    f  text;
+    ns numeric;
+BEGIN
+    m := regexp_match(s, U&'^(-?)([0-9]+)(?:\\.([0-9]{1,18}))?(d|md|ud|\00B5d)$');
+    IF m IS NULL OR (length(m[2]) > 1 AND left(m[2], 1) = '0') THEN
+        RAISE EXCEPTION 'emt: not an Earth Metric Time duration: "%"', s USING ERRCODE = 'invalid_datetime_format';
+    END IF;
+    f  := coalesce(m[3], '');
+    ns := div((m[2] || f)::numeric * 86400000000000,
+              emt._pow10(length(f) + CASE m[4] WHEN 'd' THEN 0 WHEN 'md' THEN 3 ELSE 6 END));
+    RETURN CASE WHEN m[1] = '-' THEN -ns ELSE ns END;
+END
+$$;
+
+
 -- The earliest whole unit inside the interval [units/scale, (units+1)/scale) days, where a day
 -- holds per_day units (86400000000000 for nanoseconds, 86400000000 for microseconds). If the
 -- interval is narrower than one unit and contains none, the floor of its start. This gives
@@ -570,10 +591,29 @@ BEGIN
 END
 $$;
 
+-- A written duration as an interval of hours, minutes and seconds only (no days or months, so
+-- adding it to a timestamptz never depends on the time zone), truncated toward zero to the
+-- microsecond. Use emt.parse_duration_ns for the exact nanoseconds.
+CREATE OR REPLACE FUNCTION emt.parse_duration(s text) RETURNS interval
+LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
+DECLARE
+    us numeric := trunc(emt.parse_duration_ns(s) / 1000);
+    h  numeric := trunc(us / 3600000000);
+BEGIN
+    IF abs(h) > 2147483647 THEN
+        RAISE EXCEPTION 'emt: duration out of range for interval: "%"', s USING ERRCODE = 'datetime_field_overflow';
+    END IF;
+    -- hours and the remainder are added separately so that each is exact in double precision
+    RETURN make_interval(hours => h::integer)
+         + make_interval(secs => (trunc((us - h * 3600000000) / 1000000))::double precision)
+         + make_interval(secs => ((us - h * 3600000000) % 1000000)::double precision / 1000000);
+END
+$$;
+
 -- The current transaction time as a stamp. STABLE, not immutable: it reads the clock.
 CREATE OR REPLACE FUNCTION emt.now(digits integer DEFAULT 5) RETURNS text
 LANGUAGE sql STABLE STRICT PARALLEL SAFE AS $$ SELECT emt.stamp(transaction_timestamp(), digits) $$;
 
-COMMENT ON SCHEMA emt IS 'Earth Metric Time 1.0-draft2: https://earthmetrictime.com';
+COMMENT ON SCHEMA emt IS 'Earth Metric Time 1.0-draft3: https://earthmetrictime.com';
 
 COMMIT;

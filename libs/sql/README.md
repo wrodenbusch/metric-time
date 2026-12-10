@@ -57,6 +57,7 @@ Each formatter and field exists twice: `emt.x(timestamptz, …)` for the native 
 | Build from fields | `emt.make(week_year, day, ns_of_day)` | `emt.make_ns(…)` |
 | N week-years later (clamps to day 363, or raises if `strict`) | `emt.plus_years(ts, n, strict)` | `emt.plus_years_ns` |
 | Durations `0.062d`, `62.5md`, `62500ud` | `emt.duration(interval, unit, digits)` | `emt.duration_ns(ns, unit, digits)` |
+| Parse a duration (`62.5md`, `-1.5d`) | `emt.parse_duration(text)` → `interval` of hours/minutes/seconds, truncated to the microsecond | `emt.parse_duration_ns(text)` → exact signed nanoseconds |
 | Year table | `emt.year_start(week_year)` (a Unix day), `emt.year_length`, `emt.is_long_year` | |
 | Conversions | `emt.unix_ns(ts)` | `emt.to_timestamptz(ns)` (floors to the microsecond) |
 | Now (STABLE, not immutable) | `emt.now(digits)` | |
@@ -78,7 +79,7 @@ are limited to ±999 999 999; day arithmetic is ordinary `ts + interval '1 day'`
 Same functions with an `emt_` prefix, no defaults and no overloads: `emt_stamp(unix_ns, p)`,
 `emt_date`, `emt_time`, `emt_clock`, `emt_short`, `emt_mjd`, `emt_restricted`, `emt_url`, the nine field
 functions (`emt_week_year`, …), `emt_parse`, `emt_try_parse` (NULL instead of an error), `emt_parse_url`,
-`emt_parse_time`, `emt_is_valid`, `emt_is_stamp`, `emt_make`, `emt_plus_years`, `emt_duration`,
+`emt_parse_time`, `emt_is_valid`, `emt_is_stamp`, `emt_make`, `emt_plus_years`, `emt_duration`, `emt_parse_duration`,
 `emt_year_start`, `emt_year_length`, `emt_is_long_year`.
 
 | MySQL type | To EMT | From EMT |
@@ -102,7 +103,7 @@ Define `emt_source` as a view of your table with columns `id` and `unix_ns` (INT
 `sqlite/emt.sql`, then `SELECT * FROM emt_view`. Columns: `week_year, day, ns_of_day, weekday, week,
 quarter, leap_week, long_year, mjd_day, unix_day, date, stamp3, stamp5, stamp9, restricted3,
 restricted5, url3, url5, short3, time3, time5, clock3, clock5, mjd0, mjd3, mjd5`. SQLite integers are
-64-bit, so only 1677-09-21 … 2262-04-11 can be represented. There is no parser for SQLite.
+64-bit, so only 1677-09-21 … 2262-04-11 can be represented. There is no parser for SQLite (neither for stamps nor for durations).
 
 ## Stamps are not e-mail addresses
 
