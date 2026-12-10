@@ -22,11 +22,15 @@ class FakeClock {
   }
 }
 
-Widget host(Widget child, {Brightness brightness = Brightness.light, bool reduceMotion = false, double width = 400}) =>
+Widget host(Widget child,
+        {Brightness brightness = Brightness.light,
+        bool reduceMotion = false,
+        double width = 400,
+        TextDirection direction = TextDirection.ltr}) =>
     MediaQuery(
       data: MediaQueryData(platformBrightness: brightness, disableAnimations: reduceMotion, size: Size(width, 480)),
       child: Directionality(
-        textDirection: TextDirection.ltr,
+        textDirection: direction,
         child: ColoredBox(
           color: EmtColors.of(brightness).background,
           child: Align(
@@ -37,8 +41,7 @@ Widget host(Widget child, {Brightness brightness = Brightness.light, bool reduce
       ),
     );
 
-String digitsShown(WidgetTester tester) =>
-    tester.widgetList<Text>(find.byKey(const ValueKey('emt-digits'))).last.data!;
+String digitsShown(WidgetTester tester) => tester.widgetList<Text>(find.byKey(const ValueKey('emt-digits'))).last.data!;
 
 void main() {
   const milliday = Duration(milliseconds: 86400);
@@ -50,7 +53,8 @@ void main() {
     expect(find.byKey(const ValueKey('emt-point')), findsOneWidget);
     expect(find.text('EARTH METRIC TIME'), findsOneWidget);
     expect(find.text('2026@346.534'), findsOneWidget);
-    expect(find.text('Thursday · week 49 · quarter 3'), findsOneWidget);
+    expect(find.text('Thursday · week 50 · Q4'), findsOneWidget);
+    expect(find.text('the 11th Thursday of Q4 2026'), findsOneWidget);
     expect(find.byKey(const ValueKey('emt-extra-digits')), findsNothing);
     // The point is the accent colour and 0.15 of the digit size across.
     final point = tester.widget<Container>(find.byKey(const ValueKey('emt-point')));
@@ -80,7 +84,8 @@ void main() {
     await tester.pump(EmtMetrics.digitChange);
     expect(digitsShown(tester), '001');
     expect(find.text('2026@347.001'), findsOneWidget);
-    expect(find.text('Friday · week 49 · quarter 3'), findsOneWidget);
+    expect(find.text('Friday · week 50 · Q4'), findsOneWidget);
+    expect(find.text('the 11th Friday of Q4 2026'), findsOneWidget);
   });
 
   testWidgets('tapping the reading switches between three digits and five', (tester) async {
@@ -109,7 +114,7 @@ void main() {
     final clock = FakeClock('2026@346.534');
     await tester.pumpWidget(host(EmtClock(now: clock.call)));
     final node = tester.getSemantics(find.byType(EmtClock));
-    expect(node.label, 'five thirty-four E M T, 2026 at day 346, Thursday');
+    expect(node.label, 'five thirty-four E M T, 2026 day 346, the 11th Thursday of Q4 2026');
     expect(node.label, startsWith(clock.instant.spoken()));
     expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
     // The digits, the stamp and the decorative line are not separate nodes.
@@ -152,7 +157,8 @@ void main() {
     await tester.pumpWidget(host(EmtClock(now: clock.call), brightness: Brightness.dark));
     final point = tester.widget<Container>(find.byKey(const ValueKey('emt-point')));
     expect((point.decoration! as BoxDecoration).color, EmtColors.dark.sun);
-    expect(find.text('Friday · week 52 · leap week'), findsOneWidget);
+    expect(find.text('Friday · leap week'), findsOneWidget);
+    expect(find.text('leap Friday 2026'), findsOneWidget);
     expect(find.text('2026@368.250'), findsOneWidget);
     // Removing the widget cancels its timer (a pending timer would fail the test).
     await tester.pumpWidget(host(const SizedBox()));
@@ -171,10 +177,14 @@ void main() {
     expect(EmtFormatter.face(t, 5), '.53412');
     expect(EmtFormatter.digits(t, 5), '53412');
     expect(EmtFormatter.weekdayName(t), 'Thursday');
-    expect(EmtFormatter.calendarLine(t), 'Thursday · week 49 · quarter 3');
-    expect(EmtFormatter.calendarLineShort(t), 'Thu · W49 · Q3');
-    expect(EmtFormatter.calendarLineShort(EmtInstant.parse('2026@368')), 'Fri · W52 · leap');
-    expect(EmtFormatter.semanticsLabel(t), 'five thirty-four E M T, 2026 at day 346, Thursday');
+    expect(EmtFormatter.calendarLine(t), 'Thursday · week 50 · Q4');
+    expect(EmtFormatter.calendarLine(EmtInstant.parse('2026@368')), 'Friday · leap week');
+    expect(EmtFormatter.calendarLineShort(t), 'Thu · W50 · Q4');
+    expect(EmtFormatter.calendarLineShort(EmtInstant.parse('2026@368')), 'Fri · W53 · leap');
+    expect(EmtFormatter.calendarLineShort(EmtInstant.parse('2026@000')), 'Mon · W1 · Q1');
+    expect(EmtFormatter.words(t), 'the 11th Thursday of Q4 2026');
+    expect(EmtFormatter.words(t, EmtWordsStyle.season), 'the 11th Thursday of Fall 2026');
+    expect(EmtFormatter.semanticsLabel(t), 'five thirty-four E M T, 2026 day 346, the 11th Thursday of Q4 2026');
     expect(EmtFormatter.untilNextChange(EmtInstant.parse('2026@346.534'), 3), const Duration(milliseconds: 86400));
     expect(EmtFormatter.untilNextChange(EmtInstant.parse('2026@346.5349'), 3), const Duration(milliseconds: 8640));
     expect(EmtFormatter.untilNextChange(EmtInstant.parse('2026@346.53412'), 5), const Duration(milliseconds: 864));
@@ -203,8 +213,86 @@ void main() {
     }
   });
 
+  test('the calendar line and words agree with the shared words vectors', () {
+    final v = jsonDecode(File('../../vectors/vectors.json').readAsStringSync()) as Map<String, dynamic>;
+    final rows = (v['words'] as List<dynamic>).cast<Map<String, dynamic>>();
+    expect(rows.length, 377);
+    for (final r in rows) {
+      final dayText = r['day'] as String;
+      final t = EmtInstant.fromWeekYearDay(r['week_year'] as int, int.parse(dayText.substring(dayText.length - 3)));
+      expect(EmtFormatter.calendarLine(t), r['display'], reason: dayText);
+      expect(EmtFormatter.words(t), r['quarter'], reason: dayText);
+    }
+  });
+
+  testWidgets('right-to-left locales: the point stays in front of the digits', (tester) async {
+    final clock = FakeClock('2026@346.53412');
+    await tester.pumpWidget(host(EmtClock(now: clock.call, precision: 5), direction: TextDirection.rtl));
+    final point = tester.getRect(find.byKey(const ValueKey('emt-point')));
+    final digits = tester.getRect(find.byKey(const ValueKey('emt-digits')));
+    final extra = tester.getRect(find.byKey(const ValueKey('emt-extra-digits')));
+    expect(point.left, lessThan(digits.left));
+    expect(digits.right, lessThanOrEqualTo(extra.left + 0.001));
+    // The stamp is laid out left to right too.
+    final stamp = tester.widget<Directionality>(
+        find.ancestor(of: find.text('2026@346.53412'), matching: find.byType(Directionality)).first);
+    expect(stamp.textDirection, TextDirection.ltr);
+    await tester.pumpWidget(host(const SizedBox()));
+  });
+
+  testWidgets('refreshes when the app returns to the foreground', (tester) async {
+    final clock = FakeClock('2026@346.534');
+    await tester.pumpWidget(host(EmtClock(now: clock.call)));
+    expect(digitsShown(tester), '534');
+    // Suspended: the clock moved on 10 millidays but no timer fired.
+    clock.instant = EmtInstant.parse('2026@346.544');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pump(EmtMetrics.digitChange);
+    expect(digitsShown(tester), '544');
+    await tester.pumpWidget(host(const SizedBox()));
+  });
+
+  testWidgets('a new now callback is read at once', (tester) async {
+    final a = FakeClock('2026@346.534'), b = FakeClock('2026@100.250');
+    await tester.pumpWidget(host(EmtClock(now: a.call)));
+    await tester.pumpWidget(host(EmtClock(now: b.call)));
+    await tester.pump(EmtMetrics.digitChange);
+    expect(digitsShown(tester), '250');
+    await tester.pumpWidget(host(const SizedBox()));
+  });
+
+  testWidgets('EmtTheme sets the colours; an explicit argument still wins', (tester) async {
+    final clock = FakeClock('2026@346.534');
+    // The platform is light but the app forces dark.
+    await tester.pumpWidget(host(EmtTheme(colors: EmtColors.dark, child: EmtClock(now: clock.call))));
+    Color pointColor() =>
+        (tester.widget<Container>(find.byKey(const ValueKey('emt-point'))).decoration! as BoxDecoration).color!;
+    expect(pointColor(), EmtColors.dark.sun);
+    expect(tester.widget<Text>(find.text('2026@346.534')).style!.color, EmtColors.dark.primary);
+    await tester
+        .pumpWidget(host(EmtTheme(colors: EmtColors.dark, child: EmtClock(now: clock.call, colors: EmtColors.light))));
+    expect(pointColor(), EmtColors.light.sun);
+    await tester.pumpWidget(host(EmtTheme(colors: EmtColors.dark, child: EmtStampText(clock.instant))));
+    expect(tester.widget<Text>(find.text('2026@346.534')).style!.color, EmtColors.dark.primary);
+    await tester.pumpWidget(host(EmtTheme(colors: EmtColors.dark, child: EmtReading(clock.instant))));
+    expect(pointColor(), EmtColors.dark.sun);
+    await tester.pumpWidget(host(const SizedBox()));
+  });
+
+  testWidgets('inside a Row (unbounded width) the face lays out at its maximum width', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final clock = FakeClock('2026@346.534');
+    await tester.pumpWidget(host(Row(children: [EmtClock(now: clock.call)]), width: 1200));
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.byType(EmtDayLine)).width, EmtMetrics.maxWidth);
+    await tester.pumpWidget(host(const SizedBox()));
+  });
+
   testWidgets('golden: the face, light and dark', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(400, 300));
+    await tester.binding.setSurfaceSize(const Size(400, 340));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final clock = FakeClock('2026@346.534');
     await tester.pumpWidget(host(EmtClock(now: clock.call), width: 400));

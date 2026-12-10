@@ -1,5 +1,5 @@
-// The smallest app that shows the face. `flutter run` from libs/flutter/example needs a
-// pubspec there; this file is also compiled by the package's tests.
+// The smallest app that shows the face: `flutter create . && flutter run` in this
+// directory adds the platform folders and runs it. The package's tests also build it.
 import 'package:earthmetrictime_flutter/earthmetrictime_flutter.dart';
 import 'package:flutter/widgets.dart';
 
@@ -10,7 +10,7 @@ class EmtExampleApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = EmtColors.of(MediaQuery.platformBrightnessOf(context));
+    final colors = EmtColors.resolve(context);
     return Directionality(
       textDirection: TextDirection.ltr,
       child: ColoredBox(

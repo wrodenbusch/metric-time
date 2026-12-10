@@ -5,7 +5,8 @@
 ///
 /// const EmtClock()                       // the face: label, .534, day line, stamp, calendar line
 /// EmtStampText(EmtInstant.now())         // 2026@346.534, monospaced, never auto-linked
-/// EmtFormatter.calendarLine(t)           // "Thursday · week 49 · quarter 3"
+/// EmtFormatter.calendarLine(t)           // "Thursday · week 50 · Q4"
+/// EmtFormatter.words(t)                  // "the 11th Thursday of Q4 2026"
 /// ```
 ///
 /// The pure-Dart core (`EmtInstant` and friends) is re-exported.

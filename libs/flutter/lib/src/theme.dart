@@ -60,6 +60,47 @@ class EmtColors {
 
   /// The colours for a platform brightness.
   static EmtColors of(Brightness brightness) => brightness == Brightness.dark ? dark : light;
+
+  /// The colours a widget should use when none were passed to it: those of the nearest
+  /// [EmtTheme], else those for the platform brightness.
+  static EmtColors resolve(BuildContext context) =>
+      EmtTheme.maybeOf(context) ?? of(MediaQuery.platformBrightnessOf(context));
+
+  @override
+  bool operator ==(Object other) =>
+      other is EmtColors &&
+      other.background == background &&
+      other.surface == surface &&
+      other.primary == primary &&
+      other.secondary == secondary &&
+      other.tertiary == tertiary &&
+      other.sun == sun &&
+      other.track == track;
+
+  @override
+  int get hashCode => Object.hash(background, surface, primary, secondary, tertiary, sun, track);
+}
+
+/// Sets the Earth Metric Time colours for every EMT widget below it, so that an app
+/// whose theme does not follow the platform brightness (a forced dark theme, say) can
+/// say so once:
+///
+/// ```dart
+/// EmtTheme(colors: EmtColors.dark, child: MyApp())
+/// ```
+///
+/// Widgets resolve colours in this order: the `colors`/`color` argument, then the
+/// nearest [EmtTheme], then the platform brightness.
+class EmtTheme extends InheritedWidget {
+  final EmtColors colors;
+
+  const EmtTheme({super.key, required this.colors, required super.child});
+
+  /// The colours of the nearest [EmtTheme], or null if there is none.
+  static EmtColors? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<EmtTheme>()?.colors;
+
+  @override
+  bool updateShouldNotify(EmtTheme oldWidget) => oldWidget.colors != colors;
 }
 
 /// Proportions of the face, as fractions of the digit size unless stated otherwise.
