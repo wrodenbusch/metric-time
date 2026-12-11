@@ -1,5 +1,5 @@
 {
-"spec_version": "1.0-draft6",
+"spec_version": "1.0-draft7",
 "notes": "All big integers are decimal strings. Fractions are truncated. See SPEC.md.",
 "instants": [
 {
@@ -181037,6 +181037,46 @@
 {
 "input": "7d",
 "ns": "604800000000000"
+},
+{
+"input": "1dd",
+"ns": "8640000000000"
+},
+{
+"input": "1cd",
+"ns": "864000000000"
+},
+{
+"input": "2cd",
+"ns": "1728000000000"
+},
+{
+"input": "10dd",
+"ns": "86400000000000"
+},
+{
+"input": "0.5cd",
+"ns": "432000000000"
+},
+{
+"input": "-3dd",
+"ns": "-25920000000000"
+},
+{
+"input": "100cd",
+"ns": "86400000000000"
+},
+{
+"input": "0.000000000000000001cd",
+"ns": "0"
+},
+{
+"input": "2.08cd",
+"ns": "1797120000000"
+},
+{
+"input": "1.234dd",
+"ns": "10661760000000"
 }
 ],
 "duration_bad": [
@@ -181050,8 +181090,14 @@
 "1D",
 "1Md",
 "+1d",
-"1dd",
-"1cd",
+"1DD",
+"1Cd",
+"1dc",
+"1 cd",
+"1ddd",
+"1cdd",
+"01cd",
+".5dd",
 "1.5",
 "1,5d",
 "1d ",
@@ -194276,5 +194322,4427 @@
 "millidays": 999,
 "text": "nine ninety-nine E M T"
 }
+],
+"units": [
+{
+"name": "DAY",
+"symbol": "d",
+"ns": "86400000000000"
+},
+{
+"name": "DECIDAY",
+"symbol": "dd",
+"ns": "8640000000000"
+},
+{
+"name": "CENTIDAY",
+"symbol": "cd",
+"ns": "864000000000"
+},
+{
+"name": "MILLIDAY",
+"symbol": "md",
+"ns": "86400000000"
+},
+{
+"name": "MICRODAY",
+"symbol": "ud",
+"ns": "86400000"
+}
+],
+"duration_units": [
+{
+"ns": "0",
+"dd0": "0dd",
+"parsed_dd0": "0",
+"dd3": "0.000dd",
+"parsed_dd3": "0",
+"dd13": "0.0000000000000dd",
+"parsed_dd13": "0",
+"cd0": "0cd",
+"parsed_cd0": "0",
+"cd2": "0.00cd",
+"parsed_cd2": "0",
+"cd12": "0.000000000000cd",
+"parsed_cd12": "0"
+},
+{
+"ns": "1",
+"dd0": "0dd",
+"parsed_dd0": "0",
+"dd3": "0.000dd",
+"parsed_dd3": "0",
+"dd13": "0.0000000000001dd",
+"parsed_dd13": "1",
+"cd0": "0cd",
+"parsed_cd0": "0",
+"cd2": "0.00cd",
+"parsed_cd2": "0",
+"cd12": "0.000000000001cd",
+"parsed_cd12": "1"
+},
+{
+"ns": "-1",
+"dd0": "0dd",
+"parsed_dd0": "0",
+"dd3": "0.000dd",
+"parsed_dd3": "0",
+"dd13": "-0.0000000000001dd",
+"parsed_dd13": "-1",
+"cd0": "0cd",
+"parsed_cd0": "0",
+"cd2": "0.00cd",
+"parsed_cd2": "0",
+"cd12": "-0.000000000001cd",
+"parsed_cd12": "-1"
+},
+{
+"ns": "864000000000",
+"dd0": "0dd",
+"parsed_dd0": "0",
+"dd3": "0.100dd",
+"parsed_dd3": "864000000000",
+"dd13": "0.1000000000000dd",
+"parsed_dd13": "864000000000",
+"cd0": "1cd",
+"parsed_cd0": "864000000000",
+"cd2": "1.00cd",
+"parsed_cd2": "864000000000",
+"cd12": "1.000000000000cd",
+"parsed_cd12": "864000000000"
+},
+{
+"ns": "1728000000000",
+"dd0": "0dd",
+"parsed_dd0": "0",
+"dd3": "0.200dd",
+"parsed_dd3": "1728000000000",
+"dd13": "0.2000000000000dd",
+"parsed_dd13": "1728000000000",
+"cd0": "2cd",
+"parsed_cd0": "1728000000000",
+"cd2": "2.00cd",
+"parsed_cd2": "1728000000000",
+"cd12": "2.000000000000cd",
+"parsed_cd12": "1728000000000"
+},
+{
+"ns": "1800000000000",
+"dd0": "0dd",
+"parsed_dd0": "0",
+"dd3": "0.208dd",
+"parsed_dd3": "1797120000000",
+"dd13": "0.2083333333333dd",
+"parsed_dd13": "1800000000000",
+"cd0": "2cd",
+"parsed_cd0": "1728000000000",
+"cd2": "2.08cd",
+"parsed_cd2": "1797120000000",
+"cd12": "2.083333333333cd",
+"parsed_cd12": "1800000000000"
+},
+{
+"ns": "10800000000000",
+"dd0": "1dd",
+"parsed_dd0": "8640000000000",
+"dd3": "1.250dd",
+"parsed_dd3": "10800000000000",
+"dd13": "1.2500000000000dd",
+"parsed_dd13": "10800000000000",
+"cd0": "12cd",
+"parsed_cd0": "10368000000000",
+"cd2": "12.50cd",
+"parsed_cd2": "10800000000000",
+"cd12": "12.500000000000cd",
+"parsed_cd12": "10800000000000"
+},
+{
+"ns": "8639999999999",
+"dd0": "0dd",
+"parsed_dd0": "0",
+"dd3": "0.999dd",
+"parsed_dd3": "8631360000000",
+"dd13": "0.9999999999998dd",
+"parsed_dd13": "8639999999999",
+"cd0": "9cd",
+"parsed_cd0": "7776000000000",
+"cd2": "9.99cd",
+"parsed_cd2": "8631360000000",
+"cd12": "9.999999999998cd",
+"parsed_cd12": "8639999999999"
+},
+{
+"ns": "-8640000000000",
+"dd0": "-1dd",
+"parsed_dd0": "-8640000000000",
+"dd3": "-1.000dd",
+"parsed_dd3": "-8640000000000",
+"dd13": "-1.0000000000000dd",
+"parsed_dd13": "-8640000000000",
+"cd0": "-10cd",
+"parsed_cd0": "-8640000000000",
+"cd2": "-10.00cd",
+"parsed_cd2": "-8640000000000",
+"cd12": "-10.000000000000cd",
+"parsed_cd12": "-8640000000000"
+},
+{
+"ns": "86400000000000",
+"dd0": "10dd",
+"parsed_dd0": "86400000000000",
+"dd3": "10.000dd",
+"parsed_dd3": "86400000000000",
+"dd13": "10.0000000000000dd",
+"parsed_dd13": "86400000000000",
+"cd0": "100cd",
+"parsed_cd0": "86400000000000",
+"cd2": "100.00cd",
+"parsed_cd2": "86400000000000",
+"cd12": "100.000000000000cd",
+"parsed_cd12": "86400000000000"
+},
+{
+"ns": "123456789012345",
+"dd0": "14dd",
+"parsed_dd0": "120960000000000",
+"dd3": "14.288dd",
+"parsed_dd3": "123448320000000",
+"dd13": "14.2889802097621dd",
+"parsed_dd13": "123456789012345",
+"cd0": "142cd",
+"parsed_cd0": "122688000000000",
+"cd2": "142.88cd",
+"parsed_cd2": "123448320000000",
+"cd12": "142.889802097621cd",
+"parsed_cd12": "123456789012345"
+},
+{
+"ns": "1000000000000000001",
+"dd0": "115740dd",
+"parsed_dd0": "999993600000000000",
+"dd3": "115740.740dd",
+"parsed_dd3": "999999993600000000",
+"dd13": "115740.7407407407408dd",
+"parsed_dd13": "1000000000000000001",
+"cd0": "1157407cd",
+"parsed_cd0": "999999648000000000",
+"cd2": "1157407.40cd",
+"parsed_cd2": "999999993600000000",
+"cd12": "1157407.407407407408cd",
+"parsed_cd12": "1000000000000000001"
+},
+{
+"ns": "-4699316790660779",
+"dd0": "-543dd",
+"parsed_dd0": "-4691520000000000",
+"dd3": "-543.902dd",
+"parsed_dd3": "-4699313280000000",
+"dd13": "-543.9024063264790dd",
+"parsed_dd13": "-4699316790660779",
+"cd0": "-5439cd",
+"parsed_cd0": "-4699296000000000",
+"cd2": "-5439.02cd",
+"parsed_cd2": "-4699313280000000",
+"cd12": "-5439.024063264790cd",
+"parsed_cd12": "-4699316790660779"
+},
+{
+"ns": "426772290493573",
+"dd0": "49dd",
+"parsed_dd0": "423360000000000",
+"dd3": "49.394dd",
+"parsed_dd3": "426764160000000",
+"dd13": "49.3949410293487dd",
+"parsed_dd13": "426772290493573",
+"cd0": "493cd",
+"parsed_cd0": "425952000000000",
+"cd2": "493.94cd",
+"parsed_cd2": "426764160000000",
+"cd12": "493.949410293487cd",
+"parsed_cd12": "426772290493573"
+},
+{
+"ns": "-5455733856198252",
+"dd0": "-631dd",
+"parsed_dd0": "-5451840000000000",
+"dd3": "-631.450dd",
+"parsed_dd3": "-5455728000000000",
+"dd13": "-631.4506778007236dd",
+"parsed_dd13": "-5455733856198252",
+"cd0": "-6314cd",
+"parsed_cd0": "-5455296000000000",
+"cd2": "-6314.50cd",
+"parsed_cd2": "-5455728000000000",
+"cd12": "-6314.506778007236cd",
+"parsed_cd12": "-5455733856198252"
+},
+{
+"ns": "5548383819063155",
+"dd0": "642dd",
+"parsed_dd0": "5546880000000000",
+"dd3": "642.174dd",
+"parsed_dd3": "5548383360000000",
+"dd13": "642.1740531323096dd",
+"parsed_dd13": "5548383819063155",
+"cd0": "6421cd",
+"parsed_cd0": "5547744000000000",
+"cd2": "6421.74cd",
+"parsed_cd2": "5548383360000000",
+"cd12": "6421.740531323096cd",
+"parsed_cd12": "5548383819063155"
+},
+{
+"ns": "7410720265847032",
+"dd0": "857dd",
+"parsed_dd0": "7404480000000000",
+"dd3": "857.722dd",
+"parsed_dd3": "7410718080000000",
+"dd13": "857.7222529915546dd",
+"parsed_dd13": "7410720265847032",
+"cd0": "8577cd",
+"parsed_cd0": "7410528000000000",
+"cd2": "8577.22cd",
+"parsed_cd2": "7410718080000000",
+"cd12": "8577.222529915546cd",
+"parsed_cd12": "7410720265847032"
+},
+{
+"ns": "-4863713292938726",
+"dd0": "-562dd",
+"parsed_dd0": "-4855680000000000",
+"dd3": "-562.929dd",
+"parsed_dd3": "-4863706560000000",
+"dd13": "-562.9297792753155dd",
+"parsed_dd13": "-4863713292938726",
+"cd0": "-5629cd",
+"parsed_cd0": "-4863456000000000",
+"cd2": "-5629.29cd",
+"parsed_cd2": "-4863706560000000",
+"cd12": "-5629.297792753155cd",
+"parsed_cd12": "-4863713292938726"
+},
+{
+"ns": "2807633255410725",
+"dd0": "324dd",
+"parsed_dd0": "2799360000000000",
+"dd3": "324.957dd",
+"parsed_dd3": "2807628480000000",
+"dd13": "324.9575527095746dd",
+"parsed_dd13": "2807633255410725",
+"cd0": "3249cd",
+"parsed_cd0": "2807136000000000",
+"cd2": "3249.57cd",
+"parsed_cd2": "2807628480000000",
+"cd12": "3249.575527095746cd",
+"parsed_cd12": "2807633255410725"
+},
+{
+"ns": "912404120561416",
+"dd0": "105dd",
+"parsed_dd0": "907200000000000",
+"dd3": "105.602dd",
+"parsed_dd3": "912401280000000",
+"dd13": "105.6023287686824dd",
+"parsed_dd13": "912404120561416",
+"cd0": "1056cd",
+"parsed_cd0": "912384000000000",
+"cd2": "1056.02cd",
+"parsed_cd2": "912401280000000",
+"cd12": "1056.023287686824cd",
+"parsed_cd12": "912404120561416"
+},
+{
+"ns": "2806174223868402",
+"dd0": "324dd",
+"parsed_dd0": "2799360000000000",
+"dd3": "324.788dd",
+"parsed_dd3": "2806168320000000",
+"dd13": "324.7886833181020dd",
+"parsed_dd13": "2806174223868402",
+"cd0": "3247cd",
+"parsed_cd0": "2805408000000000",
+"cd2": "3247.88cd",
+"parsed_cd2": "2806168320000000",
+"cd12": "3247.886833181020cd",
+"parsed_cd12": "2806174223868402"
+},
+{
+"ns": "500863504711828",
+"dd0": "57dd",
+"parsed_dd0": "492480000000000",
+"dd3": "57.970dd",
+"parsed_dd3": "500860800000000",
+"dd13": "57.9703130453504dd",
+"parsed_dd13": "500863504711828",
+"cd0": "579cd",
+"parsed_cd0": "500256000000000",
+"cd2": "579.70cd",
+"parsed_cd2": "500860800000000",
+"cd12": "579.703130453504cd",
+"parsed_cd12": "500863504711828"
+},
+{
+"ns": "2559631333386023",
+"dd0": "296dd",
+"parsed_dd0": "2557440000000000",
+"dd3": "296.253dd",
+"parsed_dd3": "2559625920000000",
+"dd13": "296.2536265493082dd",
+"parsed_dd13": "2559631333386023",
+"cd0": "2962cd",
+"parsed_cd0": "2559168000000000",
+"cd2": "2962.53cd",
+"parsed_cd2": "2559625920000000",
+"cd12": "2962.536265493082cd",
+"parsed_cd12": "2559631333386023"
+},
+{
+"ns": "528329831941723",
+"dd0": "61dd",
+"parsed_dd0": "527040000000000",
+"dd3": "61.149dd",
+"parsed_dd3": "528327360000000",
+"dd13": "61.1492861043660dd",
+"parsed_dd13": "528329831941723",
+"cd0": "611cd",
+"parsed_cd0": "527904000000000",
+"cd2": "611.49cd",
+"parsed_cd2": "528327360000000",
+"cd12": "611.492861043660cd",
+"parsed_cd12": "528329831941723"
+},
+{
+"ns": "-3728885056719486",
+"dd0": "-431dd",
+"parsed_dd0": "-3723840000000000",
+"dd3": "-431.583dd",
+"parsed_dd3": "-3728877120000000",
+"dd13": "-431.5839186017923dd",
+"parsed_dd13": "-3728885056719486",
+"cd0": "-4315cd",
+"parsed_cd0": "-3728160000000000",
+"cd2": "-4315.83cd",
+"parsed_cd2": "-3728877120000000",
+"cd12": "-4315.839186017923cd",
+"parsed_cd12": "-3728885056719486"
+},
+{
+"ns": "-2557937758487360",
+"dd0": "-296dd",
+"parsed_dd0": "-2557440000000000",
+"dd3": "-296.057dd",
+"parsed_dd3": "-2557932480000000",
+"dd13": "-296.0576109360370dd",
+"parsed_dd13": "-2557937758487360",
+"cd0": "-2960cd",
+"parsed_cd0": "-2557440000000000",
+"cd2": "-2960.57cd",
+"parsed_cd2": "-2557932480000000",
+"cd12": "-2960.576109360370cd",
+"parsed_cd12": "-2557937758487360"
+},
+{
+"ns": "616592915463841",
+"dd0": "71dd",
+"parsed_dd0": "613440000000000",
+"dd3": "71.364dd",
+"parsed_dd3": "616584960000000",
+"dd13": "71.3649207712778dd",
+"parsed_dd13": "616592915463841",
+"cd0": "713cd",
+"parsed_cd0": "616032000000000",
+"cd2": "713.64cd",
+"parsed_cd2": "616584960000000",
+"cd12": "713.649207712778cd",
+"parsed_cd12": "616592915463841"
+},
+{
+"ns": "3172393011987969",
+"dd0": "367dd",
+"parsed_dd0": "3170880000000000",
+"dd3": "367.175dd",
+"parsed_dd3": "3172392000000000",
+"dd13": "367.1751171282371dd",
+"parsed_dd13": "3172393011987969",
+"cd0": "3671cd",
+"parsed_cd0": "3171744000000000",
+"cd2": "3671.75cd",
+"parsed_cd2": "3172392000000000",
+"cd12": "3671.751171282371cd",
+"parsed_cd12": "3172393011987969"
+},
+{
+"ns": "3767665572443505",
+"dd0": "436dd",
+"parsed_dd0": "3767040000000000",
+"dd3": "436.072dd",
+"parsed_dd3": "3767662080000000",
+"dd13": "436.0724042179982dd",
+"parsed_dd13": "3767665572443505",
+"cd0": "4360cd",
+"parsed_cd0": "3767040000000000",
+"cd2": "4360.72cd",
+"parsed_cd2": "3767662080000000",
+"cd12": "4360.724042179982cd",
+"parsed_cd12": "3767665572443505"
+},
+{
+"ns": "7292877980354593",
+"dd0": "844dd",
+"parsed_dd0": "7292160000000000",
+"dd3": "844.083dd",
+"parsed_dd3": "7292877120000000",
+"dd13": "844.0830995780778dd",
+"parsed_dd13": "7292877980354593",
+"cd0": "8440cd",
+"parsed_cd0": "7292160000000000",
+"cd2": "8440.83cd",
+"parsed_cd2": "7292877120000000",
+"cd12": "8440.830995780778cd",
+"parsed_cd12": "7292877980354593"
+},
+{
+"ns": "4509826358040242",
+"dd0": "521dd",
+"parsed_dd0": "4501440000000000",
+"dd3": "521.970dd",
+"parsed_dd3": "4509820800000000",
+"dd13": "521.9706432916946dd",
+"parsed_dd13": "4509826358040242",
+"cd0": "5219cd",
+"parsed_cd0": "4509216000000000",
+"cd2": "5219.70cd",
+"parsed_cd2": "4509820800000000",
+"cd12": "5219.706432916946cd",
+"parsed_cd12": "4509826358040242"
+},
+{
+"ns": "-7201418072464508",
+"dd0": "-833dd",
+"parsed_dd0": "-7197120000000000",
+"dd3": "-833.497dd",
+"parsed_dd3": "-7201414080000000",
+"dd13": "-833.4974620907995dd",
+"parsed_dd13": "-7201418072464508",
+"cd0": "-8334cd",
+"parsed_cd0": "-7200576000000000",
+"cd2": "-8334.97cd",
+"parsed_cd2": "-7201414080000000",
+"cd12": "-8334.974620907995cd",
+"parsed_cd12": "-7201418072464508"
+},
+{
+"ns": "771226203956085",
+"dd0": "89dd",
+"parsed_dd0": "768960000000000",
+"dd3": "89.262dd",
+"parsed_dd3": "771223680000000",
+"dd13": "89.2622921245468dd",
+"parsed_dd13": "771226203956085",
+"cd0": "892cd",
+"parsed_cd0": "770688000000000",
+"cd2": "892.62cd",
+"parsed_cd2": "771223680000000",
+"cd12": "892.622921245468cd",
+"parsed_cd12": "771226203956085"
+},
+{
+"ns": "7334298083971024",
+"dd0": "848dd",
+"parsed_dd0": "7326720000000000",
+"dd3": "848.877dd",
+"parsed_dd3": "7334297280000000",
+"dd13": "848.8770930522018dd",
+"parsed_dd13": "7334298083971024",
+"cd0": "8488cd",
+"parsed_cd0": "7333632000000000",
+"cd2": "8488.77cd",
+"parsed_cd2": "7334297280000000",
+"cd12": "8488.770930522018cd",
+"parsed_cd12": "7334298083971024"
+},
+{
+"ns": "-1399706797683564",
+"dd0": "-162dd",
+"parsed_dd0": "-1399680000000000",
+"dd3": "-162.003dd",
+"parsed_dd3": "-1399705920000000",
+"dd13": "-162.0031015837458dd",
+"parsed_dd13": "-1399706797683564",
+"cd0": "-1620cd",
+"parsed_cd0": "-1399680000000000",
+"cd2": "-1620.03cd",
+"parsed_cd2": "-1399705920000000",
+"cd12": "-1620.031015837458cd",
+"parsed_cd12": "-1399706797683564"
+},
+{
+"ns": "2085808111491791",
+"dd0": "241dd",
+"parsed_dd0": "2082240000000000",
+"dd3": "241.412dd",
+"parsed_dd3": "2085799680000000",
+"dd13": "241.4129758671054dd",
+"parsed_dd13": "2085808111491791",
+"cd0": "2414cd",
+"parsed_cd0": "2085696000000000",
+"cd2": "2414.12cd",
+"parsed_cd2": "2085799680000000",
+"cd12": "2414.129758671054cd",
+"parsed_cd12": "2085808111491791"
+},
+{
+"ns": "-257726458148755",
+"dd0": "-29dd",
+"parsed_dd0": "-250560000000000",
+"dd3": "-29.829dd",
+"parsed_dd3": "-257722560000000",
+"dd13": "-29.8294511746244dd",
+"parsed_dd13": "-257726458148755",
+"cd0": "-298cd",
+"parsed_cd0": "-257472000000000",
+"cd2": "-298.29cd",
+"parsed_cd2": "-257722560000000",
+"cd12": "-298.294511746244cd",
+"parsed_cd12": "-257726458148755"
+},
+{
+"ns": "152843522408751",
+"dd0": "17dd",
+"parsed_dd0": "146880000000000",
+"dd3": "17.690dd",
+"parsed_dd3": "152841600000000",
+"dd13": "17.6902225010128dd",
+"parsed_dd13": "152843522408751",
+"cd0": "176cd",
+"parsed_cd0": "152064000000000",
+"cd2": "176.90cd",
+"parsed_cd2": "152841600000000",
+"cd12": "176.902225010128cd",
+"parsed_cd12": "152843522408751"
+},
+{
+"ns": "-2647379541644662",
+"dd0": "-306dd",
+"parsed_dd0": "-2643840000000000",
+"dd3": "-306.409dd",
+"parsed_dd3": "-2647373760000000",
+"dd13": "-306.4096691718358dd",
+"parsed_dd13": "-2647379541644662",
+"cd0": "-3064cd",
+"parsed_cd0": "-2647296000000000",
+"cd2": "-3064.09cd",
+"parsed_cd2": "-2647373760000000",
+"cd12": "-3064.096691718358cd",
+"parsed_cd12": "-2647379541644662"
+},
+{
+"ns": "-2059022047387237",
+"dd0": "-238dd",
+"parsed_dd0": "-2056320000000000",
+"dd3": "-238.312dd",
+"parsed_dd3": "-2059015680000000",
+"dd13": "-238.3127369661153dd",
+"parsed_dd13": "-2059022047387237",
+"cd0": "-2383cd",
+"parsed_cd0": "-2058912000000000",
+"cd2": "-2383.12cd",
+"parsed_cd2": "-2059015680000000",
+"cd12": "-2383.127369661153cd",
+"parsed_cd12": "-2059022047387237"
+},
+{
+"ns": "6666344073252322",
+"dd0": "771dd",
+"parsed_dd0": "6661440000000000",
+"dd3": "771.567dd",
+"parsed_dd3": "6666338880000000",
+"dd13": "771.5676010708706dd",
+"parsed_dd13": "6666344073252322",
+"cd0": "7715cd",
+"parsed_cd0": "6665760000000000",
+"cd2": "7715.67cd",
+"parsed_cd2": "6666338880000000",
+"cd12": "7715.676010708706cd",
+"parsed_cd12": "6666344073252322"
+},
+{
+"ns": "1115262798228919",
+"dd0": "129dd",
+"parsed_dd0": "1114560000000000",
+"dd3": "129.081dd",
+"parsed_dd3": "1115259840000000",
+"dd13": "129.0813423876063dd",
+"parsed_dd13": "1115262798228919",
+"cd0": "1290cd",
+"parsed_cd0": "1114560000000000",
+"cd2": "1290.81cd",
+"parsed_cd2": "1115259840000000",
+"cd12": "1290.813423876063cd",
+"parsed_cd12": "1115262798228919"
+},
+{
+"ns": "-3214670378690493",
+"dd0": "-372dd",
+"parsed_dd0": "-3214080000000000",
+"dd3": "-372.068dd",
+"parsed_dd3": "-3214667520000000",
+"dd13": "-372.0683308669552dd",
+"parsed_dd13": "-3214670378690493",
+"cd0": "-3720cd",
+"parsed_cd0": "-3214080000000000",
+"cd2": "-3720.68cd",
+"parsed_cd2": "-3214667520000000",
+"cd12": "-3720.683308669552cd",
+"parsed_cd12": "-3214670378690493"
+},
+{
+"ns": "-4489132787168488",
+"dd0": "-519dd",
+"parsed_dd0": "-4484160000000000",
+"dd3": "-519.575dd",
+"parsed_dd3": "-4489128000000000",
+"dd13": "-519.5755540704268dd",
+"parsed_dd13": "-4489132787168488",
+"cd0": "-5195cd",
+"parsed_cd0": "-4488480000000000",
+"cd2": "-5195.75cd",
+"parsed_cd2": "-4489128000000000",
+"cd12": "-5195.755540704268cd",
+"parsed_cd12": "-4489132787168488"
+},
+{
+"ns": "-7200514577764707",
+"dd0": "-833dd",
+"parsed_dd0": "-7197120000000000",
+"dd3": "-833.392dd",
+"parsed_dd3": "-7200506880000000",
+"dd13": "-833.3928909449892dd",
+"parsed_dd13": "-7200514577764707",
+"cd0": "-8333cd",
+"parsed_cd0": "-7199712000000000",
+"cd2": "-8333.92cd",
+"parsed_cd2": "-7200506880000000",
+"cd12": "-8333.928909449892cd",
+"parsed_cd12": "-7200514577764707"
+},
+{
+"ns": "-4032956334337213",
+"dd0": "-466dd",
+"parsed_dd0": "-4026240000000000",
+"dd3": "-466.777dd",
+"parsed_dd3": "-4032953280000000",
+"dd13": "-466.7773535112515dd",
+"parsed_dd13": "-4032956334337213",
+"cd0": "-4667cd",
+"parsed_cd0": "-4032288000000000",
+"cd2": "-4667.77cd",
+"parsed_cd2": "-4032953280000000",
+"cd12": "-4667.773535112515cd",
+"parsed_cd12": "-4032956334337213"
+},
+{
+"ns": "115743581886874",
+"dd0": "13dd",
+"parsed_dd0": "112320000000000",
+"dd3": "13.396dd",
+"parsed_dd3": "115741440000000",
+"dd13": "13.3962479035733dd",
+"parsed_dd13": "115743581886874",
+"cd0": "133cd",
+"parsed_cd0": "114912000000000",
+"cd2": "133.96cd",
+"parsed_cd2": "115741440000000",
+"cd12": "133.962479035733cd",
+"parsed_cd12": "115743581886874"
+},
+{
+"ns": "88802152087467",
+"dd0": "10dd",
+"parsed_dd0": "86400000000000",
+"dd3": "10.278dd",
+"parsed_dd3": "88801920000000",
+"dd13": "10.2780268619753dd",
+"parsed_dd13": "88802152087467",
+"cd0": "102cd",
+"parsed_cd0": "88128000000000",
+"cd2": "102.78cd",
+"parsed_cd2": "88801920000000",
+"cd12": "102.780268619753cd",
+"parsed_cd12": "88802152087467"
+},
+{
+"ns": "-1698649789241724",
+"dd0": "-196dd",
+"parsed_dd0": "-1693440000000000",
+"dd3": "-196.602dd",
+"parsed_dd3": "-1698641280000000",
+"dd13": "-196.6029848659402dd",
+"parsed_dd13": "-1698649789241724",
+"cd0": "-1966cd",
+"parsed_cd0": "-1698624000000000",
+"cd2": "-1966.02cd",
+"parsed_cd2": "-1698641280000000",
+"cd12": "-1966.029848659402cd",
+"parsed_cd12": "-1698649789241724"
+},
+{
+"ns": "-8897471071688494",
+"dd0": "-1029dd",
+"parsed_dd0": "-8890560000000000",
+"dd3": "-1029.799dd",
+"parsed_dd3": "-8897463360000000",
+"dd13": "-1029.7998925565386dd",
+"parsed_dd13": "-8897471071688494",
+"cd0": "-10297cd",
+"parsed_cd0": "-8896608000000000",
+"cd2": "-10297.99cd",
+"parsed_cd2": "-8897463360000000",
+"cd12": "-10297.998925565386cd",
+"parsed_cd12": "-8897471071688494"
+},
+{
+"ns": "-1829494935728925",
+"dd0": "-211dd",
+"parsed_dd0": "-1823040000000000",
+"dd3": "-211.747dd",
+"parsed_dd3": "-1829494080000000",
+"dd13": "-211.7470990426996dd",
+"parsed_dd13": "-1829494935728925",
+"cd0": "-2117cd",
+"parsed_cd0": "-1829088000000000",
+"cd2": "-2117.47cd",
+"parsed_cd2": "-1829494080000000",
+"cd12": "-2117.470990426996cd",
+"parsed_cd12": "-1829494935728925"
+},
+{
+"ns": "8689532851981035",
+"dd0": "1005dd",
+"parsed_dd0": "8683200000000000",
+"dd3": "1005.732dd",
+"parsed_dd3": "8689524480000000",
+"dd13": "1005.7329689792864dd",
+"parsed_dd13": "8689532851981035",
+"cd0": "10057cd",
+"parsed_cd0": "8689248000000000",
+"cd2": "10057.32cd",
+"parsed_cd2": "8689524480000000",
+"cd12": "10057.329689792864cd",
+"parsed_cd12": "8689532851981035"
+}
+],
+"duration_words": [
+{
+"ns": "0",
+"auto_short": "0 micro",
+"auto_formal": "0 microdays",
+"short_cd0": "0 centi",
+"formal_cd0": "0 centidays",
+"short_cd2": "0.00 centi",
+"formal_cd2": "0.00 centidays",
+"short_dd1": "0.0 deci",
+"formal_dd1": "0.0 decidays",
+"short_d3": "0.000 days",
+"formal_d3": "0.000 days",
+"short_md0": "0 milli",
+"formal_md0": "0 millidays",
+"short_ud0": "0 micro",
+"formal_ud0": "0 microdays"
+},
+{
+"ns": "1",
+"auto_short": "0 micro",
+"auto_formal": "0 microdays",
+"short_cd0": "0 centi",
+"formal_cd0": "0 centidays",
+"short_cd2": "0.00 centi",
+"formal_cd2": "0.00 centidays",
+"short_dd1": "0.0 deci",
+"formal_dd1": "0.0 decidays",
+"short_d3": "0.000 days",
+"formal_d3": "0.000 days",
+"short_md0": "0 milli",
+"formal_md0": "0 millidays",
+"short_ud0": "0 micro",
+"formal_ud0": "0 microdays"
+},
+{
+"ns": "50000000",
+"auto_short": "0 micro",
+"auto_formal": "0 microdays",
+"short_cd0": "0 centi",
+"formal_cd0": "0 centidays",
+"short_cd2": "0.00 centi",
+"formal_cd2": "0.00 centidays",
+"short_dd1": "0.0 deci",
+"formal_dd1": "0.0 decidays",
+"short_d3": "0.000 days",
+"formal_d3": "0.000 days",
+"short_md0": "0 milli",
+"formal_md0": "0 millidays",
+"short_ud0": "0 micro",
+"formal_ud0": "0 microdays"
+},
+{
+"ns": "86400000",
+"auto_short": "1 micro",
+"auto_formal": "1 microday",
+"short_cd0": "0 centi",
+"formal_cd0": "0 centidays",
+"short_cd2": "0.00 centi",
+"formal_cd2": "0.00 centidays",
+"short_dd1": "0.0 deci",
+"formal_dd1": "0.0 decidays",
+"short_d3": "0.000 days",
+"formal_d3": "0.000 days",
+"short_md0": "0 milli",
+"formal_md0": "0 millidays",
+"short_ud0": "1 micro",
+"formal_ud0": "1 microday"
+},
+{
+"ns": "86400000000",
+"auto_short": "1 milli",
+"auto_formal": "1 milliday",
+"short_cd0": "0 centi",
+"formal_cd0": "0 centidays",
+"short_cd2": "0.10 centi",
+"formal_cd2": "0.10 centidays",
+"short_dd1": "0.0 deci",
+"formal_dd1": "0.0 decidays",
+"short_d3": "0.001 days",
+"formal_d3": "0.001 days",
+"short_md0": "1 milli",
+"formal_md0": "1 milliday",
+"short_ud0": "1000 micro",
+"formal_ud0": "1000 microdays"
+},
+{
+"ns": "172800000000",
+"auto_short": "2 milli",
+"auto_formal": "2 millidays",
+"short_cd0": "0 centi",
+"formal_cd0": "0 centidays",
+"short_cd2": "0.20 centi",
+"formal_cd2": "0.20 centidays",
+"short_dd1": "0.0 deci",
+"formal_dd1": "0.0 decidays",
+"short_d3": "0.002 days",
+"formal_d3": "0.002 days",
+"short_md0": "2 milli",
+"formal_md0": "2 millidays",
+"short_ud0": "2000 micro",
+"formal_ud0": "2000 microdays"
+},
+{
+"ns": "864000000000",
+"auto_short": "1 centi",
+"auto_formal": "1 centiday",
+"short_cd0": "1 centi",
+"formal_cd0": "1 centiday",
+"short_cd2": "1.00 centi",
+"formal_cd2": "1.00 centidays",
+"short_dd1": "0.1 deci",
+"formal_dd1": "0.1 decidays",
+"short_d3": "0.010 days",
+"formal_d3": "0.010 days",
+"short_md0": "10 milli",
+"formal_md0": "10 millidays",
+"short_ud0": "10000 micro",
+"formal_ud0": "10000 microdays"
+},
+{
+"ns": "1800000000000",
+"auto_short": "2 centi",
+"auto_formal": "2 centidays",
+"short_cd0": "2 centi",
+"formal_cd0": "2 centidays",
+"short_cd2": "2.08 centi",
+"formal_cd2": "2.08 centidays",
+"short_dd1": "0.2 deci",
+"formal_dd1": "0.2 decidays",
+"short_d3": "0.020 days",
+"formal_d3": "0.020 days",
+"short_md0": "20 milli",
+"formal_md0": "20 millidays",
+"short_ud0": "20833 micro",
+"formal_ud0": "20833 microdays"
+},
+{
+"ns": "1728000000000",
+"auto_short": "2 centi",
+"auto_formal": "2 centidays",
+"short_cd0": "2 centi",
+"formal_cd0": "2 centidays",
+"short_cd2": "2.00 centi",
+"formal_cd2": "2.00 centidays",
+"short_dd1": "0.2 deci",
+"formal_dd1": "0.2 decidays",
+"short_d3": "0.020 days",
+"formal_d3": "0.020 days",
+"short_md0": "20 milli",
+"formal_md0": "20 millidays",
+"short_ud0": "20000 micro",
+"formal_ud0": "20000 microdays"
+},
+{
+"ns": "8639999999999",
+"auto_short": "9 centi",
+"auto_formal": "9 centidays",
+"short_cd0": "9 centi",
+"formal_cd0": "9 centidays",
+"short_cd2": "9.99 centi",
+"formal_cd2": "9.99 centidays",
+"short_dd1": "0.9 deci",
+"formal_dd1": "0.9 decidays",
+"short_d3": "0.099 days",
+"formal_d3": "0.099 days",
+"short_md0": "99 milli",
+"formal_md0": "99 millidays",
+"short_ud0": "99999 micro",
+"formal_ud0": "99999 microdays"
+},
+{
+"ns": "8640000000000",
+"auto_short": "1 deci",
+"auto_formal": "1 deciday",
+"short_cd0": "10 centi",
+"formal_cd0": "10 centidays",
+"short_cd2": "10.00 centi",
+"formal_cd2": "10.00 centidays",
+"short_dd1": "1.0 deci",
+"formal_dd1": "1.0 decidays",
+"short_d3": "0.100 days",
+"formal_d3": "0.100 days",
+"short_md0": "100 milli",
+"formal_md0": "100 millidays",
+"short_ud0": "100000 micro",
+"formal_ud0": "100000 microdays"
+},
+{
+"ns": "10800000000000",
+"auto_short": "1 deci",
+"auto_formal": "1 deciday",
+"short_cd0": "12 centi",
+"formal_cd0": "12 centidays",
+"short_cd2": "12.50 centi",
+"formal_cd2": "12.50 centidays",
+"short_dd1": "1.2 deci",
+"formal_dd1": "1.2 decidays",
+"short_d3": "0.125 days",
+"formal_d3": "0.125 days",
+"short_md0": "125 milli",
+"formal_md0": "125 millidays",
+"short_ud0": "125000 micro",
+"formal_ud0": "125000 microdays"
+},
+{
+"ns": "86399999999999",
+"auto_short": "9 deci",
+"auto_formal": "9 decidays",
+"short_cd0": "99 centi",
+"formal_cd0": "99 centidays",
+"short_cd2": "99.99 centi",
+"formal_cd2": "99.99 centidays",
+"short_dd1": "9.9 deci",
+"formal_dd1": "9.9 decidays",
+"short_d3": "0.999 days",
+"formal_d3": "0.999 days",
+"short_md0": "999 milli",
+"formal_md0": "999 millidays",
+"short_ud0": "999999 micro",
+"formal_ud0": "999999 microdays"
+},
+{
+"ns": "86400000000000",
+"auto_short": "1 day",
+"auto_formal": "1 day",
+"short_cd0": "100 centi",
+"formal_cd0": "100 centidays",
+"short_cd2": "100.00 centi",
+"formal_cd2": "100.00 centidays",
+"short_dd1": "10.0 deci",
+"formal_dd1": "10.0 decidays",
+"short_d3": "1.000 days",
+"formal_d3": "1.000 days",
+"short_md0": "1000 milli",
+"formal_md0": "1000 millidays",
+"short_ud0": "1000000 micro",
+"formal_ud0": "1000000 microdays"
+},
+{
+"ns": "129600000000000",
+"auto_short": "1 day",
+"auto_formal": "1 day",
+"short_cd0": "150 centi",
+"formal_cd0": "150 centidays",
+"short_cd2": "150.00 centi",
+"formal_cd2": "150.00 centidays",
+"short_dd1": "15.0 deci",
+"formal_dd1": "15.0 decidays",
+"short_d3": "1.500 days",
+"formal_d3": "1.500 days",
+"short_md0": "1500 milli",
+"formal_md0": "1500 millidays",
+"short_ud0": "1500000 micro",
+"formal_ud0": "1500000 microdays"
+},
+{
+"ns": "172800000000000",
+"auto_short": "2 days",
+"auto_formal": "2 days",
+"short_cd0": "200 centi",
+"formal_cd0": "200 centidays",
+"short_cd2": "200.00 centi",
+"formal_cd2": "200.00 centidays",
+"short_dd1": "20.0 deci",
+"formal_dd1": "20.0 decidays",
+"short_d3": "2.000 days",
+"formal_d3": "2.000 days",
+"short_md0": "2000 milli",
+"formal_md0": "2000 millidays",
+"short_ud0": "2000000 micro",
+"formal_ud0": "2000000 microdays"
+},
+{
+"ns": "604800000000000",
+"auto_short": "7 days",
+"auto_formal": "7 days",
+"short_cd0": "700 centi",
+"formal_cd0": "700 centidays",
+"short_cd2": "700.00 centi",
+"formal_cd2": "700.00 centidays",
+"short_dd1": "70.0 deci",
+"formal_dd1": "70.0 decidays",
+"short_d3": "7.000 days",
+"formal_d3": "7.000 days",
+"short_md0": "7000 milli",
+"formal_md0": "7000 millidays",
+"short_ud0": "7000000 micro",
+"formal_ud0": "7000000 microdays"
+},
+{
+"ns": "-1800000000000",
+"auto_short": "-2 centi",
+"auto_formal": "-2 centidays",
+"short_cd0": "-2 centi",
+"formal_cd0": "-2 centidays",
+"short_cd2": "-2.08 centi",
+"formal_cd2": "-2.08 centidays",
+"short_dd1": "-0.2 deci",
+"formal_dd1": "-0.2 decidays",
+"short_d3": "-0.020 days",
+"formal_d3": "-0.020 days",
+"short_md0": "-20 milli",
+"formal_md0": "-20 millidays",
+"short_ud0": "-20833 micro",
+"formal_ud0": "-20833 microdays"
+},
+{
+"ns": "-8640000000000",
+"auto_short": "-1 deci",
+"auto_formal": "-1 deciday",
+"short_cd0": "-10 centi",
+"formal_cd0": "-10 centidays",
+"short_cd2": "-10.00 centi",
+"formal_cd2": "-10.00 centidays",
+"short_dd1": "-1.0 deci",
+"formal_dd1": "-1.0 decidays",
+"short_d3": "-0.100 days",
+"formal_d3": "-0.100 days",
+"short_md0": "-100 milli",
+"formal_md0": "-100 millidays",
+"short_ud0": "-100000 micro",
+"formal_ud0": "-100000 microdays"
+},
+{
+"ns": "-86400000000000",
+"auto_short": "-1 day",
+"auto_formal": "-1 day",
+"short_cd0": "-100 centi",
+"formal_cd0": "-100 centidays",
+"short_cd2": "-100.00 centi",
+"formal_cd2": "-100.00 centidays",
+"short_dd1": "-10.0 deci",
+"formal_dd1": "-10.0 decidays",
+"short_d3": "-1.000 days",
+"formal_d3": "-1.000 days",
+"short_md0": "-1000 milli",
+"formal_md0": "-1000 millidays",
+"short_ud0": "-1000000 micro",
+"formal_ud0": "-1000000 microdays"
+},
+{
+"ns": "595753909288962",
+"auto_short": "6 days",
+"auto_formal": "6 days",
+"short_cd0": "689 centi",
+"formal_cd0": "689 centidays",
+"short_cd2": "689.52 centi",
+"formal_cd2": "689.52 centidays",
+"short_dd1": "68.9 deci",
+"formal_dd1": "68.9 decidays",
+"short_d3": "6.895 days",
+"formal_d3": "6.895 days",
+"short_md0": "6895 milli",
+"formal_md0": "6895 millidays",
+"short_ud0": "6895299 micro",
+"formal_ud0": "6895299 microdays"
+},
+{
+"ns": "365401876170620",
+"auto_short": "4 days",
+"auto_formal": "4 days",
+"short_cd0": "422 centi",
+"formal_cd0": "422 centidays",
+"short_cd2": "422.91 centi",
+"formal_cd2": "422.91 centidays",
+"short_dd1": "42.2 deci",
+"formal_dd1": "42.2 decidays",
+"short_d3": "4.229 days",
+"formal_d3": "4.229 days",
+"short_md0": "4229 milli",
+"formal_md0": "4229 millidays",
+"short_ud0": "4229188 micro",
+"formal_ud0": "4229188 microdays"
+},
+{
+"ns": "-560137127871897",
+"auto_short": "-6 days",
+"auto_formal": "-6 days",
+"short_cd0": "-648 centi",
+"formal_cd0": "-648 centidays",
+"short_cd2": "-648.30 centi",
+"formal_cd2": "-648.30 centidays",
+"short_dd1": "-64.8 deci",
+"formal_dd1": "-64.8 decidays",
+"short_d3": "-6.483 days",
+"formal_d3": "-6.483 days",
+"short_md0": "-6483 milli",
+"formal_md0": "-6483 millidays",
+"short_ud0": "-6483068 micro",
+"formal_ud0": "-6483068 microdays"
+},
+{
+"ns": "560199347012815",
+"auto_short": "6 days",
+"auto_formal": "6 days",
+"short_cd0": "648 centi",
+"formal_cd0": "648 centidays",
+"short_cd2": "648.37 centi",
+"formal_cd2": "648.37 centidays",
+"short_dd1": "64.8 deci",
+"formal_dd1": "64.8 decidays",
+"short_d3": "6.483 days",
+"formal_d3": "6.483 days",
+"short_md0": "6483 milli",
+"formal_md0": "6483 millidays",
+"short_ud0": "6483788 micro",
+"formal_ud0": "6483788 microdays"
+},
+{
+"ns": "-987989870854305",
+"auto_short": "-11 days",
+"auto_formal": "-11 days",
+"short_cd0": "-1143 centi",
+"formal_cd0": "-1143 centidays",
+"short_cd2": "-1143.50 centi",
+"formal_cd2": "-1143.50 centidays",
+"short_dd1": "-114.3 deci",
+"formal_dd1": "-114.3 decidays",
+"short_d3": "-11.435 days",
+"formal_d3": "-11.435 days",
+"short_md0": "-11435 milli",
+"formal_md0": "-11435 millidays",
+"short_ud0": "-11435067 micro",
+"formal_ud0": "-11435067 microdays"
+},
+{
+"ns": "-398908479208738",
+"auto_short": "-4 days",
+"auto_formal": "-4 days",
+"short_cd0": "-461 centi",
+"formal_cd0": "-461 centidays",
+"short_cd2": "-461.69 centi",
+"formal_cd2": "-461.69 centidays",
+"short_dd1": "-46.1 deci",
+"formal_dd1": "-46.1 decidays",
+"short_d3": "-4.616 days",
+"formal_d3": "-4.616 days",
+"short_md0": "-4616 milli",
+"formal_md0": "-4616 millidays",
+"short_ud0": "-4616996 micro",
+"formal_ud0": "-4616996 microdays"
+},
+{
+"ns": "-499177202081831",
+"auto_short": "-5 days",
+"auto_formal": "-5 days",
+"short_cd0": "-577 centi",
+"formal_cd0": "-577 centidays",
+"short_cd2": "-577.75 centi",
+"formal_cd2": "-577.75 centidays",
+"short_dd1": "-57.7 deci",
+"formal_dd1": "-57.7 decidays",
+"short_d3": "-5.777 days",
+"formal_d3": "-5.777 days",
+"short_md0": "-5777 milli",
+"formal_md0": "-5777 millidays",
+"short_ud0": "-5777513 micro",
+"formal_ud0": "-5777513 microdays"
+},
+{
+"ns": "347717406774528",
+"auto_short": "4 days",
+"auto_formal": "4 days",
+"short_cd0": "402 centi",
+"formal_cd0": "402 centidays",
+"short_cd2": "402.45 centi",
+"formal_cd2": "402.45 centidays",
+"short_dd1": "40.2 deci",
+"formal_dd1": "40.2 decidays",
+"short_d3": "4.024 days",
+"formal_d3": "4.024 days",
+"short_md0": "4024 milli",
+"formal_md0": "4024 millidays",
+"short_ud0": "4024507 micro",
+"formal_ud0": "4024507 microdays"
+},
+{
+"ns": "-185231545275656",
+"auto_short": "-2 days",
+"auto_formal": "-2 days",
+"short_cd0": "-214 centi",
+"formal_cd0": "-214 centidays",
+"short_cd2": "-214.38 centi",
+"formal_cd2": "-214.38 centidays",
+"short_dd1": "-21.4 deci",
+"formal_dd1": "-21.4 decidays",
+"short_d3": "-2.143 days",
+"formal_d3": "-2.143 days",
+"short_md0": "-2143 milli",
+"formal_md0": "-2143 millidays",
+"short_ud0": "-2143883 micro",
+"formal_ud0": "-2143883 microdays"
+},
+{
+"ns": "-431928565357876",
+"auto_short": "-4 days",
+"auto_formal": "-4 days",
+"short_cd0": "-499 centi",
+"formal_cd0": "-499 centidays",
+"short_cd2": "-499.91 centi",
+"formal_cd2": "-499.91 centidays",
+"short_dd1": "-49.9 deci",
+"formal_dd1": "-49.9 decidays",
+"short_d3": "-4.999 days",
+"formal_d3": "-4.999 days",
+"short_md0": "-4999 milli",
+"formal_md0": "-4999 millidays",
+"short_ud0": "-4999173 micro",
+"formal_ud0": "-4999173 microdays"
+},
+{
+"ns": "-82017927071636",
+"auto_short": "-9 deci",
+"auto_formal": "-9 decidays",
+"short_cd0": "-94 centi",
+"formal_cd0": "-94 centidays",
+"short_cd2": "-94.92 centi",
+"formal_cd2": "-94.92 centidays",
+"short_dd1": "-9.4 deci",
+"formal_dd1": "-9.4 decidays",
+"short_d3": "-0.949 days",
+"formal_d3": "-0.949 days",
+"short_md0": "-949 milli",
+"formal_md0": "-949 millidays",
+"short_ud0": "-949281 micro",
+"formal_ud0": "-949281 microdays"
+},
+{
+"ns": "-191542408003616",
+"auto_short": "-2 days",
+"auto_formal": "-2 days",
+"short_cd0": "-221 centi",
+"formal_cd0": "-221 centidays",
+"short_cd2": "-221.69 centi",
+"formal_cd2": "-221.69 centidays",
+"short_dd1": "-22.1 deci",
+"formal_dd1": "-22.1 decidays",
+"short_d3": "-2.216 days",
+"formal_d3": "-2.216 days",
+"short_md0": "-2216 milli",
+"formal_md0": "-2216 millidays",
+"short_ud0": "-2216926 micro",
+"formal_ud0": "-2216926 microdays"
+},
+{
+"ns": "-316620478958790",
+"auto_short": "-3 days",
+"auto_formal": "-3 days",
+"short_cd0": "-366 centi",
+"formal_cd0": "-366 centidays",
+"short_cd2": "-366.45 centi",
+"formal_cd2": "-366.45 centidays",
+"short_dd1": "-36.6 deci",
+"formal_dd1": "-36.6 decidays",
+"short_d3": "-3.664 days",
+"formal_d3": "-3.664 days",
+"short_md0": "-3664 milli",
+"formal_md0": "-3664 millidays",
+"short_ud0": "-3664588 micro",
+"formal_ud0": "-3664588 microdays"
+},
+{
+"ns": "-365523004859993",
+"auto_short": "-4 days",
+"auto_formal": "-4 days",
+"short_cd0": "-423 centi",
+"formal_cd0": "-423 centidays",
+"short_cd2": "-423.05 centi",
+"formal_cd2": "-423.05 centidays",
+"short_dd1": "-42.3 deci",
+"formal_dd1": "-42.3 decidays",
+"short_d3": "-4.230 days",
+"formal_d3": "-4.230 days",
+"short_md0": "-4230 milli",
+"formal_md0": "-4230 millidays",
+"short_ud0": "-4230590 micro",
+"formal_ud0": "-4230590 microdays"
+},
+{
+"ns": "507667013265272",
+"auto_short": "5 days",
+"auto_formal": "5 days",
+"short_cd0": "587 centi",
+"formal_cd0": "587 centidays",
+"short_cd2": "587.57 centi",
+"formal_cd2": "587.57 centidays",
+"short_dd1": "58.7 deci",
+"formal_dd1": "58.7 decidays",
+"short_d3": "5.875 days",
+"formal_d3": "5.875 days",
+"short_md0": "5875 milli",
+"formal_md0": "5875 millidays",
+"short_ud0": "5875775 micro",
+"formal_ud0": "5875775 microdays"
+},
+{
+"ns": "727835425268687",
+"auto_short": "8 days",
+"auto_formal": "8 days",
+"short_cd0": "842 centi",
+"formal_cd0": "842 centidays",
+"short_cd2": "842.40 centi",
+"formal_cd2": "842.40 centidays",
+"short_dd1": "84.2 deci",
+"formal_dd1": "84.2 decidays",
+"short_d3": "8.424 days",
+"formal_d3": "8.424 days",
+"short_md0": "8424 milli",
+"formal_md0": "8424 millidays",
+"short_ud0": "8424021 micro",
+"formal_ud0": "8424021 microdays"
+},
+{
+"ns": "964530736268763",
+"auto_short": "11 days",
+"auto_formal": "11 days",
+"short_cd0": "1116 centi",
+"formal_cd0": "1116 centidays",
+"short_cd2": "1116.35 centi",
+"formal_cd2": "1116.35 centidays",
+"short_dd1": "111.6 deci",
+"formal_dd1": "111.6 decidays",
+"short_d3": "11.163 days",
+"formal_d3": "11.163 days",
+"short_md0": "11163 milli",
+"formal_md0": "11163 millidays",
+"short_ud0": "11163550 micro",
+"formal_ud0": "11163550 microdays"
+},
+{
+"ns": "-300557390549009",
+"auto_short": "-3 days",
+"auto_formal": "-3 days",
+"short_cd0": "-347 centi",
+"formal_cd0": "-347 centidays",
+"short_cd2": "-347.86 centi",
+"formal_cd2": "-347.86 centidays",
+"short_dd1": "-34.7 deci",
+"formal_dd1": "-34.7 decidays",
+"short_d3": "-3.478 days",
+"formal_d3": "-3.478 days",
+"short_md0": "-3478 milli",
+"formal_md0": "-3478 millidays",
+"short_ud0": "-3478673 micro",
+"formal_ud0": "-3478673 microdays"
+},
+{
+"ns": "-103920165893194",
+"auto_short": "-1 day",
+"auto_formal": "-1 day",
+"short_cd0": "-120 centi",
+"formal_cd0": "-120 centidays",
+"short_cd2": "-120.27 centi",
+"formal_cd2": "-120.27 centidays",
+"short_dd1": "-12.0 deci",
+"formal_dd1": "-12.0 decidays",
+"short_d3": "-1.202 days",
+"formal_d3": "-1.202 days",
+"short_md0": "-1202 milli",
+"formal_md0": "-1202 millidays",
+"short_ud0": "-1202779 micro",
+"formal_ud0": "-1202779 microdays"
+},
+{
+"ns": "-110103670034067",
+"auto_short": "-1 day",
+"auto_formal": "-1 day",
+"short_cd0": "-127 centi",
+"formal_cd0": "-127 centidays",
+"short_cd2": "-127.43 centi",
+"formal_cd2": "-127.43 centidays",
+"short_dd1": "-12.7 deci",
+"formal_dd1": "-12.7 decidays",
+"short_d3": "-1.274 days",
+"formal_d3": "-1.274 days",
+"short_md0": "-1274 milli",
+"formal_md0": "-1274 millidays",
+"short_ud0": "-1274348 micro",
+"formal_ud0": "-1274348 microdays"
+},
+{
+"ns": "391852540553302",
+"auto_short": "4 days",
+"auto_formal": "4 days",
+"short_cd0": "453 centi",
+"formal_cd0": "453 centidays",
+"short_cd2": "453.53 centi",
+"formal_cd2": "453.53 centidays",
+"short_dd1": "45.3 deci",
+"formal_dd1": "45.3 decidays",
+"short_d3": "4.535 days",
+"formal_d3": "4.535 days",
+"short_md0": "4535 milli",
+"formal_md0": "4535 millidays",
+"short_ud0": "4535330 micro",
+"formal_ud0": "4535330 microdays"
+},
+{
+"ns": "590978901533486",
+"auto_short": "6 days",
+"auto_formal": "6 days",
+"short_cd0": "684 centi",
+"formal_cd0": "684 centidays",
+"short_cd2": "684.00 centi",
+"formal_cd2": "684.00 centidays",
+"short_dd1": "68.4 deci",
+"formal_dd1": "68.4 decidays",
+"short_d3": "6.840 days",
+"formal_d3": "6.840 days",
+"short_md0": "6840 milli",
+"formal_md0": "6840 millidays",
+"short_ud0": "6840033 micro",
+"formal_ud0": "6840033 microdays"
+},
+{
+"ns": "-161572795222057",
+"auto_short": "-1 day",
+"auto_formal": "-1 day",
+"short_cd0": "-187 centi",
+"formal_cd0": "-187 centidays",
+"short_cd2": "-187.00 centi",
+"formal_cd2": "-187.00 centidays",
+"short_dd1": "-18.7 deci",
+"formal_dd1": "-18.7 decidays",
+"short_d3": "-1.870 days",
+"formal_d3": "-1.870 days",
+"short_md0": "-1870 milli",
+"formal_md0": "-1870 millidays",
+"short_ud0": "-1870055 micro",
+"formal_ud0": "-1870055 microdays"
+},
+{
+"ns": "-764977293492302",
+"auto_short": "-8 days",
+"auto_formal": "-8 days",
+"short_cd0": "-885 centi",
+"formal_cd0": "-885 centidays",
+"short_cd2": "-885.39 centi",
+"formal_cd2": "-885.39 centidays",
+"short_dd1": "-88.5 deci",
+"formal_dd1": "-88.5 decidays",
+"short_d3": "-8.853 days",
+"formal_d3": "-8.853 days",
+"short_md0": "-8853 milli",
+"formal_md0": "-8853 millidays",
+"short_ud0": "-8853903 micro",
+"formal_ud0": "-8853903 microdays"
+},
+{
+"ns": "-505688374768489",
+"auto_short": "-5 days",
+"auto_formal": "-5 days",
+"short_cd0": "-585 centi",
+"formal_cd0": "-585 centidays",
+"short_cd2": "-585.28 centi",
+"formal_cd2": "-585.28 centidays",
+"short_dd1": "-58.5 deci",
+"formal_dd1": "-58.5 decidays",
+"short_d3": "-5.852 days",
+"formal_d3": "-5.852 days",
+"short_md0": "-5852 milli",
+"formal_md0": "-5852 millidays",
+"short_ud0": "-5852874 micro",
+"formal_ud0": "-5852874 microdays"
+},
+{
+"ns": "-560277722297300",
+"auto_short": "-6 days",
+"auto_formal": "-6 days",
+"short_cd0": "-648 centi",
+"formal_cd0": "-648 centidays",
+"short_cd2": "-648.46 centi",
+"formal_cd2": "-648.46 centidays",
+"short_dd1": "-64.8 deci",
+"formal_dd1": "-64.8 decidays",
+"short_d3": "-6.484 days",
+"formal_d3": "-6.484 days",
+"short_md0": "-6484 milli",
+"formal_md0": "-6484 millidays",
+"short_ud0": "-6484695 micro",
+"formal_ud0": "-6484695 microdays"
+},
+{
+"ns": "632603452255521",
+"auto_short": "7 days",
+"auto_formal": "7 days",
+"short_cd0": "732 centi",
+"formal_cd0": "732 centidays",
+"short_cd2": "732.17 centi",
+"formal_cd2": "732.17 centidays",
+"short_dd1": "73.2 deci",
+"formal_dd1": "73.2 decidays",
+"short_d3": "7.321 days",
+"formal_d3": "7.321 days",
+"short_md0": "7321 milli",
+"formal_md0": "7321 millidays",
+"short_ud0": "7321799 micro",
+"formal_ud0": "7321799 microdays"
+},
+{
+"ns": "-970214154565251",
+"auto_short": "-11 days",
+"auto_formal": "-11 days",
+"short_cd0": "-1122 centi",
+"formal_cd0": "-1122 centidays",
+"short_cd2": "-1122.93 centi",
+"formal_cd2": "-1122.93 centidays",
+"short_dd1": "-112.2 deci",
+"formal_dd1": "-112.2 decidays",
+"short_d3": "-11.229 days",
+"formal_d3": "-11.229 days",
+"short_md0": "-11229 milli",
+"formal_md0": "-11229 millidays",
+"short_ud0": "-11229330 micro",
+"formal_ud0": "-11229330 microdays"
+},
+{
+"ns": "651107944316330",
+"auto_short": "7 days",
+"auto_formal": "7 days",
+"short_cd0": "753 centi",
+"formal_cd0": "753 centidays",
+"short_cd2": "753.59 centi",
+"formal_cd2": "753.59 centidays",
+"short_dd1": "75.3 deci",
+"formal_dd1": "75.3 decidays",
+"short_d3": "7.535 days",
+"formal_d3": "7.535 days",
+"short_md0": "7535 milli",
+"formal_md0": "7535 millidays",
+"short_ud0": "7535971 micro",
+"formal_ud0": "7535971 microdays"
+},
+{
+"ns": "-404252273187486",
+"auto_short": "-4 days",
+"auto_formal": "-4 days",
+"short_cd0": "-467 centi",
+"formal_cd0": "-467 centidays",
+"short_cd2": "-467.88 centi",
+"formal_cd2": "-467.88 centidays",
+"short_dd1": "-46.7 deci",
+"formal_dd1": "-46.7 decidays",
+"short_d3": "-4.678 days",
+"formal_d3": "-4.678 days",
+"short_md0": "-4678 milli",
+"formal_md0": "-4678 millidays",
+"short_ud0": "-4678845 micro",
+"formal_ud0": "-4678845 microdays"
+}
+],
+"duration_words_ok": [
+{
+"input": "2 centi",
+"ns": "1728000000000"
+},
+{
+"input": "1 centi",
+"ns": "864000000000"
+},
+{
+"input": "1 deci",
+"ns": "8640000000000"
+},
+{
+"input": "1 milli",
+"ns": "86400000000"
+},
+{
+"input": "1 micro",
+"ns": "86400000"
+},
+{
+"input": "1 day",
+"ns": "86400000000000"
+},
+{
+"input": "2 days",
+"ns": "172800000000000"
+},
+{
+"input": "1 deciday",
+"ns": "8640000000000"
+},
+{
+"input": "2 decidays",
+"ns": "17280000000000"
+},
+{
+"input": "2 centidays",
+"ns": "1728000000000"
+},
+{
+"input": "1 centiday",
+"ns": "864000000000"
+},
+{
+"input": "0.5 days",
+"ns": "43200000000000"
+},
+{
+"input": "1.5 deci",
+"ns": "12960000000000"
+},
+{
+"input": "-1 day",
+"ns": "-86400000000000"
+},
+{
+"input": "-2 centi",
+"ns": "-1728000000000"
+},
+{
+"input": "0 micro",
+"ns": "0"
+},
+{
+"input": "0 microdays",
+"ns": "0"
+},
+{
+"input": "86.4 milli",
+"ns": "7464960000000"
+},
+{
+"input": "1000 millidays",
+"ns": "86400000000000"
+}
+],
+"duration_words_bad": [
+"",
+"2",
+"centi",
+"2centi",
+"2 Centi",
+"2 centis",
+"2 decis",
+"1 days",
+"2 day",
+"1 decidays",
+"2 deciday",
+"-1 days",
+"2  centi",
+" 2 centi",
+"2 centi ",
+"02 centi",
+"2. centi",
+".5 centi",
+"+2 centi",
+"2 cd",
+"2 centidays.",
+"two centi",
+"1 hour",
+"2 c"
+],
+"moons": [
+{
+"week_year": 2026,
+"day": 0,
+"moon": 1,
+"day_of_moon": 1,
+"words": "moon 1, day 1, 2026"
+},
+{
+"week_year": 2026,
+"day": 1,
+"moon": 1,
+"day_of_moon": 2,
+"words": "moon 1, day 2, 2026"
+},
+{
+"week_year": 2026,
+"day": 2,
+"moon": 1,
+"day_of_moon": 3,
+"words": "moon 1, day 3, 2026"
+},
+{
+"week_year": 2026,
+"day": 3,
+"moon": 1,
+"day_of_moon": 4,
+"words": "moon 1, day 4, 2026"
+},
+{
+"week_year": 2026,
+"day": 4,
+"moon": 1,
+"day_of_moon": 5,
+"words": "moon 1, day 5, 2026"
+},
+{
+"week_year": 2026,
+"day": 5,
+"moon": 1,
+"day_of_moon": 6,
+"words": "moon 1, day 6, 2026"
+},
+{
+"week_year": 2026,
+"day": 6,
+"moon": 1,
+"day_of_moon": 7,
+"words": "moon 1, day 7, 2026"
+},
+{
+"week_year": 2026,
+"day": 7,
+"moon": 1,
+"day_of_moon": 8,
+"words": "moon 1, day 8, 2026"
+},
+{
+"week_year": 2026,
+"day": 8,
+"moon": 1,
+"day_of_moon": 9,
+"words": "moon 1, day 9, 2026"
+},
+{
+"week_year": 2026,
+"day": 9,
+"moon": 1,
+"day_of_moon": 10,
+"words": "moon 1, day 10, 2026"
+},
+{
+"week_year": 2026,
+"day": 10,
+"moon": 1,
+"day_of_moon": 11,
+"words": "moon 1, day 11, 2026"
+},
+{
+"week_year": 2026,
+"day": 11,
+"moon": 1,
+"day_of_moon": 12,
+"words": "moon 1, day 12, 2026"
+},
+{
+"week_year": 2026,
+"day": 12,
+"moon": 1,
+"day_of_moon": 13,
+"words": "moon 1, day 13, 2026"
+},
+{
+"week_year": 2026,
+"day": 13,
+"moon": 1,
+"day_of_moon": 14,
+"words": "moon 1, day 14, 2026"
+},
+{
+"week_year": 2026,
+"day": 14,
+"moon": 1,
+"day_of_moon": 15,
+"words": "moon 1, day 15, 2026"
+},
+{
+"week_year": 2026,
+"day": 15,
+"moon": 1,
+"day_of_moon": 16,
+"words": "moon 1, day 16, 2026"
+},
+{
+"week_year": 2026,
+"day": 16,
+"moon": 1,
+"day_of_moon": 17,
+"words": "moon 1, day 17, 2026"
+},
+{
+"week_year": 2026,
+"day": 17,
+"moon": 1,
+"day_of_moon": 18,
+"words": "moon 1, day 18, 2026"
+},
+{
+"week_year": 2026,
+"day": 18,
+"moon": 1,
+"day_of_moon": 19,
+"words": "moon 1, day 19, 2026"
+},
+{
+"week_year": 2026,
+"day": 19,
+"moon": 1,
+"day_of_moon": 20,
+"words": "moon 1, day 20, 2026"
+},
+{
+"week_year": 2026,
+"day": 20,
+"moon": 1,
+"day_of_moon": 21,
+"words": "moon 1, day 21, 2026"
+},
+{
+"week_year": 2026,
+"day": 21,
+"moon": 1,
+"day_of_moon": 22,
+"words": "moon 1, day 22, 2026"
+},
+{
+"week_year": 2026,
+"day": 22,
+"moon": 1,
+"day_of_moon": 23,
+"words": "moon 1, day 23, 2026"
+},
+{
+"week_year": 2026,
+"day": 23,
+"moon": 1,
+"day_of_moon": 24,
+"words": "moon 1, day 24, 2026"
+},
+{
+"week_year": 2026,
+"day": 24,
+"moon": 1,
+"day_of_moon": 25,
+"words": "moon 1, day 25, 2026"
+},
+{
+"week_year": 2026,
+"day": 25,
+"moon": 1,
+"day_of_moon": 26,
+"words": "moon 1, day 26, 2026"
+},
+{
+"week_year": 2026,
+"day": 26,
+"moon": 1,
+"day_of_moon": 27,
+"words": "moon 1, day 27, 2026"
+},
+{
+"week_year": 2026,
+"day": 27,
+"moon": 1,
+"day_of_moon": 28,
+"words": "moon 1, day 28, 2026"
+},
+{
+"week_year": 2026,
+"day": 28,
+"moon": 2,
+"day_of_moon": 1,
+"words": "moon 2, day 1, 2026"
+},
+{
+"week_year": 2026,
+"day": 29,
+"moon": 2,
+"day_of_moon": 2,
+"words": "moon 2, day 2, 2026"
+},
+{
+"week_year": 2026,
+"day": 30,
+"moon": 2,
+"day_of_moon": 3,
+"words": "moon 2, day 3, 2026"
+},
+{
+"week_year": 2026,
+"day": 31,
+"moon": 2,
+"day_of_moon": 4,
+"words": "moon 2, day 4, 2026"
+},
+{
+"week_year": 2026,
+"day": 32,
+"moon": 2,
+"day_of_moon": 5,
+"words": "moon 2, day 5, 2026"
+},
+{
+"week_year": 2026,
+"day": 33,
+"moon": 2,
+"day_of_moon": 6,
+"words": "moon 2, day 6, 2026"
+},
+{
+"week_year": 2026,
+"day": 34,
+"moon": 2,
+"day_of_moon": 7,
+"words": "moon 2, day 7, 2026"
+},
+{
+"week_year": 2026,
+"day": 35,
+"moon": 2,
+"day_of_moon": 8,
+"words": "moon 2, day 8, 2026"
+},
+{
+"week_year": 2026,
+"day": 36,
+"moon": 2,
+"day_of_moon": 9,
+"words": "moon 2, day 9, 2026"
+},
+{
+"week_year": 2026,
+"day": 37,
+"moon": 2,
+"day_of_moon": 10,
+"words": "moon 2, day 10, 2026"
+},
+{
+"week_year": 2026,
+"day": 38,
+"moon": 2,
+"day_of_moon": 11,
+"words": "moon 2, day 11, 2026"
+},
+{
+"week_year": 2026,
+"day": 39,
+"moon": 2,
+"day_of_moon": 12,
+"words": "moon 2, day 12, 2026"
+},
+{
+"week_year": 2026,
+"day": 40,
+"moon": 2,
+"day_of_moon": 13,
+"words": "moon 2, day 13, 2026"
+},
+{
+"week_year": 2026,
+"day": 41,
+"moon": 2,
+"day_of_moon": 14,
+"words": "moon 2, day 14, 2026"
+},
+{
+"week_year": 2026,
+"day": 42,
+"moon": 2,
+"day_of_moon": 15,
+"words": "moon 2, day 15, 2026"
+},
+{
+"week_year": 2026,
+"day": 43,
+"moon": 2,
+"day_of_moon": 16,
+"words": "moon 2, day 16, 2026"
+},
+{
+"week_year": 2026,
+"day": 44,
+"moon": 2,
+"day_of_moon": 17,
+"words": "moon 2, day 17, 2026"
+},
+{
+"week_year": 2026,
+"day": 45,
+"moon": 2,
+"day_of_moon": 18,
+"words": "moon 2, day 18, 2026"
+},
+{
+"week_year": 2026,
+"day": 46,
+"moon": 2,
+"day_of_moon": 19,
+"words": "moon 2, day 19, 2026"
+},
+{
+"week_year": 2026,
+"day": 47,
+"moon": 2,
+"day_of_moon": 20,
+"words": "moon 2, day 20, 2026"
+},
+{
+"week_year": 2026,
+"day": 48,
+"moon": 2,
+"day_of_moon": 21,
+"words": "moon 2, day 21, 2026"
+},
+{
+"week_year": 2026,
+"day": 49,
+"moon": 2,
+"day_of_moon": 22,
+"words": "moon 2, day 22, 2026"
+},
+{
+"week_year": 2026,
+"day": 50,
+"moon": 2,
+"day_of_moon": 23,
+"words": "moon 2, day 23, 2026"
+},
+{
+"week_year": 2026,
+"day": 51,
+"moon": 2,
+"day_of_moon": 24,
+"words": "moon 2, day 24, 2026"
+},
+{
+"week_year": 2026,
+"day": 52,
+"moon": 2,
+"day_of_moon": 25,
+"words": "moon 2, day 25, 2026"
+},
+{
+"week_year": 2026,
+"day": 53,
+"moon": 2,
+"day_of_moon": 26,
+"words": "moon 2, day 26, 2026"
+},
+{
+"week_year": 2026,
+"day": 54,
+"moon": 2,
+"day_of_moon": 27,
+"words": "moon 2, day 27, 2026"
+},
+{
+"week_year": 2026,
+"day": 55,
+"moon": 2,
+"day_of_moon": 28,
+"words": "moon 2, day 28, 2026"
+},
+{
+"week_year": 2026,
+"day": 56,
+"moon": 3,
+"day_of_moon": 1,
+"words": "moon 3, day 1, 2026"
+},
+{
+"week_year": 2026,
+"day": 57,
+"moon": 3,
+"day_of_moon": 2,
+"words": "moon 3, day 2, 2026"
+},
+{
+"week_year": 2026,
+"day": 58,
+"moon": 3,
+"day_of_moon": 3,
+"words": "moon 3, day 3, 2026"
+},
+{
+"week_year": 2026,
+"day": 59,
+"moon": 3,
+"day_of_moon": 4,
+"words": "moon 3, day 4, 2026"
+},
+{
+"week_year": 2026,
+"day": 60,
+"moon": 3,
+"day_of_moon": 5,
+"words": "moon 3, day 5, 2026"
+},
+{
+"week_year": 2026,
+"day": 61,
+"moon": 3,
+"day_of_moon": 6,
+"words": "moon 3, day 6, 2026"
+},
+{
+"week_year": 2026,
+"day": 62,
+"moon": 3,
+"day_of_moon": 7,
+"words": "moon 3, day 7, 2026"
+},
+{
+"week_year": 2026,
+"day": 63,
+"moon": 3,
+"day_of_moon": 8,
+"words": "moon 3, day 8, 2026"
+},
+{
+"week_year": 2026,
+"day": 64,
+"moon": 3,
+"day_of_moon": 9,
+"words": "moon 3, day 9, 2026"
+},
+{
+"week_year": 2026,
+"day": 65,
+"moon": 3,
+"day_of_moon": 10,
+"words": "moon 3, day 10, 2026"
+},
+{
+"week_year": 2026,
+"day": 66,
+"moon": 3,
+"day_of_moon": 11,
+"words": "moon 3, day 11, 2026"
+},
+{
+"week_year": 2026,
+"day": 67,
+"moon": 3,
+"day_of_moon": 12,
+"words": "moon 3, day 12, 2026"
+},
+{
+"week_year": 2026,
+"day": 68,
+"moon": 3,
+"day_of_moon": 13,
+"words": "moon 3, day 13, 2026"
+},
+{
+"week_year": 2026,
+"day": 69,
+"moon": 3,
+"day_of_moon": 14,
+"words": "moon 3, day 14, 2026"
+},
+{
+"week_year": 2026,
+"day": 70,
+"moon": 3,
+"day_of_moon": 15,
+"words": "moon 3, day 15, 2026"
+},
+{
+"week_year": 2026,
+"day": 71,
+"moon": 3,
+"day_of_moon": 16,
+"words": "moon 3, day 16, 2026"
+},
+{
+"week_year": 2026,
+"day": 72,
+"moon": 3,
+"day_of_moon": 17,
+"words": "moon 3, day 17, 2026"
+},
+{
+"week_year": 2026,
+"day": 73,
+"moon": 3,
+"day_of_moon": 18,
+"words": "moon 3, day 18, 2026"
+},
+{
+"week_year": 2026,
+"day": 74,
+"moon": 3,
+"day_of_moon": 19,
+"words": "moon 3, day 19, 2026"
+},
+{
+"week_year": 2026,
+"day": 75,
+"moon": 3,
+"day_of_moon": 20,
+"words": "moon 3, day 20, 2026"
+},
+{
+"week_year": 2026,
+"day": 76,
+"moon": 3,
+"day_of_moon": 21,
+"words": "moon 3, day 21, 2026"
+},
+{
+"week_year": 2026,
+"day": 77,
+"moon": 3,
+"day_of_moon": 22,
+"words": "moon 3, day 22, 2026"
+},
+{
+"week_year": 2026,
+"day": 78,
+"moon": 3,
+"day_of_moon": 23,
+"words": "moon 3, day 23, 2026"
+},
+{
+"week_year": 2026,
+"day": 79,
+"moon": 3,
+"day_of_moon": 24,
+"words": "moon 3, day 24, 2026"
+},
+{
+"week_year": 2026,
+"day": 80,
+"moon": 3,
+"day_of_moon": 25,
+"words": "moon 3, day 25, 2026"
+},
+{
+"week_year": 2026,
+"day": 81,
+"moon": 3,
+"day_of_moon": 26,
+"words": "moon 3, day 26, 2026"
+},
+{
+"week_year": 2026,
+"day": 82,
+"moon": 3,
+"day_of_moon": 27,
+"words": "moon 3, day 27, 2026"
+},
+{
+"week_year": 2026,
+"day": 83,
+"moon": 3,
+"day_of_moon": 28,
+"words": "moon 3, day 28, 2026"
+},
+{
+"week_year": 2026,
+"day": 84,
+"moon": 4,
+"day_of_moon": 1,
+"words": "moon 4, day 1, 2026"
+},
+{
+"week_year": 2026,
+"day": 85,
+"moon": 4,
+"day_of_moon": 2,
+"words": "moon 4, day 2, 2026"
+},
+{
+"week_year": 2026,
+"day": 86,
+"moon": 4,
+"day_of_moon": 3,
+"words": "moon 4, day 3, 2026"
+},
+{
+"week_year": 2026,
+"day": 87,
+"moon": 4,
+"day_of_moon": 4,
+"words": "moon 4, day 4, 2026"
+},
+{
+"week_year": 2026,
+"day": 88,
+"moon": 4,
+"day_of_moon": 5,
+"words": "moon 4, day 5, 2026"
+},
+{
+"week_year": 2026,
+"day": 89,
+"moon": 4,
+"day_of_moon": 6,
+"words": "moon 4, day 6, 2026"
+},
+{
+"week_year": 2026,
+"day": 90,
+"moon": 4,
+"day_of_moon": 7,
+"words": "moon 4, day 7, 2026"
+},
+{
+"week_year": 2026,
+"day": 91,
+"moon": 4,
+"day_of_moon": 8,
+"words": "moon 4, day 8, 2026"
+},
+{
+"week_year": 2026,
+"day": 92,
+"moon": 4,
+"day_of_moon": 9,
+"words": "moon 4, day 9, 2026"
+},
+{
+"week_year": 2026,
+"day": 93,
+"moon": 4,
+"day_of_moon": 10,
+"words": "moon 4, day 10, 2026"
+},
+{
+"week_year": 2026,
+"day": 94,
+"moon": 4,
+"day_of_moon": 11,
+"words": "moon 4, day 11, 2026"
+},
+{
+"week_year": 2026,
+"day": 95,
+"moon": 4,
+"day_of_moon": 12,
+"words": "moon 4, day 12, 2026"
+},
+{
+"week_year": 2026,
+"day": 96,
+"moon": 4,
+"day_of_moon": 13,
+"words": "moon 4, day 13, 2026"
+},
+{
+"week_year": 2026,
+"day": 97,
+"moon": 4,
+"day_of_moon": 14,
+"words": "moon 4, day 14, 2026"
+},
+{
+"week_year": 2026,
+"day": 98,
+"moon": 4,
+"day_of_moon": 15,
+"words": "moon 4, day 15, 2026"
+},
+{
+"week_year": 2026,
+"day": 99,
+"moon": 4,
+"day_of_moon": 16,
+"words": "moon 4, day 16, 2026"
+},
+{
+"week_year": 2026,
+"day": 100,
+"moon": 4,
+"day_of_moon": 17,
+"words": "moon 4, day 17, 2026"
+},
+{
+"week_year": 2026,
+"day": 101,
+"moon": 4,
+"day_of_moon": 18,
+"words": "moon 4, day 18, 2026"
+},
+{
+"week_year": 2026,
+"day": 102,
+"moon": 4,
+"day_of_moon": 19,
+"words": "moon 4, day 19, 2026"
+},
+{
+"week_year": 2026,
+"day": 103,
+"moon": 4,
+"day_of_moon": 20,
+"words": "moon 4, day 20, 2026"
+},
+{
+"week_year": 2026,
+"day": 104,
+"moon": 4,
+"day_of_moon": 21,
+"words": "moon 4, day 21, 2026"
+},
+{
+"week_year": 2026,
+"day": 105,
+"moon": 4,
+"day_of_moon": 22,
+"words": "moon 4, day 22, 2026"
+},
+{
+"week_year": 2026,
+"day": 106,
+"moon": 4,
+"day_of_moon": 23,
+"words": "moon 4, day 23, 2026"
+},
+{
+"week_year": 2026,
+"day": 107,
+"moon": 4,
+"day_of_moon": 24,
+"words": "moon 4, day 24, 2026"
+},
+{
+"week_year": 2026,
+"day": 108,
+"moon": 4,
+"day_of_moon": 25,
+"words": "moon 4, day 25, 2026"
+},
+{
+"week_year": 2026,
+"day": 109,
+"moon": 4,
+"day_of_moon": 26,
+"words": "moon 4, day 26, 2026"
+},
+{
+"week_year": 2026,
+"day": 110,
+"moon": 4,
+"day_of_moon": 27,
+"words": "moon 4, day 27, 2026"
+},
+{
+"week_year": 2026,
+"day": 111,
+"moon": 4,
+"day_of_moon": 28,
+"words": "moon 4, day 28, 2026"
+},
+{
+"week_year": 2026,
+"day": 112,
+"moon": 5,
+"day_of_moon": 1,
+"words": "moon 5, day 1, 2026"
+},
+{
+"week_year": 2026,
+"day": 113,
+"moon": 5,
+"day_of_moon": 2,
+"words": "moon 5, day 2, 2026"
+},
+{
+"week_year": 2026,
+"day": 114,
+"moon": 5,
+"day_of_moon": 3,
+"words": "moon 5, day 3, 2026"
+},
+{
+"week_year": 2026,
+"day": 115,
+"moon": 5,
+"day_of_moon": 4,
+"words": "moon 5, day 4, 2026"
+},
+{
+"week_year": 2026,
+"day": 116,
+"moon": 5,
+"day_of_moon": 5,
+"words": "moon 5, day 5, 2026"
+},
+{
+"week_year": 2026,
+"day": 117,
+"moon": 5,
+"day_of_moon": 6,
+"words": "moon 5, day 6, 2026"
+},
+{
+"week_year": 2026,
+"day": 118,
+"moon": 5,
+"day_of_moon": 7,
+"words": "moon 5, day 7, 2026"
+},
+{
+"week_year": 2026,
+"day": 119,
+"moon": 5,
+"day_of_moon": 8,
+"words": "moon 5, day 8, 2026"
+},
+{
+"week_year": 2026,
+"day": 120,
+"moon": 5,
+"day_of_moon": 9,
+"words": "moon 5, day 9, 2026"
+},
+{
+"week_year": 2026,
+"day": 121,
+"moon": 5,
+"day_of_moon": 10,
+"words": "moon 5, day 10, 2026"
+},
+{
+"week_year": 2026,
+"day": 122,
+"moon": 5,
+"day_of_moon": 11,
+"words": "moon 5, day 11, 2026"
+},
+{
+"week_year": 2026,
+"day": 123,
+"moon": 5,
+"day_of_moon": 12,
+"words": "moon 5, day 12, 2026"
+},
+{
+"week_year": 2026,
+"day": 124,
+"moon": 5,
+"day_of_moon": 13,
+"words": "moon 5, day 13, 2026"
+},
+{
+"week_year": 2026,
+"day": 125,
+"moon": 5,
+"day_of_moon": 14,
+"words": "moon 5, day 14, 2026"
+},
+{
+"week_year": 2026,
+"day": 126,
+"moon": 5,
+"day_of_moon": 15,
+"words": "moon 5, day 15, 2026"
+},
+{
+"week_year": 2026,
+"day": 127,
+"moon": 5,
+"day_of_moon": 16,
+"words": "moon 5, day 16, 2026"
+},
+{
+"week_year": 2026,
+"day": 128,
+"moon": 5,
+"day_of_moon": 17,
+"words": "moon 5, day 17, 2026"
+},
+{
+"week_year": 2026,
+"day": 129,
+"moon": 5,
+"day_of_moon": 18,
+"words": "moon 5, day 18, 2026"
+},
+{
+"week_year": 2026,
+"day": 130,
+"moon": 5,
+"day_of_moon": 19,
+"words": "moon 5, day 19, 2026"
+},
+{
+"week_year": 2026,
+"day": 131,
+"moon": 5,
+"day_of_moon": 20,
+"words": "moon 5, day 20, 2026"
+},
+{
+"week_year": 2026,
+"day": 132,
+"moon": 5,
+"day_of_moon": 21,
+"words": "moon 5, day 21, 2026"
+},
+{
+"week_year": 2026,
+"day": 133,
+"moon": 5,
+"day_of_moon": 22,
+"words": "moon 5, day 22, 2026"
+},
+{
+"week_year": 2026,
+"day": 134,
+"moon": 5,
+"day_of_moon": 23,
+"words": "moon 5, day 23, 2026"
+},
+{
+"week_year": 2026,
+"day": 135,
+"moon": 5,
+"day_of_moon": 24,
+"words": "moon 5, day 24, 2026"
+},
+{
+"week_year": 2026,
+"day": 136,
+"moon": 5,
+"day_of_moon": 25,
+"words": "moon 5, day 25, 2026"
+},
+{
+"week_year": 2026,
+"day": 137,
+"moon": 5,
+"day_of_moon": 26,
+"words": "moon 5, day 26, 2026"
+},
+{
+"week_year": 2026,
+"day": 138,
+"moon": 5,
+"day_of_moon": 27,
+"words": "moon 5, day 27, 2026"
+},
+{
+"week_year": 2026,
+"day": 139,
+"moon": 5,
+"day_of_moon": 28,
+"words": "moon 5, day 28, 2026"
+},
+{
+"week_year": 2026,
+"day": 140,
+"moon": 6,
+"day_of_moon": 1,
+"words": "moon 6, day 1, 2026"
+},
+{
+"week_year": 2026,
+"day": 141,
+"moon": 6,
+"day_of_moon": 2,
+"words": "moon 6, day 2, 2026"
+},
+{
+"week_year": 2026,
+"day": 142,
+"moon": 6,
+"day_of_moon": 3,
+"words": "moon 6, day 3, 2026"
+},
+{
+"week_year": 2026,
+"day": 143,
+"moon": 6,
+"day_of_moon": 4,
+"words": "moon 6, day 4, 2026"
+},
+{
+"week_year": 2026,
+"day": 144,
+"moon": 6,
+"day_of_moon": 5,
+"words": "moon 6, day 5, 2026"
+},
+{
+"week_year": 2026,
+"day": 145,
+"moon": 6,
+"day_of_moon": 6,
+"words": "moon 6, day 6, 2026"
+},
+{
+"week_year": 2026,
+"day": 146,
+"moon": 6,
+"day_of_moon": 7,
+"words": "moon 6, day 7, 2026"
+},
+{
+"week_year": 2026,
+"day": 147,
+"moon": 6,
+"day_of_moon": 8,
+"words": "moon 6, day 8, 2026"
+},
+{
+"week_year": 2026,
+"day": 148,
+"moon": 6,
+"day_of_moon": 9,
+"words": "moon 6, day 9, 2026"
+},
+{
+"week_year": 2026,
+"day": 149,
+"moon": 6,
+"day_of_moon": 10,
+"words": "moon 6, day 10, 2026"
+},
+{
+"week_year": 2026,
+"day": 150,
+"moon": 6,
+"day_of_moon": 11,
+"words": "moon 6, day 11, 2026"
+},
+{
+"week_year": 2026,
+"day": 151,
+"moon": 6,
+"day_of_moon": 12,
+"words": "moon 6, day 12, 2026"
+},
+{
+"week_year": 2026,
+"day": 152,
+"moon": 6,
+"day_of_moon": 13,
+"words": "moon 6, day 13, 2026"
+},
+{
+"week_year": 2026,
+"day": 153,
+"moon": 6,
+"day_of_moon": 14,
+"words": "moon 6, day 14, 2026"
+},
+{
+"week_year": 2026,
+"day": 154,
+"moon": 6,
+"day_of_moon": 15,
+"words": "moon 6, day 15, 2026"
+},
+{
+"week_year": 2026,
+"day": 155,
+"moon": 6,
+"day_of_moon": 16,
+"words": "moon 6, day 16, 2026"
+},
+{
+"week_year": 2026,
+"day": 156,
+"moon": 6,
+"day_of_moon": 17,
+"words": "moon 6, day 17, 2026"
+},
+{
+"week_year": 2026,
+"day": 157,
+"moon": 6,
+"day_of_moon": 18,
+"words": "moon 6, day 18, 2026"
+},
+{
+"week_year": 2026,
+"day": 158,
+"moon": 6,
+"day_of_moon": 19,
+"words": "moon 6, day 19, 2026"
+},
+{
+"week_year": 2026,
+"day": 159,
+"moon": 6,
+"day_of_moon": 20,
+"words": "moon 6, day 20, 2026"
+},
+{
+"week_year": 2026,
+"day": 160,
+"moon": 6,
+"day_of_moon": 21,
+"words": "moon 6, day 21, 2026"
+},
+{
+"week_year": 2026,
+"day": 161,
+"moon": 6,
+"day_of_moon": 22,
+"words": "moon 6, day 22, 2026"
+},
+{
+"week_year": 2026,
+"day": 162,
+"moon": 6,
+"day_of_moon": 23,
+"words": "moon 6, day 23, 2026"
+},
+{
+"week_year": 2026,
+"day": 163,
+"moon": 6,
+"day_of_moon": 24,
+"words": "moon 6, day 24, 2026"
+},
+{
+"week_year": 2026,
+"day": 164,
+"moon": 6,
+"day_of_moon": 25,
+"words": "moon 6, day 25, 2026"
+},
+{
+"week_year": 2026,
+"day": 165,
+"moon": 6,
+"day_of_moon": 26,
+"words": "moon 6, day 26, 2026"
+},
+{
+"week_year": 2026,
+"day": 166,
+"moon": 6,
+"day_of_moon": 27,
+"words": "moon 6, day 27, 2026"
+},
+{
+"week_year": 2026,
+"day": 167,
+"moon": 6,
+"day_of_moon": 28,
+"words": "moon 6, day 28, 2026"
+},
+{
+"week_year": 2026,
+"day": 168,
+"moon": 7,
+"day_of_moon": 1,
+"words": "moon 7, day 1, 2026"
+},
+{
+"week_year": 2026,
+"day": 169,
+"moon": 7,
+"day_of_moon": 2,
+"words": "moon 7, day 2, 2026"
+},
+{
+"week_year": 2026,
+"day": 170,
+"moon": 7,
+"day_of_moon": 3,
+"words": "moon 7, day 3, 2026"
+},
+{
+"week_year": 2026,
+"day": 171,
+"moon": 7,
+"day_of_moon": 4,
+"words": "moon 7, day 4, 2026"
+},
+{
+"week_year": 2026,
+"day": 172,
+"moon": 7,
+"day_of_moon": 5,
+"words": "moon 7, day 5, 2026"
+},
+{
+"week_year": 2026,
+"day": 173,
+"moon": 7,
+"day_of_moon": 6,
+"words": "moon 7, day 6, 2026"
+},
+{
+"week_year": 2026,
+"day": 174,
+"moon": 7,
+"day_of_moon": 7,
+"words": "moon 7, day 7, 2026"
+},
+{
+"week_year": 2026,
+"day": 175,
+"moon": 7,
+"day_of_moon": 8,
+"words": "moon 7, day 8, 2026"
+},
+{
+"week_year": 2026,
+"day": 176,
+"moon": 7,
+"day_of_moon": 9,
+"words": "moon 7, day 9, 2026"
+},
+{
+"week_year": 2026,
+"day": 177,
+"moon": 7,
+"day_of_moon": 10,
+"words": "moon 7, day 10, 2026"
+},
+{
+"week_year": 2026,
+"day": 178,
+"moon": 7,
+"day_of_moon": 11,
+"words": "moon 7, day 11, 2026"
+},
+{
+"week_year": 2026,
+"day": 179,
+"moon": 7,
+"day_of_moon": 12,
+"words": "moon 7, day 12, 2026"
+},
+{
+"week_year": 2026,
+"day": 180,
+"moon": 7,
+"day_of_moon": 13,
+"words": "moon 7, day 13, 2026"
+},
+{
+"week_year": 2026,
+"day": 181,
+"moon": 7,
+"day_of_moon": 14,
+"words": "moon 7, day 14, 2026"
+},
+{
+"week_year": 2026,
+"day": 182,
+"moon": 7,
+"day_of_moon": 15,
+"words": "moon 7, day 15, 2026"
+},
+{
+"week_year": 2026,
+"day": 183,
+"moon": 7,
+"day_of_moon": 16,
+"words": "moon 7, day 16, 2026"
+},
+{
+"week_year": 2026,
+"day": 184,
+"moon": 7,
+"day_of_moon": 17,
+"words": "moon 7, day 17, 2026"
+},
+{
+"week_year": 2026,
+"day": 185,
+"moon": 7,
+"day_of_moon": 18,
+"words": "moon 7, day 18, 2026"
+},
+{
+"week_year": 2026,
+"day": 186,
+"moon": 7,
+"day_of_moon": 19,
+"words": "moon 7, day 19, 2026"
+},
+{
+"week_year": 2026,
+"day": 187,
+"moon": 7,
+"day_of_moon": 20,
+"words": "moon 7, day 20, 2026"
+},
+{
+"week_year": 2026,
+"day": 188,
+"moon": 7,
+"day_of_moon": 21,
+"words": "moon 7, day 21, 2026"
+},
+{
+"week_year": 2026,
+"day": 189,
+"moon": 7,
+"day_of_moon": 22,
+"words": "moon 7, day 22, 2026"
+},
+{
+"week_year": 2026,
+"day": 190,
+"moon": 7,
+"day_of_moon": 23,
+"words": "moon 7, day 23, 2026"
+},
+{
+"week_year": 2026,
+"day": 191,
+"moon": 7,
+"day_of_moon": 24,
+"words": "moon 7, day 24, 2026"
+},
+{
+"week_year": 2026,
+"day": 192,
+"moon": 7,
+"day_of_moon": 25,
+"words": "moon 7, day 25, 2026"
+},
+{
+"week_year": 2026,
+"day": 193,
+"moon": 7,
+"day_of_moon": 26,
+"words": "moon 7, day 26, 2026"
+},
+{
+"week_year": 2026,
+"day": 194,
+"moon": 7,
+"day_of_moon": 27,
+"words": "moon 7, day 27, 2026"
+},
+{
+"week_year": 2026,
+"day": 195,
+"moon": 7,
+"day_of_moon": 28,
+"words": "moon 7, day 28, 2026"
+},
+{
+"week_year": 2026,
+"day": 196,
+"moon": 8,
+"day_of_moon": 1,
+"words": "moon 8, day 1, 2026"
+},
+{
+"week_year": 2026,
+"day": 197,
+"moon": 8,
+"day_of_moon": 2,
+"words": "moon 8, day 2, 2026"
+},
+{
+"week_year": 2026,
+"day": 198,
+"moon": 8,
+"day_of_moon": 3,
+"words": "moon 8, day 3, 2026"
+},
+{
+"week_year": 2026,
+"day": 199,
+"moon": 8,
+"day_of_moon": 4,
+"words": "moon 8, day 4, 2026"
+},
+{
+"week_year": 2026,
+"day": 200,
+"moon": 8,
+"day_of_moon": 5,
+"words": "moon 8, day 5, 2026"
+},
+{
+"week_year": 2026,
+"day": 201,
+"moon": 8,
+"day_of_moon": 6,
+"words": "moon 8, day 6, 2026"
+},
+{
+"week_year": 2026,
+"day": 202,
+"moon": 8,
+"day_of_moon": 7,
+"words": "moon 8, day 7, 2026"
+},
+{
+"week_year": 2026,
+"day": 203,
+"moon": 8,
+"day_of_moon": 8,
+"words": "moon 8, day 8, 2026"
+},
+{
+"week_year": 2026,
+"day": 204,
+"moon": 8,
+"day_of_moon": 9,
+"words": "moon 8, day 9, 2026"
+},
+{
+"week_year": 2026,
+"day": 205,
+"moon": 8,
+"day_of_moon": 10,
+"words": "moon 8, day 10, 2026"
+},
+{
+"week_year": 2026,
+"day": 206,
+"moon": 8,
+"day_of_moon": 11,
+"words": "moon 8, day 11, 2026"
+},
+{
+"week_year": 2026,
+"day": 207,
+"moon": 8,
+"day_of_moon": 12,
+"words": "moon 8, day 12, 2026"
+},
+{
+"week_year": 2026,
+"day": 208,
+"moon": 8,
+"day_of_moon": 13,
+"words": "moon 8, day 13, 2026"
+},
+{
+"week_year": 2026,
+"day": 209,
+"moon": 8,
+"day_of_moon": 14,
+"words": "moon 8, day 14, 2026"
+},
+{
+"week_year": 2026,
+"day": 210,
+"moon": 8,
+"day_of_moon": 15,
+"words": "moon 8, day 15, 2026"
+},
+{
+"week_year": 2026,
+"day": 211,
+"moon": 8,
+"day_of_moon": 16,
+"words": "moon 8, day 16, 2026"
+},
+{
+"week_year": 2026,
+"day": 212,
+"moon": 8,
+"day_of_moon": 17,
+"words": "moon 8, day 17, 2026"
+},
+{
+"week_year": 2026,
+"day": 213,
+"moon": 8,
+"day_of_moon": 18,
+"words": "moon 8, day 18, 2026"
+},
+{
+"week_year": 2026,
+"day": 214,
+"moon": 8,
+"day_of_moon": 19,
+"words": "moon 8, day 19, 2026"
+},
+{
+"week_year": 2026,
+"day": 215,
+"moon": 8,
+"day_of_moon": 20,
+"words": "moon 8, day 20, 2026"
+},
+{
+"week_year": 2026,
+"day": 216,
+"moon": 8,
+"day_of_moon": 21,
+"words": "moon 8, day 21, 2026"
+},
+{
+"week_year": 2026,
+"day": 217,
+"moon": 8,
+"day_of_moon": 22,
+"words": "moon 8, day 22, 2026"
+},
+{
+"week_year": 2026,
+"day": 218,
+"moon": 8,
+"day_of_moon": 23,
+"words": "moon 8, day 23, 2026"
+},
+{
+"week_year": 2026,
+"day": 219,
+"moon": 8,
+"day_of_moon": 24,
+"words": "moon 8, day 24, 2026"
+},
+{
+"week_year": 2026,
+"day": 220,
+"moon": 8,
+"day_of_moon": 25,
+"words": "moon 8, day 25, 2026"
+},
+{
+"week_year": 2026,
+"day": 221,
+"moon": 8,
+"day_of_moon": 26,
+"words": "moon 8, day 26, 2026"
+},
+{
+"week_year": 2026,
+"day": 222,
+"moon": 8,
+"day_of_moon": 27,
+"words": "moon 8, day 27, 2026"
+},
+{
+"week_year": 2026,
+"day": 223,
+"moon": 8,
+"day_of_moon": 28,
+"words": "moon 8, day 28, 2026"
+},
+{
+"week_year": 2026,
+"day": 224,
+"moon": 9,
+"day_of_moon": 1,
+"words": "moon 9, day 1, 2026"
+},
+{
+"week_year": 2026,
+"day": 225,
+"moon": 9,
+"day_of_moon": 2,
+"words": "moon 9, day 2, 2026"
+},
+{
+"week_year": 2026,
+"day": 226,
+"moon": 9,
+"day_of_moon": 3,
+"words": "moon 9, day 3, 2026"
+},
+{
+"week_year": 2026,
+"day": 227,
+"moon": 9,
+"day_of_moon": 4,
+"words": "moon 9, day 4, 2026"
+},
+{
+"week_year": 2026,
+"day": 228,
+"moon": 9,
+"day_of_moon": 5,
+"words": "moon 9, day 5, 2026"
+},
+{
+"week_year": 2026,
+"day": 229,
+"moon": 9,
+"day_of_moon": 6,
+"words": "moon 9, day 6, 2026"
+},
+{
+"week_year": 2026,
+"day": 230,
+"moon": 9,
+"day_of_moon": 7,
+"words": "moon 9, day 7, 2026"
+},
+{
+"week_year": 2026,
+"day": 231,
+"moon": 9,
+"day_of_moon": 8,
+"words": "moon 9, day 8, 2026"
+},
+{
+"week_year": 2026,
+"day": 232,
+"moon": 9,
+"day_of_moon": 9,
+"words": "moon 9, day 9, 2026"
+},
+{
+"week_year": 2026,
+"day": 233,
+"moon": 9,
+"day_of_moon": 10,
+"words": "moon 9, day 10, 2026"
+},
+{
+"week_year": 2026,
+"day": 234,
+"moon": 9,
+"day_of_moon": 11,
+"words": "moon 9, day 11, 2026"
+},
+{
+"week_year": 2026,
+"day": 235,
+"moon": 9,
+"day_of_moon": 12,
+"words": "moon 9, day 12, 2026"
+},
+{
+"week_year": 2026,
+"day": 236,
+"moon": 9,
+"day_of_moon": 13,
+"words": "moon 9, day 13, 2026"
+},
+{
+"week_year": 2026,
+"day": 237,
+"moon": 9,
+"day_of_moon": 14,
+"words": "moon 9, day 14, 2026"
+},
+{
+"week_year": 2026,
+"day": 238,
+"moon": 9,
+"day_of_moon": 15,
+"words": "moon 9, day 15, 2026"
+},
+{
+"week_year": 2026,
+"day": 239,
+"moon": 9,
+"day_of_moon": 16,
+"words": "moon 9, day 16, 2026"
+},
+{
+"week_year": 2026,
+"day": 240,
+"moon": 9,
+"day_of_moon": 17,
+"words": "moon 9, day 17, 2026"
+},
+{
+"week_year": 2026,
+"day": 241,
+"moon": 9,
+"day_of_moon": 18,
+"words": "moon 9, day 18, 2026"
+},
+{
+"week_year": 2026,
+"day": 242,
+"moon": 9,
+"day_of_moon": 19,
+"words": "moon 9, day 19, 2026"
+},
+{
+"week_year": 2026,
+"day": 243,
+"moon": 9,
+"day_of_moon": 20,
+"words": "moon 9, day 20, 2026"
+},
+{
+"week_year": 2026,
+"day": 244,
+"moon": 9,
+"day_of_moon": 21,
+"words": "moon 9, day 21, 2026"
+},
+{
+"week_year": 2026,
+"day": 245,
+"moon": 9,
+"day_of_moon": 22,
+"words": "moon 9, day 22, 2026"
+},
+{
+"week_year": 2026,
+"day": 246,
+"moon": 9,
+"day_of_moon": 23,
+"words": "moon 9, day 23, 2026"
+},
+{
+"week_year": 2026,
+"day": 247,
+"moon": 9,
+"day_of_moon": 24,
+"words": "moon 9, day 24, 2026"
+},
+{
+"week_year": 2026,
+"day": 248,
+"moon": 9,
+"day_of_moon": 25,
+"words": "moon 9, day 25, 2026"
+},
+{
+"week_year": 2026,
+"day": 249,
+"moon": 9,
+"day_of_moon": 26,
+"words": "moon 9, day 26, 2026"
+},
+{
+"week_year": 2026,
+"day": 250,
+"moon": 9,
+"day_of_moon": 27,
+"words": "moon 9, day 27, 2026"
+},
+{
+"week_year": 2026,
+"day": 251,
+"moon": 9,
+"day_of_moon": 28,
+"words": "moon 9, day 28, 2026"
+},
+{
+"week_year": 2026,
+"day": 252,
+"moon": 10,
+"day_of_moon": 1,
+"words": "moon 10, day 1, 2026"
+},
+{
+"week_year": 2026,
+"day": 253,
+"moon": 10,
+"day_of_moon": 2,
+"words": "moon 10, day 2, 2026"
+},
+{
+"week_year": 2026,
+"day": 254,
+"moon": 10,
+"day_of_moon": 3,
+"words": "moon 10, day 3, 2026"
+},
+{
+"week_year": 2026,
+"day": 255,
+"moon": 10,
+"day_of_moon": 4,
+"words": "moon 10, day 4, 2026"
+},
+{
+"week_year": 2026,
+"day": 256,
+"moon": 10,
+"day_of_moon": 5,
+"words": "moon 10, day 5, 2026"
+},
+{
+"week_year": 2026,
+"day": 257,
+"moon": 10,
+"day_of_moon": 6,
+"words": "moon 10, day 6, 2026"
+},
+{
+"week_year": 2026,
+"day": 258,
+"moon": 10,
+"day_of_moon": 7,
+"words": "moon 10, day 7, 2026"
+},
+{
+"week_year": 2026,
+"day": 259,
+"moon": 10,
+"day_of_moon": 8,
+"words": "moon 10, day 8, 2026"
+},
+{
+"week_year": 2026,
+"day": 260,
+"moon": 10,
+"day_of_moon": 9,
+"words": "moon 10, day 9, 2026"
+},
+{
+"week_year": 2026,
+"day": 261,
+"moon": 10,
+"day_of_moon": 10,
+"words": "moon 10, day 10, 2026"
+},
+{
+"week_year": 2026,
+"day": 262,
+"moon": 10,
+"day_of_moon": 11,
+"words": "moon 10, day 11, 2026"
+},
+{
+"week_year": 2026,
+"day": 263,
+"moon": 10,
+"day_of_moon": 12,
+"words": "moon 10, day 12, 2026"
+},
+{
+"week_year": 2026,
+"day": 264,
+"moon": 10,
+"day_of_moon": 13,
+"words": "moon 10, day 13, 2026"
+},
+{
+"week_year": 2026,
+"day": 265,
+"moon": 10,
+"day_of_moon": 14,
+"words": "moon 10, day 14, 2026"
+},
+{
+"week_year": 2026,
+"day": 266,
+"moon": 10,
+"day_of_moon": 15,
+"words": "moon 10, day 15, 2026"
+},
+{
+"week_year": 2026,
+"day": 267,
+"moon": 10,
+"day_of_moon": 16,
+"words": "moon 10, day 16, 2026"
+},
+{
+"week_year": 2026,
+"day": 268,
+"moon": 10,
+"day_of_moon": 17,
+"words": "moon 10, day 17, 2026"
+},
+{
+"week_year": 2026,
+"day": 269,
+"moon": 10,
+"day_of_moon": 18,
+"words": "moon 10, day 18, 2026"
+},
+{
+"week_year": 2026,
+"day": 270,
+"moon": 10,
+"day_of_moon": 19,
+"words": "moon 10, day 19, 2026"
+},
+{
+"week_year": 2026,
+"day": 271,
+"moon": 10,
+"day_of_moon": 20,
+"words": "moon 10, day 20, 2026"
+},
+{
+"week_year": 2026,
+"day": 272,
+"moon": 10,
+"day_of_moon": 21,
+"words": "moon 10, day 21, 2026"
+},
+{
+"week_year": 2026,
+"day": 273,
+"moon": 10,
+"day_of_moon": 22,
+"words": "moon 10, day 22, 2026"
+},
+{
+"week_year": 2026,
+"day": 274,
+"moon": 10,
+"day_of_moon": 23,
+"words": "moon 10, day 23, 2026"
+},
+{
+"week_year": 2026,
+"day": 275,
+"moon": 10,
+"day_of_moon": 24,
+"words": "moon 10, day 24, 2026"
+},
+{
+"week_year": 2026,
+"day": 276,
+"moon": 10,
+"day_of_moon": 25,
+"words": "moon 10, day 25, 2026"
+},
+{
+"week_year": 2026,
+"day": 277,
+"moon": 10,
+"day_of_moon": 26,
+"words": "moon 10, day 26, 2026"
+},
+{
+"week_year": 2026,
+"day": 278,
+"moon": 10,
+"day_of_moon": 27,
+"words": "moon 10, day 27, 2026"
+},
+{
+"week_year": 2026,
+"day": 279,
+"moon": 10,
+"day_of_moon": 28,
+"words": "moon 10, day 28, 2026"
+},
+{
+"week_year": 2026,
+"day": 280,
+"moon": 11,
+"day_of_moon": 1,
+"words": "moon 11, day 1, 2026"
+},
+{
+"week_year": 2026,
+"day": 281,
+"moon": 11,
+"day_of_moon": 2,
+"words": "moon 11, day 2, 2026"
+},
+{
+"week_year": 2026,
+"day": 282,
+"moon": 11,
+"day_of_moon": 3,
+"words": "moon 11, day 3, 2026"
+},
+{
+"week_year": 2026,
+"day": 283,
+"moon": 11,
+"day_of_moon": 4,
+"words": "moon 11, day 4, 2026"
+},
+{
+"week_year": 2026,
+"day": 284,
+"moon": 11,
+"day_of_moon": 5,
+"words": "moon 11, day 5, 2026"
+},
+{
+"week_year": 2026,
+"day": 285,
+"moon": 11,
+"day_of_moon": 6,
+"words": "moon 11, day 6, 2026"
+},
+{
+"week_year": 2026,
+"day": 286,
+"moon": 11,
+"day_of_moon": 7,
+"words": "moon 11, day 7, 2026"
+},
+{
+"week_year": 2026,
+"day": 287,
+"moon": 11,
+"day_of_moon": 8,
+"words": "moon 11, day 8, 2026"
+},
+{
+"week_year": 2026,
+"day": 288,
+"moon": 11,
+"day_of_moon": 9,
+"words": "moon 11, day 9, 2026"
+},
+{
+"week_year": 2026,
+"day": 289,
+"moon": 11,
+"day_of_moon": 10,
+"words": "moon 11, day 10, 2026"
+},
+{
+"week_year": 2026,
+"day": 290,
+"moon": 11,
+"day_of_moon": 11,
+"words": "moon 11, day 11, 2026"
+},
+{
+"week_year": 2026,
+"day": 291,
+"moon": 11,
+"day_of_moon": 12,
+"words": "moon 11, day 12, 2026"
+},
+{
+"week_year": 2026,
+"day": 292,
+"moon": 11,
+"day_of_moon": 13,
+"words": "moon 11, day 13, 2026"
+},
+{
+"week_year": 2026,
+"day": 293,
+"moon": 11,
+"day_of_moon": 14,
+"words": "moon 11, day 14, 2026"
+},
+{
+"week_year": 2026,
+"day": 294,
+"moon": 11,
+"day_of_moon": 15,
+"words": "moon 11, day 15, 2026"
+},
+{
+"week_year": 2026,
+"day": 295,
+"moon": 11,
+"day_of_moon": 16,
+"words": "moon 11, day 16, 2026"
+},
+{
+"week_year": 2026,
+"day": 296,
+"moon": 11,
+"day_of_moon": 17,
+"words": "moon 11, day 17, 2026"
+},
+{
+"week_year": 2026,
+"day": 297,
+"moon": 11,
+"day_of_moon": 18,
+"words": "moon 11, day 18, 2026"
+},
+{
+"week_year": 2026,
+"day": 298,
+"moon": 11,
+"day_of_moon": 19,
+"words": "moon 11, day 19, 2026"
+},
+{
+"week_year": 2026,
+"day": 299,
+"moon": 11,
+"day_of_moon": 20,
+"words": "moon 11, day 20, 2026"
+},
+{
+"week_year": 2026,
+"day": 300,
+"moon": 11,
+"day_of_moon": 21,
+"words": "moon 11, day 21, 2026"
+},
+{
+"week_year": 2026,
+"day": 301,
+"moon": 11,
+"day_of_moon": 22,
+"words": "moon 11, day 22, 2026"
+},
+{
+"week_year": 2026,
+"day": 302,
+"moon": 11,
+"day_of_moon": 23,
+"words": "moon 11, day 23, 2026"
+},
+{
+"week_year": 2026,
+"day": 303,
+"moon": 11,
+"day_of_moon": 24,
+"words": "moon 11, day 24, 2026"
+},
+{
+"week_year": 2026,
+"day": 304,
+"moon": 11,
+"day_of_moon": 25,
+"words": "moon 11, day 25, 2026"
+},
+{
+"week_year": 2026,
+"day": 305,
+"moon": 11,
+"day_of_moon": 26,
+"words": "moon 11, day 26, 2026"
+},
+{
+"week_year": 2026,
+"day": 306,
+"moon": 11,
+"day_of_moon": 27,
+"words": "moon 11, day 27, 2026"
+},
+{
+"week_year": 2026,
+"day": 307,
+"moon": 11,
+"day_of_moon": 28,
+"words": "moon 11, day 28, 2026"
+},
+{
+"week_year": 2026,
+"day": 308,
+"moon": 12,
+"day_of_moon": 1,
+"words": "moon 12, day 1, 2026"
+},
+{
+"week_year": 2026,
+"day": 309,
+"moon": 12,
+"day_of_moon": 2,
+"words": "moon 12, day 2, 2026"
+},
+{
+"week_year": 2026,
+"day": 310,
+"moon": 12,
+"day_of_moon": 3,
+"words": "moon 12, day 3, 2026"
+},
+{
+"week_year": 2026,
+"day": 311,
+"moon": 12,
+"day_of_moon": 4,
+"words": "moon 12, day 4, 2026"
+},
+{
+"week_year": 2026,
+"day": 312,
+"moon": 12,
+"day_of_moon": 5,
+"words": "moon 12, day 5, 2026"
+},
+{
+"week_year": 2026,
+"day": 313,
+"moon": 12,
+"day_of_moon": 6,
+"words": "moon 12, day 6, 2026"
+},
+{
+"week_year": 2026,
+"day": 314,
+"moon": 12,
+"day_of_moon": 7,
+"words": "moon 12, day 7, 2026"
+},
+{
+"week_year": 2026,
+"day": 315,
+"moon": 12,
+"day_of_moon": 8,
+"words": "moon 12, day 8, 2026"
+},
+{
+"week_year": 2026,
+"day": 316,
+"moon": 12,
+"day_of_moon": 9,
+"words": "moon 12, day 9, 2026"
+},
+{
+"week_year": 2026,
+"day": 317,
+"moon": 12,
+"day_of_moon": 10,
+"words": "moon 12, day 10, 2026"
+},
+{
+"week_year": 2026,
+"day": 318,
+"moon": 12,
+"day_of_moon": 11,
+"words": "moon 12, day 11, 2026"
+},
+{
+"week_year": 2026,
+"day": 319,
+"moon": 12,
+"day_of_moon": 12,
+"words": "moon 12, day 12, 2026"
+},
+{
+"week_year": 2026,
+"day": 320,
+"moon": 12,
+"day_of_moon": 13,
+"words": "moon 12, day 13, 2026"
+},
+{
+"week_year": 2026,
+"day": 321,
+"moon": 12,
+"day_of_moon": 14,
+"words": "moon 12, day 14, 2026"
+},
+{
+"week_year": 2026,
+"day": 322,
+"moon": 12,
+"day_of_moon": 15,
+"words": "moon 12, day 15, 2026"
+},
+{
+"week_year": 2026,
+"day": 323,
+"moon": 12,
+"day_of_moon": 16,
+"words": "moon 12, day 16, 2026"
+},
+{
+"week_year": 2026,
+"day": 324,
+"moon": 12,
+"day_of_moon": 17,
+"words": "moon 12, day 17, 2026"
+},
+{
+"week_year": 2026,
+"day": 325,
+"moon": 12,
+"day_of_moon": 18,
+"words": "moon 12, day 18, 2026"
+},
+{
+"week_year": 2026,
+"day": 326,
+"moon": 12,
+"day_of_moon": 19,
+"words": "moon 12, day 19, 2026"
+},
+{
+"week_year": 2026,
+"day": 327,
+"moon": 12,
+"day_of_moon": 20,
+"words": "moon 12, day 20, 2026"
+},
+{
+"week_year": 2026,
+"day": 328,
+"moon": 12,
+"day_of_moon": 21,
+"words": "moon 12, day 21, 2026"
+},
+{
+"week_year": 2026,
+"day": 329,
+"moon": 12,
+"day_of_moon": 22,
+"words": "moon 12, day 22, 2026"
+},
+{
+"week_year": 2026,
+"day": 330,
+"moon": 12,
+"day_of_moon": 23,
+"words": "moon 12, day 23, 2026"
+},
+{
+"week_year": 2026,
+"day": 331,
+"moon": 12,
+"day_of_moon": 24,
+"words": "moon 12, day 24, 2026"
+},
+{
+"week_year": 2026,
+"day": 332,
+"moon": 12,
+"day_of_moon": 25,
+"words": "moon 12, day 25, 2026"
+},
+{
+"week_year": 2026,
+"day": 333,
+"moon": 12,
+"day_of_moon": 26,
+"words": "moon 12, day 26, 2026"
+},
+{
+"week_year": 2026,
+"day": 334,
+"moon": 12,
+"day_of_moon": 27,
+"words": "moon 12, day 27, 2026"
+},
+{
+"week_year": 2026,
+"day": 335,
+"moon": 12,
+"day_of_moon": 28,
+"words": "moon 12, day 28, 2026"
+},
+{
+"week_year": 2026,
+"day": 336,
+"moon": 13,
+"day_of_moon": 1,
+"words": "moon 13, day 1, 2026"
+},
+{
+"week_year": 2026,
+"day": 337,
+"moon": 13,
+"day_of_moon": 2,
+"words": "moon 13, day 2, 2026"
+},
+{
+"week_year": 2026,
+"day": 338,
+"moon": 13,
+"day_of_moon": 3,
+"words": "moon 13, day 3, 2026"
+},
+{
+"week_year": 2026,
+"day": 339,
+"moon": 13,
+"day_of_moon": 4,
+"words": "moon 13, day 4, 2026"
+},
+{
+"week_year": 2026,
+"day": 340,
+"moon": 13,
+"day_of_moon": 5,
+"words": "moon 13, day 5, 2026"
+},
+{
+"week_year": 2026,
+"day": 341,
+"moon": 13,
+"day_of_moon": 6,
+"words": "moon 13, day 6, 2026"
+},
+{
+"week_year": 2026,
+"day": 342,
+"moon": 13,
+"day_of_moon": 7,
+"words": "moon 13, day 7, 2026"
+},
+{
+"week_year": 2026,
+"day": 343,
+"moon": 13,
+"day_of_moon": 8,
+"words": "moon 13, day 8, 2026"
+},
+{
+"week_year": 2026,
+"day": 344,
+"moon": 13,
+"day_of_moon": 9,
+"words": "moon 13, day 9, 2026"
+},
+{
+"week_year": 2026,
+"day": 345,
+"moon": 13,
+"day_of_moon": 10,
+"words": "moon 13, day 10, 2026"
+},
+{
+"week_year": 2026,
+"day": 346,
+"moon": 13,
+"day_of_moon": 11,
+"words": "moon 13, day 11, 2026"
+},
+{
+"week_year": 2026,
+"day": 347,
+"moon": 13,
+"day_of_moon": 12,
+"words": "moon 13, day 12, 2026"
+},
+{
+"week_year": 2026,
+"day": 348,
+"moon": 13,
+"day_of_moon": 13,
+"words": "moon 13, day 13, 2026"
+},
+{
+"week_year": 2026,
+"day": 349,
+"moon": 13,
+"day_of_moon": 14,
+"words": "moon 13, day 14, 2026"
+},
+{
+"week_year": 2026,
+"day": 350,
+"moon": 13,
+"day_of_moon": 15,
+"words": "moon 13, day 15, 2026"
+},
+{
+"week_year": 2026,
+"day": 351,
+"moon": 13,
+"day_of_moon": 16,
+"words": "moon 13, day 16, 2026"
+},
+{
+"week_year": 2026,
+"day": 352,
+"moon": 13,
+"day_of_moon": 17,
+"words": "moon 13, day 17, 2026"
+},
+{
+"week_year": 2026,
+"day": 353,
+"moon": 13,
+"day_of_moon": 18,
+"words": "moon 13, day 18, 2026"
+},
+{
+"week_year": 2026,
+"day": 354,
+"moon": 13,
+"day_of_moon": 19,
+"words": "moon 13, day 19, 2026"
+},
+{
+"week_year": 2026,
+"day": 355,
+"moon": 13,
+"day_of_moon": 20,
+"words": "moon 13, day 20, 2026"
+},
+{
+"week_year": 2026,
+"day": 356,
+"moon": 13,
+"day_of_moon": 21,
+"words": "moon 13, day 21, 2026"
+},
+{
+"week_year": 2026,
+"day": 357,
+"moon": 13,
+"day_of_moon": 22,
+"words": "moon 13, day 22, 2026"
+},
+{
+"week_year": 2026,
+"day": 358,
+"moon": 13,
+"day_of_moon": 23,
+"words": "moon 13, day 23, 2026"
+},
+{
+"week_year": 2026,
+"day": 359,
+"moon": 13,
+"day_of_moon": 24,
+"words": "moon 13, day 24, 2026"
+},
+{
+"week_year": 2026,
+"day": 360,
+"moon": 13,
+"day_of_moon": 25,
+"words": "moon 13, day 25, 2026"
+},
+{
+"week_year": 2026,
+"day": 361,
+"moon": 13,
+"day_of_moon": 26,
+"words": "moon 13, day 26, 2026"
+},
+{
+"week_year": 2026,
+"day": 362,
+"moon": 13,
+"day_of_moon": 27,
+"words": "moon 13, day 27, 2026"
+},
+{
+"week_year": 2026,
+"day": 363,
+"moon": 13,
+"day_of_moon": 28,
+"words": "moon 13, day 28, 2026"
+},
+{
+"week_year": 2026,
+"day": 364,
+"moon": null,
+"day_of_moon": null,
+"words": "leap Monday 2026"
+},
+{
+"week_year": 2026,
+"day": 365,
+"moon": null,
+"day_of_moon": null,
+"words": "leap Tuesday 2026"
+},
+{
+"week_year": 2026,
+"day": 366,
+"moon": null,
+"day_of_moon": null,
+"words": "leap Wednesday 2026"
+},
+{
+"week_year": 2026,
+"day": 367,
+"moon": null,
+"day_of_moon": null,
+"words": "leap Thursday 2026"
+},
+{
+"week_year": 2026,
+"day": 368,
+"moon": null,
+"day_of_moon": null,
+"words": "leap Friday 2026"
+},
+{
+"week_year": 2026,
+"day": 369,
+"moon": null,
+"day_of_moon": null,
+"words": "leap Saturday 2026"
+},
+{
+"week_year": 2026,
+"day": 370,
+"moon": null,
+"day_of_moon": null,
+"words": "leap Sunday 2026"
+},
+{
+"week_year": 2025,
+"day": 0,
+"moon": 1,
+"day_of_moon": 1,
+"words": "moon 1, day 1, 2025"
+},
+{
+"week_year": 2025,
+"day": 363,
+"moon": 13,
+"day_of_moon": 28,
+"words": "moon 13, day 28, 2025"
+},
+{
+"week_year": -1,
+"day": 0,
+"moon": 1,
+"day_of_moon": 1,
+"words": "moon 1, day 1, -0001"
+},
+{
+"week_year": 0,
+"day": 363,
+"moon": 13,
+"day_of_moon": 28,
+"words": "moon 13, day 28, 0000"
+},
+{
+"week_year": 9999,
+"day": 100,
+"moon": 4,
+"day_of_moon": 17,
+"words": "moon 4, day 17, 9999"
+},
+{
+"week_year": 2020,
+"day": 370,
+"moon": null,
+"day_of_moon": null,
+"words": "leap Sunday 2020"
+}
+],
+"moons_bad": [
+"moon 14, day 1, 2026",
+"moon 0, day 1, 2026",
+"moon 1, day 29, 2026",
+"moon 1, day 0, 2026",
+"moon 01, day 1, 2026",
+"moon 1, day 01, 2026",
+"Moon 1, day 1, 2026",
+"moon 1 day 1, 2026",
+"moon 1, day 1 2026",
+"moon 1,  day 1, 2026",
+"moon 13, day 11, 02026",
+"moon 13, day 11, 2026 ",
+"moon 13 day 11 2026",
+"2026 moon 13 day 11"
 ]
 }

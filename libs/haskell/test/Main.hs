@@ -59,7 +59,7 @@ main = do
     same <- (==) <$> B.readFile "test/vectors.json" <*> B.readFile "../../vectors/vectors.json"
     check same "test/vectors.json is a verbatim copy of ../../vectors/vectors.json"
     putStrLn "vectors: test/vectors.json is identical to ../../vectors/vectors.json"
-  eq (str (v .: "spec_version")) "1.0-draft6" "spec_version"
+  eq (str (v .: "spec_version")) "1.0-draft7" "spec_version"
 
   -- ---------- instants ----------
   instants <- rows "instants" 6576
@@ -153,10 +153,41 @@ main = do
     let ns = read (str (c .: "ns")) :: Integer
     forM_ [(Days, 3, "d3"), (Days, 6, "d6"), (Millidays, 1, "md1"), (Millidays, 0, "md0"), (Microdays, 0, "ud0")] $
       \(u, p, key) -> eq (formatDuration u p ns) (Right (str (c .: key))) (key ++ " of " ++ show ns)
-  dok <- rows "duration_ok" 17
+  dok <- rows "duration_ok" 27
   forM_ dok $ \c -> eq (parseDuration (str (c .: "input"))) (Right (read (str (c .: "ns")))) (str (c .: "input"))
-  dbad <- rows "duration_bad" 20
+  dbad <- rows "duration_bad" 26
   forM_ dbad $ \c -> eq (parseDuration (str c)) (Left SyntaxError) ("duration_bad " ++ show (str c))
+
+  -- ---------- units of duration (draft 7) ----------
+  us <- rows "units" 5
+  let unitBy sym = lookup sym [(unitSymbol u, u) | u <- [minBound .. maxBound :: DurationUnit]]
+  eq (map (\c -> (str (c .: "symbol"), read (str (c .: "ns")) :: Integer)) us) [(unitSymbol u, unitNanos u) | u <- [minBound .. maxBound]] "units: symbols and nanoseconds, in order"
+  eq (map (\c -> str (c .: "name")) us) ["DAY", "DECIDAY", "CENTIDAY", "MILLIDAY", "MICRODAY"] "units: names"
+  eq [nanosPerDay, nanosPerDeciday, nanosPerCentiday, nanosPerMilliday, nanosPerMicroday] (map (\c -> read (str (c .: "ns"))) us) "unit constants"
+  du <- rows "duration_units" 52
+  forM_ du $ \c -> do
+    let ns = read (str (c .: "ns")) :: Integer
+    forM_ [(Decidays, 0, "dd0"), (Decidays, 3, "dd3"), (Decidays, 13, "dd13"), (Centidays, 0, "cd0"), (Centidays, 2, "cd2"), (Centidays, 12, "cd12")] $
+      \(u, p, key) -> do
+        let text = str (c .: key)
+        eq (formatDuration u p ns) (Right text) (key ++ " of " ++ show ns)
+        eq (parseDuration text) (Right (read (str (c .: ("parsed_" ++ key))))) ("parseDuration " ++ text)
+  dw <- rows "duration_words" 50
+  forM_ dw $ \c -> do
+    let ns = read (str (c .: "ns")) :: Integer
+    eq (durationInWords ShortNames Nothing 0 ns, durationInWords FormalNames Nothing 0 ns) (Right (str (c .: "auto_short")), Right (str (c .: "auto_formal"))) ("auto words of " ++ show ns)
+    forM_ [("cd", 0), ("cd", 2), ("dd", 1), ("d", 3), ("md", 0), ("ud", 0)] $ \(sym, p) ->
+      forM_ [(ShortNames, "short"), (FormalNames, "formal")] $ \(st, sk) -> do
+        let key = sk ++ "_" ++ sym ++ show (p :: Int)
+            text = str (c .: key)
+        eq (durationInWords st (unitBy sym) p ns) (Right text) (key ++ " of " ++ show ns)
+        -- and it reads back to what parseDuration gives for the same digits
+        eq (parseDurationWords text) (parseDuration (takeWhile (/= ' ') text ++ sym)) ("parseDurationWords " ++ show text)
+  dwok <- rows "duration_words_ok" 19
+  forM_ dwok $ \c -> eq (parseDurationWords (str (c .: "input"))) (Right (read (str (c .: "ns")))) (str (c .: "input"))
+  dwbad <- rows "duration_words_bad" 24
+  forM_ dwbad $ \c -> check (either (`elem` [SyntaxError, OutOfRange]) (const False) (parseDurationWords (str c))) ("duration_words_bad " ++ show (str c))
+  putStrLn ("durations: " ++ show (length du) ++ " in dd and cd, " ++ show (length dw) ++ " in words (14 forms each), " ++ show (length dwok) ++ " + " ++ show (length dwbad) ++ " read")
 
   -- ---------- duration_roundtrip ----------
   drt <- rows "duration_roundtrip" 200
@@ -199,10 +230,11 @@ main = do
             { isoWeek = fromInteger (int (c .: "iso_week")), isoWeekday = fromInteger (int (c .: "iso_weekday"))
             , quarterNumber = maybeInt (c .: "quarter_number"), weekOfQuarter = maybeInt (c .: "week_of_quarter")
             , weekdayName = str (c .: "weekday_name"), isLeapWeek = bool (c .: "leap_week")
+            , moon = Nothing, dayOfMoon = Nothing -- the words rows do not carry the moon; the moons section does
             }
         d = (isoWeek wantLabels - 1) * 7 + isoWeekday wantLabels - 1
         ident = show y ++ "@" ++ show d
-    eq (labels y d) (Right wantLabels) (ident ++ " labels")
+    eq (fmap (\l -> l {moon = Nothing, dayOfMoon = Nothing}) (labels y d)) (Right wantLabels) (ident ++ " labels")
     forM_ styles $ \(style, key) -> do
       eq (dateInWords style y d) (Right (str (c .: key))) (ident ++ " words " ++ key)
       -- every written form except the display line reads back to the same day
@@ -211,6 +243,19 @@ main = do
   wbad <- rows "words_bad" 17
   forM_ wbad $ \c -> check (either (`elem` [SyntaxError, OutOfRange]) (const False) (parseWords (str c))) ("words_bad " ++ show (str c))
   putStrLn ("words: " ++ show (length ws) ++ " days in six styles, written and read back; " ++ show (length wbad) ++ " bad forms rejected")
+
+  -- ---------- moons (draft 7) ----------
+  ms <- rows "moons" 377
+  forM_ ms $ \c -> do
+    let y = int (c .: "week_year")
+        d = fromInteger (int (c .: "day")) :: Int
+        text = str (c .: "words")
+    eq (fmap (\l -> (moon l, dayOfMoon l)) (labels y d)) (Right (maybeInt (c .: "moon"), maybeInt (c .: "day_of_moon"))) (show (y, d) ++ " moon")
+    eq (dateInWords Moon y d) (Right text) (show (y, d) ++ " words moon")
+    eq (parseWords text) (Right (y, d)) ("parseWords " ++ show text)
+  mbad <- rows "moons_bad" 14
+  forM_ mbad $ \c -> check (either (`elem` [SyntaxError, OutOfRange]) (const False) (parseWords (str c))) ("moons_bad " ++ show (str c))
+  putStrLn ("moons: " ++ show (length ms) ++ " days labelled, written and read back; " ++ show (length mbad) ++ " bad forms rejected")
 
   -- ---------- recurrences ----------
   rq <- rows "recur_quarter" 60
@@ -348,6 +393,13 @@ main = do
   eq (fmap dateStamp (nextQuarterly 3 1 =<< parseInstant "2026@287")) (Right "2027@014") "next_quarterly is strictly after"
   eq (fmap dateStamp (nextQuarterly 3 1 =<< parseInstant "2026@286.999")) (Right "2026@287") "next_quarterly the same day"
   eq (nextQuarterly 0 1 t, nextQuarterly 1 8 t, nextQuarterly 1 1 maxInstant) (Left OutOfRange, Left OutOfRange, Left OutOfRange) "next_quarterly errors"
+
+  -- ---------- SPEC section 3b beyond the vectors ----------
+  eq (map (\ns -> durationInWords ShortNames Nothing 0 ns) [1800000000000, 10800000000000, 129600000000000]) (map Right ["2 centi", "1 deci", "1 day"]) "30 min, 3 h, 36 h"
+  eq (durationInWords FormalNames (Just Days) 1 86400000000000, durationInWords FormalNames (Just Days) 0 (-86400000000000)) (Right "1.0 days", Right "-1 day") "singular only for exactly 1 or -1"
+  eq (durationInWords ShortNames Nothing 19 1) (Left BadPrecision) "durationInWords precision"
+  eq (parseDuration "2\181d", parseDuration "1dd", parseDuration "1cd") (Right 172800000, Right nanosPerDeciday, Right nanosPerCentiday) "dd, cd and the micro sign"
+  eq (parseDurationWords ('1' : replicate 1000000 '0' ++ " days")) (Left OutOfRange) "a 10^6-digit duration in words"
 
   -- ---------- long untrusted input returns at once (review S1: was quadratic) ----------
   let long = replicate 1000000 '7'
