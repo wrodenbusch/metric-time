@@ -63,6 +63,39 @@ BEGIN
               WHEN 3 THEN SET r = emt_make(2025, 364, 0); WHEN 4 THEN SET r = emt_duration(1, 'cd', 3); END CASE;
     RETURN 0;
 END //
+DROP FUNCTION IF EXISTS emt_words_raises //
+CREATE FUNCTION emt_words_raises(s VARCHAR(1024) CHARACTER SET utf8mb4) RETURNS INT DETERMINISTIC
+BEGIN
+    DECLARE r DECIMAL(40,0);
+    DECLARE EXIT HANDLER FOR SQLSTATE '22007' RETURN 1;
+    SET r = emt_parse_words(s);
+    RETURN 0;
+END //
+-- 1 when the call raises any error: draft 6 argument checks and range limits
+DROP FUNCTION IF EXISTS emt_misc_raises //
+CREATE FUNCTION emt_misc_raises(kind INT) RETURNS INT DETERMINISTIC
+BEGIN
+    DECLARE r VARCHAR(200) CHARACTER SET utf8mb4;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION RETURN 1;
+    CASE kind
+        WHEN 0 THEN SET r = emt_nth_weekday_of_quarter(2026, 1, 0, 1);
+        WHEN 1 THEN SET r = emt_nth_weekday_of_quarter(2026, 1, 14, 1);
+        WHEN 2 THEN SET r = emt_nth_weekday_of_quarter(2026, 1, -14, 1);
+        WHEN 3 THEN SET r = emt_nth_weekday_of_quarter(2026, 5, 1, 1);
+        WHEN 4 THEN SET r = emt_nth_weekday_of_quarter(2026, 1, 1, 8);
+        WHEN 5 THEN SET r = emt_nth_weekday_of_year(2025, 53, 1);
+        WHEN 6 THEN SET r = emt_nth_weekday_of_year(2025, -53, 1);
+        WHEN 7 THEN SET r = emt_nth_weekday_of_year(2026, 1, 0);
+        WHEN 8 THEN SET r = emt_words(0, 'Quarter');
+        WHEN 9 THEN SET r = emt_next_quarterly(0, 0, 1);
+        WHEN 10 THEN SET r = emt_year_start(1000000000);
+        WHEN 11 THEN SET r = emt_year_start(-1000000000);
+        WHEN 12 THEN SET r = emt_stamp(50000000000000000000000000, 3);
+        WHEN 13 THEN SET r = emt_stamp(1000000000000000000000000000000, 3);
+        WHEN 14 THEN SET r = emt_make(1000000000, 0, 0);
+    END CASE;
+    RETURN 0;
+END //
 DELIMITER ;
 
 -- kept as text, not CAST(... AS JSON): MariaDB has no JSON type to cast to, and both servers accept JSON text
@@ -95,7 +128,12 @@ CALL emt_check('vectors: duration_ok', JSON_LENGTH(@doc, '$.duration_ok'), 17);
 CALL emt_check('vectors: duration_bad', JSON_LENGTH(@doc, '$.duration_bad'), 20);
 CALL emt_check('vectors: duration_roundtrip', JSON_LENGTH(@doc, '$.duration_roundtrip'), 200);
 CALL emt_check('vectors: spoken', JSON_LENGTH(@doc, '$.spoken'), 1000);
-CALL emt_check('vectors: spec_version is 1.0-draft5', JSON_UNQUOTE(JSON_EXTRACT(@doc, '$.spec_version')) = '1.0-draft5', 1);
+CALL emt_check('vectors: words', JSON_LENGTH(@doc, '$.words'), 377);
+CALL emt_check('vectors: words_bad', JSON_LENGTH(@doc, '$.words_bad'), 17);
+CALL emt_check('vectors: recur_quarter', JSON_LENGTH(@doc, '$.recur_quarter'), 60);
+CALL emt_check('vectors: recur_year', JSON_LENGTH(@doc, '$.recur_year'), 25);
+CALL emt_check('vectors: next_quarterly', JSON_LENGTH(@doc, '$.next_quarterly'), 60);
+CALL emt_check('vectors: spec_version is 1.0-draft6', JSON_UNQUOTE(JSON_EXTRACT(@doc, '$.spec_version')) = '1.0-draft6', 1);
 
 CALL emt_check('instants: rows matching on all nine fields', (SELECT COUNT(*) FROM emt_test_instants i WHERE
     emt_week_year(unix_ns) = week_year AND emt_day(unix_ns) = day AND emt_ns_of_day(unix_ns) = ns_of_day
@@ -228,6 +266,76 @@ CALL emt_check('spot checks', (SELECT
     + (emt_parse_raises('1234567890@000') = 1)
     + ((SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema = DATABASE() AND routine_name IN ('emt_year', 'year')) = 0)), 15);
 
+-- draft 6: display labels counting from 1, dates in words, strict reading, recurrences.
+-- The day number is derived from the vector's iso_week and iso_weekday, not from the library.
+DROP TABLE IF EXISTS emt_test_words;
+CREATE TABLE emt_test_words AS
+SELECT t.*, emt_make(wy, (iso_week - 1) * 7 + iso_weekday - 1, 0) AS u FROM JSON_TABLE(@doc, '$.words[*]' COLUMNS (
+    wy BIGINT PATH '$.week_year', iso_week INT PATH '$.iso_week', iso_weekday INT PATH '$.iso_weekday',
+    quarter_number INT PATH '$.quarter_number', week_of_quarter INT PATH '$.week_of_quarter',
+    weekday_name VARCHAR(16) PATH '$.weekday_name', leap_week BOOLEAN PATH '$.leap_week',
+    w_day VARCHAR(128) CHARACTER SET utf8mb4 PATH '$.day', w_quarter VARCHAR(128) CHARACTER SET utf8mb4 PATH '$.quarter',
+    w_season VARCHAR(128) CHARACTER SET utf8mb4 PATH '$.season', w_year VARCHAR(128) CHARACTER SET utf8mb4 PATH '$.year',
+    w_week VARCHAR(128) CHARACTER SET utf8mb4 PATH '$.week', w_display VARCHAR(128) CHARACTER SET utf8mb4 PATH '$.display')) t;
+CALL emt_check('words: rows loaded (week-years -1, 0, 2020, 2025, 2026, 9999)', (SELECT COUNT(*) FROM emt_test_words), 377);
+CALL emt_check('words: 1-based labels (iso_week, iso_weekday, quarter_number, week_of_quarter, weekday_name, leap_week)', (SELECT COUNT(*) FROM emt_test_words WHERE
+    emt_iso_week(u) = iso_week AND emt_iso_weekday(u) = iso_weekday AND emt_quarter_number(u) <=> quarter_number
+    AND emt_week_of_quarter(u) <=> week_of_quarter AND BINARY emt_weekday_name(u) = weekday_name AND emt_leap_week(u) = leap_week), 377);
+CALL emt_check('words: leap-week rows have NULL quarter_number and week_of_quarter', (SELECT COUNT(*) FROM emt_test_words WHERE
+    leap_week AND emt_quarter_number(u) IS NULL AND emt_week_of_quarter(u) IS NULL), (SELECT COUNT(*) FROM emt_test_words WHERE leap_week));
+CALL emt_check('words: all six styles written exactly (day, quarter, season, year, week, display)', (SELECT COUNT(*) FROM emt_test_words WHERE
+    BINARY emt_words(u, 'day') = w_day AND BINARY emt_words(u, 'quarter') = w_quarter AND BINARY emt_words(u, 'season') = w_season
+    AND BINARY emt_words(u, 'year') = w_year AND BINARY emt_words(u, 'week') = w_week AND BINARY emt_words(u, 'display') = w_display), 377);
+CALL emt_check('words: parse_words reads day, quarter, season, year and week forms back to the day', (SELECT COUNT(*) FROM emt_test_words WHERE
+    emt_parse_words(w_day) = u AND emt_parse_words(w_quarter) = u AND emt_parse_words(w_season) = u
+    AND emt_parse_words(w_year) = u AND emt_parse_words(w_week) = u AND emt_try_parse_words(w_quarter) = u), 377);
+CALL emt_check('words: "Autumn" is read like "Fall" (every Q4 row)', (SELECT COUNT(*) FROM emt_test_words WHERE
+    quarter_number = 4 AND emt_parse_words(REPLACE(w_season, ' of Fall ', ' of Autumn ')) = u
+    AND w_season LIKE BINARY '% of Fall %'), (SELECT COUNT(*) FROM emt_test_words WHERE quarter_number = 4));
+CALL emt_check('words_bad: rejected by emt_parse_words and emt_try_parse_words', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.words_bad[*]' COLUMNS (s VARCHAR(200) CHARACTER SET utf8mb4 PATH '$')) c
+    WHERE emt_words_raises(s) = 1 AND emt_try_parse_words(s) IS NULL), 17);
+CALL emt_check('recur_quarter', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.recur_quarter[*]' COLUMNS (wy BIGINT PATH '$.week_year', q INT PATH '$.quarter_number',
+        n INT PATH '$.n', wd INT PATH '$.iso_weekday', d INT PATH '$.day')) c
+    WHERE emt_nth_weekday_of_quarter(wy, q, n, wd) = d), 60);
+CALL emt_check('recur_year', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.recur_year[*]' COLUMNS (wy BIGINT PATH '$.week_year',
+        n INT PATH '$.n', wd INT PATH '$.iso_weekday', d INT PATH '$.day')) c
+    WHERE emt_nth_weekday_of_year(wy, n, wd) = d), 25);
+CALL emt_check('next_quarterly', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.next_quarterly[*]' COLUMNS (a DECIMAL(40,0) PATH '$.after_unix_ns',
+        n INT PATH '$.n', wd INT PATH '$.iso_weekday', nx DECIMAL(40,0) PATH '$.next_unix_ns')) c
+    WHERE emt_next_quarterly(a, n, wd) = nx), 60);
+CALL emt_check('draft 6 spot checks', (SELECT
+      (BINARY emt_words(emt_parse('2026@346.534'), 'quarter') = 'the 11th Thursday of Q4 2026')
+    + (BINARY emt_words(emt_parse('2026@346'), 'display') = CONCAT('Thursday ', _utf8mb4 0xC2B7, ' week 50 ', _utf8mb4 0xC2B7, ' Q4'))
+    + (BINARY emt_words(emt_parse('2026@367'), 'quarter') = 'leap Thursday 2026')
+    + (emt_parse_words('the 1st Thursday of Spring 2026') = emt_parse('2026@094'))
+    + (emt_parse_words('the 13th Friday of Q1 2026') = emt_parse('2026@088'))
+    + (emt_ordinal(1) = '1st' AND emt_ordinal(2) = '2nd' AND emt_ordinal(3) = '3rd' AND emt_ordinal(11) = '11th' AND emt_ordinal(12) = '12th'
+       AND emt_ordinal(13) = '13th' AND emt_ordinal(21) = '21st' AND emt_ordinal(22) = '22nd' AND emt_ordinal(53) = '53rd' AND emt_ordinal(111) = '111th')
+    + (emt_words(NULL, 'day') IS NULL AND emt_words(0, NULL) IS NULL AND emt_parse_words(NULL) IS NULL AND emt_iso_week(NULL) IS NULL)
+    + (emt_nth_weekday_of_quarter(2026, 1, 3, 1) = 14 AND emt_nth_weekday_of_quarter(2026, 4, 3, 1) = 287)
+    + (emt_next_quarterly(emt_parse('2026@014'), 3, 1) = emt_parse('2026@105'))
+    + (emt_try_parse_words('the 11th Thursday of Q4 1234567890') IS NULL AND emt_try_parse_words(CONCAT('2026 day 346', CHAR(10))) IS NULL)
+    + (emt_misc_raises(0) AND emt_misc_raises(1) AND emt_misc_raises(2) AND emt_misc_raises(3) AND emt_misc_raises(4)
+       AND emt_misc_raises(5) AND emt_misc_raises(6) AND emt_misc_raises(7) AND emt_misc_raises(8) AND emt_misc_raises(9))), 11);
+
+-- review fixes (2026-12-10)
+CALL emt_check('review: week-years limited to +-999999999 like the other engines; out-of-range instants raise instead of formatting', (SELECT
+      (emt_year_start(999999999) IS NOT NULL AND emt_year_length(999999999) IN (364, 371) AND emt_year_start(-999999999) IS NOT NULL)
+    + (emt_misc_raises(10) AND emt_misc_raises(11) AND emt_misc_raises(14))
+    + (emt_misc_raises(12) AND emt_misc_raises(13))), 3);
+CALL emt_check('review: a NULL precision gives NULL, like a NULL instant (six formatters)', (SELECT
+    emt_stamp(0, NULL) IS NULL AND emt_short(0, NULL) IS NULL AND emt_time(0, NULL) IS NULL AND emt_clock(0, NULL) IS NULL
+    AND emt_mjd(0, NULL) IS NULL AND emt_duration(0, 'd', NULL) IS NULL AND emt_restricted(0, NULL) IS NULL), 1);
+CALL emt_check('review: library functions installed (all of them SQL SECURITY INVOKER)', (SELECT COUNT(*) FROM information_schema.ROUTINES
+    WHERE ROUTINE_SCHEMA = DATABASE() AND ROUTINE_TYPE = 'FUNCTION' AND ROUTINE_NAME LIKE 'emt%' AND RIGHT(ROUTINE_NAME, 7) <> '_raises'
+      AND SECURITY_TYPE = 'INVOKER'), 64);
+CALL emt_check('review: no library function is SQL SECURITY DEFINER', (SELECT COUNT(*) FROM information_schema.ROUTINES
+    WHERE ROUTINE_SCHEMA = DATABASE() AND ROUTINE_TYPE = 'FUNCTION' AND ROUTINE_NAME LIKE 'emt%' AND RIGHT(ROUTINE_NAME, 7) <> '_raises'
+      AND SECURITY_TYPE <> 'INVOKER'), 0);
+CALL emt_check('review: every library function was created under the script''s own sql_mode (no NO_BACKSLASH_ESCAPES, no ANSI_QUOTES)', (SELECT COUNT(*) FROM information_schema.ROUTINES
+    WHERE ROUTINE_SCHEMA = DATABASE() AND ROUTINE_TYPE = 'FUNCTION' AND ROUTINE_NAME LIKE 'emt%' AND RIGHT(ROUTINE_NAME, 7) <> '_raises'
+      AND (SQL_MODE LIKE '%NO_BACKSLASH_ESCAPES%' OR SQL_MODE LIKE '%ANSI_QUOTES%')), 0);
+
 -- MySQL refuses stored functions in generated columns and functional indexes (error 3763), so an
 -- indexed stamp column is kept by triggers instead. This is the pattern the README recommends.
 DROP TABLE IF EXISTS emt_test_events;
@@ -246,6 +354,7 @@ CALL emt_check('trigger-maintained stamp column equals the vectors (distinct mic
 UPDATE emt_test_events SET utc = '2027-01-01 00:00:00' WHERE id = 1;
 CALL emt_check('... and follows an UPDATE', (SELECT COUNT(*) FROM emt_test_events WHERE id = 1 AND stamp = '2026@368.00000'), 1);
 
+DROP TABLE emt_test_words; DROP FUNCTION emt_words_raises; DROP FUNCTION emt_misc_raises;
 DROP TABLE emt_test_events; DROP TABLE emt_test_native; DROP TABLE emt_test_instants; DROP TABLE emt_test_roundtrip; DROP TABLE emt_test_roundtrip_us;
 DROP PROCEDURE emt_check; DROP PROCEDURE emt_check_loaded; DROP FUNCTION emt_parse_raises; DROP FUNCTION emt_time_raises; DROP FUNCTION emt_plus_raises; DROP FUNCTION emt_duration_raises; DROP FUNCTION emt_stamp_raises;
 SELECT 'ALL MYSQL TESTS PASSED' AS result;

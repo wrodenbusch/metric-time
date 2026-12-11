@@ -1,0 +1,7 @@
+# Earth Metric Time: decimal week-year calendar and clock (emt-sql). SPDX-License-Identifier: MIT OR Apache-2.0
+comment = 'Earth Metric Time: format, parse and compute 2026@346.534-style stamps'
+default_version = '0.1.0'
+schema = emt
+relocatable = false
+superuser = false
+trusted = true

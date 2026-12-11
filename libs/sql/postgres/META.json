@@ -1,0 +1,54 @@
+{
+   "name": "emt",
+   "abstract": "Earth Metric Time: decimal week-year stamps such as 2026@346.534",
+   "description": "Formats, parses and computes Earth Metric Time (a week-year, a day number and the decimal fraction of the UTC day) for timestamptz and exact integer nanoseconds. Immutable functions usable in indexes, generated columns and CHECK constraints.",
+   "version": "0.1.0",
+   "maintainer": [
+      "Earth Metric Time contributors"
+   ],
+   "license": [
+      "mit",
+      "apache_2_0"
+   ],
+   "provides": {
+      "emt": {
+         "abstract": "Earth Metric Time functions in schema emt",
+         "file": "sql/emt--0.1.0.sql",
+         "docfile": "README.md",
+         "version": "0.1.0"
+      }
+   },
+   "prereqs": {
+      "runtime": {
+         "requires": {
+            "PostgreSQL": "14.0.0"
+         }
+      }
+   },
+   "resources": {
+      "homepage": "https://earthmetrictime.org",
+      "bugtracker": {
+         "web": "https://github.com/wrodenbusch/metric-time/issues"
+      },
+      "repository": {
+         "url": "https://github.com/wrodenbusch/metric-time.git",
+         "web": "https://github.com/wrodenbusch/metric-time",
+         "type": "git"
+      }
+   },
+   "generated_by": "Earth Metric Time contributors",
+   "tags": [
+      "date",
+      "time",
+      "calendar",
+      "iso 8601",
+      "week date",
+      "timestamp"
+   ],
+   "release_status": "unstable",
+   "meta-spec": {
+      "version": "1.0.0",
+      "url": "https://pgxn.org/meta/spec.txt"
+   },
+   "x_todo_owner": "TODO(owner): before uploading to PGXN, set maintainer to a real 'Name <email>' and upload from the owner's PGXN account."
+}

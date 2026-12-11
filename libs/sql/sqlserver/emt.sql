@@ -1,8 +1,10 @@
--- Earth Metric Time for Microsoft SQL Server (2016 or later; tested on 2022).
+-- SPDX-License-Identifier: MIT OR Apache-2.0
+-- emt-sql 0.1.0 -- Earth Metric Time for Microsoft SQL Server (2016 or later; tested on 2022).
+-- Implements specification 1.0 draft 6. https://earthmetrictime.org
 --
 --   sqlcmd -b -I -d mydb -i emt.sql
 --
--- Creates the schema [emt] with scalar functions. Implements specification 1.0 draft 5.
+-- Creates the schema [emt] (if it does not exist) with scalar functions.
 --
 -- * Every function except emt.now() is deterministic, precise and WITH SCHEMABINDING, so it can
 --   be used in PERSISTED computed columns, indexes on them and CHECK constraints.
@@ -12,16 +14,24 @@
 --                                      argument converts implicitly and is READ AS UTC.
 --     emt.xxx_ns(decimal(38,0), ...)   integer nanoseconds since 1970-01-01T00:00:00Z.
 -- * The year number is the ISO 8601 week-numbering year, so it is always called week_year.
---   There is deliberately no emt.year(). Days, weeks, weekdays and quarters count from 0.
+--   There is deliberately no emt.year(). Days, weeks, weekdays and quarters count from 0 in the
+--   arithmetic fields (week, weekday, quarter); the display labels of SPEC section 3a count from 1
+--   (iso_week, iso_weekday, quarter_number, week_of_quarter).
 -- * T-SQL has no default arguments worth using and no overloading: pass the number of digits.
 -- * Invalid input: scalar functions cannot THROW, so the strict functions (emt.parse_ns, ...)
---   stop the statement with error 245, "Conversion failed when converting the nvarchar value
---   'emt: <reason>' to data type int"; every strict parser has a try_ twin that returns NULL.
+--   fail with error 245, "Conversion failed when converting the nvarchar value
+--   'emt: <reason>' to data type int". Outside TRY...CATCH that error aborts the whole batch,
+--   not just the statement. Every strict parser has a try_ twin that returns NULL.
 -- * NULL in, NULL out.
 --
--- Re-running the script drops and recreates the functions (SQL Server does not allow altering
--- a function that other schema-bound functions reference). If a computed column, index or
--- constraint of yours depends on them, drop it first; the script stops with a clear message.
+-- Re-running the script drops and recreates its own functions -- only the names in the list
+-- below; anything else in schema emt is left alone (SQL Server does not allow altering a
+-- function that other schema-bound functions reference). If a computed column, index,
+-- constraint or function of yours depends on them, the script stops with a clear message
+-- and drops nothing more; remove the dependency first.
+--
+-- Privileges: installing needs CREATE FUNCTION in the database and ALTER on schema emt (or
+-- CREATE SCHEMA the first time); callers need EXECUTE, e.g. GRANT EXECUTE ON SCHEMA::emt TO role.
 
 SET NOCOUNT ON;
 SET QUOTED_IDENTIFIER ON;
@@ -29,12 +39,141 @@ SET ANSI_NULLS ON;
 GO
 IF SCHEMA_ID(N'emt') IS NULL EXEC (N'CREATE SCHEMA emt');
 GO
+-- the functions this script creates; nothing else in schema emt is ever dropped
+DECLARE @own TABLE (name sysname COLLATE Latin1_General_BIN2 PRIMARY KEY);
+INSERT @own (name) VALUES
+    (N'_fail'),
+    (N'_fdiv'),
+    (N'_fmod'),
+    (N'_pow10'),
+    (N'_check_digits'),
+    (N'_unix_day'),
+    (N'_ns_of_day'),
+    (N'_frac_digits'),
+    (N'_civil_year'),
+    (N'_year_start'),
+    (N'_check_year'),
+    (N'year_start'),
+    (N'year_length'),
+    (N'is_long_year'),
+    (N'_week_year_of_day'),
+    (N'unix_day_ns'),
+    (N'ns_of_day_ns'),
+    (N'mjd_day_ns'),
+    (N'weekday_ns'),
+    (N'week_year_ns'),
+    (N'day_ns'),
+    (N'week_ns'),
+    (N'quarter_ns'),
+    (N'leap_week_ns'),
+    (N'long_year_ns'),
+    (N'make_ns'),
+    (N'plus_years_ns'),
+    (N'_fmt_year'),
+    (N'_stamp'),
+    (N'stamp_ns'),
+    (N'date_ns'),
+    (N'restricted_ns'),
+    (N'url_ns'),
+    (N'short_ns'),
+    (N'format_time_of_day'),
+    (N'time_ns'),
+    (N'clock_ns'),
+    (N'mjd_ns'),
+    (N'duration_ns'),
+    (N'spoken'),
+    (N'_ndigits'),
+    (N'_frac_units'),
+    (N'_try_parse'),
+    (N'try_parse_ns'),
+    (N'parse_ns'),
+    (N'_unurl'),
+    (N'try_parse_url_ns'),
+    (N'parse_url_ns'),
+    (N'is_valid'),
+    (N'is_stamp'),
+    (N'try_parse_time'),
+    (N'parse_time'),
+    (N'try_parse_duration_ns'),
+    (N'parse_duration_ns'),
+    (N'unix_ns'),
+    (N'try_to_datetimeoffset'),
+    (N'to_datetimeoffset'),
+    (N'week_year'),
+    (N'day'),
+    (N'ns_of_day'),
+    (N'weekday'),
+    (N'week'),
+    (N'quarter'),
+    (N'leap_week'),
+    (N'long_year'),
+    (N'mjd_day'),
+    (N'stamp'),
+    (N'date'),
+    (N'restricted'),
+    (N'url'),
+    (N'short'),
+    (N'time'),
+    (N'clock'),
+    (N'mjd'),
+    (N'spoken_time'),
+    (N'try_parse'),
+    (N'parse'),
+    (N'try_parse_url'),
+    (N'parse_url'),
+    (N'make'),
+    (N'plus_years'),
+    (N'_is'),
+    (N'_lit'),
+    (N'_weekday_name'),
+    (N'ordinal'),
+    (N'iso_week_ns'),
+    (N'iso_weekday_ns'),
+    (N'quarter_number_ns'),
+    (N'week_of_quarter_ns'),
+    (N'weekday_name_ns'),
+    (N'_words'),
+    (N'words_ns'),
+    (N'_weekday_at'),
+    (N'_year_tail'),
+    (N'_try_parse_words'),
+    (N'try_parse_words_ns'),
+    (N'parse_words_ns'),
+    (N'nth_weekday_of_quarter'),
+    (N'nth_weekday_of_year'),
+    (N'next_quarterly_ns'),
+    (N'iso_week'),
+    (N'iso_weekday'),
+    (N'quarter_number'),
+    (N'week_of_quarter'),
+    (N'weekday_name'),
+    (N'words'),
+    (N'try_parse_words'),
+    (N'parse_words'),
+    (N'next_quarterly'),
+    (N'now');
+-- refuse before dropping anything if an object that is not one of these functions depends on one
+-- (a computed column, CHECK constraint, view or function of yours)
+DECLARE @dependent nvarchar(600) = (
+    SELECT TOP (1) QUOTENAME(OBJECT_SCHEMA_NAME(d.referencing_id)) + N'.' + QUOTENAME(OBJECT_NAME(d.referencing_id))
+    FROM sys.sql_expression_dependencies d
+    JOIN sys.objects o ON o.object_id = d.referenced_id AND o.schema_id = SCHEMA_ID(N'emt')
+    JOIN @own w ON w.name = o.name COLLATE Latin1_General_BIN2
+    WHERE NOT (OBJECT_SCHEMA_NAME(d.referencing_id) = N'emt'
+               AND OBJECT_NAME(d.referencing_id) COLLATE Latin1_General_BIN2 IN (SELECT name FROM @own)));
+IF @dependent IS NOT NULL
+BEGIN
+    SET @dependent = N'emt: nothing was changed: ' + @dependent + N' depends on the emt functions (a computed column, constraint or function of yours). Drop it first, then run this script again.';
+    THROW 50000, @dependent, 1;
+END;
 DECLARE @pass int = 0, @name sysname, @sql nvarchar(400);
-WHILE @pass < 60 AND EXISTS (SELECT 1 FROM sys.objects WHERE schema_id = SCHEMA_ID(N'emt') AND type IN ('FN', 'IF', 'TF'))
+WHILE @pass < 60 AND EXISTS (SELECT 1 FROM sys.objects o JOIN @own w ON w.name = o.name COLLATE Latin1_General_BIN2
+                             WHERE o.schema_id = SCHEMA_ID(N'emt') AND o.type IN ('FN', 'IF', 'TF'))
 BEGIN
     SET @pass += 1;
     DECLARE c CURSOR LOCAL STATIC FOR
-        SELECT name FROM sys.objects WHERE schema_id = SCHEMA_ID(N'emt') AND type IN ('FN', 'IF', 'TF');
+        SELECT o.name FROM sys.objects o JOIN @own w ON w.name = o.name COLLATE Latin1_General_BIN2
+        WHERE o.schema_id = SCHEMA_ID(N'emt') AND o.type IN ('FN', 'IF', 'TF');
     OPEN c;
     FETCH NEXT FROM c INTO @name;
     WHILE @@FETCH_STATUS = 0
@@ -51,8 +190,12 @@ BEGIN
     CLOSE c;
     DEALLOCATE c;
 END;
-IF EXISTS (SELECT 1 FROM sys.objects WHERE schema_id = SCHEMA_ID(N'emt') AND type IN ('FN', 'IF', 'TF'))
-    THROW 50000, 'emt: cannot replace the existing emt functions: a computed column, index or constraint still depends on them. Drop those first, then run this script again.', 1;
+IF EXISTS (SELECT 1 FROM sys.objects o JOIN @own w ON w.name = o.name COLLATE Latin1_General_BIN2
+           WHERE o.schema_id = SCHEMA_ID(N'emt') AND o.type IN ('FN', 'IF', 'TF'))
+    THROW 50000, 'emt: cannot replace the existing emt functions: a computed column, index, constraint or function of yours still depends on them. Drop those first, then run this script again.', 1;
+IF EXISTS (SELECT 1 FROM sys.objects o JOIN @own w ON w.name = o.name COLLATE Latin1_General_BIN2
+           WHERE o.schema_id = SCHEMA_ID(N'emt'))
+    THROW 50000, 'emt: schema emt already holds an object (not a function) with the name of one of these functions; rename or drop it, then run this script again.', 1;
 GO
 
 -- ---------------------------------------------------------------------------
@@ -872,6 +1015,339 @@ BEGIN
 END;
 GO
 
+-- ---------------------------------------------------------------------------
+-- draft 6 (SPEC section 3a): 1-based display labels, dates in words, recurrences.
+-- The 0-based week / weekday / quarter fields above stay the ones to do arithmetic with.
+-- ---------------------------------------------------------------------------
+
+-- 1 when @a and @b are the same code points (no collation, no trailing-space padding)
+CREATE FUNCTION emt._is(@a nvarchar(200), @b nvarchar(200)) RETURNS bit
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    RETURN CASE WHEN DATALENGTH(@a) = DATALENGTH(@b) AND CAST(@a AS varbinary(400)) = CAST(@b AS varbinary(400)) THEN 1 ELSE 0 END;
+END;
+GO
+-- 1 when the literal @lit occurs in @s at position @i, code point for code point
+CREATE FUNCTION emt._lit(@s nvarchar(200), @i int, @lit nvarchar(40)) RETURNS bit
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    DECLARE @l int = DATALENGTH(@lit) / 2;
+    RETURN CASE WHEN @i >= 1 AND @i + @l - 1 <= DATALENGTH(@s) / 2
+                 AND CAST(SUBSTRING(@s, @i, @l) AS varbinary(80)) = CAST(@lit AS varbinary(80)) THEN 1 ELSE 0 END;
+END;
+GO
+
+-- 0 = Monday ... 6 = Sunday -> English name
+CREATE FUNCTION emt._weekday_name(@weekday int) RETURNS nvarchar(9)
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    RETURN CHOOSE(@weekday + 1, N'Monday', N'Tuesday', N'Wednesday', N'Thursday', N'Friday', N'Saturday', N'Sunday');
+END;
+GO
+
+-- '1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', ...
+CREATE FUNCTION emt.ordinal(@n int) RETURNS varchar(16)
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    DECLARE @m100 bigint = emt._fmod(@n, 100), @m10 bigint = emt._fmod(@n, 10);
+    RETURN CAST(@n AS varchar(12))
+         + CASE WHEN @m100 BETWEEN 10 AND 20 THEN 'th' WHEN @m10 = 1 THEN 'st' WHEN @m10 = 2 THEN 'nd' WHEN @m10 = 3 THEN 'rd' ELSE 'th' END;
+END;
+GO
+
+-- display labels of an instant given as nanoseconds
+-- ISO 8601 week number, 1-53
+CREATE FUNCTION emt.iso_week_ns(@unix_ns decimal(38, 0)) RETURNS int
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    RETURN emt.day_ns(@unix_ns) / 7 + 1;
+END;
+GO
+-- 1 = Monday ... 7 = Sunday
+CREATE FUNCTION emt.iso_weekday_ns(@unix_ns decimal(38, 0)) RETURNS int
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    RETURN emt.weekday_ns(@unix_ns) + 1;
+END;
+GO
+-- 1-4; NULL in the leap week (days 364-370), which belongs to no quarter
+CREATE FUNCTION emt.quarter_number_ns(@unix_ns decimal(38, 0)) RETURNS int
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    DECLARE @d int = emt.day_ns(@unix_ns);
+    RETURN CASE WHEN @d >= 364 THEN NULL ELSE @d / 91 + 1 END;
+END;
+GO
+-- 1-13; NULL in the leap week
+CREATE FUNCTION emt.week_of_quarter_ns(@unix_ns decimal(38, 0)) RETURNS int
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    DECLARE @d int = emt.day_ns(@unix_ns);
+    RETURN CASE WHEN @d >= 364 THEN NULL ELSE (@d % 91) / 7 + 1 END;
+END;
+GO
+-- 'Monday' ... 'Sunday'
+CREATE FUNCTION emt.weekday_name_ns(@unix_ns decimal(38, 0)) RETURNS nvarchar(9)
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    RETURN emt._weekday_name(emt.weekday_ns(@unix_ns));
+END;
+GO
+
+-- English written-out form of a day of a week-year (SPEC section 3a, exactly the reference's words)
+CREATE FUNCTION emt._words(@week_year bigint, @day int, @style nvarchar(20)) RETURNS nvarchar(100)
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    DECLARE @len int = emt.year_length(@week_year);
+    DECLARE @wd nvarchar(9) = emt._weekday_name(@day % 7);
+    DECLARE @y nvarchar(24) = emt._fmt_year(@week_year);
+    DECLARE @q nvarchar(1) = CAST(@day / 91 + 1 AS nvarchar(1));
+    DECLARE @wq int = (@day % 91) / 7 + 1, @w int = @day / 7 + 1;
+    IF @day < 0 OR @day >= @len
+        RETURN CAST(emt._fail(N'emt: day ' + CAST(@day AS nvarchar(12)) + N' does not exist in week-year ' + CAST(@week_year AS nvarchar(24))) AS nvarchar(100));
+    IF emt._is(@style, N'day') = 1
+        RETURN @y + N' day ' + RIGHT(N'00' + CAST(@day AS nvarchar(3)), 3);
+    IF emt._is(@style, N'display') = 1
+        RETURN CASE WHEN @day >= 364 THEN @wd + N' ' + NCHAR(183) + N' leap week'
+                    ELSE @wd + N' ' + NCHAR(183) + N' week ' + CAST(@w AS nvarchar(2)) + N' ' + NCHAR(183) + N' Q' + @q END;
+    IF @day >= 364 AND (emt._is(@style, N'quarter') = 1 OR emt._is(@style, N'season') = 1)
+        RETURN N'leap ' + @wd + N' ' + @y;
+    IF emt._is(@style, N'quarter') = 1
+        RETURN N'the ' + emt.ordinal(@wq) + N' ' + @wd + N' of Q' + @q + N' ' + @y;
+    IF emt._is(@style, N'season') = 1
+        RETURN N'the ' + emt.ordinal(@wq) + N' ' + @wd + N' of '
+             + CHOOSE(@day / 91 + 1, N'Winter', N'Spring', N'Summer', N'Fall') + N' ' + @y;
+    IF emt._is(@style, N'year') = 1
+        RETURN N'the ' + emt.ordinal(@w) + N' ' + @wd + N' of ' + @y;
+    IF emt._is(@style, N'week') = 1
+        RETURN @wd + N' of week ' + CAST(@w AS nvarchar(2)) + N', ' + @y;
+    RETURN CAST(emt._fail(N'emt: unknown style (use day, quarter, season, year, week or display): ' + @style) AS nvarchar(100));
+END;
+GO
+-- @style: day | quarter | season | year | week | display
+CREATE FUNCTION emt.words_ns(@unix_ns decimal(38, 0), @style nvarchar(20)) RETURNS nvarchar(100)
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    DECLARE @d bigint = emt._unix_day(@unix_ns);
+    DECLARE @wy bigint = emt._week_year_of_day(@d);
+    RETURN emt._words(@wy, CAST(@d - emt._year_start(@wy) AS int), @style);
+END;
+GO
+
+-- index (0 = Monday) of the weekday name starting at position @i, or NULL
+CREATE FUNCTION emt._weekday_at(@s nvarchar(200), @i int) RETURNS int
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    DECLARE @k int = 0;
+    WHILE @k < 7
+    BEGIN
+        IF emt._lit(@s, @i, emt._weekday_name(@k)) = 1 RETURN @k;
+        SET @k += 1;
+    END;
+    RETURN NULL;
+END;
+GO
+-- a canonical week-year (-?[0-9]{4,9}, no leading zero beyond four digits, no -0000) that runs
+-- from position @i to the end of @s, or NULL
+CREATE FUNCTION emt._year_tail(@s nvarchar(200), @i int) RETURNS bigint
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    DECLARE @neg bit = 0, @nd int, @y bigint;
+    IF UNICODE(SUBSTRING(@s, @i, 1)) = 45 BEGIN SET @neg = 1; SET @i += 1; END;
+    SET @nd = emt._ndigits(@s, @i);
+    IF @nd < 4 OR @nd > 9 OR @i + @nd <> DATALENGTH(@s) / 2 + 1 RETURN NULL;
+    IF @nd > 4 AND UNICODE(SUBSTRING(@s, @i, 1)) = 48 RETURN NULL;
+    SET @y = CAST(CAST(SUBSTRING(@s, @i, @nd) AS varchar(9)) AS bigint);
+    IF @neg = 1 AND @y = 0 RETURN NULL;
+    RETURN CASE WHEN @neg = 1 THEN -@y ELSE @y END;
+END;
+GO
+-- The words parser proper: the Unix day named by an official written-out form, or NULL.
+-- Strict: exact casing and spacing, and the ordinal suffix must be the right one for the number.
+CREATE FUNCTION emt._try_parse_words(@s nvarchar(200)) RETURNS bigint
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    DECLARE @len int = DATALENGTH(@s) / 2, @i int, @nd int, @n int, @w int, @q int, @c int, @y bigint, @d bigint, @neg bit = 0;
+    DECLARE @ord varchar(16);
+    IF @len < 12 OR @len > 80 RETURN NULL;
+    IF emt._lit(@s, 1, N'the ') = 1
+    BEGIN
+        -- the {n}{suffix} {weekday} of (Q{1-4} |{season} |){week_year}
+        SET @i = 5;
+        SET @nd = emt._ndigits(@s, @i);
+        IF @nd < 1 OR @nd > 2 OR UNICODE(SUBSTRING(@s, @i, 1)) = 48 RETURN NULL;
+        SET @n = CAST(CAST(SUBSTRING(@s, @i, @nd) AS varchar(2)) AS int);
+        SET @ord = emt.ordinal(@n);
+        IF emt._lit(@s, @i, @ord) = 0 OR emt._lit(@s, @i + LEN(@ord), N' ') = 0 RETURN NULL;
+        SET @i += LEN(@ord) + 1;
+        SET @w = emt._weekday_at(@s, @i);
+        IF @w IS NULL RETURN NULL;
+        SET @i += LEN(emt._weekday_name(@w));
+        IF emt._lit(@s, @i, N' of ') = 0 RETURN NULL;
+        SET @i += 4;
+        SET @c = ISNULL(UNICODE(SUBSTRING(@s, @i + 1, 1)), 0);
+        IF emt._lit(@s, @i, N'Q') = 1
+        BEGIN
+            IF @c < 49 OR @c > 52 OR emt._lit(@s, @i + 2, N' ') = 0 RETURN NULL;
+            SET @q = @c - 49;
+            SET @i += 3;
+        END
+        ELSE IF emt._lit(@s, @i, N'Winter ') = 1 BEGIN SET @q = 0; SET @i += 7; END
+        ELSE IF emt._lit(@s, @i, N'Spring ') = 1 BEGIN SET @q = 1; SET @i += 7; END
+        ELSE IF emt._lit(@s, @i, N'Summer ') = 1 BEGIN SET @q = 2; SET @i += 7; END
+        ELSE IF emt._lit(@s, @i, N'Fall ') = 1   BEGIN SET @q = 3; SET @i += 5; END
+        ELSE IF emt._lit(@s, @i, N'Autumn ') = 1 BEGIN SET @q = 3; SET @i += 7; END;
+        SET @y = emt._year_tail(@s, @i);
+        IF @y IS NULL RETURN NULL;
+        IF @q IS NULL
+            SET @d = (@n - 1) * 7 + @w;                     -- the nth weekday of the year
+        ELSE
+        BEGIN
+            IF @n > 13 RETURN NULL;                         -- a quarter has 13 weeks
+            SET @d = @q * 91 + (@n - 1) * 7 + @w;
+        END;
+    END
+    ELSE IF emt._lit(@s, 1, N'leap ') = 1
+    BEGIN
+        -- leap {weekday} {week_year}
+        SET @w = emt._weekday_at(@s, 6);
+        IF @w IS NULL RETURN NULL;
+        SET @i = 6 + LEN(emt._weekday_name(@w));
+        IF emt._lit(@s, @i, N' ') = 0 RETURN NULL;
+        SET @y = emt._year_tail(@s, @i + 1);
+        IF @y IS NULL RETURN NULL;
+        SET @d = 364 + @w;
+    END
+    ELSE IF emt._weekday_at(@s, 1) IS NOT NULL
+    BEGIN
+        -- {weekday} of week {n}, {week_year}
+        SET @w = emt._weekday_at(@s, 1);
+        SET @i = 1 + LEN(emt._weekday_name(@w));
+        IF emt._lit(@s, @i, N' of week ') = 0 RETURN NULL;
+        SET @i += 9;
+        SET @nd = emt._ndigits(@s, @i);
+        IF @nd < 1 OR @nd > 2 OR UNICODE(SUBSTRING(@s, @i, 1)) = 48 RETURN NULL;
+        SET @n = CAST(CAST(SUBSTRING(@s, @i, @nd) AS varchar(2)) AS int);
+        SET @i += @nd;
+        IF emt._lit(@s, @i, N', ') = 0 RETURN NULL;
+        SET @y = emt._year_tail(@s, @i + 2);
+        IF @y IS NULL RETURN NULL;
+        SET @d = (@n - 1) * 7 + @w;
+    END
+    ELSE
+    BEGIN
+        -- {week_year} day {ddd}
+        SET @i = 1;
+        IF UNICODE(SUBSTRING(@s, 1, 1)) = 45 BEGIN SET @neg = 1; SET @i = 2; END;
+        SET @nd = emt._ndigits(@s, @i);
+        IF @nd < 4 OR @nd > 9 RETURN NULL;
+        IF @nd > 4 AND UNICODE(SUBSTRING(@s, @i, 1)) = 48 RETURN NULL;
+        SET @y = CAST(CAST(SUBSTRING(@s, @i, @nd) AS varchar(9)) AS bigint);
+        IF @neg = 1 AND @y = 0 RETURN NULL;
+        IF @neg = 1 SET @y = -@y;
+        SET @i += @nd;
+        IF emt._lit(@s, @i, N' day ') = 0 RETURN NULL;
+        SET @i += 5;
+        IF emt._ndigits(@s, @i) <> 3 OR @i + 3 <> @len + 1 RETURN NULL;
+        SET @d = CAST(CAST(SUBSTRING(@s, @i, 3) AS varchar(3)) AS bigint);
+    END;
+    IF @d < 0 OR @d >= emt._year_start(@y + 1) - emt._year_start(@y) RETURN NULL;     -- no such day in that year
+    RETURN emt._year_start(@y) + @d;
+END;
+GO
+-- a date in words -> nanoseconds of 00:00 UTC that day; NULL when not valid
+CREATE FUNCTION emt.try_parse_words_ns(@s nvarchar(200)) RETURNS decimal(38, 0)
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    DECLARE @per_day bigint = 86400000000000;
+    RETURN CAST(emt._try_parse_words(@s) AS decimal(38, 0)) * @per_day;
+END;
+GO
+CREATE FUNCTION emt.parse_words_ns(@s nvarchar(200)) RETURNS decimal(38, 0)
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    DECLARE @r decimal(38, 0) = emt.try_parse_words_ns(@s);
+    IF @r IS NULL RETURN emt._fail(N'emt: not an Earth Metric Time date in words: ' + @s);
+    RETURN @r;
+END;
+GO
+
+-- recurrences
+-- day number of the nth (1..13, or -1..-13 counting from the end) given weekday (1 = Monday)
+-- of a quarter (1-4). The same every year: the leap week belongs to no quarter.
+CREATE FUNCTION emt.nth_weekday_of_quarter(@week_year int, @quarter_number int, @n int, @iso_weekday int) RETURNS int
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    DECLARE @y bigint = emt._check_year(@week_year);
+    IF @quarter_number < 1 OR @quarter_number > 4 OR @iso_weekday < 1 OR @iso_weekday > 7 OR @n = 0 OR @n < -13 OR @n > 13
+        RETURN emt._fail(N'emt: nth_weekday_of_quarter: quarter 1-4, n 1..13 or -1..-13, weekday 1-7');
+    RETURN (@quarter_number - 1) * 91 + (CASE WHEN @n > 0 THEN @n - 1 ELSE 13 + @n END) * 7 + @iso_weekday - 1;
+END;
+GO
+-- day number of the nth (1..52 or 53, or negative from the end) given weekday of a week-year
+CREATE FUNCTION emt.nth_weekday_of_year(@week_year int, @n int, @iso_weekday int) RETURNS int
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    DECLARE @weeks int = emt.year_length(@week_year) / 7;
+    IF @iso_weekday < 1 OR @iso_weekday > 7 OR @n = 0 OR @n < -@weeks OR @n > @weeks
+        RETURN emt._fail(N'emt: nth_weekday_of_year: n out of range for week-year ' + CAST(@week_year AS nvarchar(12)) + N', or weekday not 1-7');
+    RETURN (CASE WHEN @n > 0 THEN @n - 1 ELSE @weeks + @n END) * 7 + @iso_weekday - 1;
+END;
+GO
+-- start (00:00 UTC) of the next nth-weekday-of-the-quarter strictly after an instant
+CREATE FUNCTION emt.next_quarterly_ns(@after_ns decimal(38, 0), @n int, @iso_weekday int) RETURNS decimal(38, 0)
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    DECLARE @wy int = emt.week_year_ns(@after_ns), @yy int, @q int, @t decimal(38, 0);
+    SET @yy = @wy;
+    WHILE @yy <= @wy + 1
+    BEGIN
+        SET @q = 1;
+        WHILE @q <= 4
+        BEGIN
+            SET @t = emt.make_ns(@yy, emt.nth_weekday_of_quarter(@yy, @q, @n, @iso_weekday), 0);
+            IF @t > @after_ns RETURN @t;
+            SET @q += 1;
+        END;
+        SET @yy += 1;
+    END;
+    RETURN NULL;    -- unreachable
+END;
+GO
+
+-- the same through datetimeoffset
+CREATE FUNCTION emt.iso_week(@t datetimeoffset(7)) RETURNS int
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS BEGIN RETURN emt.iso_week_ns(emt.unix_ns(@t)); END;
+GO
+CREATE FUNCTION emt.iso_weekday(@t datetimeoffset(7)) RETURNS int
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS BEGIN RETURN emt.iso_weekday_ns(emt.unix_ns(@t)); END;
+GO
+CREATE FUNCTION emt.quarter_number(@t datetimeoffset(7)) RETURNS int
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS BEGIN RETURN emt.quarter_number_ns(emt.unix_ns(@t)); END;
+GO
+CREATE FUNCTION emt.week_of_quarter(@t datetimeoffset(7)) RETURNS int
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS BEGIN RETURN emt.week_of_quarter_ns(emt.unix_ns(@t)); END;
+GO
+CREATE FUNCTION emt.weekday_name(@t datetimeoffset(7)) RETURNS nvarchar(9)
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS BEGIN RETURN emt.weekday_name_ns(emt.unix_ns(@t)); END;
+GO
+CREATE FUNCTION emt.words(@t datetimeoffset(7), @style nvarchar(20)) RETURNS nvarchar(100)
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS BEGIN RETURN emt.words_ns(emt.unix_ns(@t), @style); END;
+GO
+-- a date in words -> 00:00 +00:00 of that day
+CREATE FUNCTION emt.try_parse_words(@s nvarchar(200)) RETURNS datetimeoffset(7)
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS BEGIN RETURN emt.try_to_datetimeoffset(emt.try_parse_words_ns(@s)); END;
+GO
+CREATE FUNCTION emt.parse_words(@s nvarchar(200)) RETURNS datetimeoffset(7)
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS BEGIN RETURN emt.to_datetimeoffset(emt.parse_words_ns(@s)); END;
+GO
+CREATE FUNCTION emt.next_quarterly(@t datetimeoffset(7), @n int, @iso_weekday int) RETURNS datetimeoffset(7)
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    RETURN emt.to_datetimeoffset(emt.next_quarterly_ns(emt.unix_ns(@t), @n, @iso_weekday));
+END;
+GO
+
 -- The current time as a stamp. Not deterministic: it reads the clock.
 CREATE FUNCTION emt.now(@digits int) RETURNS varchar(64)
 WITH SCHEMABINDING AS
@@ -879,5 +1355,5 @@ BEGIN
     RETURN emt.stamp(SYSUTCDATETIME(), @digits);
 END;
 GO
-PRINT 'emt: installed (Earth Metric Time 1.0-draft5)';
+PRINT 'emt: installed (emt-sql 0.1.0, Earth Metric Time 1.0-draft6)';
 GO

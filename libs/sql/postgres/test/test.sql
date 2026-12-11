@@ -38,8 +38,9 @@ END $$;
 -- section sizes are pinned so that a partly loaded file cannot pass
 SELECT emt_test.check('vectors: ' || k, jsonb_array_length(j->k)::bigint, n)
 FROM emt_test.doc, (VALUES ('instants', 6576), ('parse_ok', 29), ('parse_bad', 41), ('parse_url_ok', 3), ('time_ok', 9),
-                           ('time_bad', 17), ('years', 863), ('plus_years', 9), ('durations', 9), ('roundtrip', 407), ('duration_ok', 17), ('duration_bad', 20), ('duration_roundtrip', 200), ('spoken', 1000)) v(k, n);
-SELECT emt_test.check('vectors: spec_version is 1.0-draft5', (j->>'spec_version' = '1.0-draft5')::int, 1) FROM emt_test.doc;
+                           ('time_bad', 17), ('years', 863), ('plus_years', 9), ('durations', 9), ('roundtrip', 407), ('duration_ok', 17), ('duration_bad', 20), ('duration_roundtrip', 200), ('spoken', 1000),
+                           ('words', 377), ('words_bad', 17), ('recur_quarter', 60), ('recur_year', 25), ('next_quarterly', 60)) v(k, n);
+SELECT emt_test.check('vectors: spec_version is 1.0-draft6', (j->>'spec_version' = '1.0-draft6')::int, 1) FROM emt_test.doc;
 
 -- 1. every instants row, field for field, through the exact (numeric nanosecond) functions
 SELECT emt_test.check('instants via *_ns: rows matching on all 23 values', count(*), 6576)
@@ -250,6 +251,84 @@ FROM emt_test.doc, jsonb_array_elements(j->'durations') c;
 SELECT emt_test.check('spoken', count(*) FILTER (WHERE emt.spoken((c->>'millidays')::int) = c->>'text'), 1000)
 FROM emt_test.doc, jsonb_array_elements(j->'spoken') c;
 
+-- 4c. draft 6: display labels, dates in words, strict reading, recurrences
+CREATE TABLE emt_test.words AS
+SELECT (r->>'week_year')::int AS week_year, (substring(r->>'day' from '([0-9]{3})$'))::int AS day, r
+FROM emt_test.doc, jsonb_array_elements(j->'words') r;
+
+SELECT emt_test.check('words: labels (six fields) for every row', count(*), 377)
+FROM emt_test.words w, LATERAL emt.labels(w.week_year, w.day) l
+WHERE l.iso_week = (w.r->>'iso_week')::int AND l.iso_weekday = (w.r->>'iso_weekday')::int
+  AND l.quarter_number IS NOT DISTINCT FROM (w.r->>'quarter_number')::int
+  AND l.week_of_quarter IS NOT DISTINCT FROM (w.r->>'week_of_quarter')::int
+  AND l.weekday_name = w.r->>'weekday_name' AND l.leap_week = (w.r->>'leap_week')::boolean;
+SELECT emt_test.check('words: rows in the leap week (quarter_number and week_of_quarter are null)', count(*) FILTER (WHERE (r->>'leap_week')::boolean AND r->'quarter_number' = 'null'::jsonb AND r->'week_of_quarter' = 'null'::jsonb), count(*) FILTER (WHERE (r->>'leap_week')::boolean))
+FROM emt_test.words;
+SELECT emt_test.check('words: all six styles written exactly, for every row', count(*), 377)
+FROM emt_test.words w
+WHERE emt.words(w.week_year, w.day, 'day') = w.r->>'day' AND emt.words(w.week_year, w.day, 'quarter') = w.r->>'quarter'
+  AND emt.words(w.week_year, w.day) = w.r->>'quarter'
+  AND emt.words(w.week_year, w.day, 'season') = w.r->>'season' AND emt.words(w.week_year, w.day, 'year') = w.r->>'year'
+  AND emt.words(w.week_year, w.day, 'week') = w.r->>'week' AND emt.words(w.week_year, w.day, 'display') = w.r->>'display';
+SELECT emt_test.check('words: the same through words_ns at any time of the day, and the labels through labels_ns', count(*), 377)
+FROM emt_test.words w, LATERAL emt.labels_ns(emt.make_ns(w.week_year, w.day, 86399999999999)) l
+WHERE emt.words_ns(emt.make_ns(w.week_year, w.day, 86399999999999), 'season') = w.r->>'season'
+  AND emt.words_ns(emt.make_ns(w.week_year, w.day, 0), 'display') = w.r->>'display'
+  AND l.iso_week = (w.r->>'iso_week')::int AND l.weekday_name = w.r->>'weekday_name';
+SELECT emt_test.check('words: parse_words reads day, quarter, season, year and week forms back (377 rows x 5)', count(*), 377 * 5)
+FROM emt_test.words w, LATERAL (VALUES ('day'), ('quarter'), ('season'), ('year'), ('week')) k(style),
+     LATERAL emt.parse_words(w.r->>k.style) p
+WHERE p.week_year = w.week_year AND p.day = w.day AND emt.is_valid_words(w.r->>k.style);
+SELECT emt_test.check('words: Autumn is read as Fall (every Q4 row)', count(*) FILTER (WHERE p.week_year = w.week_year AND p.day = w.day),
+       (SELECT count(*) FROM emt_test.words WHERE r->>'season' LIKE '% of Fall %'))
+FROM emt_test.words w, LATERAL emt.parse_words(replace(w.r->>'season', ' of Fall ', ' of Autumn ')) p
+WHERE w.r->>'season' LIKE '% of Fall %';
+SELECT emt_test.check('words: rows with a Q4 season string', (count(*) > 0)::int, 1) FROM emt_test.words WHERE r->>'season' LIKE '% of Fall %';
+SELECT emt_test.check('words through timestamptz (rows inside the type)', count(*), count(*))
+FROM emt_test.words w
+WHERE emt.words(emt.make(w.week_year, w.day), 'quarter') = w.r->>'quarter' AND emt.iso_week(emt.make(w.week_year, w.day)) = (w.r->>'iso_week')::int
+  AND emt.iso_weekday(emt.make(w.week_year, w.day)) = (w.r->>'iso_weekday')::int
+  AND emt.quarter_number(emt.make(w.week_year, w.day)) IS NOT DISTINCT FROM (w.r->>'quarter_number')::int
+  AND emt.week_of_quarter(emt.make(w.week_year, w.day)) IS NOT DISTINCT FROM (w.r->>'week_of_quarter')::int
+  AND emt.weekday_name(emt.make(w.week_year, w.day)) = w.r->>'weekday_name'
+  AND (emt.labels(emt.make(w.week_year, w.day))).leap_week = (w.r->>'leap_week')::boolean;
+SELECT emt_test.check('words_bad: rejected by parse_words and is_valid_words',
+       count(*) FILTER (WHERE emt_test.raises(format('SELECT emt.parse_words(%L)', s)) AND NOT emt.is_valid_words(s)), 17)
+FROM emt_test.doc, jsonb_array_elements_text(j->'words_bad') s;
+SELECT emt_test.check('recur_quarter', count(*) FILTER (WHERE emt.nth_weekday_of_quarter((c->>'week_year')::int, (c->>'quarter_number')::int,
+        (c->>'n')::int, (c->>'iso_weekday')::int) = (c->>'day')::int), 60)
+FROM emt_test.doc, jsonb_array_elements(j->'recur_quarter') c;
+SELECT emt_test.check('recur_year', count(*) FILTER (WHERE emt.nth_weekday_of_year((c->>'week_year')::int, (c->>'n')::int, (c->>'iso_weekday')::int) = (c->>'day')::int), 25)
+FROM emt_test.doc, jsonb_array_elements(j->'recur_year') c;
+SELECT emt_test.check('next_quarterly', count(*) FILTER (WHERE emt.next_quarterly_ns((c->>'after_unix_ns')::numeric, (c->>'n')::int, (c->>'iso_weekday')::int)
+        = (c->>'next_unix_ns')::numeric), 60)
+FROM emt_test.doc, jsonb_array_elements(j->'next_quarterly') c;
+-- through timestamptz the instant is floored to the microsecond first; the answer is a day start (a whole
+-- microsecond), so flooring the argument cannot change it: all 60 rows apply
+SELECT emt_test.check('next_quarterly through timestamptz (argument floored to the microsecond)',
+       count(*) FILTER (WHERE emt.unix_ns(emt.next_quarterly(emt.to_timestamptz((c->>'after_unix_ns')::numeric), (c->>'n')::int, (c->>'iso_weekday')::int))
+        = (c->>'next_unix_ns')::numeric), 60)
+FROM emt_test.doc, jsonb_array_elements(j->'next_quarterly') c;
+DO $$
+BEGIN
+    ASSERT emt.words(2026, 346) = 'the 11th Thursday of Q4 2026' AND emt.words(2026, 346, 'display') = U&'Thursday \00B7 week 50 \00B7 Q4';
+    ASSERT emt.words(timestamptz '2026-12-10 12:48:57.6+00', 'year') = 'the 50th Thursday of 2026';
+    ASSERT emt.words(2026, 367, 'quarter') = 'leap Thursday 2026' AND emt.words(2026, 367, 'display') = U&'Thursday \00B7 leap week';
+    ASSERT emt.words(2026, 94, 'season') = 'the 1st Thursday of Spring 2026', 'SPEC 3a example';
+    ASSERT (emt.parse_words('the 11th Thursday of Q4 2026')).day = 346;
+    ASSERT emt.ordinal(1) = '1st' AND emt.ordinal(11) = '11th' AND emt.ordinal(12) = '12th' AND emt.ordinal(13) = '13th'
+       AND emt.ordinal(21) = '21st' AND emt.ordinal(22) = '22nd' AND emt.ordinal(53) = '53rd' AND emt.ordinal(111) = '111th';
+    ASSERT emt.nth_weekday_of_quarter(2026, 1, 3, 1) = 14 AND emt.nth_weekday_of_quarter(2027, 4, 3, 1) = 287;
+    ASSERT emt.nth_weekday_of_quarter(2026, 4, -1, 5) = 361, 'the last Friday of a quarter is its 13th';
+    ASSERT emt_test.raises($q$SELECT emt.words(2026, 346, 'month')$q$) AND emt_test.raises($q$SELECT emt.words(2025, 364)$q$);
+    ASSERT emt_test.raises($q$SELECT emt.nth_weekday_of_quarter(2026, 5, 1, 1)$q$) AND emt_test.raises($q$SELECT emt.nth_weekday_of_quarter(2026, 1, 0, 1)$q$)
+       AND emt_test.raises($q$SELECT emt.nth_weekday_of_quarter(2026, 1, 14, 1)$q$) AND emt_test.raises($q$SELECT emt.nth_weekday_of_quarter(2026, 1, 1, 8)$q$);
+    ASSERT emt_test.raises($q$SELECT emt.nth_weekday_of_year(2025, 53, 1)$q$) AND emt.nth_weekday_of_year(2026, 53, 1) = 364;
+    ASSERT NOT emt.is_valid_words(E'2026 day 346\n') AND NOT emt.is_valid_words('１２３４ day 000') AND NOT emt.is_valid_words('1234567890 day 000');
+    ASSERT emt.words(NULL::timestamptz) IS NULL AND emt.parse_words(NULL) IS NULL AND emt.is_valid_words(NULL) IS NULL;
+    RAISE NOTICE 'ok   draft 6 spot checks';
+END $$;
+
 -- 5. spot checks, error paths, NULLs
 DO $$
 BEGIN
@@ -295,6 +374,15 @@ BEGIN
     ASSERT emt_test.raises($q$SELECT emt.duration(interval '1 month')$q$), 'a month has no fixed length';
     ASSERT emt_test.raises($q$SELECT emt.duration_ns(1, 'cd')$q$);
     ASSERT emt_test.raises($q$SELECT emt.parse('1234567890@000')$q$), 'ten-digit years are out of range (documented limit)';
+    -- review should-fix 4: formatting stops at the same +-999 999 999 week-years as parsing
+    ASSERT emt_test.raises($q$SELECT emt.stamp_ns(5e25, 3)$q$) AND emt_test.raises($q$SELECT emt.stamp_ns(1e30, 3)$q$)
+       AND emt_test.raises($q$SELECT emt.stamp_ns(-5e25, 3)$q$);
+    BEGIN
+        PERFORM emt.stamp_ns(1e30, 3);
+    EXCEPTION WHEN datetime_field_overflow THEN
+        ASSERT SQLERRM LIKE 'emt: week_year out of range%', 'a clean emt error, not integer out of range: ' || SQLERRM;
+    END;
+    ASSERT emt.stamp_ns(emt.parse_ns('999999999@363.99999'), 5) = '999999999@363.99999' AND emt.stamp_ns(emt.parse_ns('-999999999@000'), 5) = '-999999999@000.00000';
     ASSERT emt.stamp_ns(emt.parse_ns('999999999@000'), 0) = '999999999@000' AND emt.stamp_ns(emt.parse_ns('-999999999@000'), 0) = '-999999999@000';
     ASSERT NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace ns ON ns.oid = p.pronamespace
                        WHERE ns.nspname = 'emt' AND p.proname IN ('year', 'year_ns')), 'no bare year function';
