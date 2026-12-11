@@ -39,8 +39,8 @@ echo Emt::now();               // e.g. 2026@346.53412
 The year in a stamp is the **ISO 8601 week-numbering year**, which differs from the Gregorian year
 on a few days around most New Years: 1 January 2027 is `2026@368`. There is deliberately no `year()`
 accessor. Never copy `weekYear()` into a Gregorian date or the other way round — convert through
-the instant (`toDateTimeImmutable()`, `fromDateTime()`). Day numbers count from 0; there are no
-months. Weeks, weekdays and quarters are shown counted from 1 (below).
+the instant (`toDateTimeImmutable()`, `fromDateTime()`). Day numbers count from 0. Weeks,
+weekdays, quarters and the optional four-week moons are shown counted from 1 (below).
 
 ## Fields
 
@@ -56,6 +56,8 @@ For display, weeks, weekdays and quarters are labels and count from 1, as on eve
 | `weekdayName()` | `"Monday"` … `"Sunday"` | `"Thursday"` |
 | `quarterNumber()` | 1–4; `null` in the leap week (days 364–370) | 4 |
 | `weekOfQuarter()` | 1–13; `null` in the leap week | 11 |
+| `moon()` | 1–13 (four-week moons, each starting on a Monday); `null` in the leap week | 13 |
+| `dayOfMoon()` | 1–28; `null` in the leap week | 11 |
 
 For arithmetic, `week()`, `weekday()` (0 = Monday) and `quarter()` (4 = the leap week) count
 from 0. Show the 1-based ones to people: `Thursday · week 50 · Q4`, never "week 49".
@@ -75,6 +77,10 @@ ordinal suffix, `Autumn` accepted for `Fall`) and returns 00:00 UTC of that day,
 | `Week` | `Thursday of week 50, 2026` | `Thursday of week 53, 2026` |
 | `Day` | `2026 day 346` | `2026 day 367` |
 | `Display` (never parsed) | `Thursday · week 50 · Q4` | `Thursday · leap week` |
+| `Moon` (optional) | `moon 13, day 11, 2026` | `leap Thursday 2026` |
+
+Moons are an alternative month-sized label ("rent is due on day 1 of each moon"); quarters stay
+the primary division, and the two never mix in one written date.
 
 Season names are names for quarters (Q2 is "Spring"), not astronomical seasons; use Q1–Q4 in
 contracts, schedules and software.
@@ -106,7 +112,8 @@ Weekdays are ISO numbers, 1 = Monday … 7 = Sunday. All return an `Emt` at 00:0
 | Day count | `formatMjd(5)` | `Emt::parse()` | `mjd61384.53412` |
 | Restricted | `formatRestricted(5)` | `Emt::parse()` | `2026emt346.53412` |
 | URL | `formatUrl(5)` | `Emt::parseUrl()` | `2026%40346.53412` |
-| Duration | `Duration::format('d'\|'md'\|'ud', 3)` | `Duration::parse()` | `0.062d`, `62.5md`, `62500ud` |
+| Duration | `Duration::format('d'\|'dd'\|'cd'\|'md'\|'ud', 3)` | `Duration::parse()` | `0.062d`, `2cd`, `62.5md`, `62500ud` |
+| Duration in words | `$d->toWords('auto', DurationWordStyle::Short, 0)` | `Duration::parseWords()` | `2 centi`, `2 centidays`, `0.5 days` |
 | JSON | `json_encode($t)`, `json_encode($d)` | `Emt::parse()`, `Duration::parse()` | `"2026@346.534000000000000000"`, `"0.06250000000000d"` |
 
 Fractions are **truncated, never rounded**; precision is 0–18 digits. Parsing is strict (whole
@@ -139,7 +146,7 @@ $t->plusYears(1);                              // same day number next week-year
 $t->plusYears(1, YearOverflow::Reject);        // ... or throws EmtException instead
 ```
 
-Written durations parse strictly (`-?DIGITS[.DIGITS]` then `d`, `md`, `ud` or `µd`; no spaces, no `+`,
+Written durations parse strictly (`-?DIGITS[.DIGITS]` then `d`, `dd`, `cd`, `md`, `ud` or `µd`; no spaces, no `+`,
 no leading zeros, at most 18 fraction digits). A written duration names an interval, and parsing returns
 the smallest whole-nanosecond magnitude inside it (else its start truncated toward zero), then the sign —
 the same rule as for instants. So `Duration::parse($d->format($u, $p))->format($u, $p)` never changes, and
@@ -151,6 +158,34 @@ Duration::parseNanos('0.0625d');               // "5400000000000" (decimal strin
 Duration::parseNanosInt('-1.5d');              // -129600000000000 (int; EmtException if it does not fit)
 Duration::tryParse('1 d');                     // null
 ```
+
+### Units and durations in words
+
+| Constant | Symbol | Formal name | Everyday name | Nanoseconds | In old units |
+|---|---|---|---|---|---|
+| `Duration::DAY` | `d` | day | day | 86 400 000 000 000 | 24 h |
+| `Duration::DECIDAY` | `dd` | deciday | deci | 8 640 000 000 000 | 2 h 24 min |
+| `Duration::CENTIDAY` | `cd` | centiday | centi | 864 000 000 000 | 14 min 24 s |
+| `Duration::MILLIDAY` | `md` | milliday | milli | 86 400 000 000 | 86.4 s |
+| `Duration::MICRODAY` | `ud` (`µd`) | microday | micro | 86 400 000 | 0.0864 s |
+
+The constants are integer nanoseconds; `Duration::UNITS` maps each symbol to its size. A clock
+reads digit by digit: `.534` is 5 deci, 3 centi, 4 milli.
+
+```php
+use EarthMetricTime\DurationWordStyle;
+
+Duration::parse('2cd')->format('md', 0);                 // "20md"
+$half = Duration::ofSeconds(1800);
+$half->toWords();                                        // "2 centi"  (largest unit with one whole; truncated)
+$half->toWords('cd', DurationWordStyle::Formal, 2);      // "2.08 centidays"
+Duration::ofSeconds(43200)->toWords('d', precision: 1);  // "0.5 days" (singular only for exactly 1 or -1)
+Duration::parseWords('1 deciday')->toNanos();            // "8640000000000"
+```
+
+`toWords()` writes the number exactly as `format()` does. `Short` names (deci, centi, milli, micro)
+have no plural; `Formal` ones do. `parseWords()` reads both styles strictly and throws
+`ParseException` otherwise (`tryParseWords()` returns `null`).
 
 There is no year-length duration unit: week-years are 364 or 371 days long.
 

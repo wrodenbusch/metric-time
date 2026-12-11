@@ -13,6 +13,7 @@ namespace EarthMetricTime;
  *     Year     "the 50th Thursday of 2026"
  *     Week     "Thursday of week 50, 2026"
  *     Display  "Thursday · week 50 · Q4"             (leap week: "Thursday · leap week"); display only, never parsed
+ *     Moon     "moon 13, day 11, 2026"               (leap week: "leap Thursday 2026"); draft 7, optional
  */
 enum WordStyle: string
 {
@@ -22,4 +23,5 @@ enum WordStyle: string
     case Year = 'year';
     case Week = 'week';
     case Display = 'display';
+    case Moon = 'moon';
 }

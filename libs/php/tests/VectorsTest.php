@@ -6,6 +6,7 @@ namespace EarthMetricTime\Tests;
 
 use EarthMetricTime\Calendar;
 use EarthMetricTime\Duration;
+use EarthMetricTime\DurationWordStyle;
 use EarthMetricTime\Emt;
 use EarthMetricTime\EmtException;
 use EarthMetricTime\ParseException;
@@ -38,7 +39,7 @@ final class VectorsTest extends TestCase
     public function testFileShape(): void
     {
         $v = self::vectors();
-        self::assertSame('1.0-draft6', $v['spec_version']);
+        self::assertSame('1.0-draft7', $v['spec_version']);
         self::assertCount(6576, $v['instants']);
         self::assertCount(29, $v['parse_ok']);
         self::assertCount(41, $v['parse_bad']);
@@ -49,14 +50,21 @@ final class VectorsTest extends TestCase
         self::assertCount(9, $v['plus_years']);
         self::assertCount(9, $v['durations']);
         self::assertCount(407, $v['roundtrip']);
-        self::assertCount(17, $v['duration_ok']);
-        self::assertCount(20, $v['duration_bad']);
+        self::assertCount(27, $v['duration_ok']);
+        self::assertCount(26, $v['duration_bad']);
         self::assertCount(200, $v['duration_roundtrip']);
         self::assertCount(377, $v['words']);
         self::assertCount(17, $v['words_bad']);
         self::assertCount(60, $v['recur_quarter']);
         self::assertCount(25, $v['recur_year']);
         self::assertCount(60, $v['next_quarterly']);
+        self::assertCount(5, $v['units']);
+        self::assertCount(52, $v['duration_units']);
+        self::assertCount(50, $v['duration_words']);
+        self::assertCount(19, $v['duration_words_ok']);
+        self::assertCount(24, $v['duration_words_bad']);
+        self::assertCount(377, $v['moons']);
+        self::assertCount(14, $v['moons_bad']);
         self::assertCount(1000, $v['spoken']);
     }
 
@@ -356,7 +364,7 @@ final class VectorsTest extends TestCase
             }
             ++$tested;
         }
-        self::assertSame(17, $tested);
+        self::assertSame(27, $tested);
         self::assertSame(1, $beyondInt, 'one row exceeds 64 bits and is tested through the string API');
     }
 
@@ -373,7 +381,7 @@ final class VectorsTest extends TestCase
                 ++$rejected;
             }
         }
-        self::assertSame(20, $rejected);
+        self::assertSame(26, $rejected);
     }
 
     /**
@@ -470,6 +478,9 @@ final class VectorsTest extends TestCase
             self::assertSame($r['weekday_name'], $e->weekdayName(), $m);
             self::assertSame($r['leap_week'], $e->isLeapWeek(), $m);
             foreach (WordStyle::cases() as $style) {
+                if ($style === WordStyle::Moon) {
+                    continue;   // the words rows carry no moon column; the moons section covers it
+                }
                 self::assertSame($r[$style->value], $e->toWords($style), "$m {$style->value}");
             }
             self::assertSame($r['quarter'], $e->toWords(), "$m default style");
@@ -553,6 +564,140 @@ final class VectorsTest extends TestCase
         self::assertSame(60, $n);
     }
 
+    /** The draft-7 `units` section: the five constants, by name and by symbol. */
+    public function testUnits(): void
+    {
+        $n = 0;
+        foreach (self::vectors()['units'] as $u) {
+            self::assertSame((int) $u['ns'], \constant(Duration::class . '::' . $u['name']), $u['name']);
+            self::assertSame((int) $u['ns'], Duration::UNITS[$u['symbol']], $u['symbol']);
+            self::assertSame($u['ns'], Duration::parse('1' . $u['symbol'])->toNanos(), $u['symbol']);
+            ++$n;
+        }
+        self::assertSame(5, $n);
+        self::assertSame(['d', 'dd', 'cd', 'md', 'ud'], array_keys(Duration::UNITS));
+    }
+
+    /** The draft-7 `duration_units` section: formatting and parsing in dd and cd at three precisions each. */
+    public function testDurationUnits(): void
+    {
+        $cells = 0;
+        foreach (self::vectors()['duration_units'] as $r) {
+            $d = Duration::ofNanos($r['ns']);
+            foreach ($r as $key => $text) {
+                if ($key === 'ns' || str_starts_with($key, 'parsed_')) {
+                    continue;
+                }
+                self::assertSame(1, preg_match('/\A(dd|cd)([0-9]+)\z/', $key, $m), $key);
+                self::assertSame($text, $d->format($m[1], (int) $m[2]), "{$r['ns']} $key");
+                $back = Duration::parse($text);
+                self::assertSame($r["parsed_$key"], $back->toNanos(), "$text");
+                self::assertSame($text, $back->format($m[1], (int) $m[2]), "$text round trip");
+                ++$cells;
+            }
+        }
+        self::assertSame(52 * 6, $cells);
+    }
+
+    /** The draft-7 `duration_words` section: every column, both styles, and reading each back. */
+    public function testDurationWords(): void
+    {
+        $cells = 0;
+        foreach (self::vectors()['duration_words'] as $r) {
+            $d = Duration::ofNanos($r['ns']);
+            foreach ($r as $key => $text) {
+                if ($key === 'ns') {
+                    continue;
+                }
+                self::assertSame(1, preg_match('/\A(?:auto_(short|formal)|(short|formal)_(d|dd|cd|md|ud)([0-9]+))\z/', $key, $m), $key);
+                $style = DurationWordStyle::from($m[1] !== '' ? $m[1] : $m[2]);
+                $got = $m[1] !== '' ? $d->toWords('auto', $style) : $d->toWords($m[3], $style, (int) $m[4]);
+                self::assertSame($text, $got, "{$r['ns']} $key");
+                // read back, then written again in the same unit and precision: unchanged
+                $back = Duration::parseWords($text);
+                self::assertSame($text, $back->toWords(self::unitOfWords($text), $style, self::decimals($text)), "$text round trip");
+                ++$cells;
+            }
+        }
+        self::assertSame(50 * 14, $cells);
+        self::assertSame('2 centi', Duration::ofSeconds(1800)->toWords());
+        self::assertSame('1 deci', Duration::ofSeconds(3 * 3600)->toWords());
+        self::assertSame('1 day', Duration::ofSeconds(36 * 3600)->toWords());
+    }
+
+    private static function unitOfWords(string $text): string
+    {
+        $w = substr($text, strpos($text, ' ') + 1);
+        return ['day' => 'd', 'days' => 'd', 'deci' => 'dd', 'deciday' => 'dd', 'decidays' => 'dd', 'centi' => 'cd', 'centiday' => 'cd',
+            'centidays' => 'cd', 'milli' => 'md', 'milliday' => 'md', 'millidays' => 'md', 'micro' => 'ud', 'microday' => 'ud', 'microdays' => 'ud'][$w];
+    }
+
+    private static function decimals(string $text): int
+    {
+        $num = substr($text, 0, strpos($text, ' '));
+        return str_contains($num, '.') ? \strlen($num) - strpos($num, '.') - 1 : 0;
+    }
+
+    /** The draft-7 `duration_words_ok` section. */
+    public function testDurationWordsOk(): void
+    {
+        $n = 0;
+        foreach (self::vectors()['duration_words_ok'] as $c) {
+            self::assertSame($c['ns'], Duration::parseWords($c['input'])->toNanos(), $c['input']);
+            self::assertNotNull(Duration::tryParseWords($c['input']));
+            ++$n;
+        }
+        self::assertSame(19, $n);
+    }
+
+    /** The draft-7 `duration_words_bad` section: every string is rejected with ParseException. */
+    public function testDurationWordsBad(): void
+    {
+        $n = 0;
+        foreach (self::vectors()['duration_words_bad'] as $s) {
+            try {
+                Duration::parseWords($s);
+                self::fail('accepted ' . json_encode($s));
+            } catch (ParseException) {
+            }
+            self::assertNull(Duration::tryParseWords($s));
+            ++$n;
+        }
+        self::assertSame(24, $n);
+    }
+
+    /** The draft-7 `moons` section: labels, the moon words style, and reading it back. */
+    public function testMoons(): void
+    {
+        $n = 0;
+        foreach (self::vectors()['moons'] as $r) {
+            $e = Emt::of($r['week_year'], $r['day'], 1);
+            $m = "{$r['week_year']} day {$r['day']}";
+            self::assertSame($r['moon'], $e->moon(), $m);
+            self::assertSame($r['day_of_moon'], $e->dayOfMoon(), $m);
+            self::assertSame($r['words'], $e->toWords(WordStyle::Moon), $m);
+            $p = Emt::parseWords($r['words']);
+            self::assertTrue($p->equals($e->startOfDay()), $m);
+            ++$n;
+        }
+        self::assertSame(377, $n);
+    }
+
+    /** The draft-7 `moons_bad` section. */
+    public function testMoonsBad(): void
+    {
+        $n = 0;
+        foreach (self::vectors()['moons_bad'] as $s) {
+            try {
+                Emt::parseWords($s);
+                self::fail('accepted ' . json_encode($s));
+            } catch (ParseException) {
+            }
+            ++$n;
+        }
+        self::assertSame(14, $n);
+    }
+
     /**
      * DateInterval adapter: exact on every vector duration that is a whole number of microseconds
      * and fits the 64-bit day count; sub-microsecond values throw unless truncation is asked for.
@@ -590,8 +735,8 @@ final class VectorsTest extends TestCase
             }
             $whole ? ++$exact : ++$truncated;
         }
-        self::assertSame(226, \count($all));
-        self::assertSame(226, $exact + $truncated);
+        self::assertSame(236, \count($all));
+        self::assertSame(236, $exact + $truncated);
         self::assertGreaterThan(20, $exact);
         self::assertGreaterThan(100, $truncated);
         // every microsecond value of f is stored exactly

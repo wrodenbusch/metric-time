@@ -8,17 +8,31 @@ use EarthMetricTime\Internal\Ns;
 use EarthMetricTime\Internal\Text;
 
 /**
- * A length of time in decimal days: "0.0625d", "62.5md" (millidays), "62500ud" (microdays).
+ * A length of time in decimal days: "0.0625d", "2cd" (centidays), "62.5md" (millidays), "62500ud"
+ * (microdays); also "dd" (decidays). The unit sizes are the constants DAY ... MICRODAY.
  *
  * Immutable, exact to the nanosecond, any magnitude the library's instants can span. There is no
  * year-length unit (week-years have two lengths); use Emt::plusYears().
  */
 final class Duration implements \Stringable, \JsonSerializable
 {
-    public const NS_PER_MILLIDAY = 86_400_000_000;
-    public const NS_PER_MICRODAY = 86_400_000;
+    /** The named units of SPEC section 3b, in nanoseconds. */
+    public const DAY = 86_400_000_000_000;      // d
+    public const DECIDAY = 8_640_000_000_000;   // dd: 2 h 24 min
+    public const CENTIDAY = 864_000_000_000;    // cd: 14 min 24 s
+    public const MILLIDAY = 86_400_000_000;     // md: 86.4 s
+    public const MICRODAY = 86_400_000;         // ud (or µd): 0.0864 s
 
-    private const UNITS = ['d' => 0, 'md' => 3, 'ud' => 6, 'µd' => 6];
+    /** Unit symbol => nanoseconds, largest first. */
+    public const UNITS = ['d' => self::DAY, 'dd' => self::DECIDAY, 'cd' => self::CENTIDAY, 'md' => self::MILLIDAY, 'ud' => self::MICRODAY];
+
+    /** Unit symbol => decimal places from days. */
+    private const SHIFT = ['d' => 0, 'dd' => 1, 'cd' => 2, 'md' => 3, 'ud' => 6, 'µd' => 6];
+
+    private const WORDS_FORMAL = ['d' => ['day', 'days'], 'dd' => ['deciday', 'decidays'], 'cd' => ['centiday', 'centidays'],
+        'md' => ['milliday', 'millidays'], 'ud' => ['microday', 'microdays']];
+    private const WORDS_SHORT = ['d' => ['day', 'days'], 'dd' => ['deci', 'deci'], 'cd' => ['centi', 'centi'],
+        'md' => ['milli', 'milli'], 'ud' => ['micro', 'micro']];
 
     /** Held as floor(ns / day) and ns mod day, like an instant. */
     private function __construct(private readonly int $days, private readonly int $nsOfDay)
@@ -42,12 +56,12 @@ final class Duration implements \Stringable, \JsonSerializable
 
     public static function ofMillidays(int $millidays): self
     {
-        return new self(Calendar::floorDiv($millidays, 1000), Calendar::floorMod($millidays, 1000) * self::NS_PER_MILLIDAY);
+        return new self(Calendar::floorDiv($millidays, 1000), Calendar::floorMod($millidays, 1000) * self::MILLIDAY);
     }
 
     public static function ofMicrodays(int $microdays): self
     {
-        return new self(Calendar::floorDiv($microdays, 1_000_000), Calendar::floorMod($microdays, 1_000_000) * self::NS_PER_MICRODAY);
+        return new self(Calendar::floorDiv($microdays, 1_000_000), Calendar::floorMod($microdays, 1_000_000) * self::MICRODAY);
     }
 
     public static function ofSeconds(int $seconds, int $nanos = 0): self
@@ -71,9 +85,9 @@ final class Duration implements \Stringable, \JsonSerializable
     }
 
     /**
-     * Strict parser for a written duration: "0.0625d", "62.5md", "10ud", "10µd", "-1.5d".
+     * Strict parser for a written duration: "0.0625d", "1dd", "2cd", "62.5md", "10ud", "10µd", "-1.5d".
      *
-     * Grammar: -?DIGITS[.DIGITS](d|md|ud|µd). No whitespace, no "+", no leading zeros beyond a
+     * Grammar: -?DIGITS[.DIGITS](d|dd|cd|md|ud|µd). No whitespace, no "+", no leading zeros beyond a
      * single 0, at most 18 fraction digits. A written duration names an interval of magnitudes;
      * the result is the smallest whole-nanosecond magnitude inside it (else the interval's start
      * truncated toward zero), then the sign. So parse($d->format($u, $p))->format($u, $p) is
@@ -85,7 +99,7 @@ final class Duration implements \Stringable, \JsonSerializable
     public static function parse(string $s): self
     {
         // byte-wise match: "\xC2\xB5" is U+00B5 MICRO SIGN in UTF-8; \z rejects a trailing newline
-        if (preg_match('/\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|\xC2\xB5d)\z/', $s, $m) !== 1) {
+        if (preg_match('/\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|dd|cd|md|ud|\xC2\xB5d)\z/', $s, $m) !== 1) {
             throw new ParseException('not an Earth Metric Time duration: ' . Text::quote($s));
         }
         [, $sign, $n, $f, $unit] = $m;
@@ -94,7 +108,7 @@ final class Duration implements \Stringable, \JsonSerializable
         }
         // The value is the digit string n.f with the decimal point moved left by the unit's
         // shift (md = 3, ud = 6): split it into whole days and a fraction of a day.
-        $shift = self::UNITS[$unit];
+        $shift = self::SHIFT[$unit];
         $all = str_pad($n, $shift + 1, '0', STR_PAD_LEFT) . $f;
         $fracLen = $shift + \strlen($f);
         $whole = ltrim(substr($all, 0, \strlen($all) - $fracLen), '0');
@@ -266,16 +280,16 @@ final class Duration implements \Stringable, \JsonSerializable
     }
 
     /**
-     * "0.062d", "62.5md", "62500ud". $unit is "d", "md" or "ud" ("µd" is accepted and written
+     * "0.062d", "0.6dd", "6.25cd", "62.5md", "62500ud". $unit is "d", "dd", "cd", "md" or "ud" ("µd" is accepted and written
      * "ud"). Truncated toward zero, never rounded.
      */
     public function format(string $unit = 'd', int $precision = 3): string
     {
-        if (!isset(self::UNITS[$unit])) {
-            throw new EmtException('unit must be "d", "md" or "ud"');
+        if (!isset(self::SHIFT[$unit])) {
+            throw new EmtException('unit must be "d", "dd", "cd", "md" or "ud"');
         }
         Ns::checkPrecision($precision);
-        $shift = self::UNITS[$unit];
+        $shift = self::SHIFT[$unit];
         $a = $this->abs();
         $digits = Ns::fracDigits($a->nsOfDay, $shift + $precision);
         $whole = ltrim($a->days . substr($digits, 0, $shift), '0');
@@ -285,6 +299,81 @@ final class Duration implements \Stringable, \JsonSerializable
             . ($whole === '' ? '0' : $whole)
             . ($precision > 0 ? '.' . $frac : '')
             . ($unit === 'µd' ? 'ud' : $unit);
+    }
+
+    /**
+     * The duration in words (SPEC section 3b): "2 centi" (Short, the everyday form) or "2 centidays"
+     * (Formal). The number is exactly format($unit, $precision)'s number (truncated toward zero); the
+     * name is singular only when that number is exactly "1" or "-1" ("1.0 days", "0.5 days").
+     * $unit 'auto' (the default) picks the largest unit of which the duration holds at least one
+     * whole: d, dd, cd, md, else ud. So 30 minutes is "2 centi", 3 hours "1 deci", 36 hours "1 day".
+     */
+    public function toWords(string $unit = 'auto', DurationWordStyle $style = DurationWordStyle::Short, int $precision = 0): string
+    {
+        if ($unit === 'auto') {
+            $unit = 'ud';
+            $a = $this->abs();
+            foreach (self::UNITS as $sym => $size) {
+                if ($a->compareTo(self::ofNanos($size)) >= 0) {
+                    $unit = $sym;
+                    break;
+                }
+            }
+        }
+        $formatted = $this->format($unit, $precision);    // validates $unit and $precision
+        if ($unit === 'µd') {
+            $unit = 'ud';
+        }
+        $num = substr($formatted, 0, -\strlen($unit));
+        $names = ($style === DurationWordStyle::Short ? self::WORDS_SHORT : self::WORDS_FORMAL)[$unit];
+        return $num . ' ' . (ltrim($num, '-') === '1' ? $names[0] : $names[1]);
+    }
+
+    /**
+     * Strictly reads a duration in words written by toWords(), either style: "2 centi", "1 deciday",
+     * "0.5 days". Lower case, one space; a singular name only with the number exactly 1 or -1, a
+     * plural name never with it (the short names have one form). Same earliest-instant rule as parse().
+     *
+     * @throws ParseException
+     */
+    public static function parseWords(string $s): self
+    {
+        static $words = null;
+        if ($words === null) {
+            $words = [];
+            foreach ([self::WORDS_FORMAL, self::WORDS_SHORT] as $table) {
+                foreach ($table as $sym => [$one, $many]) {
+                    $words[$one] ??= [$sym, 'one'];
+                    $words[$many] = [$sym, $one === $many ? 'any' : 'many'];
+                }
+            }
+        }
+        if (preg_match('/\A(-?[0-9]+(?:\.[0-9]{1,18})?) ([a-z]+)\z/', $s, $m) !== 1 || !isset($words[$m[2]])) {
+            throw new ParseException('not an Earth Metric Time duration in words: ' . Text::quote($s));
+        }
+        [$sym, $number] = $words[$m[2]];
+        $isOne = ltrim($m[1], '-') === '1';
+        if ($number === 'one' && !$isOne) {
+            throw new ParseException('a singular unit name needs the number 1: ' . Text::quote($s));
+        }
+        if ($number === 'many' && $isOne) {
+            throw new ParseException('a plural unit name with the number 1: ' . Text::quote($s));
+        }
+        try {
+            return self::parse($m[1] . $sym);
+        } catch (ParseException $e) {
+            throw new ParseException('not an Earth Metric Time duration in words: ' . Text::quote($s), 0, $e);
+        }
+    }
+
+    /** parseWords() that returns null instead of throwing. */
+    public static function tryParseWords(string $s): ?self
+    {
+        try {
+            return self::parseWords($s);
+        } catch (ParseException) {
+            return null;
+        }
     }
 
     /** json_encode() writes decimal days to 14 digits, "0.06250000000000d": lossless (parse() reads it back exactly). */
