@@ -1,7 +1,7 @@
 # Status: apps/browser-extension (Earth Metric Time 0.1.0, Manifest V3)
 
 Everything below was run on the build machine (Linux x86-64, Node 22.21.1) on 2026-12-10,
-last against the draft 6 library build (1-based week and quarter labels, dates in words).
+last against the draft 7 library build (2026-12-11: 9 passed, 0 failed, 0 skipped).
 **Nothing was published to any store, and no store account was touched.**
 
 ## What was built
