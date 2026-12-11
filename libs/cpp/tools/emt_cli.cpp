@@ -7,7 +7,7 @@
 //   emt fields UNIX_NS                   every field, one per line (0-based fields, then
 //                                        the 1-based display labels)
 //   emt words [-style S] UNIX_NS         the day in words; S: day, quarter (default), season,
-//                                        year, week, display
+//                                        year, week, display, moon
 //   emt readwords STRING                 a date in words -> "WEEK_YEAR DAY" (day from 0)
 //   emt batch                            one tab-separated request per line on stdin
 //
@@ -37,6 +37,12 @@ emt::form form_named(std::string_view name) {
     throw usage_error{};
 }
 
+emt::unit unit_named(std::string_view symbol) {
+    for (const emt::unit_info& i : emt::units)
+        if (i.symbol == symbol) return i.unit;
+    throw usage_error{};
+}
+
 emt::words_style style_named(std::string_view name) {
     if (name == "day") return emt::words_style::day;
     if (name == "quarter") return emt::words_style::quarter;
@@ -44,6 +50,7 @@ emt::words_style style_named(std::string_view name) {
     if (name == "year") return emt::words_style::year;
     if (name == "week") return emt::words_style::week;
     if (name == "display") return emt::words_style::display;
+    if (name == "moon") return emt::words_style::moon;
     throw usage_error{};
 }
 
@@ -81,9 +88,7 @@ std::string request(std::string_view line) {
                ' ' + (f.leap_week ? '1' : '0') + ' ' + (f.long_year ? '1' : '0') + ' ' + std::to_string(f.mjd_day);
     }
     if (p[0] == "duration" && p.size() == 4) {
-        const emt::unit u = p[1] == "d" ? emt::unit::d
-                            : p[1] == "md" ? emt::unit::md
-                            : p[1] == "ud" ? emt::unit::ud : throw usage_error{};
+        const emt::unit u = unit_named(p[1]);
         return emt::format_duration(std::chrono::nanoseconds(integer<std::int64_t>(p[3])), u, integer<int>(p[2]));
     }
     if (p[0] == "parseduration" && p.size() == 2) return std::to_string(emt::parse_duration(p[1]).count());
@@ -148,7 +153,8 @@ int run(const std::vector<std::string>& args) {
                   << "\nlong_year=" << (f.long_year ? "true" : "false") << "\nmjd_day=" << f.mjd_day
                   << "\niso_week=" << l.iso_week << "\niso_weekday=" << l.iso_weekday
                   << "\nquarter_number=" << opt(l.quarter_number) << "\nweek_of_quarter=" << opt(l.week_of_quarter)
-                  << "\nweekday_name=" << l.weekday_name << "\ndisplay=" << i.words(emt::words_style::display) << '\n';
+                  << "\nweekday_name=" << l.weekday_name << "\nmoon=" << opt(l.moon)
+                  << "\nday_of_moon=" << opt(l.day_of_moon) << "\ndisplay=" << i.words(emt::words_style::display) << '\n';
     } else if (cmd == "words" && rest.size() == 1) {
         std::cout << emt::instant::from_unix_ns_string(rest[0]).words(style_named(style_name)) << '\n';
     } else if (cmd == "readwords" && rest.size() == 1) {
