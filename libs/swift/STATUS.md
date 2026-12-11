@@ -1,6 +1,6 @@
 # Status — libs/swift
 
-**Passes the full specification draft 6 test suite on Linux (Swift 6.1.3 and 6.0.3) and on macOS 15 (Xcode 16.4, Swift 6.1.2); not yet published.** 53 tests, 0 failures on Linux and 54 on macOS, including every case in `vectors/vectors.json` (6 576 instants, the five new draft-6 sections for weeks, quarters, dates in words and recurrences, and all parse, format, duration and round-trip sections). The four blockers of the 2026-12-10 pre-release review are fixed or prepared up to the owner's step: the package's own repository has to be created by the owner before it can be fetched by URL or listed on the Swift Package Index.
+**Passes the full specification draft 7 test suite on Linux (Swift 6.1.3); not yet published.** 60 tests, 0 failures, including every case in `vectors/vectors.json` (6 576 instants; weeks, quarters, moons and dates in words; recurrences; the duration units `dd` and `cd` and durations in words; and all parse, format, duration and round-trip sections). The draft 6 version also passed on Swift 6.0.3 and natively on macOS 15 (Xcode 16.4); draft 7 has not yet been run on a Mac. The package's own repository has to be created by the owner before it can be fetched by URL or listed on the Swift Package Index.
 
 ## What was run
 
