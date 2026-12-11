@@ -20,7 +20,7 @@ namespace EarthMetricTime.Tests
         public void Duration_ok_every_row()
         {
             var rows = Vectors.Section("duration_ok");
-            Assert.Equal(17, rows.Count);
+            Assert.Equal(27, rows.Count);                 // draft 7 appended 10 rows (dd, cd, …)
             var beyondTimeSpan = new List<string>();
             int inTimeSpan = 0;
             foreach (JsonElement r in rows)
@@ -51,7 +51,7 @@ namespace EarthMetricTime.Tests
                     beyondTimeSpan.Add(input);
                 }
             }
-            Assert.Equal(16, inTimeSpan);
+            Assert.Equal(26, inTimeSpan);
             Assert.Equal(new[] { "123456789.123456789d" }, beyondTimeSpan);
             _out.WriteLine($"duration_ok: {rows.Count}; through TimeSpan: {inTimeSpan}; beyond TimeSpan: {string.Join(", ", beyondTimeSpan)}");
         }
@@ -60,7 +60,7 @@ namespace EarthMetricTime.Tests
         public void Duration_bad_is_rejected()
         {
             var rows = Vectors.Strings("duration_bad");
-            Assert.Equal(20, rows.Count);
+            Assert.Equal(26, rows.Count);                 // draft 7: 1dd/1cd removed, new bad strings
             CultureInfo saved = CultureInfo.CurrentCulture;
             try
             {
