@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT OR Apache-2.0
 -- emt-sql 0.1.0 - Earth Metric Time for SQLite (3.8.3 or later). A formatting view, partial: not
--- SPEC section 5 conforming (no parsing). Implements the formatting of specification 1.0 draft 6.
+-- SPEC section 5 conforming (no parsing). Implements the formatting of specification 1.0 draft 7.
 --
 -- A view, because SQLite has no stored SQL functions; for the same reason there is no parser
 -- (neither stamps, durations nor dates in words) and no recurrence functions here.
@@ -22,12 +22,22 @@
 -- week, weekday and quarter. The display labels of draft 6 count from 1: iso_week (1-53),
 -- iso_weekday (1 = Monday), quarter_number (1-4) and week_of_quarter (1-13), the last two NULL in
 -- the leap week (days 364-370). The words_* columns write the date out in English exactly as the
--- reference does (SPEC section 3a).
+-- reference does (SPEC section 3a). Draft 7 adds the optional four-week moons: moon (1-13) and
+-- day_of_moon (1-28), NULL in the leap week, and words_moon ('moon 13, day 11, 2026').
+--
+-- The table emt_units holds the five named units of duration (SPEC section 3b) in integer
+-- nanoseconds: DAY d, DECIDAY dd, CENTIDAY cd, MILLIDAY md, MICRODAY ud. SQLite has no stored
+-- functions, so durations are not formatted or parsed here.
 --
 -- This file formats only. It does not parse stamps: do that in the application with one of the
 -- language libraries.
 
 DROP VIEW IF EXISTS emt_view;
+DROP TABLE IF EXISTS emt_units;
+
+CREATE TABLE emt_units (name TEXT PRIMARY KEY, symbol TEXT NOT NULL UNIQUE, ns INTEGER NOT NULL);
+INSERT INTO emt_units VALUES ('DAY', 'd', 86400000000000), ('DECIDAY', 'dd', 8640000000000),
+    ('CENTIDAY', 'cd', 864000000000), ('MILLIDAY', 'md', 86400000000), ('MICRODAY', 'ud', 86400000);
 
 CREATE VIEW emt_view AS
 WITH
@@ -86,7 +96,9 @@ k AS (  -- draft 6 display labels (1-based)
            CASE WHEN day >= 364 THEN NULL ELSE day / 91 + 1 END AS quarter_number,
            CASE WHEN day >= 364 THEN NULL ELSE (day % 91) / 7 + 1 END AS week_of_quarter,
            CASE weekday WHEN 0 THEN 'Monday' WHEN 1 THEN 'Tuesday' WHEN 2 THEN 'Wednesday'
-                WHEN 3 THEN 'Thursday' WHEN 4 THEN 'Friday' WHEN 5 THEN 'Saturday' ELSE 'Sunday' END AS weekday_name
+                WHEN 3 THEN 'Thursday' WHEN 4 THEN 'Friday' WHEN 5 THEN 'Saturday' ELSE 'Sunday' END AS weekday_name,
+           CASE WHEN day >= 364 THEN NULL ELSE day / 28 + 1 END AS moon,          -- draft 7
+           CASE WHEN day >= 364 THEN NULL ELSE day % 28 + 1 END AS day_of_moon
     FROM j
 ),
 l AS (  -- English ordinals: 11th-13th (and 10th-20th) take 'th'
@@ -143,5 +155,9 @@ SELECT
     'the ' || ord_w || ' ' || weekday_name || ' of ' || y4 AS words_year,
     weekday_name || ' of week ' || iso_week || ', ' || y4 AS words_week,
     CASE WHEN day >= 364 THEN weekday_name || ' · leap week'
-         ELSE weekday_name || ' · week ' || iso_week || ' · Q' || quarter_number END AS words_display
+         ELSE weekday_name || ' · week ' || iso_week || ' · Q' || quarter_number END AS words_display,
+    -- draft 7: four-week moons
+    moon, day_of_moon,
+    CASE WHEN day >= 364 THEN 'leap ' || weekday_name || ' ' || y4
+         ELSE 'moon ' || moon || ', day ' || day_of_moon || ', ' || y4 END AS words_moon
 FROM l;

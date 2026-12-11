@@ -2,7 +2,14 @@
 
 ## 0.1.0 — unreleased
 
-First release candidate. Implements specification 1.0 draft 6.
+First release candidate. Implements specification 1.0 draft 7.
+
+- Draft 7 in PostgreSQL, MySQL/MariaDB and SQL Server: decidays (`dd`) and centidays (`cd`) as duration
+  units for parsing and as explicit output units (the default output is unchanged); the five unit
+  constants in integer nanoseconds (`unit_ns`, plus `units()` in PostgreSQL and SQL Server); durations in
+  words ("2 centi", "2 centidays") and their strict reading; four-week moons (`moon`, `day_of_moon`) in the
+  labels, the `moon` words style ("moon 13, day 11, 2026") and its reading. SQLite's view gains `moon`,
+  `day_of_moon` and `words_moon`, and the script creates an `emt_units` table.
 
 - Draft 6 in PostgreSQL, MySQL/MariaDB and SQL Server: 1-based display labels (`iso_week`, `iso_weekday`,
   `quarter_number`, `week_of_quarter`, weekday name) beside the 0-based arithmetic fields; dates in words

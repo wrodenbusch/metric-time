@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT OR Apache-2.0
 -- emt-sql 0.1.0 -- Earth Metric Time for MySQL 8.0 and MariaDB (tested on 11.4); implements
--- specification 1.0 draft 6. https://earthmetrictime.org  https://github.com/wrodenbusch/metric-time
+-- specification 1.0 draft 7. https://earthmetrictime.org  https://github.com/wrodenbusch/metric-time
 --
 -- Stored functions, installed into the current database. One script for both servers: it uses
 -- only what they share (case-sensitive matching through `COLLATE utf8mb4_bin REGEXP`, no
@@ -267,18 +267,19 @@ BEGIN
                   IF(p > 0, CONCAT('.', LPAD(CAST(frac AS CHAR), p, '0')), ''));
 END //
 
--- Decimal days ('0.062d'), millidays ('62.5md') or microdays ('ud'); truncated toward zero.
+-- Decimal days ('0.062d'), decidays ('dd'), centidays ('2.000cd'), millidays ('62.5md') or microdays ('ud');
+-- truncated toward zero.
 DROP FUNCTION IF EXISTS emt_duration //
 CREATE FUNCTION emt_duration(ns DECIMAL(40,0), unit VARCHAR(8) CHARACTER SET utf8mb4, p INT) RETURNS VARCHAR(80) CHARACTER SET ascii DETERMINISTIC NO SQL SQL SECURITY INVOKER
 BEGIN
     DECLARE ok INT DEFAULT emt_check_precision(p, 0);
-    DECLARE scale DECIMAL(10,0) DEFAULT CASE CAST(unit AS BINARY) WHEN 'd' THEN 1 WHEN 'md' THEN 1000 WHEN 'ud' THEN 1000000
+    DECLARE scale DECIMAL(10,0) DEFAULT CASE CAST(unit AS BINARY) WHEN 'd' THEN 1 WHEN 'dd' THEN 10 WHEN 'cd' THEN 100 WHEN 'md' THEN 1000 WHEN 'ud' THEN 1000000
                                              WHEN CAST(_utf8mb4 0xC2B564 AS BINARY) THEN 1000000 END;
     DECLARE pw DECIMAL(40,0) DEFAULT emt_pow10(p);
     DECLARE units DECIMAL(65,0);
     DECLARE frac DECIMAL(65,0);
     IF scale IS NULL THEN
-        SIGNAL SQLSTATE '22023' SET MESSAGE_TEXT = 'emt: unknown duration unit (use d, md or ud)';
+        SIGNAL SQLSTATE '22023' SET MESSAGE_TEXT = 'emt: unknown duration unit (use d, dd, cd, md or ud)';
     END IF;
     SET units = emt_nfdiv(CAST(ABS(ns) AS DECIMAL(65,0)) * scale * pw, 86400000000000);
     SET frac = MOD(units, pw);
@@ -410,7 +411,7 @@ BEGIN
     RETURN emt_frac_to_units(REPLACE(LEFT(s, CHAR_LENGTH(s) - IF(SUBSTRING(s, CHAR_LENGTH(s) - 3, 1) = ' ', 4, 3)), '.', ''), 86400000000000);
 END //
 
--- '0.0625d', '62.5md', '10ud', '-1.5d' -> signed nanoseconds. Strict. The same rule as for instants on the
+-- '0.0625d', '2cd', '1dd', '62.5md', '10ud', '-1.5d' -> signed nanoseconds. Strict. The same rule as for instants on the
 -- magnitude (smallest magnitude inside the written interval, else truncated toward zero), then the sign.
 DROP FUNCTION IF EXISTS emt_parse_duration //
 CREATE FUNCTION emt_parse_duration(s VARCHAR(1024) CHARACTER SET utf8mb4) RETURNS DECIMAL(40,0) DETERMINISTIC NO SQL SQL SECURITY INVOKER
@@ -421,12 +422,13 @@ BEGIN
     DECLARE shift INT;
     DECLARE ns DECIMAL(65,0);
     IF s IS NULL THEN RETURN NULL; END IF;
-    IF NOT emt_match(s, CONCAT('^-?[0-9]+([.][0-9]{1,18})?(d|md|ud|', _utf8mb4 0xC2B5, 'd)')) THEN
+    IF NOT emt_match(s, CONCAT('^-?[0-9]+([.][0-9]{1,18})?(d|dd|cd|md|ud|', _utf8mb4 0xC2B5, 'd)')) THEN
         SIGNAL SQLSTATE '22007' SET MESSAGE_TEXT = 'emt: not an Earth Metric Time duration';
     END IF;
-    -- the unit is 'd' alone when a digit precedes it; otherwise two characters, 'md' or a micro unit
+    -- the unit is 'd' alone when a digit precedes it; otherwise two characters: dd, cd, md or a micro unit
     SET body  = IF(LEFT(s, 1) = '-', SUBSTRING(s, 2), s);
-    SET shift = CASE WHEN emt_match(body, '[0-9]d') THEN 0 WHEN emt_match(body, 'md') THEN 3 ELSE 6 END;
+    SET shift = CASE WHEN emt_match(body, '[0-9]d') THEN 0 WHEN emt_match(body, 'dd') THEN 1 WHEN emt_match(body, 'cd') THEN 2
+                     WHEN emt_match(body, 'md') THEN 3 ELSE 6 END;
     SET body  = LEFT(body, CHAR_LENGTH(body) - IF(shift = 0, 1, 2));
     SET n = SUBSTRING_INDEX(body, '.', 1);
     SET f = IF(LOCATE('.', body) > 0, SUBSTRING(body, LOCATE('.', body) + 1), '');
@@ -491,6 +493,21 @@ BEGIN
     RETURN IF(d >= 364, NULL, (d % 91) DIV 7 + 1);
 END //
 
+-- draft 7: four-week moons. Moon 1-13 and day of the moon 1-28; NULL in the leap week.
+DROP FUNCTION IF EXISTS emt_moon //
+CREATE FUNCTION emt_moon(unix_ns DECIMAL(40,0)) RETURNS INT DETERMINISTIC NO SQL SQL SECURITY INVOKER
+BEGIN
+    DECLARE d INT DEFAULT emt_day(unix_ns);
+    RETURN IF(d >= 364, NULL, d DIV 28 + 1);
+END //
+
+DROP FUNCTION IF EXISTS emt_day_of_moon //
+CREATE FUNCTION emt_day_of_moon(unix_ns DECIMAL(40,0)) RETURNS INT DETERMINISTIC NO SQL SQL SECURITY INVOKER
+BEGIN
+    DECLARE d INT DEFAULT emt_day(unix_ns);
+    RETURN IF(d >= 364, NULL, d % 28 + 1);
+END //
+
 DROP FUNCTION IF EXISTS emt_weekday_name //
 CREATE FUNCTION emt_weekday_name(unix_ns DECIMAL(40,0)) RETURNS VARCHAR(9) CHARACTER SET ascii DETERMINISTIC NO SQL SQL SECURITY INVOKER
     RETURN ELT(emt_weekday(unix_ns) + 1, 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday') //
@@ -509,6 +526,7 @@ CREATE FUNCTION emt_ordinal(n BIGINT) RETURNS VARCHAR(32) CHARACTER SET ascii DE
 --   'year'     the 50th Thursday of 2026
 --   'week'     Thursday of week 50, 2026
 --   'display'  Thursday · week 50 · Q4           (leap week: Thursday · leap week)
+--   'moon'     moon 13, day 11, 2026             (leap week: leap Thursday 2026)
 DROP FUNCTION IF EXISTS emt_words //
 CREATE FUNCTION emt_words(unix_ns DECIMAL(40,0), style VARCHAR(16) CHARACTER SET utf8mb4) RETURNS VARCHAR(128) CHARACTER SET utf8mb4 DETERMINISTIC NO SQL SQL SECURITY INVOKER
 BEGIN
@@ -518,21 +536,22 @@ BEGIN
     DECLARE st VARBINARY(16) DEFAULT CAST(style AS BINARY);
     DECLARE dot VARCHAR(3) CHARACTER SET utf8mb4 DEFAULT CONCAT(' ', _utf8mb4 0xC2B7, ' ');
     IF unix_ns IS NULL OR style IS NULL THEN RETURN NULL; END IF;
-    IF st NOT IN ('day', 'quarter', 'season', 'year', 'week', 'display') THEN
-        SIGNAL SQLSTATE '22023' SET MESSAGE_TEXT = 'emt: unknown style (use day, quarter, season, year, week or display)';
+    IF st NOT IN ('day', 'quarter', 'season', 'year', 'week', 'display', 'moon') THEN
+        SIGNAL SQLSTATE '22023' SET MESSAGE_TEXT = 'emt: unknown style (use day, quarter, season, year, week, display or moon)';
     END IF;
     SET d = emt_day(unix_ns), y = emt_fmt_year(emt_week_year(unix_ns)), wd = emt_weekday_name(unix_ns);
     IF st = 'day' THEN RETURN CONCAT(y, ' day ', LPAD(d, 3, '0')); END IF;
     IF st = 'display' THEN
         RETURN IF(d >= 364, CONCAT(wd, dot, 'leap week'), CONCAT(wd, dot, 'week ', d DIV 7 + 1, dot, 'Q', d DIV 91 + 1));
     END IF;
-    IF d >= 364 AND st IN ('quarter', 'season') THEN RETURN CONCAT('leap ', wd, ' ', y); END IF;
+    IF d >= 364 AND st IN ('quarter', 'season', 'moon') THEN RETURN CONCAT('leap ', wd, ' ', y); END IF;
     IF st = 'quarter' THEN RETURN CONCAT('the ', emt_ordinal((d % 91) DIV 7 + 1), ' ', wd, ' of Q', d DIV 91 + 1, ' ', y); END IF;
     IF st = 'season' THEN
         RETURN CONCAT('the ', emt_ordinal((d % 91) DIV 7 + 1), ' ', wd, ' of ',
                       ELT(d DIV 91 + 1, 'Winter', 'Spring', 'Summer', 'Fall'), ' ', y);
     END IF;
     IF st = 'year' THEN RETURN CONCAT('the ', emt_ordinal(d DIV 7 + 1), ' ', wd, ' of ', y); END IF;
+    IF st = 'moon' THEN RETURN CONCAT('moon ', d DIV 28 + 1, ', day ', d % 28 + 1, ', ', y); END IF;
     RETURN CONCAT(wd, ' of week ', d DIV 7 + 1, ', ', y);
 END //
 
@@ -571,6 +590,10 @@ BEGIN
         SET y = emt_words_year(emt_token(s, 1)), d = CAST(emt_token(s, 3) AS SIGNED);
     ELSEIF emt_match(s, CONCAT('^leap ', wds, ' ', yr)) THEN
         SET y = emt_words_year(emt_token(s, 3)), d = 363 + FIELD(emt_token(s, 2), 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday');
+    ELSEIF emt_match(s, CONCAT('^moon [1-9][0-9]?, day [1-9][0-9]?, ', yr)) THEN   -- draft 7: 'moon 13, day 11, 2026'
+        SET n = CAST(TRIM(TRAILING ',' FROM emt_token(s, 2)) AS SIGNED), q = CAST(TRIM(TRAILING ',' FROM emt_token(s, 4)) AS SIGNED);
+        IF n > 13 OR q > 28 THEN RETURN NULL; END IF;              -- 13 moons of 28 days
+        SET y = emt_words_year(emt_token(s, 5)), d = (n - 1) * 28 + q - 1;
     ELSEIF emt_match(s, CONCAT('^', wds, ' of week [1-9][0-9]?, ', yr)) THEN
         SET y = emt_words_year(emt_token(s, 5)),
             d = (CAST(TRIM(TRAILING ',' FROM emt_token(s, 4)) AS SIGNED) - 1) * 7
@@ -602,6 +625,105 @@ BEGIN
     DECLARE r DECIMAL(40,0) DEFAULT emt_try_parse_words(s);
     IF s IS NOT NULL AND r IS NULL THEN
         SIGNAL SQLSTATE '22007' SET MESSAGE_TEXT = 'emt: not an Earth Metric Time date in words';
+    END IF;
+    RETURN r;
+END //
+
+-- ---------- units of duration and durations in words (SPEC section 3b, draft 7) ----------
+
+-- The five named units in integer nanoseconds, by symbol or by constant name (case-sensitive):
+--   'd'  / 'DAY'       86400000000000        'md' / 'MILLIDAY'   86400000000
+--   'dd' / 'DECIDAY'    8640000000000        'ud' / 'MICRODAY'      86400000   ('µd' also accepted)
+--   'cd' / 'CENTIDAY'    864000000000
+DROP FUNCTION IF EXISTS emt_unit_ns //
+CREATE FUNCTION emt_unit_ns(u VARCHAR(16) CHARACTER SET utf8mb4) RETURNS DECIMAL(40,0) DETERMINISTIC NO SQL SQL SECURITY INVOKER
+BEGIN
+    DECLARE r DECIMAL(40,0) DEFAULT CASE CAST(u AS BINARY)
+        WHEN 'd' THEN 86400000000000 WHEN 'DAY' THEN 86400000000000
+        WHEN 'dd' THEN 8640000000000 WHEN 'DECIDAY' THEN 8640000000000
+        WHEN 'cd' THEN 864000000000 WHEN 'CENTIDAY' THEN 864000000000
+        WHEN 'md' THEN 86400000000 WHEN 'MILLIDAY' THEN 86400000000
+        WHEN 'ud' THEN 86400000 WHEN 'MICRODAY' THEN 86400000
+        WHEN CAST(_utf8mb4 0xC2B564 AS BINARY) THEN 86400000 END;
+    IF u IS NULL THEN RETURN NULL; END IF;
+    IF r IS NULL THEN
+        SIGNAL SQLSTATE '22023' SET MESSAGE_TEXT = 'emt: unknown unit (use d, dd, cd, md, ud or DAY, DECIDAY, CENTIDAY, MILLIDAY, MICRODAY)';
+    END IF;
+    RETURN r;
+END //
+
+-- A duration in words: style 'short' ('2 centi', '0.5 days') or 'formal' ('2 centidays'); unit 'auto'
+-- (the largest unit holding at least one whole, microdays below that) or a symbol. The number is
+-- exactly emt_duration's (truncated toward zero, p decimals); the name is singular only when that
+-- number is exactly '1' or '-1'. Short names: day/days, deci, centi, milli, micro (plural unchanged).
+DROP FUNCTION IF EXISTS emt_duration_words //
+CREATE FUNCTION emt_duration_words(ns DECIMAL(40,0), unit VARCHAR(8) CHARACTER SET utf8mb4, style VARCHAR(16) CHARACTER SET utf8mb4, p INT) RETURNS VARCHAR(100) CHARACTER SET ascii DETERMINISTIC NO SQL SQL SECURITY INVOKER
+BEGIN
+    DECLARE u VARCHAR(4) CHARACTER SET ascii;
+    DECLARE num VARCHAR(80) CHARACTER SET ascii;
+    DECLARE one BOOLEAN;
+    DECLARE st VARBINARY(16) DEFAULT CAST(style AS BINARY);
+    IF ns IS NULL OR unit IS NULL OR style IS NULL OR p IS NULL THEN RETURN NULL; END IF;
+    IF st NOT IN ('short', 'formal') THEN
+        SIGNAL SQLSTATE '22023' SET MESSAGE_TEXT = 'emt: unknown style (use short or formal)';
+    END IF;
+    IF CAST(unit AS BINARY) = 'auto' THEN
+        SET u = CASE WHEN ABS(ns) >= 86400000000000 THEN 'd' WHEN ABS(ns) >= 8640000000000 THEN 'dd'
+                     WHEN ABS(ns) >= 864000000000 THEN 'cd' WHEN ABS(ns) >= 86400000000 THEN 'md' ELSE 'ud' END;
+    ELSEIF CAST(unit AS BINARY) = CAST(_utf8mb4 0xC2B564 AS BINARY) THEN
+        SET u = 'ud';
+    ELSEIF CAST(unit AS BINARY) IN ('d', 'dd', 'cd', 'md', 'ud') THEN
+        SET u = CAST(unit AS CHAR CHARACTER SET ascii);
+    ELSE
+        SIGNAL SQLSTATE '22023' SET MESSAGE_TEXT = 'emt: unknown duration unit (use auto, d, dd, cd, md or ud)';
+    END IF;
+    SET num = emt_duration(ns, u, p);
+    SET num = LEFT(num, CHAR_LENGTH(num) - CHAR_LENGTH(u));
+    SET one = num IN ('1', '-1');
+    RETURN CONCAT(num, ' ', CASE
+        WHEN u = 'd' THEN IF(one, 'day', 'days')
+        WHEN st = 'formal' THEN CONCAT(ELT(FIELD(u, 'dd', 'cd', 'md', 'ud'), 'deciday', 'centiday', 'milliday', 'microday'), IF(one, '', 's'))
+        ELSE ELT(FIELD(u, 'dd', 'cd', 'md', 'ud'), 'deci', 'centi', 'milli', 'micro') END);
+END //
+
+-- Strict inverse of emt_duration_words ('2 centi', '1 deciday', '0.5 days') -> signed nanoseconds by
+-- the same rule as emt_parse_duration, or NULL when the string is not exactly such a form. A
+-- singular name ('day', 'deciday') needs the number exactly 1 or -1; a plural one ('days',
+-- 'decidays') must not have it; the short names (deci, centi, milli, micro) go with any number.
+DROP FUNCTION IF EXISTS emt_try_parse_duration_words //
+CREATE FUNCTION emt_try_parse_duration_words(s VARCHAR(1024) CHARACTER SET utf8mb4) RETURNS DECIMAL(40,0) DETERMINISTIC NO SQL SQL SECURITY INVOKER
+BEGIN
+    DECLARE num VARCHAR(1024) CHARACTER SET utf8mb4;
+    DECLARE w VARBINARY(32);
+    DECLARE n VARCHAR(1024);
+    DECLARE one BOOLEAN;
+    DECLARE sym VARCHAR(4);
+    DECLARE kind CHAR(4);                 -- 'one', 'many' or 'any'
+    IF s IS NULL THEN RETURN NULL; END IF;
+    IF NOT emt_match(s, '^-?[0-9]+([.][0-9]{1,18})? [a-z]+') THEN RETURN NULL; END IF;
+    SET num = SUBSTRING_INDEX(s, ' ', 1), w = CAST(SUBSTRING_INDEX(s, ' ', -1) AS BINARY);
+    SET sym = CASE w WHEN 'day' THEN 'd' WHEN 'days' THEN 'd'
+                     WHEN 'deciday' THEN 'dd' WHEN 'decidays' THEN 'dd' WHEN 'deci' THEN 'dd'
+                     WHEN 'centiday' THEN 'cd' WHEN 'centidays' THEN 'cd' WHEN 'centi' THEN 'cd'
+                     WHEN 'milliday' THEN 'md' WHEN 'millidays' THEN 'md' WHEN 'milli' THEN 'md'
+                     WHEN 'microday' THEN 'ud' WHEN 'microdays' THEN 'ud' WHEN 'micro' THEN 'ud' END;
+    IF sym IS NULL THEN RETURN NULL; END IF;
+    SET kind = CASE WHEN w IN ('deci', 'centi', 'milli', 'micro') THEN 'any'
+                    WHEN RIGHT(w, 1) = 's' THEN 'many' ELSE 'one' END;
+    SET one = num IN ('1', '-1');
+    IF (kind = 'one' AND NOT one) OR (kind = 'many' AND one) THEN RETURN NULL; END IF;
+    SET n = SUBSTRING_INDEX(IF(LEFT(num, 1) = '-', SUBSTRING(num, 2), num), '.', 1);
+    IF (CHAR_LENGTH(n) > 1 AND LEFT(n, 1) = '0') OR CHAR_LENGTH(n) > 30 THEN RETURN NULL; END IF;
+    RETURN emt_parse_duration(CONCAT(num, sym));
+END //
+
+-- As emt_try_parse_duration_words, but raises (SQLSTATE 22007) on anything else.
+DROP FUNCTION IF EXISTS emt_parse_duration_words //
+CREATE FUNCTION emt_parse_duration_words(s VARCHAR(1024) CHARACTER SET utf8mb4) RETURNS DECIMAL(40,0) DETERMINISTIC NO SQL SQL SECURITY INVOKER
+BEGIN
+    DECLARE r DECIMAL(40,0) DEFAULT emt_try_parse_duration_words(s);
+    IF s IS NOT NULL AND r IS NULL THEN
+        SIGNAL SQLSTATE '22007' SET MESSAGE_TEXT = 'emt: not an Earth Metric Time duration in words';
     END IF;
     RETURN r;
 END //
