@@ -188,7 +188,33 @@ FORMAT_COLUMNS = [   # header, function, extra args, expected(row) -> text as it
     ("long_year", "EMT_LONG_YEAR", (), lambda ns, f: bool_text(f["long_year"])),
     ("mjd_day", "EMT_MJD_DAY", (), lambda ns, f: str(f["mjd_day"])),
     ("millidays", "EMT_MILLIDAYS", (), lambda ns, f: str(f["ns_of_day"] * 1000 // ref.NS_PER_DAY)),
-]
+    # draft 6: 1-based labels and dates in words (SPEC 3a)
+    ("iso_week", "EMT_ISO_WEEK", (), lambda ns, f: str(ref.labels(f["week_year"], f["day"])["iso_week"])),
+    ("iso_weekday", "EMT_ISO_WEEKDAY", (), lambda ns, f: str(ref.labels(f["week_year"], f["day"])["iso_weekday"])),
+    ("quarter_number", "EMT_QUARTER_NUMBER", (), lambda ns, f: label_text(f, "quarter_number")),
+    ("week_of_quarter", "EMT_WEEK_OF_QUARTER", (), lambda ns, f: label_text(f, "week_of_quarter")),
+    ("weekday_name", "EMT_WEEKDAY_NAME", (), lambda ns, f: ref.labels(f["week_year"], f["day"])["weekday_name"]),
+] + [(f"words:{st}", "EMT_WORDS", (f'"{st}"',), (lambda st: lambda ns, f: ref.words(f["week_year"], f["day"], st))(st))
+     for st in ("quarter", "season", "year", "week", "day", "display")]
+
+WORD_STYLES = ("day", "quarter", "season", "year", "week", "display")
+
+
+def label_text(f, key):
+    v = ref.labels(f["week_year"], f["day"])[key]
+    return "" if v is None else str(v)
+
+
+def snap(ns, epoch_serial):
+    """The serial a cell holds for an instant, the millisecond the formulas snap it to, and whether
+    a double can tell which millisecond that is (see select_rows)."""
+    ms_true = Fraction(ns, NS_PER_MS)
+    floor_ms = ms_true.numerator // ms_true.denominator
+    frac = ms_true - floor_ms
+    m = floor_ms + (1 if frac >= Fraction(1, 2) else 0)
+    serial = float(Fraction(ns, 86400 * 10**9) + epoch_serial)
+    noise = Fraction(math.ulp(serial)) * MS * 2 + Fraction(math.ulp(serial * MS))
+    return m, serial, abs(frac - Fraction(1, 2)) > noise
 
 
 def build_main(desktop, rows, plain_parse_every):
@@ -278,6 +304,191 @@ def compare(table, header, expected, label, keep=None):
     note(bad == 0, f"{label}: {used} rows, {cells} cells compared", f"{bad} mismatches")
 
 
+def cell_text(cell):
+    """What a cell shows, with numbers as exact integers where they are whole."""
+    if cell.getError():
+        return cell.getString()
+    if cell.getType().value == "FORMULA" and cell.FormulaResultType2 == 2:   # text result
+        return cell.getString()
+    if cell.getString() in ("TRUE", "FALSE"):
+        return cell.getString()
+    v = cell.getValue()
+    if cell.getString() == "" and v == 0:
+        return ""
+    return str(int(v)) if v == int(v) else repr(v)
+
+
+def check_table(sheet, cases, first_col, label):
+    """cases: list of rows; each row a list of (formula or None, expected text) per column from first_col."""
+    bad = cells = 0
+    for i, row in enumerate(cases):
+        for j, (_, want) in enumerate(row):
+            if want is None:
+                continue
+            cells += 1
+            got = cell_text(sheet.getCellByPosition(first_col + j, i))
+            if got != want:
+                bad += 1
+                if bad <= 15:
+                    print(f"     MISMATCH {label} row {i + 1} col {first_col + j}: got {got!r}, expected {want!r}")
+    note(bad == 0, f"{label}: {len(cases)} rows, {cells} cells compared", f"{bad} mismatches")
+
+
+def draft6(desktop, vectors):
+    """SPEC 3a vector sections words, recur_quarter, recur_year, next_quarterly, plus argument checks
+    and the examples printed in formulas.md. (words_bad is about reading words, which the formulas do
+    not do: see STATUS.md; the Apps Script tests cover it.)"""
+    want = {"words": 377, "words_bad": 17, "recur_quarter": 60, "recur_year": 25, "next_quarterly": 60}
+    note(all(len(vectors[k]) == n for k, n in want.items()), "draft 6 vector sections present with their pinned sizes",
+         ", ".join(f"{k} {len(vectors[k])}" for k in want))
+    serial_of_day = lambda y, d: 25569 + ref.year_start(y) + d     # midnight, 1900 date system
+
+    # ---- words: labels and every style, plain (one fixed style each) and LET (style as an argument)
+    doc = new_calc(desktop)
+    sheet = doc.Sheets.getByIndex(0)
+    rows, skipped = [], 0
+    for w in vectors["words"]:
+        y, d = w["week_year"], int(w["day"].split()[-1])
+        if not (1900 <= y <= 9999 and F.FIRST_UNIX_DAY <= ref.year_start(y) + d <= F.LAST_UNIX_DAY):
+            skipped += 1
+            continue
+        rows.append((w, serial_of_day(y, d) + 0.75))        # 18:00 UTC: the time of day must not matter
+    fill(sheet, 0, 0, [[r[1]] for r in rows], False)
+    fill(sheet, 1, 0, [["quarter"] for _ in rows], False)    # a style held in a cell
+    cases = []
+    for i, (w, _) in enumerate(rows):
+        a = f"A{i + 1}"
+        row = [(F.plain("EMT_ISO_WEEK", a), str(w["iso_week"])), (F.plain("EMT_ISO_WEEKDAY", a), str(w["iso_weekday"])),
+               (F.plain("EMT_QUARTER_NUMBER", a), "" if w["quarter_number"] is None else str(w["quarter_number"])),
+               (F.plain("EMT_WEEK_OF_QUARTER", a), "" if w["week_of_quarter"] is None else str(w["week_of_quarter"])),
+               (F.plain("EMT_WEEKDAY_NAME", a), w["weekday_name"]),
+               (F.let_formula("EMT_LEAP_WEEK", a), "1" if w["leap_week"] else "0"),
+               (F.plain("EMT_WORDS", a, f"B{i + 1}"), w["quarter"]),        # the general plain form, style from a cell
+               (F.plain("EMT_WORDS", a), w["quarter"])]                     # style omitted: "quarter"
+        for st in WORD_STYLES:
+            row.append((F.plain("EMT_WORDS", a, f'"{st}"'), w[st]))
+            row.append((F.let_formula("EMT_WORDS", a, f'"{st}"'), w[st]))
+        cases.append(row)
+    fill(sheet, 2, 0, [[lo(f) for f, _ in row] for row in cases], True)
+    doc.calculateAll()
+    check_table(sheet, cases, 2, f"words: labels and all six styles ({skipped} rows outside 1900-03-01..9999-12-31 skipped)")
+    note(len(rows) + skipped == 377, "every words row is either used or counted as skipped")
+    doc.close(True)
+
+    # ---- recurrences: recur_quarter and recur_year give day numbers; the formulas give the date
+    doc = new_calc(desktop)
+    sheet = doc.Sheets.getByIndex(0)
+    cases = []
+    for c in vectors["recur_quarter"]:
+        args = (c["week_year"], c["quarter_number"], c["n"], c["iso_weekday"])
+        want = str(serial_of_day(c["week_year"], c["day"]))
+        cases.append([(F.plain("EMT_NTH_WEEKDAY_OF_QUARTER", *args), want), (F.let_formula("EMT_NTH_WEEKDAY_OF_QUARTER", *args), want)])
+    for c in vectors["recur_year"]:
+        args = (c["week_year"], c["n"], c["iso_weekday"])
+        want = str(serial_of_day(c["week_year"], c["day"]))
+        cases.append([(F.plain("EMT_NTH_WEEKDAY_OF_YEAR", *args), want), (F.let_formula("EMT_NTH_WEEKDAY_OF_YEAR", *args), want)])
+    # out-of-range arguments and dates outside the supported range give #N/A
+    na = [("EMT_NTH_WEEKDAY_OF_QUARTER", (2026, 1, 0, 1)), ("EMT_NTH_WEEKDAY_OF_QUARTER", (2026, 1, 14, 1)),
+          ("EMT_NTH_WEEKDAY_OF_QUARTER", (2026, 1, -14, 1)), ("EMT_NTH_WEEKDAY_OF_QUARTER", (2026, 0, 1, 1)),
+          ("EMT_NTH_WEEKDAY_OF_QUARTER", (2026, 5, 1, 1)), ("EMT_NTH_WEEKDAY_OF_QUARTER", (2026, 1, 1, 0)),
+          ("EMT_NTH_WEEKDAY_OF_QUARTER", (2026, 1, 1, 8)), ("EMT_NTH_WEEKDAY_OF_QUARTER", (2026, 1, 1.5, 1)),
+          ("EMT_NTH_WEEKDAY_OF_QUARTER", (1899, 1, 1, 1)), ("EMT_NTH_WEEKDAY_OF_QUARTER", (1900, 1, 1, 1)),
+          ("EMT_NTH_WEEKDAY_OF_QUARTER", (10000, 1, 1, 1)), ("EMT_NTH_WEEKDAY_OF_QUARTER", (9999, 4, -1, 7)),
+          ("EMT_NTH_WEEKDAY_OF_YEAR", (2025, 53, 1)), ("EMT_NTH_WEEKDAY_OF_YEAR", (2025, -53, 1)),
+          ("EMT_NTH_WEEKDAY_OF_YEAR", (2026, 54, 1)), ("EMT_NTH_WEEKDAY_OF_YEAR", (2026, 0, 1)),
+          ("EMT_NTH_WEEKDAY_OF_YEAR", (2026, 1, 8)), ("EMT_NTH_WEEKDAY_OF_YEAR", (1900, 1, 1))]
+    for func, args in na:
+        cases.append([(F.plain(func, *args), "#N/A"), (F.let_formula(func, *args), "#N/A")])
+    ok_edge = [("EMT_NTH_WEEKDAY_OF_QUARTER", (1900, 1, 9, 4), serial_of_day(1900, 59)),     # 1900-03-01, first supported day
+               ("EMT_NTH_WEEKDAY_OF_YEAR", (2026, 53, 7), serial_of_day(2026, 370)),          # last day of a long year
+               ("EMT_NTH_WEEKDAY_OF_YEAR", (2026, -53, 1), serial_of_day(2026, 0)),
+               ("EMT_NTH_WEEKDAY_OF_QUARTER", (9999, 4, -1, 5), serial_of_day(9999, 361))]    # 9999-12-31
+    for func, args, want in ok_edge:
+        cases.append([(F.plain(func, *args), str(want)), (F.let_formula(func, *args), str(want))])
+    fill(sheet, 0, 0, [[lo(f) for f, _ in row] for row in cases], True)
+    doc.calculateAll()
+    check_table(sheet, cases, 0, f"recur_quarter (60) and recur_year (25), plain and LET, plus {len(na)} refusals and {len(ok_edge)} edge dates")
+    doc.close(True)
+
+    # ---- next_quarterly: an instant in, the date of the next nth weekday of a quarter out
+    doc = new_calc(desktop)
+    sheet = doc.Sheets.getByIndex(0)
+    rows, skipped = [], 0
+    for c in vectors["next_quarterly"]:
+        ns = int(c["after_unix_ns"])
+        m, serial, clear = snap(ns, 25569)
+        # the formulas see the instant at millisecond resolution; skip a row only if that changes the answer
+        if not clear or ref.next_quarterly(m * NS_PER_MS, c["n"], c["iso_weekday"]) != int(c["next_unix_ns"]):
+            skipped += 1
+            continue
+        rows.append((c, serial))
+    extra = [(ref.days_from_civil(2026, 12, 10), 3, 1), (ref.days_from_civil(2027, 1, 18), 3, 1),   # on the day itself: strictly after
+             (ref.days_from_civil(2026, 12, 28), -1, 7), (ref.days_from_civil(2026, 12, 27), -1, 7),  # leap week and Q4's last Sunday
+             (ref.days_from_civil(2026, 12, 26), -1, 7), (ref.days_from_civil(2026, 1, 1), 1, 1)]
+    for uday, n, wd in extra:
+        for frac in (0, 0.5):
+            ns = uday * ref.NS_PER_DAY + int(frac * ref.NS_PER_DAY)
+            rows.append(({"after_unix_ns": str(ns), "n": n, "iso_weekday": wd,
+                          "next_unix_ns": str(ref.next_quarterly(ns, n, wd))}, float(Fraction(ns, ref.NS_PER_DAY) + 25569)))
+    fill(sheet, 0, 0, [[r[1]] for r in rows], False)
+    cases = []
+    for i, (c, _) in enumerate(rows):
+        want = str(25569 + int(c["next_unix_ns"]) // ref.NS_PER_DAY)
+        args = (f"A{i + 1}", c["n"], c["iso_weekday"])
+        cases.append([(F.plain("EMT_NEXT_QUARTERLY", *args), want), (F.let_formula("EMT_NEXT_QUARTERLY", *args), want)])
+    for args in (("A1", 0, 1), ("A1", 14, 1), ("A1", 1, 0), ("A1", 1, 8), ("DATE(1900;2;28)", 1, 1), ("DATE(9999;12;20)", 1, 1)):
+        cases.append([(F.plain("EMT_NEXT_QUARTERLY", *args), "#N/A"), (F.let_formula("EMT_NEXT_QUARTERLY", *args), "#N/A")])
+    fill(sheet, 1, 0, [[lo(f) for f, _ in row] for row in cases], True)
+    doc.calculateAll()
+    check_table(sheet, cases, 1, f"next_quarterly: {len(rows) - len(extra) * 2} vector rows ({skipped} skipped), "
+                f"{len(extra) * 2} edge cases, 6 refusals, plain and LET")
+    note(skipped == 0, "no next_quarterly row needed skipping", str(skipped))
+    doc.close(True)
+
+    # ---- argument checks for the label and words functions
+    doc = new_calc(desktop)
+    sheet = doc.Sheets.getByIndex(0)
+    sheet.getCellByPosition(0, 0).setValue(serial_of_day(2026, 346) + 0.534)
+    cases = [[(F.plain("EMT_WORDS", "A1", "B1"), "#N/A"), (F.let_formula("EMT_WORDS", "A1", '"bogus"'), "#N/A")],
+             [(F.plain("EMT_WORDS", "DATE(1900;2;28)"), "#N/A"), (F.plain("EMT_ISO_WEEK", "DATE(1900;2;28)"), "#N/A")],
+             [(F.plain("EMT_WORDS", "A1", '"quarter"'), "the 11th Thursday of Q4 2026"),
+              (F.let_formula("EMT_WORDS", "A1", '"Quarter"'), "#N/A")]]       # style names are exact
+    sheet.getCellByPosition(1, 0).setString("bogus")
+    fill(sheet, 2, 0, [[lo(f) for f, _ in row] for row in cases], True)
+    doc.calculateAll()
+    check_table(sheet, cases, 2, "label and words functions refuse unknown styles and unsupported dates")
+    doc.close(True)
+
+    # ---- every example printed in formulas.md
+    doc = new_calc(desktop)
+    sheet = doc.Sheets.getByIndex(0)
+    sheet.getCellByPosition(0, 1).setValue(serial_of_day(2026, 346) + 0.534)          # A2: 2026-12-10 12:48:57.6
+    sheet.getCellByPosition(1, 1).setString("2026@346.534")                             # B2: the stamp text
+    bad = 0
+    for k, (name, args, example) in enumerate(F.LISTING):
+        if name == "EMT_PARSE":
+            args = ("B2",)
+        c = sheet.getCellByPosition(2 + k, 1)
+        c.setFormula(lo(F.plain(name, *args)))
+        d = sheet.getCellByPosition(2 + k, 2)
+        d.setFormula(lo(F.plain("EMT_STAMP", f"{colname(2 + k)}2", 3)))
+    doc.calculateAll()
+    for k, (name, args, example) in enumerate(F.LISTING):
+        got = cell_text(sheet.getCellByPosition(2 + k, 1))
+        if example.startswith("the serial of"):
+            stamp = sheet.getCellByPosition(2 + k, 2).getString()
+            m = re.search(r"shows as (\S+)$|for the text (\S+)$", example)
+            wanted = (m.group(1) + ".000") if m.group(1) else m.group(2)
+            okk = stamp == wanted
+        else:
+            okk = got == example
+        if not okk:
+            bad += 1
+            print(f"     MISMATCH formulas.md example {name}{args}: got {got!r}, documented {example!r}")
+    note(bad == 0, f"all {len(F.LISTING)} examples printed in formulas.md are what the formulas give", f"{bad} wrong")
+    doc.close(True)
+
+
 def main():
     with open(os.path.join(ROOT, "vectors", "vectors.json"), encoding="utf-8") as fh:
         vectors = json.load(fh)
@@ -355,7 +566,8 @@ def main():
         rows4, _, _ = select_rows(vectors, 24107)
         n = len(rows4)
         fill(sheet, 0, 1, [[r["serial"]] for r in rows4], False)
-        cols4 = [c for c in FORMAT_COLUMNS if c[0] in ("stamp5", "stamp8", "time3", "mjd5", "week_year", "day", "weekday", "week", "mjd_day")]
+        cols4 = [c for c in FORMAT_COLUMNS if c[0] in ("stamp5", "stamp8", "time3", "mjd5", "week_year", "day", "weekday", "week", "mjd_day",
+                                         "iso_week", "quarter_number", "words:quarter", "words:display")]
         header4, expected4 = ["serial"], [[] for _ in rows4]
         col = 1
         for name, func, extra, exp in cols4:
@@ -377,6 +589,17 @@ def main():
         doc.calculateAll()
         table4 = export_csv(doc, os.path.join(OUT, "vectors-1904.csv"))
         compare(table4, header4, expected4, "1904 date system")
+        # recurrences give serials of the workbook's own date system
+        # (in two cells each: one formula nested inside another exceeds LibreOffice's formula length)
+        rc = [(F.plain("EMT_NTH_WEEKDAY_OF_QUARTER", 2026, 1, 3, 1), "2026@014"),
+              (F.plain("EMT_NTH_WEEKDAY_OF_YEAR", 2026, -1, 7), "2026@370"),
+              (F.plain("EMT_NEXT_QUARTERLY", "DATE(2026;12;10)+0.5", 3, 1), "2027@014")]
+        for k, (f, _) in enumerate(rc):
+            sheet.getCellByPosition(40, k).setFormula(lo(f))
+            sheet.getCellByPosition(41, k).setFormula(lo(F.plain("EMT_DATE", f"AO{k + 1}")))
+        doc.calculateAll()
+        got = [sheet.getCellByPosition(41, k).getString() for k in range(len(rc))]
+        note(got == [w for _, w in rc], "1904 date system: the recurrence functions return dates of that system", str(got))
         doc.close(True)
 
         # ---- strict parsing: parse_ok / parse_bad and a few of our own -----------------------
@@ -394,9 +617,10 @@ def main():
         for s in vectors["parse_bad"]:
             cases.append((s, "#N/A", "parse_bad"))
         for s in ("2026@346.5341", "2026@346.123456789", "1900@058", "1899@100", "2026@346 ", "2026@346.", "2026EMT346",
-                  "2026@34a", "2O26@346", "2026@346.53x", "", "2026", "20260@346", "2026@371", "2026@370.99999999"):
+                  "2026@34a", "2O26@346", "2026@346.53x", "", "2026", "20260@346", "2026@371", "2026@370.99999999",
+              "1900@000", "9999@362", "9999@363", "9999@361"):
             want = "#N/A"
-            if s in ("2026@346.5341", "2026@370.99999999", "1900@058"):
+            if s in ("2026@346.5341", "2026@370.99999999", "1900@058", "9999@361"):
                 y, d, fr = int(s[:4]), int(s[5:8]), (s.split(".")[1] if "." in s else "")
                 want = str(earliest_ms((ref.year_start(y) + d) * MS, fr))
                 if s == "1900@058":
@@ -419,10 +643,13 @@ def main():
                 if got != want:
                     bad += 1
                     print(f"     MISMATCH EMT_PARSE({text!r}) [{'let' if k == 0 else 'plain'}]: got {got!r}, expected {want!r}")
+        note(counts.get("extra") == 19, "19 extra strict-parsing cases, including valid stamps of days outside the range")
         note(bad == 0, "strict parsing, LET and plain forms: " + ", ".join(f"{v} {k}" for k, v in sorted(counts.items())), f"{bad} mismatches")
         note(counts.get("parse_bad") == 41 and sum(v for k, v in counts.items() if k.startswith("parse_ok")) == 29,
              "all 41 parse_bad and all 29 parse_ok strings were presented")
         doc.close(True)
+
+        draft6(desktop, vectors)
 
         # ---- floating-point traps ------------------------------------------------------------
         doc = new_calc(desktop)
