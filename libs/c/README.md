@@ -54,6 +54,11 @@ int main(void) {
     puts(buf);                                       /* "Thursday, day 346, 534emt" */
     emt_format_words(buf, sizeof buf, later, EMT_WORDS_QUARTER);
     puts(buf);                                       /* "the 11th Thursday of Q4 2026" */
+    emt_format_words(buf, sizeof buf, later, EMT_WORDS_MOON);
+    puts(buf);                                       /* "moon 13, day 11, 2026" */
+    emt_add_ns(later, 2 * EMT_CENTIDAY, &later);     /* or emt_parse_duration("2cd", &d) */
+    emt_duration_words(buf, sizeof buf, 2 * EMT_CENTIDAY, EMT_UNIT_AUTO, EMT_DURATION_SHORT, 0);
+    puts(buf);                                       /* "2 centi" */
     return 0;
 }
 ```
@@ -121,6 +126,7 @@ Convert them to an instant with `mktime` first.
   | `EMT_WORDS_YEAR` | `the 50th Thursday of 2026` | `the 53rd Wednesday of 2026` |
   | `EMT_WORDS_WEEK` | `Thursday of week 50, 2026` | `Wednesday of week 53, 2026` |
   | `EMT_WORDS_DISPLAY` | `Thursday · week 50 · Q4` | `Wednesday · leap week` |
+  | `EMT_WORDS_MOON` | `moon 13, day 11, 2026` | `leap Wednesday 2026` |
 
   `emt_parse_words` reads the first five strictly (exact casing and spacing, the right ordinal
   suffix, `Autumn` as well as `Fall`) and returns `week_year` and `day`. Season names are for
@@ -138,8 +144,20 @@ Convert them to an instant with `mktime` first.
   The short stamp and the clock face are display-only and are never parsed.
 - Arithmetic: `emt_add_ns`, `emt_add_days`, `emt_add_weeks`, `emt_diff_ns` (checked),
   `emt_plus_years` / `emt_add_years` with `EMT_CLAMP` or `EMT_REJECT` for leap-week days.
-- Durations: `emt_format_duration` (`0.062d`, `62.5md`, `62500ud`; always `ud`, never `µd`) and
-  `emt_parse_duration` (accepts `µd` too).
+- Moons (optional, draft 7): `emt_fields_t` and `emt_labels_t` carry `moon` (1–13) and
+  `day_of_moon` (1–28), 0 in the leap week; every moon begins on a Monday. Quarters stay the
+  primary division, and the two are never mixed in one date.
+- Units of duration (SPEC §3b), as `int64_t` nanoseconds: `EMT_DAY`, `EMT_DECIDAY` (2 h 24 min,
+  "deci"), `EMT_CENTIDAY` (14 min 24 s, "centi"), `EMT_MILLIDAY` (86.4 s, "milli") and
+  `EMT_MICRODAY` (0.0864 s, "micro"). A clock reads digit by digit: `.534` is 5 deci, 3 centi,
+  4 milli.
+- Durations: `emt_format_duration` (`0.062d`, `2.083cd`, `62.5md`, `62500ud`; units `d`, `dd`,
+  `cd`, `md`, `ud`, always `ud`, never `µd`) and `emt_parse_duration` (accepts `µd` too).
+  In words, `emt_duration_words(buf, size, ns, unit, style, precision)`: `EMT_DURATION_SHORT`
+  gives `2 centi`, `1 deci`, `0.5 days` (the short names have no plural), `EMT_DURATION_FORMAL`
+  gives `2 centidays`; `EMT_UNIT_AUTO` picks the largest unit holding one whole (30 minutes is
+  `2 centi`); the singular only for exactly 1 or −1. `emt_parse_duration_words` reads both back
+  strictly.
 - Spoken English: `emt_spoken(buf, size, 534)` gives `five thirty-four E M T`; `%v` in templates.
 - The extended range: `emt_fields_from_wide`/`emt_fields_to_wide`, `emt_format_wide`,
   `emt_format_template_wide`, `emt_format_iso8601_wide`, `emt_format_words_wide`,

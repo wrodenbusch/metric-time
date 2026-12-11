@@ -1,14 +1,14 @@
 # STATUS: libs/c (libemt 0.1.0)
 
-Implements specification **draft 6** (`vectors.json` `spec_version` `1.0-draft6`), including the
-1-based week and quarter labels, dates in words (written and strictly read) and recurrences.
-`make check` passes on Linux x86-64 (gcc 13.3.0, glibc 2.39, 2026-12-10): every section of the
-shared vectors, 879 655 checks with 0 failures, under ASan + UBSan as well, plus 333 API checks
-and 6 000 000 fuzz inputs. The draft-6 code also passed on GitHub's hosted runners on the same day
-(workflow `os`, run 48656227409): Linux x86-64 (`make check`, CMake + `ctest` 4/4) and arm64 (`make check`),
-macOS 26.7 arm64 and macOS 15.7 Intel (`make check`, the same counts, `libemt.0.1.dylib` installed
-and linked against), and Windows Server 2025 with MSVC 19.52 and MinGW gcc (CMake, `ctest` 4/4)
-and MSYS2 gcc (`make` test targets, the same counts). **32-bit and big-endian targets are UNTESTED.**
+Implements specification **draft 7** (`vectors.json` `spec_version` `1.0-draft7`): the 1-based
+week and quarter labels, dates in words (written and strictly read) and recurrences of draft 6,
+and from draft 7 the deciday and centiday (`dd`, `cd`), the five unit constants, durations in
+words ("2 centi", "2 centidays") and four-week moons. `make check` passes on Linux x86-64
+(gcc 13.3.0, glibc 2.39, 2026-12-11): every section of the shared vectors, 890 602 checks with
+0 failures, under ASan + UBSan as well, plus 372 API checks and 6 000 000 fuzz inputs. The
+draft-6 code passed on GitHub's hosted Linux (x86-64 and arm64), macOS (arm64 and Intel) and
+Windows (MSVC, MinGW, MSYS2) runners on 2026-12-10 (workflow `os`, run 48656227409); the draft-7
+code has not yet been run there. **32-bit and big-endian targets are UNTESTED.**
 
 Licence: MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`; SPDX headers in every source file;
 both texts are installed to `share/licenses/emt/`; `emt.pc` has a `License:` field). Not yet
@@ -23,10 +23,10 @@ fail the build on a new warning; it compiles without any warning on gcc 13.3).
 | Step | Result |
 |---|---|
 | `make check-version`: the version in `emt.h`, `Makefile` and `CMakeLists.txt` agree, SOVERSION is its major.minor | 0.1.0 everywhere, SOVERSION 0.1 |
-| `make test`: full `vectors/vectors.json`, `-O2` | 879 655 checks, 0 failures |
-| `make test`: API edge cases (`tests/test_api.c`), static and again linked to `libemt.so` | 333 checks, 0 failures, twice |
+| `make test`: full `vectors/vectors.json`, `-O2` | 890 602 checks, 0 failures |
+| `make test`: API edge cases (`tests/test_api.c`), static and again linked to `libemt.so` | 372 checks, 0 failures, twice |
 | `make test-asan`: both of the above under ASan + UBSan (`-fno-sanitize-recover=all`) | same counts, 0 failures, no sanitizer reports |
-| `make fuzz`, parsers (`fuzz_parse`): 3 000 000 generated inputs under ASan + UBSan, each in an exactly sized heap block | 0 failures (805 255 accepted as instants, 145 198 as times, 219 712 as durations; round-trip properties hold) |
+| `make fuzz`, parsers (`fuzz_parse`): 3 000 000 generated inputs under ASan + UBSan, each in an exactly sized heap block | 0 failures (706 342 accepted as instants, 126 457 as times, 387 906 as durations; round-trip properties hold) |
 | `make fuzz`, formatters (`fuzz_target`): 3 000 000 inputs under ASan + UBSan: every parser including `emt_parse_words`, fuzzed templates with buffer sizes 0..63, `emt_format`, words, durations; canary bytes after the buffer | 0 failures |
 | The same `fuzz_target.c` as a **libFuzzer** target (`-DEMT_LIBFUZZER`), clang 18.1.3 in an `ubuntu:24.04` container, `-fsanitize=fuzzer,address,undefined`, `-runs=2000000` | 2 000 000 runs, no crash |
 | CMake, static and shared (`-DBUILD_SHARED_LIBS=ON`), `-DEMT_WERROR=ON`: build, `ctest`, `cmake --install` | 4/4 tests each; installs `libemt.a` or `libemt.so.0.1.0` (SONAME `libemt.so.0.1`), headers, `emtConfig.cmake`, `emtConfigVersion.cmake`, `emtTargets.cmake`, `emt.pc`, both licences |
@@ -75,8 +75,8 @@ committed) and read whole; no subset is copied into the tests.
 | `plus_years` | 9 | clamp mode and reject mode |
 | `durations` | 9 | 5 formats each |
 | `roundtrip` | 407 | stamp and MJD at 12, 14 and 18 digits parse to `parsed12/14/18` through `emt_wide_t`, and format back to the same string; `time18`. The int64 parser is checked on the 330 rows inside int64 ns and must return `EMT_ERANGE` on the other 77 |
-| `duration_ok` | 17 | 16 parse to the stated nanoseconds; **1 (`123456789.123456789d`) is beyond int64 nanoseconds** and is asserted to return `EMT_ERANGE` |
-| `duration_bad` | 20 | all rejected |
+| `duration_ok` | 27 | 26 parse to the stated nanoseconds (including the draft-7 `2cd`, `10dd`, `-3dd`); **1 (`123456789.123456789d`) is beyond int64 nanoseconds** and is asserted to return `EMT_ERANGE` |
+| `duration_bad` | 26 | all rejected |
 | `duration_roundtrip` | 200 | all five strings format from `ns` and parse to `parsed_*`; d18, d14, md15, ud12 give `ns` back exactly |
 | `spoken` | 1 000 | |
 | `words` | 377 | the labels from `emt_labels`; all six styles from `emt_words` and again from an instant at the last nanosecond of the day (`emt_format_words_wide`); the five readable styles read back with `emt_parse_words` to the same day, and every "Fall" row again with "Autumn"; the display line is refused by the reader |
@@ -84,13 +84,21 @@ committed) and read whole; no subset is copied into the tests.
 | `recur_quarter` | 60 | `emt_nth_weekday_of_quarter` |
 | `recur_year` | 25 | `emt_nth_weekday_of_year` |
 | `next_quarterly` | 60 | `emt_next_quarterly_wide`, and `emt_next_quarterly` on int64 nanoseconds |
+| `units` | 5 | `EMT_DAY` … `EMT_MICRODAY` equal the stated nanoseconds and `1<symbol>` parses to each |
+| `duration_units` | 52 | `dd` at 0, 3, 13 digits and `cd` at 0, 2, 12 digits format from `ns`, and each string parses to its `parsed_*` value |
+| `duration_words` | 50 | 14 strings each (auto, `cd` 0 and 2 digits, `dd` 1, `d` 3, `md` 0, `ud` 0; short and formal) from `emt_duration_words`, and every one read back by `emt_parse_duration_words` to what the same digits parse to as a plain duration |
+| `duration_words_ok` | 19 | `emt_parse_duration_words` |
+| `duration_words_bad` | 24 | all rejected |
+| `moons` | 377 | `moon`/`day_of_moon` from `emt_labels` and `emt_fields_from_wide`, the moon style from `emt_words`, read back by `emt_parse_words` |
+| `moons_bad` | 14 | all rejected |
 
 In addition `make test` runs a **differential fuzz against `reference/emt_ref.py`**: 50 000
 mutated or generated strings, each given to `parse`, `parse_url`, `parse_time` and
-`parse_duration` in Python and to the C parsers (200 000 comparisons: 32 419 accepted with
-identical results, 163 159 rejected by both, 4 422 valid but beyond the C range and reported as
-`EMT_ERANGE`). It also mutates 12 500 dates in words and compares `emt_parse_words` with the
-reference's `parse_words` (626 accepted by both with the same week-year and day). 0 disagreements.
+`parse_duration` in Python and to the C parsers. It also mutates 12 500 dates in words and
+compares `emt_parse_words` with the reference's `parse_words`, and 6 250 durations in words with
+`parse_duration_words`. In all 218 750 comparisons: 33 568 accepted with identical results,
+180 774 rejected by both, 4 408 valid but beyond the C range and reported as `EMT_ERANGE`;
+0 disagreements.
 
 The earliest-instant rule (draft 2) is implemented without 128-bit arithmetic: the fraction is
 split so that no product exceeds 64 bits, and the dropped remainder decides between the ceiling
