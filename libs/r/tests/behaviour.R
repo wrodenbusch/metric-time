@@ -135,6 +135,25 @@ stopifnot(
   fails(emt_labels(2025, 364))
 )
 
+# Draft 7 behaviour beyond the vectors.
+stopifnot(
+  identical(emt_duration_words(30 * 60e9), "2 centi"),
+  identical(emt_duration_words(30 * 60e9, style = "formal"), "2 centidays"),
+  identical(emt_duration_words(3 * 3600e9), "1 deci"), identical(emt_duration_words(36 * 3600e9), "1 day"),
+  identical(emt_duration_words(c(EMT_DAY, NA, -EMT_DAY), "d", precision = 1), c("1.0 days", NA, "-1.0 days")),
+  identical(emt_duration_words("-86400000000000"), "-1 day"),
+  identical(emt_parse_duration_words(c("2 centi", NA)), c("1728000000000", NA)),
+  identical(emt_parse_duration_words("2 centi", as = "numeric"), 2 * EMT_CENTIDAY),
+  fails(emt_parse_duration_words("1 days")), fails(emt_duration_words(1, "xd")),
+  identical(emt_format_duration(30 * 60e9, "cd", 2), "2.08cd"),
+  identical(emt_parse_duration(c("1dd", "2cd")), c("8640000000000", "1728000000000")),
+  identical(emt_words(t, "moon"), "moon 13, day 11, 2026"),
+  identical(emt_words(emt_parse("2026@094"), "moon"), "moon 4, day 11, 2026"),
+  identical(emt_words(emt_parse("2026@367"), "moon"), "leap Thursday 2026"),
+  identical(emt_moon(t), 13), identical(emt_day_of_moon(t), 11), is.na(emt_moon(emt_parse("2026@364"))),
+  all(emt_weekday_name(emt_from_fields(2026, (0:12) * 28 + 12)) == "Saturday") # the 13th of every moon
+)
+
 # Properties on random instants: parse(format) lands in the interval, exactly from 14
 # digits, and format(parse(s)) == s.
 # The full property run takes over a minute; CRAN asks for short checks, so it runs

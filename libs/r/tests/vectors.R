@@ -40,7 +40,7 @@ find_vectors <- function() {
   path
 }
 v <- jsonlite::fromJSON(find_vectors(), simplifyDataFrame = TRUE)
-if (!identical(v$spec_version, "1.0-draft6")) stop("expected spec_version 1.0-draft6, file has ", v$spec_version)
+if (!identical(v$spec_version, "1.0-draft7")) stop("expected spec_version 1.0-draft7, file has ", v$spec_version)
 
 checks <- 0
 same <- function(got, want, what) {
@@ -189,12 +189,12 @@ same(emt_format_duration(d$ns, "md", 1), d$md1, "md1")
 same(emt_format_duration(d$ns, "md", 0), d$md0, "md0")
 same(emt_format_duration(d$ns, "ud", 0), d$ud0, "ud0")
 same(emt_format_duration(as.numeric(d$ns), "md", 1), d$md1, "md1 from doubles")
-count(v$duration_ok, 17, "duration_ok")
+count(v$duration_ok, 27, "duration_ok")
 same(emt_parse_duration(v$duration_ok$input), v$duration_ok$ns, "duration_ok")
-count(v$duration_bad, 20, "duration_bad")
-same(is.na(emt_parse_duration(v$duration_bad, strict = FALSE)), rep(TRUE, 20), "duration_bad gives NA")
+count(v$duration_bad, 26, "duration_bad")
+same(is.na(emt_parse_duration(v$duration_bad, strict = FALSE)), rep(TRUE, 26), "duration_bad gives NA")
 for (s in v$duration_bad) if (!fails(emt_parse_duration(s))) stop("duration_bad accepted: ", encodeString(s, quote = "\""))
-checks <- checks + 20
+checks <- checks + 26
 small <- nchar(v$duration_ok$ns) <= 15
 same(emt_parse_duration(v$duration_ok$input[small], as = "numeric"), as.numeric(v$duration_ok$ns[small]), "duration_ok as numeric")
 big <- suppressWarnings(emt_parse_duration("123456789.123456789d", as = "numeric"))
@@ -300,5 +300,53 @@ count(nq, 60, "next_quarterly")
 same(emt_unix_ns(emt_next_quarterly(emt_from_unix_ns(nq$after_unix_ns), nq$n, nq$iso_weekday)), nq$next_unix_ns, "next_quarterly")
 cat(sprintf("draft 6: %d words rows x 6 styles, %d words_bad, %d recur_quarter, %d recur_year, %d next_quarterly\n",
   nrow(w), length(v$words_bad), nrow(rq), nrow(ry), nrow(nq)))
+
+# ---------- units of duration, durations in words, moons (SPEC 3b and 3a, draft 7) ----------
+u <- v$units
+count(u, 5, "units")
+same(emt_units()$name, u$name, "units name")
+same(emt_units()$symbol, u$symbol, "units symbol")
+same(emt_units()$ns, u$ns, "units ns")
+same(sprintf("%.0f", c(EMT_DAY, EMT_DECIDAY, EMT_CENTIDAY, EMT_MILLIDAY, EMT_MICRODAY)), u$ns, "unit constants")
+du <- v$duration_units
+count(du, 52, "duration_units")
+for (f in list(list("dd0", "dd", 0), list("dd3", "dd", 3), list("dd13", "dd", 13), list("cd0", "cd", 0), list("cd2", "cd", 2), list("cd12", "cd", 12))) {
+  same(emt_format_duration(du$ns, f[[2]], f[[3]]), du[[f[[1]]]], paste("format", f[[1]]))
+  same(emt_parse_duration(du[[f[[1]]]]), du[[paste0("parsed_", f[[1]])]], paste("parse", f[[1]]))
+}
+dw <- v$duration_words
+count(dw, 50, "duration_words")
+same(emt_duration_words(dw$ns), dw$auto_short, "duration_words auto short")
+same(emt_duration_words(dw$ns, style = "formal"), dw$auto_formal, "duration_words auto formal")
+for (col in setdiff(names(dw), c("ns", "auto_short", "auto_formal"))) {
+  parts <- regmatches(col, regexec("^(short|formal)_([a-z]+)([0-9]+)$", col))[[1]]
+  same(emt_duration_words(dw$ns, parts[3], parts[2], as.numeric(parts[4])), dw[[col]], paste("duration_words", col))
+  back <- emt_parse_duration_words(dw[[col]])
+  same(emt_duration_words(back, parts[3], parts[2], as.numeric(parts[4])), dw[[col]], paste("format(parse(s)) == s for", col))
+}
+same(emt_parse_duration_words(dw$auto_short), emt_parse_duration_words(dw$auto_formal), "short and formal read the same")
+count(v$duration_words_ok, 19, "duration_words_ok")
+same(emt_parse_duration_words(v$duration_words_ok$input), v$duration_words_ok$ns, "duration_words_ok")
+count(v$duration_words_bad, 24, "duration_words_bad")
+same(is.na(emt_parse_duration_words(v$duration_words_bad, strict = FALSE)), rep(TRUE, 24), "duration_words_bad gives NA")
+for (s in v$duration_words_bad) if (!fails(emt_parse_duration_words(s))) stop("duration_words_bad accepted: ", encodeString(s, quote = "\""))
+checks <- checks + 24
+mo <- v$moons
+count(mo, 377, "moons")
+xm <- emt_from_fields(mo$week_year, mo$day, 46137600000000)
+same_na(emt_moon(xm), mo$moon, "emt_moon")
+same_na(emt_day_of_moon(xm), mo$day_of_moon, "emt_day_of_moon")
+lm <- emt_labels(mo$week_year, mo$day)
+same_na(lm$moon, mo$moon, "labels moon")
+same_na(lm$day_of_moon, mo$day_of_moon, "labels day_of_moon")
+same_na(emt_fields(xm)$moon, mo$moon, "fields$moon")
+same(emt_words(xm, "moon"), mo$words, "words moon")
+same(emt_unix_ns(emt_parse_words(mo$words)), emt_unix_ns(emt_from_fields(mo$week_year, mo$day)), "parse_words moon")
+count(v$moons_bad, 14, "moons_bad")
+same(is.na(emt_parse_words(v$moons_bad, strict = FALSE)), rep(TRUE, 14), "moons_bad gives NA")
+for (s in v$moons_bad) if (!fails(emt_parse_words(s))) stop("moons_bad accepted: ", encodeString(s, quote = "\""))
+checks <- checks + 14
+cat(sprintf("draft 7: %d units, %d duration_units x 6 forms, %d duration_words x 14 forms, %d/%d duration_words ok/bad, %d moons, %d moons_bad\n",
+  nrow(u), nrow(du), nrow(dw), nrow(v$duration_words_ok), length(v$duration_words_bad), nrow(mo), length(v$moons_bad)))
 
 cat(checks, "vector checks passed\n")
