@@ -5,7 +5,7 @@ Rewrites, in every tracked text file:
   earthmetrictime.com            -> earthmetrictime.org   (URLs, Go module paths, e-mail, metadata)
   com.earthmetrictime / com/earthmetrictime -> org.earthmetrictime / org/earthmetrictime
                                                (JVM/Android/Clojure/Plasma/launchd reverse-DNS names)
-and `git mv`s any tracked path containing com/earthmetrictime or com.earthmetrictime.
+and `git mv`s any tracked path containing either name (e.g. the GNOME extension's uuid directory).
 
 Idempotent: a second run changes nothing. Run from anywhere inside the repository:
     python3 tools/move-to-org.py           # apply
@@ -70,7 +70,7 @@ def main():
 
     # Paths: move whole directories/files whose path contains the reverse-DNS name.
     for path in tracked():
-        new = REVERSE.sub(lambda m: "org" + m.group(1) + "earthmetrictime", path)
+        new = rewrite(path)  # e.g. emt-clock@earthmetrictime.com/ and com/earthmetrictime/
         if new != path:
             moved.append((path, new))
             if not check:
