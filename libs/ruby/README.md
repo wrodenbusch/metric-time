@@ -53,11 +53,14 @@ and `quarter` fields remain for arithmetic.
 ```ruby
 [t.iso_week, t.iso_weekday, t.weekday_name]   # => [50, 4, "Thursday"]   (ISO 8601 week and weekday)
 [t.quarter_number, t.week_of_quarter]         # => [4, 11]
+[t.moon, t.day_of_moon]                       # => [13, 11]          optional four-week moons
 [t.week, t.weekday, t.quarter]                # => [49, 3, 3]            0-based, for arithmetic
 ```
 
-The leap week (days 364–370 of a long year) belongs to no quarter: there `quarter_number` and
-`week_of_quarter` are `nil` (and the 0-based `quarter` is 4).
+Moons are an optional month-sized label: 13 moons of 28 days, each starting on a Monday. Quarters
+stay the primary division. The leap week (days 364–370 of a long year) belongs to no quarter and
+no moon: there `quarter_number`, `week_of_quarter`, `moon` and `day_of_moon` are `nil` (and the
+0-based `quarter` is 4).
 
 ## Adapters
 
@@ -134,8 +137,9 @@ t.words(:season)   # "the 11th Thursday of Fall 2026"   casual: Winter, Spring, 
 t.words(:year)     # "the 50th Thursday of 2026"        nth weekday of the year = ISO week
 t.words(:week)     # "Thursday of week 50, 2026"
 t.words(:day)      # "2026 day 346"
+t.words(:moon)     # "moon 13, day 11, 2026"             optional four-week moons
 t.words(:display)  # "Thursday · week 50 · Q4"
-# in the leap week: "leap Thursday 2026" and "Thursday · leap week"
+# in the leap week: "leap Thursday 2026" (quarter, season and moon styles) and "Thursday · leap week"
 
 EarthMetricTime.parse_words("the 1st Thursday of Spring 2026")  # => Instant 2026@094 (00:00 UTC)
 EarthMetricTime::Words.parse("Thursday of week 50, 2026")       # => [2026, 346]
@@ -168,17 +172,39 @@ t.plus_days(1); t.plus_weeks(2); t.plus_millidays(62); t.plus_ns(1)
 t.plus_years(1)                       # same day number; leap-week days clamp to day 363
 t.plus_years(1, overflow: :raise)     # ... or raise RangeError instead
 t + EarthMetricTime::Duration.millidays(62)
-(t2 - t).format(:md, 1)               # "62.5md"; units :d, :md, :ud
+(t2 - t).format(:md, 1)               # "62.5md"; units :d, :dd, :cd, :md, :ud
+EarthMetricTime.parse_duration("2cd")          # => Duration of 1_728_000_000_000 ns (28 min 48 s)
 EarthMetricTime.parse_duration("62.5md")       # => Duration of 5_400_000_000_000 ns
 EarthMetricTime::Duration.parse("-1.5d").ns    # => -129_600_000_000_000
 ```
 
-There is no year-length duration. `parse_duration` reads `-?DIGITS[.DIGITS](d|md|ud|µd)` strictly
+There is no year-length duration. `parse_duration` reads `-?DIGITS[.DIGITS](d|dd|cd|md|ud|µd)` strictly
 (no whitespace, no `+`, no leading zeros, at most 18 fraction digits); formatting writes `ud`,
 never `µd`. Parsing follows the same rule as for instants, applied to the magnitude: the smallest
 magnitude inside the written interval, else truncated toward zero. So
 `parse_duration(s).format(unit, p) == s`, and **14 or more fraction digits of a day carry a
 nanosecond duration exactly** (`d.format(:d, 14)`, `d.format(:md, 11)`, `d.format(:ud, 8)`).
+
+### Units and durations in words
+
+The five units are constants holding integer nanoseconds: `EarthMetricTime::DAY`, `DECIDAY`
+(2 h 24 min), `CENTIDAY` (14 min 24 s), `MILLIDAY` (86.4 s) and `MICRODAY` (0.0864 s);
+`EarthMetricTime::UNITS` lists them as `[name, symbol, ns]`. Read a clock digit by digit: `.534`
+is 5 deci, 3 centi, 4 milli.
+
+```ruby
+half_hour = EarthMetricTime::Duration.seconds(1800)
+half_hour.words                                   # => "2 centi"     everyday; unit :auto
+half_hour.words(style: :formal)                   # => "2 centidays"
+half_hour.words(:cd, precision: 2)                # => "2.08 centi"
+EarthMetricTime.duration_words(EarthMetricTime::DECIDAY)  # => "1 deci"  (a Duration or Integer ns)
+EarthMetricTime.parse_duration_words("2 centi")   # => Duration of 1_728_000_000_000 ns
+```
+
+`:auto` picks the largest unit the duration holds at least one whole of. The number is exactly what
+`format` writes (truncated). Formal names take a plural except after exactly `1` or `-1` ("1.0
+days", "0.5 days"); the short names deci, centi, milli and micro never change. Reading is strict
+(lower case, one space, singular only with 1) and raises `ParseError` otherwise.
 
 ## Spoken form
 
