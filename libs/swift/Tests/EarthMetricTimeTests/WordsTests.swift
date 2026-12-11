@@ -8,7 +8,7 @@ final class WordsTests: XCTestCase {
     let v = Vectors.shared
 
     func testDraft6SectionsAreComplete() {
-        XCTAssertEqual(v.spec_version, "1.0-draft6")
+        XCTAssertEqual(v.spec_version, "1.0-draft7")
         XCTAssertEqual(v.words.count, 377)
         XCTAssertEqual(v.words_bad.count, 17)
         XCTAssertEqual(v.recur_quarter.count, 60)

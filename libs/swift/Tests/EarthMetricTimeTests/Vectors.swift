@@ -88,6 +88,28 @@ struct Vectors: Decodable {
         let next_unix_ns: String
     }
 
+    struct UnitRow: Decodable {
+        let name: String
+        let symbol: String
+        let ns: String
+    }
+    struct DurationUnitsRow: Decodable {
+        let ns: String
+        let dd0, parsed_dd0, dd3, parsed_dd3, dd13, parsed_dd13, cd0, parsed_cd0, cd2, parsed_cd2, cd12, parsed_cd12: String
+    }
+    struct DurationWordsRow: Decodable {
+        let ns: String
+        let auto_short, auto_formal, short_cd0, formal_cd0, short_cd2, formal_cd2, short_dd1, formal_dd1: String
+        let short_d3, formal_d3, short_md0, formal_md0, short_ud0, formal_ud0: String
+    }
+    struct MoonRow: Decodable {
+        let week_year: Int
+        let day: Int
+        let moon: Int?
+        let day_of_moon: Int?
+        let words: String
+    }
+
     let spec_version: String
     let instants: [InstantRow]
     let parse_ok: [ParseRow]
@@ -107,6 +129,14 @@ struct Vectors: Decodable {
     let recur_quarter: [RecurQuarterRow]
     let recur_year: [RecurYearRow]
     let next_quarterly: [NextQuarterlyRow]
+    let units: [UnitRow]
+    let duration_units: [DurationUnitsRow]
+    let duration_words: [DurationWordsRow]
+    let duration_words_ok: [ParseDurationWordsRow]
+    let duration_words_bad: [String]
+    let moons: [MoonRow]
+    let moons_bad: [String]
+    typealias ParseDurationWordsRow = DurationParseRow
 
     /// `$EMT_VECTORS` if set; otherwise the first `vectors/vectors.json` found walking up from
     /// this file (the repository root in the monorepo, or the copy at the root of a split-out

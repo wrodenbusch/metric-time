@@ -22,6 +22,10 @@ public struct EMTLabels: Sendable, Hashable, Codable {
     public let weekdayName: String
     /// Whether the day is in the leap week.
     public let isLeapWeek: Bool
+    /// The four-week moon, 1…13, or nil in the leap week (draft 7, optional label).
+    public let moon: Int?
+    /// Day of the moon, 1…28, or nil in the leap week. Every moon begins on a Monday.
+    public let dayOfMoon: Int?
 
     init(day: Int) {
         let leap = day >= 364
@@ -31,6 +35,8 @@ public struct EMTLabels: Sendable, Hashable, Codable {
         weekOfQuarter = leap ? nil : (day % 91) / 7 + 1
         weekdayName = EMT.weekdayNames[day % 7]
         isLeapWeek = leap
+        moon = leap ? nil : day / 28 + 1
+        dayOfMoon = leap ? nil : day % 28 + 1
     }
 }
 
@@ -86,6 +92,9 @@ extension EMT {
         case week
         /// `Thursday · week 50 · Q4`, or `Monday · leap week` — the display line.
         case display
+        /// `moon 13, day 10, 2026` — the four-week moon and its day (draft 7). In the leap
+        /// week: `leap Thursday 2026`.
+        case moon
     }
 
     /// A day of a week-year written out in English, with exactly the reference's wording.
@@ -112,10 +121,14 @@ extension EMT {
             return "the \(ordinal(l.isoWeek)) \(wd) of \(y)"
         case .week:
             return "\(wd) of week \(l.isoWeek), \(y)"
+        case .moon:
+            guard let moon = l.moon, let dayOfMoon = l.dayOfMoon else { return "leap \(wd) \(y)" }
+            return "moon \(moon), day \(dayOfMoon), \(y)"
         }
     }
 
-    /// Strict inverse of `words`: reads exactly the forms it writes (any style but `display`)
+    /// Strict inverse of `words`: reads exactly the forms it writes (any style but `display`,
+    /// including the moon form `moon 13, day 10, 2026`)
     /// and returns the week-year and day. Casing and spacing must be exact and the ordinal
     /// suffix must be the right one for its number; "Autumn" is read as well as "Fall".
     /// Free-form natural language is out of scope.
@@ -133,6 +146,10 @@ extension EMT {
                 day = 364 + m.weekday
             case .week:
                 day = (m.number - 1) * 7 + m.weekday
+            case .moon:
+                // a year has 13 moons of 28 days
+                guard (1...13).contains(m.number), (1...28).contains(m.second) else { throw EMTError.invalidFormat(string) }
+                day = (m.number - 1) * 28 + m.second - 1
             case .ofYear, .quarter, .season:
                 guard ordinal(m.number) == "\(m.number)\(m.suffix)" else { throw EMTError.invalidFormat(string) }
                 if pattern == .ofYear {
@@ -234,6 +251,12 @@ extension EMTInstant {
     /// `Monday` … `Sunday` (English).
     public var weekdayName: String { EMT.weekdayNames[weekday] }
 
+    /// The four-week moon, 1…13, or nil in the leap week.
+    public var moon: Int? { labels.moon }
+
+    /// Day of the moon, 1…28, or nil in the leap week.
+    public var dayOfMoon: Int? { labels.dayOfMoon }
+
     /// The instant's day written out in English: `the 11th Thursday of Q4 2026` (SPEC §3a).
     public func words(_ style: EMT.WordsStyle = .quarter) -> String {
         let f = fields
@@ -265,14 +288,18 @@ extension EMTFields {
     public var weekOfQuarter: Int? { isLeapWeek ? nil : (day % 91) / 7 + 1 }
     /// `Monday` … `Sunday` (English).
     public var weekdayName: String { EMT.weekdayNames[weekday] }
+    /// 1…13, or nil in the leap week.
+    public var moon: Int? { isLeapWeek ? nil : day / 28 + 1 }
+    /// 1…28, or nil in the leap week.
+    public var dayOfMoon: Int? { isLeapWeek ? nil : day % 28 + 1 }
 }
 
 // MARK: - Matching the written forms
 
-/// The six written forms, tried in the reference's order. Matching works on UTF-8 bytes,
+/// The seven written forms, tried in the reference's order. Matching works on UTF-8 bytes,
 /// so "ASCII digits only" and exact casing come for free.
 private enum WordsPattern: CaseIterable {
-    case day, quarter, season, ofYear, week, leap
+    case day, quarter, season, ofYear, week, leap, moon
 
     struct Match {
         var weekYearText: ArraySlice<UInt8> = []
@@ -280,6 +307,7 @@ private enum WordsPattern: CaseIterable {
         var suffix = ""
         var weekday = 0  // 0 = Monday
         var quarterIndex = 0  // 0 = Q1
+        var second = 0  // the day of the moon
     }
 
     func match(_ bytes: [UInt8]) -> Match? {
@@ -314,6 +342,14 @@ private enum WordsPattern: CaseIterable {
             else { return nil }
             m.weekday = wd
             m.number = n
+            m.weekYearText = y
+        case .moon:
+            // moon N, day N, Y
+            guard c.eat("moon "), let n = c.smallNumber(), c.eat(", day "), let d = c.smallNumber(), c.eat(", "),
+                let y = c.weekYearDigits()
+            else { return nil }
+            m.number = n
+            m.second = d
             m.weekYearText = y
         case .leap:
             // leap WD Y
