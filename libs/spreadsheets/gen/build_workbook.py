@@ -47,8 +47,17 @@ COLUMNS = [  # header, function, extra args, reference
     ("Long year", "EMT_LONG_YEAR", (), lambda ns, f: "TRUE" if f["long_year"] else "FALSE"),
     ("In words", "EMT_WORDS", ('"quarter"',), lambda ns, f: ref.words(f["week_year"], f["day"], "quarter")),
     ("Display", "EMT_WORDS", ('"display"',), lambda ns, f: ref.words(f["week_year"], f["day"], "display")),
+    ("Moon and day", "EMT_WORDS", ('"moon"',), lambda ns, f: ref.words(f["week_year"], f["day"], "moon")),
 ]
-TITLE = "Earth Metric Time demo, spec 1.0 draft 6, v0.1"
+DURATIONS = [  # (label, formula for the duration in days, its exact nanoseconds)
+    ("30 minutes", "=30/1440", 30 * 60 * 10**9),
+    ("3 hours", "=3/24", 3 * 3600 * 10**9),
+    ("36 hours", "=36/24", 36 * 3600 * 10**9),
+    ("1 h 30 min", "=1.5/24", 5400 * 10**9),
+    ("86.4 seconds", "=86.4/86400", 86400 * 10**6),
+    ("minus 2 hours", "=-2/24", -7200 * 10**9),
+]
+TITLE = "Earth Metric Time demo, spec 1.0 draft 7, v0.1"
 NOTICE = ("Licensed under MIT OR Apache-2.0. Source, licence texts and documentation: "
           "https://github.com/wrodenbusch/metric-time (libs/spreadsheets); https://earthmetrictime.org")
 
@@ -170,7 +179,31 @@ def build(desktop):
     for j, w in enumerate((3000, 5200, 3300, 5200, 3300, 9000)):
         rec.Columns.getByIndex(j).Width = w
 
-    sheets.insertNewByName("Parse", 2)
+    # ---- durations: units and words (SPEC 3b)
+    sheets.insertNewByName("Durations", 2)
+    du = sheets.getByName("Durations")
+    du.getCellByPosition(0, 0).setString("Durations are numbers of days. 1 deci = 2 h 24 min, 1 centi = 14 min 24 s, "
+                                         "1 milli = 86.4 s. Column B is a duration; the others are formulas.")
+    for j, h in enumerate(["What", "Duration (days)", "Days", "Centidays", "In words (short)", "In words (formal)"]):
+        cell = du.getCellByPosition(j, 2)
+        cell.setString(h)
+        cell.CharWeight = 150.0
+    dur_expected = []
+    for i, (what, formula, ns) in enumerate(DURATIONS):
+        row = 3 + i
+        du.getCellByPosition(0, row).setString(what)
+        du.getCellByPosition(1, row).setFormula(formula)
+        b = f"B{row + 1}"
+        for j, f in enumerate((F.plain("EMT_DURATION", b, '"d"', 3), F.plain("EMT_DURATION", b, '"cd"', 2),
+                               F.plain("EMT_DURATION_WORDS", b, '"auto"', '"short"', 0),
+                               F.plain("EMT_DURATION_WORDS", b, '"auto"', '"formal"', 0))):
+            du.getCellByPosition(2 + j, row).setFormula(lo(f))
+        dur_expected.append([ref.format_duration(ns, "d", 3), ref.format_duration(ns, "cd", 2),
+                             ref.duration_words(ns, "auto", "short", 0), ref.duration_words(ns, "auto", "formal", 0)])
+    for j, w in enumerate((4000, 4000, 3300, 3300, 4500, 5000)):
+        du.Columns.getByIndex(j).Width = w
+
+    sheets.insertNewByName("Parse", 3)
     parse = sheets.getByName("Parse")
     for j, h in enumerate(["Stamp (text cell)", "Serial (date-time, UTC)", "Formatted back (3 digits)", "Note"]):
         cell = parse.getCellByPosition(j, 0)
@@ -199,7 +232,7 @@ def build(desktop):
     for j, w in enumerate((5200, 6200, 5200, 9000)):
         parse.Columns.getByIndex(j).Width = w
 
-    sheets.insertNewByName("Formulas", 3)
+    sheets.insertNewByName("Formulas", 4)
     fs = sheets.getByName("Formulas")
     for j, h in enumerate(["Function", "What it gives", "Plain formula (A2 = the UTC date-time, or the stamp text for EMT_PARSE)"]):
         cell = fs.getCellByPosition(j, 0)
@@ -216,11 +249,11 @@ def build(desktop):
     for j, w in enumerate((5200, 14000, 30000)):
         fs.Columns.getByIndex(j).Width = w
     doc.calculateAll()
-    return doc, (expected, parse_expected, rec_expected)
+    return doc, (expected, parse_expected, rec_expected, dur_expected)
 
 
 def check(doc, exp, label):
-    expected, parse_expected, rec_expected = exp
+    expected, parse_expected, rec_expected, dur_expected = exp
     doc.calculateAll()
     demo = doc.Sheets.getByName("Demo")
     bad = 0
@@ -249,7 +282,14 @@ def check(doc, exp, label):
     if props.Title != TITLE or props.Description != NOTICE:
         bad += 1
         print(f"     MISMATCH {label} document properties: {props.Title!r}, {props.Description!r}")
-    cells = sum(len(r) for r in expected) + len(parse_expected) + sum(len(r) for r in rec_expected)
+    du = doc.Sheets.getByName("Durations")
+    for i, want_row in enumerate(dur_expected):
+        got_row = [du.getCellByPosition(2 + j, 3 + i).getString() for j in range(4)]
+        if got_row != want_row:
+            bad += 1
+            print(f"     MISMATCH {label} Durations row {4 + i}: got {got_row!r}, expected {want_row!r}")
+    cells = (sum(len(r) for r in expected) + len(parse_expected) + sum(len(r) for r in rec_expected)
+             + sum(len(r) for r in dur_expected))
     print(("ok   " if bad == 0 else "FAIL ") + f"{label}: {cells} demonstration cells agree with the reference ({bad} mismatches)")
     return bad
 
