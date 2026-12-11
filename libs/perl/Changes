@@ -1,0 +1,20 @@
+Revision history for Time-EarthMetric
+
+0.1  not yet released
+     - Specification 1.0 draft 7: durations in decidays (dd) and centidays (cd);
+       unit constants DAY, DECIDAY, CENTIDAY, MILLIDAY, MICRODAY and UNITS
+       (export tag :units); duration_words ("2 centi", "2 centidays") and strict
+       parse_duration_words; moons (moon 1-13, day_of_moon 1-28) as display
+       labels, the "moon" words style and its reading in parse_words.
+     - Specification 1.0 draft 6: 1-based display labels (iso_week, iso_weekday,
+       quarter_number, week_of_quarter, weekday_name, labels); dates in words
+       (words, parse_words, from_words, ordinal); recurrences
+       (nth_weekday_of_quarter, nth_weekday_of_year, next_quarterly).
+     - The instant range is exactly week-years -999999999 .. 999999999, so every
+       instant that can be constructed can be formatted.
+     - eq/ne/cmp compare stamp strings; <=> and == compare instants.
+     - format_duration refuses strings that are not plain decimal integers.
+     - The distribution ships the shared test vectors (t/data/vectors.json) and
+       both licence texts; licence MIT OR Apache-2.0.
+     - First version: stamps, restricted and URL forms, MJD, times of day,
+       durations, spoken times, DateTime and Time::Piece adapters.

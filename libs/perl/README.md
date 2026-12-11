@@ -29,6 +29,12 @@ my $t = Time::EarthMetric->parse('2026@346.534');     # strict; dies on anything
 print $t->stamp(3), "  ", $t->time, "\n";             # 2026@346.534  534emt
 print $t->words('display'), "\n";                     # Thursday · week 50 · Q4
 print $t->words, "\n";                                # the 11th Thursday of Q4 2026
+print $t->words('moon'), "\n";                        # moon 13, day 11, 2026   ($t->moon is 13)
+
+use Time::EarthMetric qw(parse_duration duration_words :units);
+print parse_duration('2cd') == 2 * CENTIDAY ? "yes\n" : "no\n";       # yes: 2 centidays = 28 min 48 s
+print duration_words(30 * 60 * 1_000_000_000), "\n";  # 2 centi        (30 minutes, truncated)
+print duration_words(30 * 60 * 1_000_000_000, 'auto', 'formal'), "\n";   # 2 centidays
 ```
 
 ## `week_year`, never `year`
@@ -39,7 +45,8 @@ method**. Convert to and from other calendars through the instant, never by copy
 The day number counts from 0. Weeks, weekdays and quarters have two forms: 0-based fields for
 arithmetic (`week`, `weekday`, `quarter`) and 1-based labels for display (`iso_week` 1–53,
 `iso_weekday` 1 = Monday, `quarter_number` 1–4, `week_of_quarter` 1–13; the leap week, days 364–370,
-has no quarter number). Show people the labels: "week 50 · Q4".
+has no quarter number). Show people the labels: "week 50 · Q4". Optional four-week moons
+(`moon` 1–13, `day_of_moon` 1–28, none in the leap week) are another display label: "moon 13, day 11, 2026".
 
 ## What is in it
 
@@ -49,13 +56,15 @@ has no quarter number). Show people the labels: "week 50 · Q4".
 | From fields | `from_fields($week_year, $day, $ns_of_day)`, `from_unix_day`, `from_mjd_day` |
 | Parse | `parse` (stamp, restricted form, `mjd…`), `parse_url` (`%40`), `parse_time` (`534emt` → ns of day) |
 | Fields | `week_year day ns_of_day weekday week quarter leap_week long_year mjd_day unix_day` (0-based) |
-| Display labels | `iso_week iso_weekday quarter_number week_of_quarter weekday_name`, `labels` (hash ref) |
-| Dates in words | `words($style)` with `day`, `quarter`, `season`, `year`, `week`, `display`; `parse_words($s)` → `($week_year, $day)`; `from_words($s)` |
+| Display labels | `iso_week iso_weekday quarter_number week_of_quarter weekday_name moon day_of_moon`, `labels` (hash ref) |
+| Dates in words | `words($style)` with `day`, `quarter`, `season`, `year`, `week`, `moon`, `display`; `parse_words($s)` → `($week_year, $day)`; `from_words($s)` |
 | Recurrences | `nth_weekday_of_quarter($wy, $q, $n, $iso_wd)`, `nth_weekday_of_year($wy, $n, $iso_wd)` → day number; `$t->next_quarterly($n, $iso_wd)` |
 | Back to POSIX | `epoch` + `nanosecond`, `epoch_ms` (a `Math::BigInt` beyond 64 bits), `unix_ns` (decimal string), `unix_ns_bigint` |
 | Format | `stamp($p)`, `date`, `restricted($p)`, `url($p)`, `short($p)`, `time($p)`, `clock($p)`, `mjd($p)` |
 | Arithmetic | `plus_ns`, `plus_days`, `plus_weeks`, `plus_years($n, overflow => 'clamp'\|'error')`, `diff_ns`, `<=>`, `==` (`eq` compares the stamp strings) |
-| Durations | `format_duration($ns, 'd'\|'md'\|'ud', $p)`, `parse_duration('62.5md')` → signed nanoseconds (14+ fraction digits of a day are lossless) |
+| Durations | `format_duration($ns, 'd'\|'dd'\|'cd'\|'md'\|'ud', $p)`, `parse_duration('2cd')` → signed nanoseconds (14+ fraction digits of a day are lossless) |
+| Durations in words | `duration_words($ns, 'auto', 'short'\|'formal', $p)` → `2 centi` / `2 centidays`; `parse_duration_words('1.5 deci')` |
+| Unit constants | `DAY DECIDAY CENTIDAY MILLIDAY MICRODAY` (integer nanoseconds), `UNITS`; all with `:units` |
 | Spoken English | `Time::EarthMetric::spoken(534)` or `$t->spoken` → `five thirty-four E M T` |
 | Year table | `year_start($week_year)`, `year_length`, `is_long_year` |
 

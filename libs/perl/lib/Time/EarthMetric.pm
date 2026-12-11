@@ -13,12 +13,21 @@ our @EXPORT_OK = qw(
     year_start year_length is_long_year
     looks_like_stamp
     ordinal labels words parse_words nth_weekday_of_quarter nth_weekday_of_year
+    duration_words parse_duration_words
+    DAY DECIDAY CENTIDAY MILLIDAY MICRODAY UNITS
 );
+our %EXPORT_TAGS = (units => [qw(DAY DECIDAY CENTIDAY MILLIDAY MICRODAY UNITS)]);
 
 use constant {
     NS_PER_DAY          => 86_400_000_000_000,
     MJD_UNIX_EPOCH      => 40_587,
     MAX_FRACTION_DIGITS => 18,
+    # The named units of duration (SPEC section 3b), in integer nanoseconds.
+    DAY                 => 86_400_000_000_000,    # d
+    DECIDAY             => 8_640_000_000_000,     # dd   2 h 24 min
+    CENTIDAY            => 864_000_000_000,       # cd   14 min 24 s
+    MILLIDAY            => 86_400_000_000,        # md   86.4 s
+    MICRODAY            => 86_400_000,            # ud   0.0864 s
     _UNIX_DAY           => 0,
     _NS_OF_DAY          => 1,
     _WEEK_YEAR          => 2,
@@ -38,6 +47,12 @@ use overload
     '!=' => sub { _cmp($_[0], $_[1]) != 0 },
     'bool' => sub { 1 },
     fallback => 1;
+
+# The five units, largest first: ([name, symbol, nanoseconds], ...).
+use constant UNITS => (
+    ['DAY', 'd', DAY], ['DECIDAY', 'dd', DECIDAY], ['CENTIDAY', 'cd', CENTIDAY],
+    ['MILLIDAY', 'md', MILLIDAY], ['MICRODAY', 'ud', MICRODAY],
+);
 
 croak 'Time::EarthMetric needs a perl with 64-bit integers'
     unless ~0 > 4_294_967_295;
@@ -516,9 +531,10 @@ sub looks_like_stamp {
 
 # ---------- durations ----------
 
-my %UNIT_DIGITS = ('d' => 0, 'md' => 3, 'ud' => 6, "\x{b5}d" => 6, "\xc2\xb5d" => 6);
+my %UNIT_DIGITS = ('d' => 0, 'dd' => 1, 'cd' => 2, 'md' => 3, 'ud' => 6, "\x{b5}d" => 6, "\xc2\xb5d" => 6);
 
-# Decimal days ('0.062d'), millidays ('62.500md') or microdays ('ud'), truncated toward zero.
+# Decimal days ('0.062d'), decidays ('dd'), centidays ('cd'), millidays ('62.500md') or
+# microdays ('ud'), truncated toward zero. The default output (days, 3 digits) is unchanged.
 sub format_duration {
     shift if @_ && defined $_[0] && !ref $_[0] && $_[0] eq __PACKAGE__;
     my ($ns, $unit, $precision) = @_;
@@ -560,7 +576,7 @@ sub format_duration {
     return ($negative && $nonzero ? '-' : '') . $whole . ($precision ? ".$frac" : '') . $suffix;
 }
 
-# '0.0625d', '62.5md', '10ud', '-1.5d' -> signed nanoseconds. The same rule as for instants,
+# '0.0625d', '2cd', '62.5md', '10ud', '-1.5d' -> signed nanoseconds. The same rule as for instants,
 # applied to the magnitude: the smallest magnitude inside the written interval, else truncated
 # toward zero; so format_duration(parse_duration($s)) eq $s, and 14 fraction digits of a day
 # carry a nanosecond duration exactly. Strict: no whitespace, no leading zeros beyond a single
@@ -571,7 +587,7 @@ sub parse_duration {
     my $s = @_ > 1 ? $_[1] : $_[0];    # function or class method
     croak 'not an Earth Metric Time duration: undef' unless defined $s;
     croak "not an Earth Metric Time duration: '$s'"
-        unless !ref $s && $s =~ /\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|\x{b5}d|\xc2\xb5d)\z/;
+        unless !ref $s && $s =~ /\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|dd|cd|md|ud|\x{b5}d|\xc2\xb5d)\z/;
     my ($sign, $n, $f, $unit) = ($1, $2, $3 // '', $4);
     croak "non-canonical duration: '$s'" if length($n) > 1 && substr($n, 0, 1) eq '0';
     require Math::BigInt;
@@ -582,6 +598,76 @@ sub parse_duration {
     $ns->binc if !$rem->is_zero && $rem->copy->badd(NS_PER_DAY)->bcmp($scale) > 0;
     $ns->bneg if $sign && !$ns->is_zero;
     return $ns->length <= 18 ? 0 + $ns->bstr : $ns;
+}
+
+# ---------- durations in words (SPEC section 3b) ----------
+
+my %DW_FORMAL = (d => ['day', 'days'], dd => ['deciday', 'decidays'], cd => ['centiday', 'centidays'],
+                 md => ['milliday', 'millidays'], ud => ['microday', 'microdays']);
+my %DW_SHORT  = (d => ['day', 'days'], dd => ['deci', 'deci'], cd => ['centi', 'centi'],
+                 md => ['milli', 'milli'], ud => ['micro', 'micro']);
+# word -> [symbol, 'one' | 'many' | 'any']
+my %DW_WORDS;
+for my $sym (qw(d dd cd md ud)) {
+    for my $names ($DW_FORMAL{$sym}, $DW_SHORT{$sym}) {
+        $DW_WORDS{ $names->[0] } //= [$sym, 'one'];
+        $DW_WORDS{ $names->[1] } = [$sym, $names->[1] ne $names->[0] ? 'many' : 'any'];
+    }
+}
+
+# The largest unit of which the duration holds at least one whole; microdays below that.
+sub _auto_unit {
+    my ($ns) = @_;
+    my $mag;
+    if (_is_int($ns)) { $mag = abs(0 + $ns) }
+    else {
+        croak 'duration must be an integer count of nanoseconds'
+            unless defined $ns && (ref $ns || $ns =~ /\A-?[0-9]+\z/);
+        require Math::BigInt;
+        $mag = (ref $ns ? $ns->copy : Math::BigInt->new($ns))->babs;
+        return 'd' if $mag->bcmp(DAY) >= 0;    # beyond 18 digits: always days
+        $mag = 0 + $mag->bstr;
+    }
+    for my $u (UNITS) {
+        return $u->[1] if $mag >= $u->[2];
+    }
+    return 'ud';
+}
+
+# '2 centi' (style 'short', the default) or '2 centidays' (style 'formal'). The number is exactly
+# format_duration's number (truncated toward zero, $precision decimals, default 0); the name is
+# singular only when that number is exactly 1 or -1. Unit 'auto' (the default) picks the largest
+# unit with a whole count of at least 1: 30 minutes is '2 centi'.
+sub duration_words {
+    shift if @_ && defined $_[0] && !ref $_[0] && $_[0] eq __PACKAGE__;
+    my ($ns, $unit, $style, $precision) = @_;
+    $unit  //= 'auto';
+    $style //= 'short';
+    $precision //= 0;
+    my $table = $style eq 'short' ? \%DW_SHORT : $style eq 'formal' ? \%DW_FORMAL : croak "unknown style '$style'";
+    $unit = _auto_unit($ns) if $unit eq 'auto';
+    $unit = 'ud' if exists $UNIT_DIGITS{$unit} && $UNIT_DIGITS{$unit} == 6;
+    croak "unknown duration unit '$unit'" unless $table->{$unit};
+    my $num = format_duration($ns, $unit, $precision);
+    substr($num, -length $unit) = '';
+    (my $mag = $num) =~ s/\A-//;
+    return "$num " . $table->{$unit}[ $mag eq '1' ? 0 : 1 ];
+}
+
+# Strict inverse of duration_words: '2 centi', '1 deciday', '0.5 days' -> signed nanoseconds (the
+# same earliest-instant rule and return type as parse_duration). Lower case, one space; a singular
+# name only with the number exactly 1 or -1, a plural name never with it.
+sub parse_duration_words {
+    my $s = @_ > 1 ? $_[1] : $_[0];    # function or class method
+    croak 'not an Earth Metric Time duration in words: undef' unless defined $s;
+    croak "not an Earth Metric Time duration in words: '$s'"
+        unless !ref $s && $s =~ /\A(-?[0-9]+(?:\.[0-9]{1,18})?) ([a-z]+)\z/ && $DW_WORDS{$2};
+    my ($num, $word) = ($1, $2);
+    my ($sym, $number) = @{ $DW_WORDS{$word} };
+    (my $mag = $num) =~ s/\A-//;
+    croak "singular unit name needs the number 1: '$s'" if $number eq 'one'  && $mag ne '1';
+    croak "plural unit name with the number 1: '$s'"    if $number eq 'many' && $mag eq '1';
+    return parse_duration($num . $sym);
 }
 
 my @ONES = qw(zero one two three four five six seven eight nine ten eleven twelve thirteen
@@ -645,11 +731,15 @@ sub labels {
         week_of_quarter => $leap ? undef : _fdiv($day % 91, 7) + 1,
         weekday_name    => $WEEKDAYS[ $day % 7 ],
         leap_week       => $leap,
+        moon            => $leap ? undef : _fdiv($day, 28) + 1,
+        day_of_moon     => $leap ? undef : $day % 28 + 1,
     };
 }
 
 sub quarter_number  { return $_[0]->leap_week ? undef : $_[0]->quarter + 1 }
 sub week_of_quarter { return $_[0]->leap_week ? undef : _fdiv($_[0]->day % 91, 7) + 1 }
+sub moon            { return $_[0]->leap_week ? undef : _fdiv($_[0]->day, 28) + 1 }
+sub day_of_moon     { return $_[0]->leap_week ? undef : $_[0]->day % 28 + 1 }
 sub weekday_name    { return $WEEKDAYS[ $_[0]->weekday ] }
 
 # The English written-out form. Styles: day, quarter (the default), season, year, week, display.
@@ -664,12 +754,13 @@ sub words {
         return $L->{leap_week} ? "$wd \x{b7} leap week"
                                : "$wd \x{b7} week $L->{iso_week} \x{b7} Q$L->{quarter_number}";
     }
-    return "leap $wd $y" if $L->{leap_week} && ($style eq 'quarter' || $style eq 'season');
+    return "leap $wd $y" if $L->{leap_week} && ($style eq 'quarter' || $style eq 'season' || $style eq 'moon');
     return 'the ' . ordinal($L->{week_of_quarter}) . " $wd of Q$L->{quarter_number} $y" if $style eq 'quarter';
     return 'the ' . ordinal($L->{week_of_quarter}) . " $wd of $SEASONS[$L->{quarter_number} - 1] $y"
         if $style eq 'season';
     return 'the ' . ordinal($L->{iso_week}) . " $wd of $y" if $style eq 'year';
     return "$wd of week $L->{iso_week}, $y" if $style eq 'week';
+    return "moon $L->{moon}, day $L->{day_of_moon}, $y" if $style eq 'moon';
     croak "unknown style '$style'";
 }
 
@@ -713,6 +804,11 @@ sub parse_words {
     }
     elsif ($s =~ /\Aleap $W_WD $W_YEAR\z/) {
         ($y, $d) = (_words_year($2, $s), 364 + $WEEKDAY_INDEX{$1});
+    }
+    elsif ($s =~ /\Amoon ([1-9][0-9]?), day ([1-9][0-9]?), $W_YEAR\z/) {
+        my ($mo, $dm, $ys) = ($1, $2, $3);
+        croak "a year has 13 moons of 28 days: '$s'" if $mo > 13 || $dm > 28;
+        ($y, $d) = (_words_year($ys, $s), ($mo - 1) * 28 + $dm - 1);
     }
     else {
         croak "not an Earth Metric Time date in words: '$s'";
@@ -782,7 +878,7 @@ Time::EarthMetric - Earth Metric Time: one decimal clock and calendar for the wh
 
 =head1 VERSION
 
-0.1 (specification 1.0 draft 6). Not yet published on CPAN.
+0.1 (specification 1.0 draft 7). Not yet published on CPAN.
 
 =head1 SYNOPSIS
 
@@ -802,7 +898,8 @@ Time::EarthMetric - Earth Metric Time: one decimal clock and calendar for the wh
 
 Earth Metric Time (EMT) writes an instant as a week-year, a day number counted from 0
 and the decimal fraction of the UTC day that has elapsed: C<2026@346.534>. It is an exact
-function of POSIX time; there are no time zones and no months.
+function of POSIX time; there are no time zones and no Gregorian months (optional four-week
+I<moons> exist as display labels).
 
 An object is immutable and holds the Unix day and the nanoseconds of that day as two
 native 64-bit integers. No floating point is used anywhere. L<Math::BigInt> is loaded
@@ -877,6 +974,11 @@ All return native integers unless stated.
 
 1-based display labels. C<quarter_number> and C<week_of_quarter> are C<undef> in the leap week.
 
+=item moon, day_of_moon
+
+The optional four-week moons: C<moon> 1-13 and C<day_of_moon> 1-28, both C<undef> in the leap
+week. Every moon begins on a Monday.
+
 =item weekday_name
 
 C<Monday> .. C<Sunday>.
@@ -892,8 +994,8 @@ quarter, leap_week, long_year, mjd_day).
 
 =item labels
 
-A hash reference of the six display labels (iso_week, iso_weekday, quarter_number,
-week_of_quarter, weekday_name, leap_week). Also a function, C<labels($week_year, $day)>.
+A hash reference of the eight display labels (iso_week, iso_weekday, quarter_number,
+week_of_quarter, weekday_name, leap_week, moon, day_of_moon). Also a function, C<labels($week_year, $day)>.
 
 =item epoch, nanosecond
 
@@ -956,9 +1058,10 @@ English only. For 2026@346:
     $t->words('season')    the 11th Thursday of Fall 2026
     $t->words('year')      the 50th Thursday of 2026
     $t->words('week')      Thursday of week 50, 2026
+    $t->words('moon')      moon 13, day 11, 2026
     $t->words('display')   Thursday · week 50 · Q4          (a character string; U+00B7)
 
-In the leap week the quarter and season styles give C<leap Thursday 2026> and the display gives
+In the leap week the quarter, season and moon styles give C<leap Thursday 2026> and the display gives
 C<Thursday · leap week>. Seasons are names for quarters (Q1 Winter, Q2 Spring, Q3 Summer, Q4 Fall),
 not astronomical seasons; use Q1-Q4 in schedules and software.
 
@@ -966,6 +1069,35 @@ C<words($week_year, $day, $style)> is also a function. C<parse_words($string)> r
 C<($week_year, $day)> and accepts exactly those forms (exact casing and spacing, the correct
 ordinal suffix, C<Autumn> as well as C<Fall>); it dies on anything else. C<ordinal($n)> gives
 C<1st>, C<11th>, C<22nd>.
+
+=head1 UNITS OF DURATION
+
+Constants in integer nanoseconds, exported on request (or all with C<:units>):
+
+    DAY        d    86_400_000_000_000   24 h
+    DECIDAY    dd    8_640_000_000_000   2 h 24 min
+    CENTIDAY   cd      864_000_000_000   14 min 24 s
+    MILLIDAY   md       86_400_000_000   86.4 s
+    MICRODAY   ud           86_400_000   0.0864 s
+
+C<UNITS> is the list C<(['DAY', 'd', DAY], ['DECIDAY', 'dd', DECIDAY], ...)>, largest first.
+Read a clock digit by digit: C<.534> is 5 deci, 3 centi, 4 milli.
+
+=head1 DURATIONS IN WORDS
+
+    duration_words($ns, $unit = 'auto', $style = 'short', $p = 0)
+
+    duration_words(1_800_000_000_000)                    2 centi       (30 minutes)
+    duration_words(1_800_000_000_000, 'auto', 'formal')  2 centidays
+    duration_words(43_200_000_000_000, 'd', 'short', 1)  0.5 days
+
+The number is exactly C<format_duration>'s number (truncated toward zero). The short style uses
+C<day>/C<days> and C<deci>, C<centi>, C<milli>, C<micro> with no plural; the formal style uses
+C<deciday>/C<decidays> and so on. The singular is used only when the number is exactly C<1> or
+C<-1>. Unit C<auto> picks the largest unit of which the duration holds one whole.
+
+C<parse_duration_words($string)> reads both styles back strictly (lower case, one space, singular
+only with 1) and returns signed nanoseconds as C<parse_duration> does.
 
 =head1 RECURRENCES
 
@@ -1001,12 +1133,12 @@ C<534emt>, C<534.12emt>, C<534 EMT> to nanoseconds of day (a native integer).
 
 =item format_duration($ns, $unit = 'd', $p = 3)
 
-Units C<d>, C<md>, C<ud> (C<µd> is accepted and written C<ud>). C<$ns> is an integer, a string
+Units C<d>, C<dd>, C<cd>, C<md>, C<ud> (C<µd> is accepted and written C<ud>). C<$ns> is an integer, a string
 of decimal digits with an optional leading C<->, or a L<Math::BigInt>. Truncated toward zero.
 
 =item parse_duration($string)
 
-C<0.0625d>, C<62.5md>, C<10ud>, C<-1.5d> to signed nanoseconds: the smallest magnitude inside
+C<0.0625d>, C<2cd>, C<1.5dd>, C<62.5md>, C<10ud>, C<-1.5d> to signed nanoseconds: the smallest magnitude inside
 the written interval, so that formatting it again gives the same string. Returns a native
 integer, or a L<Math::BigInt> when the result needs more than 18 digits.
 
@@ -1023,6 +1155,10 @@ The Unix day of day 0, the length (364 or 371) and whether it is 371.
 =item ordinal, labels, words, parse_words, nth_weekday_of_quarter, nth_weekday_of_year
 
 See L</DATES IN WORDS> and L</RECURRENCES>.
+
+=item duration_words, parse_duration_words, DAY, DECIDAY, CENTIDAY, MILLIDAY, MICRODAY, UNITS
+
+See L</DURATIONS IN WORDS> and L</UNITS OF DURATION>.
 
 =back
 
