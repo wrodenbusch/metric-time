@@ -184,6 +184,10 @@ def test_jinja2_filters(vectors):
     assert render("{{ w|emt_words }} / {{ w|emt_words('year') }}", w=AWARE) == \
         "the 11th Thursday of Q4 2026 / the 50th Thursday of 2026"
     assert render("{{ w|emt_words('display') }}", w=dt.date(2027, 1, 1)) == "Friday · leap week"
+    assert render("{{ w|emt_words('moon') }}", w=AWARE) == "moon 13, day 11, 2026"
+    from earthmetrictime import Duration
+    assert render("{{ a|emt_duration_words }}|{{ b|emt_duration_words('cd', 'formal', 2) }}|{{ c|emt_duration_words }}",
+                  a=Duration.parse("2cd"), b=dt.timedelta(minutes=30), c="1dd") == "2 centi|2.08 centidays|1 deci"
     for row in vectors["words"][::11]:
         t = EMT.of(row["week_year"], int(row["day"][-3:]))
         assert render("{{ t|emt_words('season') }}|{{ t|emt_words('week') }}", t=t) == f"{row['season']}|{row['week']}"

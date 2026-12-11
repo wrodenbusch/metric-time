@@ -20,10 +20,13 @@ The year number of a stamp is the ISO 8601 week-numbering year and is always cal
 from ._core import (
     MAX_FRACTION_DIGITS,
     MJD_UNIX_EPOCH,
+    NS_PER_CENTIDAY,
     NS_PER_DAY,
+    NS_PER_DECIDAY,
     NS_PER_MICRODAY,
     NS_PER_MILLIDAY,
     SEASON_NAMES,
+    UNITS,
     WEEKDAY_NAMES,
     WORD_STYLES,
     Fields,
@@ -31,6 +34,8 @@ from ._core import (
     ParseError,
     format_clock,
     format_date,
+    auto_unit,
+    duration_words,
     format_duration,
     format_iso,
     format_mjd,
@@ -49,6 +54,7 @@ from ._core import (
     ordinal,
     parse,
     parse_duration,
+    parse_duration_words,
     parse_iso,
     parse_time,
     parse_url,
@@ -60,10 +66,12 @@ from ._core import (
     year_length,
     year_start,
 )
-from ._instant import DAY, EMT, MICRODAY, MILLIDAY, WEEK, Duration, now, parse_datetime
+from ._instant import (
+    CENTIDAY, DAY, DECIDAY, EMT, MICRODAY, MILLIDAY, WEEK, Duration, now, parse_datetime,
+)
 
 __version__ = "0.1.0"
-SPEC_VERSION = "1.0-draft6"
+SPEC_VERSION = "1.0-draft7"
 
 # Show the public path in tracebacks and reprs, not the private module.
 for _cls in (EMT, Duration, Fields, Labels, ParseError):
@@ -72,8 +80,8 @@ del _cls
 
 __all__ = [
     "EMT", "Duration", "Fields", "Labels", "ParseError", "now",
-    "DAY", "WEEK", "MILLIDAY", "MICRODAY",
-    "NS_PER_DAY", "NS_PER_MILLIDAY", "NS_PER_MICRODAY", "MJD_UNIX_EPOCH", "MAX_FRACTION_DIGITS",
+    "DAY", "DECIDAY", "CENTIDAY", "MILLIDAY", "MICRODAY", "WEEK", "UNITS",
+    "NS_PER_DAY", "NS_PER_DECIDAY", "NS_PER_CENTIDAY", "NS_PER_MILLIDAY", "NS_PER_MICRODAY", "MJD_UNIX_EPOCH", "MAX_FRACTION_DIGITS",
     "WEEKDAY_NAMES", "SEASON_NAMES", "WORD_STYLES", "SPEC_VERSION",
     "from_unix_ns", "to_unix_ns", "year_start", "year_length", "is_long_year", "plus_years",
     "format_stamp", "format_date", "format_restricted", "format_url", "format_short",
@@ -81,4 +89,5 @@ __all__ = [
     "parse", "parse_url", "parse_time", "parse_iso", "parse_duration", "parse_datetime", "is_stamp", "spoken",
     "labels", "ordinal", "words", "parse_words",
     "nth_weekday_of_quarter", "nth_weekday_of_year", "next_quarterly",
+    "duration_words", "parse_duration_words", "auto_unit",
 ]

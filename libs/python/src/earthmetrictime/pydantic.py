@@ -37,7 +37,7 @@ __all__ = ["EMTStamp", "EMTDuration", "STAMP_PATTERN", "DURATION_PATTERN"]
 #: exists in that week-year, is beyond a regular expression and is done by the validator).
 STAMP_PATTERN = (r"^(-?[0-9]{4,}(@|emt)[0-9]{3}(\.[0-9]{1,18})?"
                  r"|(mjd|MJD ?)-?[0-9]+(\.[0-9]{1,18})?)$")
-DURATION_PATTERN = r"^-?[0-9]+(\.[0-9]{1,18})?(d|md|ud|µd)$"
+DURATION_PATTERN = r"^-?[0-9]+(\.[0-9]{1,18})?(d|dd|cd|md|ud|µd)$"
 
 
 def _to_emt(value: Any) -> EMT:
