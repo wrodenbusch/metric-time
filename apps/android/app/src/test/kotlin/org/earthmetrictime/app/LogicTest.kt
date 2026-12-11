@@ -1,14 +1,14 @@
-package com.earthmetrictime.app
+package org.earthmetrictime.app
 
-import com.earthmetrictime.EmtInstant
-import com.earthmetrictime.app.data.Prefs
-import com.earthmetrictime.app.data.Reminder
-import com.earthmetrictime.app.logic.Conversion
-import com.earthmetrictime.app.logic.DayPoint
-import com.earthmetrictime.app.logic.DaySchedule
-import com.earthmetrictime.app.logic.Schedule
-import com.earthmetrictime.app.reminders.ReminderScheduler
-import com.earthmetrictime.app.widget.EmtWidgets
+import org.earthmetrictime.EmtInstant
+import org.earthmetrictime.app.data.Prefs
+import org.earthmetrictime.app.data.Reminder
+import org.earthmetrictime.app.logic.Conversion
+import org.earthmetrictime.app.logic.DayPoint
+import org.earthmetrictime.app.logic.DaySchedule
+import org.earthmetrictime.app.logic.Schedule
+import org.earthmetrictime.app.reminders.ReminderScheduler
+import org.earthmetrictime.app.widget.EmtWidgets
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

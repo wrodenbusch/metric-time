@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-// Earth Metric Time (https://earthmetrictime.com): one decimal clock and one calendar
+// Earth Metric Time (https://earthmetrictime.org): one decimal clock and one calendar
 // for the whole Earth. Header-only, C++17, no dependencies beyond the standard library.
 //
 //     2026@346.534    week-year 2026, day 346, 53.4 % of the UTC day elapsed

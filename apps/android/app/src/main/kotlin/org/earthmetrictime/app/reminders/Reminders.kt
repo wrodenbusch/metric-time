@@ -1,4 +1,4 @@
-package com.earthmetrictime.app.reminders
+package org.earthmetrictime.app.reminders
 
 import android.Manifest
 import android.app.AlarmManager
@@ -13,12 +13,12 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.earthmetrictime.EmtInstant
-import com.earthmetrictime.app.MainActivity
-import com.earthmetrictime.app.R
-import com.earthmetrictime.app.data.Prefs
-import com.earthmetrictime.app.data.Reminder
-import com.earthmetrictime.app.logic.Conversion
+import org.earthmetrictime.EmtInstant
+import org.earthmetrictime.app.MainActivity
+import org.earthmetrictime.app.R
+import org.earthmetrictime.app.data.Prefs
+import org.earthmetrictime.app.data.Reminder
+import org.earthmetrictime.app.logic.Conversion
 import java.time.ZoneId
 
 /**
@@ -38,7 +38,7 @@ import java.time.ZoneId
  *  - Alarms do not survive a reboot, so [BootReceiver] sets them again.
  */
 object ReminderScheduler {
-    const val ACTION_FIRE = "com.earthmetrictime.app.REMINDER_FIRE"
+    const val ACTION_FIRE = "org.earthmetrictime.app.REMINDER_FIRE"
     const val EXTRA_ID = "id"
     const val CHANNEL = "reminders"
 

@@ -1,4 +1,4 @@
-package com.earthmetrictime.wear
+package org.earthmetrictime.wear
 
 import android.app.PendingIntent
 import android.content.Context
@@ -14,10 +14,10 @@ import androidx.wear.watchface.complications.datasource.ComplicationRequest
 import androidx.wear.watchface.complications.datasource.SuspendingTimelineComplicationDataSourceService
 import androidx.wear.watchface.complications.datasource.TimeInterval
 import androidx.wear.watchface.complications.datasource.TimelineEntry
-import com.earthmetrictime.EmtInstant
-import com.earthmetrictime.face.EmtSpeech
-import com.earthmetrictime.face.EmtText
-import com.earthmetrictime.toJavaInstant
+import org.earthmetrictime.EmtInstant
+import org.earthmetrictime.face.EmtSpeech
+import org.earthmetrictime.face.EmtText
+import org.earthmetrictime.toJavaInstant
 
 /**
  * Complication data source: short text `534`, long text `2026@346.534`, ranged value = the

@@ -8,7 +8,7 @@ description:
   (@2026\@346.534@). Formats and strictly parses every written form of the
   specification, writes and reads dates in words (\"the 11th Thursday of Q4 2026\"),
   computes quarterly recurrences, and has adapters for the @time@ package.
-homepage:           https://earthmetrictime.com
+homepage:           https://earthmetrictime.org
 bug-reports:        https://github.com/wrodenbusch/metric-time/issues
 license:            (MIT OR Apache-2.0)
 license-files:      LICENSE-MIT

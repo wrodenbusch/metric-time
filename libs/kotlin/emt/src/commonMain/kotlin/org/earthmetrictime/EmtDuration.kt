@@ -1,4 +1,4 @@
-package com.earthmetrictime
+package org.earthmetrictime
 
 import kotlin.jvm.JvmStatic
 import kotlin.time.Duration

@@ -3,7 +3,7 @@
 Earth Metric Time (EMT) writes any instant as plain decimal numbers that read the same everywhere on
 Earth: a year, a day number, and the fraction of the UTC day elapsed — `2026@346.534`. This package
 converts exactly between EMT and Unix time, `DateTimeImmutable`/`DateTime` and Carbon, and formats
-and strictly parses every written form in the [specification](https://earthmetrictime.com).
+and strictly parses every written form in the [specification](https://earthmetrictime.org).
 
 PHP 8.1+, 64-bit. No extensions required (no bcmath, no gmp), no runtime dependencies, no floats.
 

@@ -18,7 +18,7 @@ set_face() {
 }
 
 # A freshly booted image shows its "Hello" setup screen for a while; let it settle before capturing.
-set_face com.earthmetrictime.app.watchface
+set_face org.earthmetrictime.app.watchface
 sleep 45
 adb shell input keyevent KEYCODE_WAKEUP; home; sleep 5
 
@@ -49,7 +49,7 @@ adb shell input keyevent KEYCODE_WAKEUP
 sleep 2
 
 # The complication data source, shown by a probe face with three slots.
-set_face com.earthmetrictime.app.probe
+set_face org.earthmetrictime.app.probe
 sleep 12
 adb shell input keyevent KEYCODE_WAKEUP; home; sleep 4
 shot "$out" complications
@@ -62,16 +62,16 @@ shot "$out" complications-rollover-2-after
 sleep 25
 adb shell input keyevent KEYCODE_WAKEUP
 shot "$out" complications-rollover-3-later
-set_face com.earthmetrictime.app.watchface
+set_face org.earthmetrictime.app.watchface
 sleep 5
 
-adb shell am start -W -n com.earthmetrictime.app/com.earthmetrictime.wear.WearActivity >/dev/null
+adb shell am start -W -n org.earthmetrictime.app/org.earthmetrictime.wear.WearActivity >/dev/null
 sleep 4
 shot "$out" watch-app
 
 # The tile, shown by the system's own tile renderer: tiles sit beside the watch face.
 adb shell am broadcast -a com.google.android.wearable.app.DEBUG_SURFACE --es operation add-tile \
-  --ecn component com.earthmetrictime.app/com.earthmetrictime.wear.EmtTileService | tail -1
+  --ecn component org.earthmetrictime.app/org.earthmetrictime.wear.EmtTileService | tail -1
 sleep 2
 home
 sleep 3

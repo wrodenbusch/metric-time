@@ -61,7 +61,7 @@ Undo: `sudo systemsetup -setusingnetworktime on`.
 
 ## Scheduling: launchd
 
-[`launchd/com.earthmetrictime.example-daily.plist`](launchd/com.earthmetrictime.example-daily.plist)
+[`launchd/org.earthmetrictime.example-daily.plist`](launchd/org.earthmetrictime.example-daily.plist)
 runs a job every day at 250emt by keeping `emt at --wait 250emt -- job` alive: it sleeps until
 the next 250emt, runs the job, exits, and launchd starts the next wait. Install and removal
 commands are in the file's header.

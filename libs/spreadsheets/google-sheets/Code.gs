@@ -10,7 +10,7 @@
  * (this very file is loaded by the tests). The EMT_* functions after it are thin wrappers
  * for Sheets: they accept one cell or a range and convert cell values to an instant.
  *
- * Specification 1.0 draft 5. https://earthmetrictime.com
+ * Specification 1.0 draft 5. https://earthmetrictime.org
  *
  * The year number is the ISO 8601 week-numbering year, so it is always called week_year.
  * There is deliberately no EMT_YEAR. Days, weeks, weekdays and quarters count from 0.

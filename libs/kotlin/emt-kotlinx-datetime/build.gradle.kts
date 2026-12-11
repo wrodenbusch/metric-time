@@ -6,7 +6,7 @@ plugins {
 }
 
 mavenPublishing {
-    coordinates("com.earthmetrictime", "emt-kotlinx-datetime", version.toString())
+    coordinates("org.earthmetrictime", "emt-kotlinx-datetime", version.toString())
     pom {
         name.set("Earth Metric Time for kotlinx-datetime")
         description.set("Adapters between Earth Metric Time and kotlinx-datetime (LocalDateTime, LocalDate, TimeZone).")

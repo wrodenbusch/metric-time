@@ -1,11 +1,11 @@
-package com.earthmetrictime.jackson;
+package org.earthmetrictime.jackson;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.earthmetrictime.EmtInstant;
-import com.earthmetrictime.EmtTime;
+import org.earthmetrictime.EmtInstant;
+import org.earthmetrictime.EmtTime;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.JsonNode;

@@ -517,8 +517,8 @@ func TestInteroperabilityGuards(t *testing.T) {
 	}
 	// The URL helper output is safe in a path or query and survives a round trip.
 	i, _ := Parse("2026@046.534")
-	u, err = url.Parse("https://earthmetrictime.com/at/" + i.URL(3) + "?t=" + i.URL(3))
-	if err != nil || u.User != nil || u.Host != "earthmetrictime.com" || u.Path != "/at/2026@046.534" || u.Query().Get("t") != "2026@046.534" {
+	u, err = url.Parse("https://earthmetrictime.org/at/" + i.URL(3) + "?t=" + i.URL(3))
+	if err != nil || u.User != nil || u.Host != "earthmetrictime.org" || u.Path != "/at/2026@046.534" || u.Query().Get("t") != "2026@046.534" {
 		t.Errorf("URL form: %+v, %v", u, err)
 	}
 	if got, err := ParseURL(i.URL(3)); err != nil || got != i {

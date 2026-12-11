@@ -1,4 +1,4 @@
-package com.earthmetrictime
+package org.earthmetrictime
 
 /** Nanoseconds in one EMT day. Every day is exactly 86 400 SI seconds (SPEC §1). */
 public const val NS_PER_DAY: Long = 86_400_000_000_000L

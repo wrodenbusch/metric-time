@@ -5,7 +5,7 @@ day 346, 53.4 % of the UTC day elapsed, everywhere at once. This package convert
 EMT, formats every written form of the specification and parses them strictly.
 
 Targets `netstandard2.0` and `net8.0`. Version 0.1 implements SPEC 1.0 draft 6 of the specification at
-<https://earthmetrictime.com>; the specification is still a draft and may change before 1.0.
+<https://earthmetrictime.org>; the specification is still a draft and may change before 1.0.
 
 ## Install
 

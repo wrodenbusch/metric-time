@@ -1,4 +1,4 @@
-package com.earthmetrictime.wear
+package org.earthmetrictime.wear
 
 import android.graphics.Color
 import android.widget.FrameLayout
@@ -12,9 +12,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.protolayout.LayoutElementBuilders
 import androidx.wear.protolayout.ResourceBuilders
 import androidx.wear.tiles.renderer.TileRenderer
-import com.earthmetrictime.EmtInstant
-import com.earthmetrictime.face.EmtClock
-import com.earthmetrictime.face.LocalEmtClock
+import org.earthmetrictime.EmtInstant
+import org.earthmetrictime.face.EmtClock
+import org.earthmetrictime.face.LocalEmtClock
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule

@@ -102,4 +102,4 @@ project's cross-language check: `emt now`, `emt words -style display`, `emt batc
 MIT OR Apache-2.0, at your option (`LICENSE-MIT`, `LICENSE-APACHE`, both in the package).
 
 See [STATUS.md](https://github.com/wrodenbusch/metric-time/blob/main/libs/haskell/STATUS.md) for
-exactly what has been tested, and <https://earthmetrictime.com> for the project.
+exactly what has been tested, and <https://earthmetrictime.org> for the project.

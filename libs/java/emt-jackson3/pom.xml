@@ -3,7 +3,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <parent>
-    <groupId>com.earthmetrictime</groupId>
+    <groupId>org.earthmetrictime</groupId>
     <artifactId>emt-parent</artifactId>
     <version>0.1.0</version>
   </parent>
@@ -11,7 +11,7 @@
   <artifactId>emt-jackson3</artifactId>
   <name>Earth Metric Time: Jackson 3 module</name>
   <description>Jackson 3.x (tools.jackson) serializers and deserializers for Earth Metric Time values.</description>
-  <url>https://earthmetrictime.com</url>
+  <url>https://earthmetrictime.org</url>
 
   <!-- Jackson 3 needs Java 17, so this module alone is compiled for 17. The parent only includes
        it in the build on JDK 17 or later; the other modules stay on Java 8. -->
@@ -24,7 +24,7 @@
 
   <dependencies>
     <dependency>
-      <groupId>com.earthmetrictime</groupId>
+      <groupId>org.earthmetrictime</groupId>
       <artifactId>emt</artifactId>
       <version>${project.version}</version>
     </dependency>
@@ -48,7 +48,7 @@
         <configuration>
           <archive>
             <manifestEntries>
-              <Automatic-Module-Name>com.earthmetrictime.jackson3</Automatic-Module-Name>
+              <Automatic-Module-Name>org.earthmetrictime.jackson3</Automatic-Module-Name>
             </manifestEntries>
           </archive>
         </configuration>

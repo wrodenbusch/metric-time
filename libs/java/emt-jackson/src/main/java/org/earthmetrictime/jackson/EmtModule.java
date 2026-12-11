@@ -1,7 +1,7 @@
-package com.earthmetrictime.jackson;
+package org.earthmetrictime.jackson;
 
-import com.earthmetrictime.EmtInstant;
-import com.earthmetrictime.EmtTime;
+import org.earthmetrictime.EmtInstant;
+import org.earthmetrictime.EmtTime;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;

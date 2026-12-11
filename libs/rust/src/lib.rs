@@ -1,4 +1,4 @@
-//! Earth Metric Time (<https://earthmetrictime.com>): one decimal clock and one calendar
+//! Earth Metric Time (<https://earthmetrictime.org>): one decimal clock and one calendar
 //! for the whole Earth.
 //!
 //! ```text

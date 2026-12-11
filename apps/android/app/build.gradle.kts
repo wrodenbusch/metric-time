@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.earthmetrictime.app"
+    namespace = "org.earthmetrictime.app"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
-        applicationId = "com.earthmetrictime.app"
+        applicationId = "org.earthmetrictime.app"
         minSdk = 26
         targetSdk = 37
         versionCode = 1

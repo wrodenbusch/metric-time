@@ -1,4 +1,4 @@
-# Status — libs/clojure (com.earthmetrictime/emt-clj 0.1.0)
+# Status — libs/clojure (org.earthmetrictime/emt-clj 0.1.0)
 
 Version 0.1.0, spec 1.0-draft6. 24 tests (15 053 assertions) pass on JDK 8, 11 and 21 with Clojure 1.11.4.
 They also pass with Clojure 1.12.0 on JDK 21. The tests read every section of the shared `vectors/vectors.json`.
@@ -63,9 +63,9 @@ The suite reads the whole of `vectors/vectors.json` (from the repository root, o
 
 ## Release prerequisites (owner)
 
-1. Publish `com.earthmetrictime/emt` 0.1.0 to Maven Central first (`libs/java`, see its STATUS.md). Until then
+1. Publish `org.earthmetrictime/emt` 0.1.0 to Maven Central first (`libs/java`, see its STATUS.md). Until then
    this library cannot be resolved by anyone.
-2. Clojars accepts the reverse-domain group `com.earthmetrictime` only after a DNS TXT record on earthmetrictime.com
+2. Clojars accepts the reverse-domain group `org.earthmetrictime` only after a DNS TXT record on earthmetrictime.org
    verifies it. None exists today.
 3. A Clojars deploy token. Then `mvn deploy` with a Clojars `<distributionManagement>`, or `deps-deploy`.
 

@@ -145,6 +145,6 @@ A three-digit reading changes every 86.4 s. A widget is not running between refr
   runs is shown first.
 - Every stamp is drawn with `Text(verbatim:)`, so it is never auto-linked as an e-mail address.
 
-Bundle identifiers: `com.earthmetrictime.app` (+ `.widgets`, `.watchkitapp`,
-`.watchkitapp.widgets`), `com.earthmetrictime.mac` (+ `.widgets`). Licence: none chosen by
+Bundle identifiers: `org.earthmetrictime.app` (+ `.widgets`, `.watchkitapp`,
+`.watchkitapp.widgets`), `org.earthmetrictime.mac` (+ `.widgets`). Licence: none chosen by
 the owner; nothing here grants one.

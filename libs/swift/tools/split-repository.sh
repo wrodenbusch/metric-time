@@ -31,7 +31,7 @@ mkdir -p "$out/vectors"
 cp "$root/vectors/vectors.json" "$out/vectors/vectors.json"
 spec=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["spec_version"])' "$root/vectors/vectors.json")
 git -C "$out" add vectors/vectors.json
-git -C "$out" -c user.name="Earth Metric Time contributors" -c user.email="noreply@earthmetrictime.com" \
+git -C "$out" -c user.name="Earth Metric Time contributors" -c user.email="noreply@earthmetrictime.org" \
     commit -q -m "Test vectors from the specification repository (spec $spec)"
 
 echo "Ready: $out (branch main, $(git -C "$out" rev-list --count HEAD) commits, vectors spec $spec)"

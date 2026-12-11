@@ -67,7 +67,7 @@ never rounded).
 
 =head1 SEE ALSO
 
-L<Time::EarthMetric>, L<https://earthmetrictime.com>
+L<Time::EarthMetric>, L<https://earthmetrictime.org>
 
 =head1 BUGS AND REPOSITORY
 

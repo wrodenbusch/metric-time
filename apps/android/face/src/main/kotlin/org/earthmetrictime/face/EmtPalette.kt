@@ -1,4 +1,4 @@
-package com.earthmetrictime.face
+package org.earthmetrictime.face
 
 /**
  * The colours of the Earth Metric Time face, as ARGB ints so that every surface — Compose on the

@@ -1,4 +1,4 @@
-package com.earthmetrictime.face
+package org.earthmetrictime.face
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.platform.LocalDensity
@@ -29,8 +29,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
-import com.earthmetrictime.EmtInstant
-import com.earthmetrictime.NS_PER_DAY
+import org.earthmetrictime.EmtInstant
+import org.earthmetrictime.NS_PER_DAY
 import kotlinx.coroutines.delay
 import kotlin.math.min
 

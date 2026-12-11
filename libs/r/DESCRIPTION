@@ -15,7 +15,7 @@ Description: Converts between ordinary UTC instants and Earth Metric Time, which
     such as the third Monday of every quarter, and adapters for POSIXct and Date.
     Instants are held at nanosecond resolution without floating-point error.
 License: MIT + file LICENSE | Apache License 2.0
-URL: https://earthmetrictime.com, https://github.com/wrodenbusch/metric-time
+URL: https://earthmetrictime.org, https://github.com/wrodenbusch/metric-time
 BugReports: https://github.com/wrodenbusch/metric-time/issues
 Encoding: UTF-8
 Depends: R (>= 4.1.0)

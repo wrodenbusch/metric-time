@@ -1,6 +1,6 @@
 go 1.25.0
 
-// Development workspace: resolves earthmetrictime.com/go/emt to the core module in the
+// Development workspace: resolves earthmetrictime.org/go/emt to the core module in the
 // parent directory instead of downloading it. Go ignores this file when the module is a
 // dependency. Run "GOWORK=off go mod tidy" when preparing a release (see ../RELEASING.md).
 use (
@@ -10,4 +10,4 @@ use (
 
 // The adapters require the released core version; until that tag exists (and during
 // development) its go.mod is read from the parent directory.
-replace earthmetrictime.com/go/emt v0.1.0 => ..
+replace earthmetrictime.org/go/emt v0.1.0 => ..

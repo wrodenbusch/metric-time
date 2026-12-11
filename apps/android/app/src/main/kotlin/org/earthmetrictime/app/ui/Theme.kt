@@ -1,4 +1,4 @@
-package com.earthmetrictime.app.ui
+package org.earthmetrictime.app.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -9,9 +9,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import com.earthmetrictime.face.EmtPalette
-import com.earthmetrictime.face.LocalEmtPalette
-import com.earthmetrictime.face.toColor
+import org.earthmetrictime.face.EmtPalette
+import org.earthmetrictime.face.LocalEmtPalette
+import org.earthmetrictime.face.toColor
 import java.time.ZoneId
 
 /** The zone used for "your local time". Fixed in previews and screenshot tests. */

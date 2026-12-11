@@ -129,7 +129,7 @@ def main():
     if BEGIN in text and END in text:
         updated = re.sub(re.escape(BEGIN) + r".*?" + re.escape(END), lambda _: new, text, flags=re.S)
     else:
-        marker = "\nWebsite: https://earthmetrictime.com"
+        marker = "\nWebsite: https://earthmetrictime.org"
         updated = text.replace(marker, "\n" + new + "\n" + marker, 1) if marker in text else text.rstrip("\n") + "\n\n" + new + "\n"
     if "--check" in sys.argv:
         if updated != text:

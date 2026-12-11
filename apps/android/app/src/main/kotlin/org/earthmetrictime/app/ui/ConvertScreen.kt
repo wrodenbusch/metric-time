@@ -1,6 +1,6 @@
 @file:OptIn(ExperimentalMaterial3Api::class)
 
-package com.earthmetrictime.app.ui
+package org.earthmetrictime.app.ui
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
@@ -42,14 +42,14 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.earthmetrictime.EmtInstant
-import com.earthmetrictime.app.R
-import com.earthmetrictime.app.logic.Conversion
-import com.earthmetrictime.atZone
-import com.earthmetrictime.face.EmtNumerals
-import com.earthmetrictime.face.EmtStampStyle
-import com.earthmetrictime.face.EmtText
-import com.earthmetrictime.face.LocalEmtClock
+import org.earthmetrictime.EmtInstant
+import org.earthmetrictime.app.R
+import org.earthmetrictime.app.logic.Conversion
+import org.earthmetrictime.atZone
+import org.earthmetrictime.face.EmtNumerals
+import org.earthmetrictime.face.EmtStampStyle
+import org.earthmetrictime.face.EmtText
+import org.earthmetrictime.face.LocalEmtClock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime

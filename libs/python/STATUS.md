@@ -30,7 +30,7 @@ installed copy. `pip install ".[all,test]"` installs everything the suite needs:
   wheel built with no warnings; `twine check --strict` PASSED on both.
 - Metadata: `License-Expression: MIT OR Apache-2.0` (PEP 639); `LICENSE-MIT` and
   `LICENSE-APACHE` are inside the wheel (`.dist-info/licenses/`) and the sdist. Project URLs:
-  homepage https://earthmetrictime.com, source, issues and documentation on
+  homepage https://earthmetrictime.org, source, issues and documentation on
   https://github.com/wrodenbusch/metric-time. All classifiers checked against `trove-classifiers`.
 - The sdist contains the library only; the tests are pruned (`MANIFEST.in`) because they read the
   repository's `vectors/vectors.json` and `reference/emt_ref.py`.

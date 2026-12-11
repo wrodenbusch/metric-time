@@ -1,11 +1,11 @@
-package com.earthmetrictime.face
+package org.earthmetrictime.face
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
-import com.earthmetrictime.NS_PER_DAY
+import org.earthmetrictime.NS_PER_DAY
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -136,7 +136,7 @@ object DialRenderer {
      * digits. Used where text cannot be laid out by the toolkit (the widget bitmap).
      */
     fun drawReading(canvas: Canvas, cx: Float, cy: Float, radius: Float, nsOfDay: Long, palette: EmtPalette, precision: Int = 3) {
-        val digits = com.earthmetrictime.EmtInstant.formatClockOfDay(nsOfDay, precision).substring(1)
+        val digits = org.earthmetrictime.EmtInstant.formatClockOfDay(nsOfDay, precision).substring(1)
         val size = radius * (if (precision <= 3) 0.56f else 0.44f)
         val main = Paint(Paint.ANTI_ALIAS_FLAG)
         main.typeface = lightFace

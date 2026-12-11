@@ -1,4 +1,4 @@
-package com.earthmetrictime
+package org.earthmetrictime
 
 import java.time.Instant
 import java.time.ZoneId

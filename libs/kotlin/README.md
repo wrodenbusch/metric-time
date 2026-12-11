@@ -5,7 +5,7 @@ Earth: `2026@346.534` is year 2026, day 346, 53.4 % of the UTC day elapsed. This
 instants and EMT, and formats and parses every written form in the specification, with exact integer
 arithmetic and no floating point.
 
-Specification: `SPEC.md` at the repository root. Project: https://earthmetrictime.com
+Specification: `SPEC.md` at the repository root. Project: https://earthmetrictime.org
 
 ## Install
 
@@ -14,8 +14,8 @@ Specification: `SPEC.md` at the repository root. Project: https://earthmetrictim
 ```kotlin
 // build.gradle.kts — once published to Maven Central (not yet)
 dependencies {
-    implementation("com.earthmetrictime:emt:0.1.0")
-    implementation("com.earthmetrictime:emt-kotlinx-datetime:0.1.0")   // only if you use kotlinx-datetime
+    implementation("org.earthmetrictime:emt:0.1.0")
+    implementation("org.earthmetrictime:emt-kotlinx-datetime:0.1.0")   // only if you use kotlinx-datetime
 }
 ```
 
@@ -25,7 +25,7 @@ only through Gradle module metadata:
 ```xml
 <!-- once published to Maven Central (not yet) -->
 <dependency>
-  <groupId>com.earthmetrictime</groupId>
+  <groupId>org.earthmetrictime</groupId>
   <artifactId>emt-jvm</artifactId>
   <version>0.1.0</version>
 </dependency>
@@ -44,7 +44,7 @@ for now. From Java, the factories are static (`EmtInstant.parse(...)`); the Java
 ## Example
 
 ```kotlin
-import com.earthmetrictime.*
+import org.earthmetrictime.*
 
 val t = EmtInstant.parse("2026@346.534")                 // strict; start of the interval it names
 println(t.formatTime())                                  // 534emt

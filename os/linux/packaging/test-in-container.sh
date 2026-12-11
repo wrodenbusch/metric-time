@@ -28,8 +28,8 @@ check "emt-bar" sh -c 'emt-bar tmux | grep -q @'
 check "shim installed" test -f /usr/lib/libemt_preload.so
 [ "$(EMT_PRELOAD=1 LD_PRELOAD=/usr/lib/libemt_preload.so python3 -c 'import time; print(time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(1796906937)))')" = "2026@346.53399" ] \
     && ok "installed shim rewrites python strftime" || bad "installed shim"
-check "GNOME extension files" test -f /usr/share/gnome-shell/extensions/emt-clock@earthmetrictime.com/schemas/gschemas.compiled
-check "Plasma applet files" test -f /usr/share/plasma/plasmoids/com.earthmetrictime.clock/contents/ui/main.qml
+check "GNOME extension files" test -f /usr/share/gnome-shell/extensions/emt-clock@earthmetrictime.org/schemas/gschemas.compiled
+check "Plasma applet files" test -f /usr/share/plasma/plasmoids/org.earthmetrictime.clock/contents/ui/main.qml
 
 echo "-- bash"
 check "bash completion loads and completes" bash -c '

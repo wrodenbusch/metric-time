@@ -1,6 +1,6 @@
 (ns earthmetrictime.core
   "Earth Metric Time for Clojure: plain functions over java.time and over the Java value type
-  com.earthmetrictime.EmtInstant. Nothing is re-implemented here.
+  org.earthmetrictime.EmtInstant. Nothing is re-implemented here.
 
     (require '[earthmetrictime.core :as emt])
     (emt/stamp (java.time.Instant/now) 3)   ;=> \"2026@346.534\"
@@ -18,7 +18,7 @@
 
   Integer arguments must be integers: a double, ratio or decimal is refused with an
   IllegalArgumentException, never truncated."
-  (:import (com.earthmetrictime EmtCalendar EmtDuration EmtDuration$Unit EmtInstant EmtTime EmtWords
+  (:import (org.earthmetrictime EmtCalendar EmtDuration EmtDuration$Unit EmtInstant EmtTime EmtWords
                                 EmtWords$Style YearOverflow)
            (java.io Writer)
            (java.math BigInteger)
@@ -53,7 +53,7 @@
 ;; ---------------------------------------------------------------------------
 
 (defprotocol ToEmt
-  (to-emt ^com.earthmetrictime.EmtInstant [x]
+  (to-emt ^org.earthmetrictime.EmtInstant [x]
     "The instant x denotes, as an EmtInstant. Goes through the instant, never through calendar fields."))
 
 (extend-protocol ToEmt

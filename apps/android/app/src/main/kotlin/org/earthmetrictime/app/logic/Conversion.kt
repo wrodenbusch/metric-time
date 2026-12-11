@@ -1,8 +1,8 @@
-package com.earthmetrictime.app.logic
+package org.earthmetrictime.app.logic
 
-import com.earthmetrictime.EmtInstant
-import com.earthmetrictime.atZone
-import com.earthmetrictime.toEmtInstant
+import org.earthmetrictime.EmtInstant
+import org.earthmetrictime.atZone
+import org.earthmetrictime.toEmtInstant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId

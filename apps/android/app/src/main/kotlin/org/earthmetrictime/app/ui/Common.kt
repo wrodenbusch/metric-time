@@ -1,4 +1,4 @@
-package com.earthmetrictime.app.ui
+package org.earthmetrictime.app.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -36,14 +36,14 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import com.earthmetrictime.EmtInstant
-import com.earthmetrictime.app.R
-import com.earthmetrictime.face.EmtNumerals
-import com.earthmetrictime.face.EmtStampStyle
-import com.earthmetrictime.face.EmtSpeech
-import com.earthmetrictime.face.LocalEmtClock
-import com.earthmetrictime.face.LocalEmtPalette
-import com.earthmetrictime.face.toColor
+import org.earthmetrictime.EmtInstant
+import org.earthmetrictime.app.R
+import org.earthmetrictime.face.EmtNumerals
+import org.earthmetrictime.face.EmtStampStyle
+import org.earthmetrictime.face.EmtSpeech
+import org.earthmetrictime.face.LocalEmtClock
+import org.earthmetrictime.face.LocalEmtPalette
+import org.earthmetrictime.face.toColor
 import kotlinx.coroutines.delay
 
 /** The current instant, refreshed at each minute boundary of ordinary time (for the local clock). */

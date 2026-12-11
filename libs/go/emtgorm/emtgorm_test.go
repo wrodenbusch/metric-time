@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"earthmetrictime.com/go/emt"
+	"earthmetrictime.org/go/emt"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"

@@ -24,7 +24,7 @@ import (
 	"strings"
 	"time"
 
-	"earthmetrictime.com/go/emt"
+	"earthmetrictime.org/go/emt"
 )
 
 var forms = map[string]emt.Form{
@@ -259,7 +259,7 @@ func run(args []string) error {
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		if errors.Is(err, errUsage) {
-			fmt.Fprintln(os.Stderr, "usage: emt now|format|parse|time|fields|words|readwords|batch  (see 'go doc earthmetrictime.com/go/emt/cmd/emt')")
+			fmt.Fprintln(os.Stderr, "usage: emt now|format|parse|time|fields|words|readwords|batch  (see 'go doc earthmetrictime.org/go/emt/cmd/emt')")
 			os.Exit(2)
 		}
 		msg := err.Error()

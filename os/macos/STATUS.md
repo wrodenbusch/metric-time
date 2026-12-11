@@ -135,7 +135,7 @@ lines, then `macos static tests: all passed` (`ruby` exists on macOS, so the for
 checked too).
 
     sh os/macos/tests/run-tests.sh
-    plutil -lint os/macos/launchd/com.earthmetrictime.example-daily.plist     # ...: OK
+    plutil -lint os/macos/launchd/org.earthmetrictime.example-daily.plist     # ...: OK
     sh os/macos/xbar/emt.30s.sh                    # first line: a stamp, then "| font=Menlo size=13"
     # (to take only the first line, capture the output first: piped straight into head, the
     #  plugin's later echo lines die with "Broken pipe", which a pipefail shell reports)
@@ -175,14 +175,14 @@ step survives (this documents the interaction with `timed`). Restore as above.
 `os/cli/build/emt` or an installed one; keep `/usr/bin/logger`), and change `250emt` to a time
 about 2 millidays ahead (`os/cli/build/emt -d +2md -f time`). Then:
 
-    cp os/macos/launchd/com.earthmetrictime.example-daily.plist ~/Library/LaunchAgents/
-    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.earthmetrictime.example-daily.plist
-    launchctl print gui/$(id -u)/com.earthmetrictime.example-daily | grep -E 'state|pid'      # state = running (xpcproxy for a moment right after bootstrap)
+    cp os/macos/launchd/org.earthmetrictime.example-daily.plist ~/Library/LaunchAgents/
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/org.earthmetrictime.example-daily.plist
+    launchctl print gui/$(id -u)/org.earthmetrictime.example-daily | grep -E 'state|pid'      # state = running (xpcproxy for a moment right after bootstrap)
     # after the chosen time has passed:
     log show --last 10m --predicate 'process == "logger"' | grep emt        # the message, once
-    launchctl print gui/$(id -u)/com.earthmetrictime.example-daily | grep -E 'state|runs'     # running again, runs = 2
-    launchctl bootout gui/$(id -u)/com.earthmetrictime.example-daily
-    rm ~/Library/LaunchAgents/com.earthmetrictime.example-daily.plist
+    launchctl print gui/$(id -u)/org.earthmetrictime.example-daily | grep -E 'state|runs'     # running again, runs = 2
+    launchctl bootout gui/$(id -u)/org.earthmetrictime.example-daily
+    rm ~/Library/LaunchAgents/org.earthmetrictime.example-daily.plist
 
 Report the difference between the chosen time and the timestamp of the log line.
 

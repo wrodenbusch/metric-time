@@ -1,6 +1,6 @@
 ## 0.1.0
 
-Initial release, implementing SPEC 1.0 draft 6 (https://earthmetrictime.com).
+Initial release, implementing SPEC 1.0 draft 6 (https://earthmetrictime.org).
 
 - `EmtInstant`: stamps, restricted, URL, short, time, clock and MJD forms; strict parsing;
   conversion to and from `DateTime` and `BigInt` Unix nanoseconds; arithmetic.

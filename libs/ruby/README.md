@@ -3,7 +3,7 @@
 Earth Metric Time writes any instant as plain decimal numbers that read the same everywhere on
 Earth: `2026@346.534` is week-year 2026, day 346, 53.4 % of the UTC day elapsed. This gem converts
 between Ruby's `Time`, `Date`, `DateTime` (and ActiveSupport's `TimeWithZone`) and EMT, in pure
-integer arithmetic with no dependencies. Specification: <https://earthmetrictime.com>.
+integer arithmetic with no dependencies. Specification: <https://earthmetrictime.org>.
 
 ## Install
 

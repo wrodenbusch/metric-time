@@ -1,6 +1,6 @@
 # Status — Go library (`libs/go`)
 
-The Go module `earthmetrictime.com/go/emt` implements spec draft 6 and passes every section of the
+The Go module `earthmetrictime.org/go/emt` implements spec draft 6 and passes every section of the
 shared vectors (6,576 instants plus all parse, format, duration, spoken, words and recurrence cases)
 on Go 1.22 and 1.25, on 64-bit and 32-bit (386) Linux; it is not yet published, and its import path
 is not yet served (see [RELEASING.md](RELEASING.md)).
@@ -38,7 +38,7 @@ Benchmarks (`go test -bench .`, shared 128-core machine, indicative only, earlie
 
 - Windows, macOS and architectures other than amd64 and 386 have not been run here.
 - `emt now` reads the system clock; it was only compared by eye with the UTC time.
-- `earthmetrictime.com/go/emt` is not served yet and no release tag exists, so `go get` against the
+- `earthmetrictime.org/go/emt` is not served yet and no release tag exists, so `go get` against the
   real site has never been tried; only the local end-to-end test above.
 - `Scan` of MySQL/SQLite timestamp text is unit-tested, not run against those databases.
 

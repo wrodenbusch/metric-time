@@ -1,4 +1,4 @@
-package com.earthmetrictime.app.widget
+package org.earthmetrictime.app.widget
 
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -12,15 +12,15 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.widget.RemoteViews
-import com.earthmetrictime.EmtInstant
-import com.earthmetrictime.app.MainActivity
-import com.earthmetrictime.app.R
-import com.earthmetrictime.face.DialRenderer
-import com.earthmetrictime.face.DialSpec
-import com.earthmetrictime.face.EmtPalette
-import com.earthmetrictime.face.EmtSpeech
-import com.earthmetrictime.face.EmtText
-import com.earthmetrictime.face.EmtTicks
+import org.earthmetrictime.EmtInstant
+import org.earthmetrictime.app.MainActivity
+import org.earthmetrictime.app.R
+import org.earthmetrictime.face.DialRenderer
+import org.earthmetrictime.face.DialSpec
+import org.earthmetrictime.face.EmtPalette
+import org.earthmetrictime.face.EmtSpeech
+import org.earthmetrictime.face.EmtText
+import org.earthmetrictime.face.EmtTicks
 
 /**
  * The home-screen widgets and the thing that keeps them right.
@@ -55,7 +55,7 @@ import com.earthmetrictime.face.EmtTicks
  *  - `updatePeriodMillis` (30 minutes) remains as a safety net in case an alarm is ever lost.
  */
 object EmtWidgets {
-    const val ACTION_TICK = "com.earthmetrictime.app.WIDGET_TICK"
+    const val ACTION_TICK = "org.earthmetrictime.app.WIDGET_TICK"
 
     /** Digits the clock widget may honestly show. */
     fun clockPrecision(exactAlarms: Boolean): Int = if (exactAlarms) 3 else 2

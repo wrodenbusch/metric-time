@@ -6,7 +6,7 @@ plugins {
 }
 
 mavenPublishing {
-    coordinates("com.earthmetrictime", "emt", version.toString())
+    coordinates("org.earthmetrictime", "emt", version.toString())
     pom {
         name.set("Earth Metric Time")
         description.set("One decimal clock and calendar for the whole Earth (2026@346.534): exact conversion, strict parsing and formatting, dates in words. Kotlin Multiplatform (JVM, JS).")

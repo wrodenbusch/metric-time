@@ -1,4 +1,4 @@
-/// Earth Metric Time (https://earthmetrictime.com): one decimal clock and one calendar
+/// Earth Metric Time (https://earthmetrictime.org): one decimal clock and one calendar
 /// for the whole Earth.
 ///
 ///     2026@346.534    week-year 2026, day 346, 53.4 % of the UTC day elapsed

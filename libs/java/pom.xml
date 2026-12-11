@@ -3,14 +3,14 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
-  <groupId>com.earthmetrictime</groupId>
+  <groupId>org.earthmetrictime</groupId>
   <artifactId>emt-parent</artifactId>
   <version>0.1.0</version>
   <packaging>pom</packaging>
 
   <name>Earth Metric Time (parent)</name>
   <description>Earth Metric Time: a decimal clock and calendar. Parent build for the Java libraries.</description>
-  <url>https://earthmetrictime.com</url>
+  <url>https://earthmetrictime.org</url>
   <licenses>
     <license>
       <name>MIT</name>
@@ -198,8 +198,8 @@
            GPG signatures, and refuses to run on a JDK older than 17 (which would silently leave
            emt-jackson3 out). `mvn -Prelease deploy` uploads through the Central Portal.
            TODO(owner): a GPG key, a Central Portal token in ~/.m2/settings.xml under server id
-           "central", and verification of the com.earthmetrictime namespace (DNS TXT record on
-           earthmetrictime.com). Without them, -Dgpg.skip verifies everything but the signing. -->
+           "central", and verification of the org.earthmetrictime namespace (DNS TXT record on
+           earthmetrictime.org). Without them, -Dgpg.skip verifies everything but the signing. -->
       <id>release</id>
       <build>
         <plugins>

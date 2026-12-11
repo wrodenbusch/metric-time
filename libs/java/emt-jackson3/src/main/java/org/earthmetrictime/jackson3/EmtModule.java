@@ -1,7 +1,7 @@
-package com.earthmetrictime.jackson3;
+package org.earthmetrictime.jackson3;
 
-import com.earthmetrictime.EmtInstant;
-import com.earthmetrictime.EmtTime;
+import org.earthmetrictime.EmtInstant;
+import org.earthmetrictime.EmtTime;
 import java.math.BigInteger;
 import java.time.DateTimeException;
 import tools.jackson.core.JsonGenerator;
@@ -17,7 +17,7 @@ import tools.jackson.databind.ser.std.StdScalarSerializer;
 
 /**
  * Jackson 3.x ({@code tools.jackson}) module for {@link EmtInstant} and {@link EmtTime}. It behaves
- * exactly like the Jackson 2 module {@code com.earthmetrictime.jackson.EmtModule}.
+ * exactly like the Jackson 2 module {@code org.earthmetrictime.jackson.EmtModule}.
  *
  * <p>Values are always JSON <em>strings</em>, never numbers (SPEC 4.5: no binary floating-point
  * day counts). {@code new EmtModule()} is <strong>lossless</strong>: it writes an

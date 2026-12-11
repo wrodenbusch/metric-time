@@ -1,3 +1,3 @@
-module earthmetrictime.com/go/emt
+module earthmetrictime.org/go/emt
 
 go 1.22

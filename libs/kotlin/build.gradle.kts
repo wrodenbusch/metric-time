@@ -10,7 +10,7 @@ plugins {
 }
 
 allprojects {
-    group = "com.earthmetrictime"
+    group = "org.earthmetrictime"
     version = "0.1.0"
 }
 
@@ -38,7 +38,7 @@ subprojects {
             if (providers.gradleProperty("signingInMemoryKey").isPresent) signAllPublications()
             configure(KotlinMultiplatform(javadocJar = JavadocJar.Empty(), sourcesJar = SourcesJar.Sources()))
             pom {
-                url.set("https://earthmetrictime.com")
+                url.set("https://earthmetrictime.org")
                 inceptionYear.set("2026")
                 licenses {
                     license {
@@ -58,7 +58,7 @@ subprojects {
                         // with a real maintainer name and e-mail before the first release.
                         id.set("earthmetrictime")
                         name.set("Earth Metric Time contributors")
-                        url.set("https://earthmetrictime.com")
+                        url.set("https://earthmetrictime.org")
                     }
                 }
                 scm {

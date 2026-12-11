@@ -1,9 +1,9 @@
-package com.earthmetrictime.app.data
+package org.earthmetrictime.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.earthmetrictime.app.logic.DayPoint
-import com.earthmetrictime.app.logic.DaySchedule
+import org.earthmetrictime.app.logic.DayPoint
+import org.earthmetrictime.app.logic.DaySchedule
 
 /** A reminder at a fixed reading of the worldwide clock, every day. */
 data class Reminder(val id: Int, val millidays: Int, val label: String, val enabled: Boolean)

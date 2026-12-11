@@ -2,7 +2,7 @@
 # Load the GNOME Shell extension in a real, headless GNOME Shell and look at what it did.
 # For CI (ubuntu-24.04: GNOME Shell 46).  Run inside `dbus-run-session -- os/linux/ci/gnome.sh`.
 set -u
-UUID=emt-clock@earthmetrictime.com
+UUID=emt-clock@earthmetrictime.org
 SRC=$(cd "$(dirname "$0")/.." && pwd)/desktop/gnome-shell/$UUID
 DST=$HOME/.local/share/gnome-shell/extensions/$UUID
 fail=0

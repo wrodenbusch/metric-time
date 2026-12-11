@@ -1,8 +1,8 @@
-package com.earthmetrictime.joda;
+package org.earthmetrictime.joda;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import com.earthmetrictime.EmtInstant;
+import org.earthmetrictime.EmtInstant;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigInteger;
 import org.joda.time.DateTime;

@@ -1,5 +1,5 @@
 // swift-tools-version: 6.0
-// Earth Metric Time for Swift. https://earthmetrictime.com
+// Earth Metric Time for Swift. https://earthmetrictime.org
 // SPDX-License-Identifier: MIT OR Apache-2.0
 import PackageDescription
 

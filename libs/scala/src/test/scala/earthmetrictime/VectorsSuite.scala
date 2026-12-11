@@ -1,6 +1,6 @@
 package earthmetrictime
 
-import com.earthmetrictime.{EmtDuration, EmtInstant, EmtTime, EmtWords}
+import org.earthmetrictime.{EmtDuration, EmtInstant, EmtTime, EmtWords}
 import com.fasterxml.jackson.databind.{JsonNode, ObjectMapper}
 import earthmetrictime.EmtDurations.*
 

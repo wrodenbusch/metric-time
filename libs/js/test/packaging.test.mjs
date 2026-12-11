@@ -28,7 +28,7 @@ test("licence metadata agrees everywhere; nothing still says there is no licence
     assert.match(text, /MIT OR Apache-2\.0|MIT licence or the Apache License 2\.0/, f);
   }
   const banner = readFileSync(join(pkgRoot, "dist", "emt.min.js"), "utf8").split("\n")[0];
-  assert.strictEqual(banner, `/*! earthmetrictime ${pkg.version} | https://earthmetrictime.com | MIT OR Apache-2.0 */`);
+  assert.strictEqual(banner, `/*! earthmetrictime ${pkg.version} | https://earthmetrictime.org | MIT OR Apache-2.0 */`);
 });
 
 test("one version: VERSION and the bundle banner come from package.json", () => {
@@ -39,7 +39,7 @@ test("repository, bugs and entry points", () => {
   assert.deepStrictEqual(pkg.repository,
     { type: "git", url: "git+https://github.com/wrodenbusch/metric-time.git", directory: "libs/js" });
   assert.strictEqual(pkg.bugs.url, "https://github.com/wrodenbusch/metric-time/issues");
-  assert.strictEqual(pkg.homepage, "https://earthmetrictime.com");
+  assert.strictEqual(pkg.homepage, "https://earthmetrictime.org");
   // an ESM file in "browser" breaks require() under browserify / webpack 4
   assert.ok(!("browser" in pkg));
   // peer ranges cover only the majors the suite runs against

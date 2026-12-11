@@ -22,7 +22,7 @@ package emtpgx
 import (
 	"fmt"
 
-	"earthmetrictime.com/go/emt"
+	"earthmetrictime.org/go/emt"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 

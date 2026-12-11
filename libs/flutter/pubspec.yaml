@@ -3,7 +3,7 @@ description: >-
   Flutter widgets for Earth Metric Time: the clock face (.534 over the day line),
   stamps and a formatter, on top of the pure-Dart earthmetrictime package.
 version: 0.1.0
-homepage: https://earthmetrictime.com
+homepage: https://earthmetrictime.org
 repository: https://github.com/wrodenbusch/metric-time/tree/main/libs/flutter
 issue_tracker: https://github.com/wrodenbusch/metric-time/issues
 topics:

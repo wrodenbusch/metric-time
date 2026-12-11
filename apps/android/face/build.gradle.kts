@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.earthmetrictime.face"
+    namespace = "org.earthmetrictime.face"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig { minSdk = 26 }
     compileOptions {

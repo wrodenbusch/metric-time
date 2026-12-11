@@ -109,7 +109,7 @@ mkdir -p screenshots
 # iPhone
 xcrun simctl boot "$IOS_SIM" ; open -a Simulator
 xcrun simctl install "$IOS_SIM" build/Build/Products/Debug-iphonesimulator/EMTPhone.app
-xcrun simctl launch "$IOS_SIM" com.earthmetrictime.app
+xcrun simctl launch "$IOS_SIM" org.earthmetrictime.app
 sleep 3 && xcrun simctl io "$IOS_SIM" screenshot screenshots/ios-clock-light.png
 xcrun simctl ui "$IOS_SIM" appearance dark
 sleep 1 && xcrun simctl io "$IOS_SIM" screenshot screenshots/ios-clock-dark.png
@@ -121,7 +121,7 @@ xcrun simctl ui "$IOS_SIM" content_size large
 # Watch
 xcrun simctl boot "$WATCH_SIM"
 xcrun simctl install "$WATCH_SIM" build/Build/Products/Debug-watchsimulator/EMTWatch.app
-xcrun simctl launch "$WATCH_SIM" com.earthmetrictime.app.watchkitapp
+xcrun simctl launch "$WATCH_SIM" org.earthmetrictime.app.watchkitapp
 sleep 3 && xcrun simctl io "$WATCH_SIM" screenshot screenshots/watch-clock.png
 
 # Mac (the reading appears in the menu bar; click it for the panel)
@@ -173,8 +173,8 @@ if the first attempt does not compile.
 1. **Embedding the watch app in the iPhone app (`project.yml`, `EMTPhone` → `- target: EMTWatch`).**
    XcodeGen should add an "Embed Watch Content" phase for a watchOS `application` dependency.
    If it does not, or validation complains about bundle identifiers, the watch app's id
-   (`com.earthmetrictime.app.watchkitapp`) must stay prefixed by the iPhone app's id and
-   `WKCompanionAppBundleIdentifier` must equal `com.earthmetrictime.app`. Fallback: drop the
+   (`org.earthmetrictime.app.watchkitapp`) must stay prefixed by the iPhone app's id and
+   `WKCompanionAppBundleIdentifier` must equal `org.earthmetrictime.app`. Fallback: drop the
    dependency and ship the watch app as watch-only (add `WKWatchOnly: true`, remove
    `WKCompanionAppBundleIdentifier`).
 2. **`Shared/TickSchedule.swift` — the custom `TimelineSchedule`.** I am confident of the

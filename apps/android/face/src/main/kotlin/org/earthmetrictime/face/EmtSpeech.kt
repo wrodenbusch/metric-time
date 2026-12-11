@@ -1,6 +1,6 @@
-package com.earthmetrictime.face
+package org.earthmetrictime.face
 
-import com.earthmetrictime.EmtInstant
+import org.earthmetrictime.EmtInstant
 
 /**
  * Spoken English for screen readers, as SPEC §3 defines it: the first digit as a word, then the

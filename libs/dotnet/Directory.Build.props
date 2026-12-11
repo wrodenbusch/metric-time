@@ -7,7 +7,7 @@
     <Authors>Earth Metric Time contributors</Authors>
     <Copyright>Copyright (c) Earth Metric Time contributors</Copyright>
     <PackageLicenseExpression>MIT OR Apache-2.0</PackageLicenseExpression>
-    <PackageProjectUrl>https://earthmetrictime.com</PackageProjectUrl>
+    <PackageProjectUrl>https://earthmetrictime.org</PackageProjectUrl>
     <RepositoryUrl>https://github.com/wrodenbusch/metric-time</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>

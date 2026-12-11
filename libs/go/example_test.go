@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"earthmetrictime.com/go/emt"
+	"earthmetrictime.org/go/emt"
 )
 
 func Example() {

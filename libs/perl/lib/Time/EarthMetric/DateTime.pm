@@ -78,7 +78,7 @@ A L<Time::EarthMetric> to a L<DateTime> in UTC, exact to the nanosecond.
 
 =head1 SEE ALSO
 
-L<Time::EarthMetric>, L<https://earthmetrictime.com>
+L<Time::EarthMetric>, L<https://earthmetrictime.org>
 
 =head1 BUGS AND REPOSITORY
 

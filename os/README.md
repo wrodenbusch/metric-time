@@ -53,7 +53,7 @@ GNOME extension), file timestamps, logs, cron's and systemd's own notion of time
 
 **Undo.** `sudo make -C os/linux uninstall` or `sudo dpkg -r emt`; `emt_prompt_uninstall` and
 remove the `source` line; remove bar snippets; `systemctl --user disable --now NAME.timer` and
-delete its two files; `gnome-extensions disable emt-clock@earthmetrictime.com`; after setting
+delete its two files; `gnome-extensions disable emt-clock@earthmetrictime.org`; after setting
 the clock, `sudo timedatectl set-ntp true` brings real time back.
 
 ## Windows

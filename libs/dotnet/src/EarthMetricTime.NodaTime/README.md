@@ -34,4 +34,4 @@ throws `OverflowException` outside NodaTime's range; converting from it always s
 into a `LocalDate` year; convert through the instant.
 
 Licence: MIT OR Apache-2.0. Source, specification and issue tracker:
-<https://github.com/wrodenbusch/metric-time> · <https://earthmetrictime.com>
+<https://github.com/wrodenbusch/metric-time> · <https://earthmetrictime.org>

@@ -120,8 +120,8 @@ function testCore(text, label) {
 const rows = testCore(coreText, 'core');
 // the copies inside the two desktop packages must be the same text (GNOME's has an export line)
 for (const [path, strip] of [
-    ['../gnome-shell/emt-clock@earthmetrictime.com/emt.js', /\nexport \{[^}]*\};\n$/],
-    ['../plasma/com.earthmetrictime.clock/contents/code/emt.js', null],
+    ['../gnome-shell/emt-clock@earthmetrictime.org/emt.js', /\nexport \{[^}]*\};\n$/],
+    ['../plasma/org.earthmetrictime.clock/contents/code/emt.js', null],
 ]) {
     let text;
     try {

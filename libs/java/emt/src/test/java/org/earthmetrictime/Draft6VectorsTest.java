@@ -1,11 +1,11 @@
-package com.earthmetrictime;
+package org.earthmetrictime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.earthmetrictime.EmtWords.Style;
+import org.earthmetrictime.EmtWords.Style;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigInteger;
 import java.time.DateTimeException;

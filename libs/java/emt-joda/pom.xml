@@ -3,7 +3,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <parent>
-    <groupId>com.earthmetrictime</groupId>
+    <groupId>org.earthmetrictime</groupId>
     <artifactId>emt-parent</artifactId>
     <version>0.1.0</version>
   </parent>
@@ -11,11 +11,11 @@
   <artifactId>emt-joda</artifactId>
   <name>Earth Metric Time: Joda-Time adapter</name>
   <description>Conversions between Earth Metric Time and Joda-Time, through the instant.</description>
-  <url>https://earthmetrictime.com</url>
+  <url>https://earthmetrictime.org</url>
 
   <dependencies>
     <dependency>
-      <groupId>com.earthmetrictime</groupId>
+      <groupId>org.earthmetrictime</groupId>
       <artifactId>emt</artifactId>
       <version>${project.version}</version>
     </dependency>
@@ -43,7 +43,7 @@
         <configuration>
           <archive>
             <manifestEntries>
-              <Automatic-Module-Name>com.earthmetrictime.joda</Automatic-Module-Name>
+              <Automatic-Module-Name>org.earthmetrictime.joda</Automatic-Module-Name>
             </manifestEntries>
           </archive>
         </configuration>

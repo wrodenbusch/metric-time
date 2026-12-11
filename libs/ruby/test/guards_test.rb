@@ -32,9 +32,9 @@ class GuardsTest < Minitest::Test
     assert_equal "2026", bad.userinfo
     assert_equal "046.534", bad.host
     t = E.parse("2026@046.534")
-    good = URI.parse("https://earthmetrictime.com/at/#{t.url(3)}?t=#{t.url(3)}")
+    good = URI.parse("https://earthmetrictime.org/at/#{t.url(3)}?t=#{t.url(3)}")
     assert_nil good.userinfo
-    assert_equal "earthmetrictime.com", good.host
+    assert_equal "earthmetrictime.org", good.host
     assert_equal "/at/2026%40046.534", good.path
     assert_equal t, E.parse_url(good.path.delete_prefix("/at/"))
     assert_equal t, E.parse_url(URI.decode_www_form(good.query).to_h.fetch("t"))

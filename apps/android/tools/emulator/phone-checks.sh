@@ -8,7 +8,7 @@ mkdir -p "$out"
 adb install -r -t app/build/outputs/apk/debug/app-debug.apk
 adb shell cmd alarm set-timezone America/New_York
 adb logcat -c
-start() { adb shell am start -W -n com.earthmetrictime.app/.MainActivity >/dev/null; sleep 3; }
+start() { adb shell am start -W -n org.earthmetrictime.app/.MainActivity >/dev/null; sleep 3; }
 home() { adb shell input keyevent KEYCODE_HOME; sleep 3; }
 
 start; sleep 4
@@ -58,8 +58,8 @@ s=float('$(adb shell date -u +%s.%N | tr -d '\r')'); n=s%86400; t=int('$target')
 print(f'{((t-n)%86400)+6:.1f}')")"
 adb shell cmd statusbar expand-notifications; sleep 3
 shot "$out" reminder-fired
-echo "posted notification:"; adb shell dumpsys notification --noredact | grep -A12 "pkg=com.earthmetrictime.app" | grep -E "android.title|android.text|postTime|when=" | head -4 | cut -c1-200 || true
+echo "posted notification:"; adb shell dumpsys notification --noredact | grep -A12 "pkg=org.earthmetrictime.app" | grep -E "android.title|android.text|postTime|when=" | head -4 | cut -c1-200 || true
 adb shell cmd statusbar collapse
 
-echo "requested permissions:"; adb shell dumpsys package com.earthmetrictime.app | grep -A8 "requested permissions:" | grep "android.permission" | tr -d ' ' | sort | tr '\n' ' '; echo
+echo "requested permissions:"; adb shell dumpsys package org.earthmetrictime.app | grep -A8 "requested permissions:" | grep "android.permission" | tr -d ' ' | sort | tr '\n' ' '; echo
 echo "crashes: $(adb logcat -d | grep -c 'FATAL EXCEPTION' || true)"

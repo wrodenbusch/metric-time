@@ -109,6 +109,6 @@ forbidden use `restricted(t, 3)` (`2026emt346.534`) and nothing else.
 ## Licence
 
 MIT OR Apache-2.0, at your option: [LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE).
-Website: <https://earthmetrictime.com>. Bugs: <https://github.com/wrodenbusch/metric-time/issues>.
+Website: <https://earthmetrictime.org>. Bugs: <https://github.com/wrodenbusch/metric-time/issues>.
 
 See [STATUS.md](STATUS.md) for exactly what has been tested.

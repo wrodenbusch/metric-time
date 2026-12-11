@@ -1,4 +1,4 @@
-package com.earthmetrictime;
+package org.earthmetrictime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -76,9 +76,9 @@ class InteropGuardTest {
         assertEquals("2026", hazardUrl.getUserInfo());
         assertEquals("046.534", hazardUrl.getHost());
         EmtInstant t = EmtInstant.parse("2026@046.534");
-        URI safe = URI.create("https://earthmetrictime.com/t/" + t.formatUrl(3));
+        URI safe = URI.create("https://earthmetrictime.org/t/" + t.formatUrl(3));
         assertEquals(null, safe.getUserInfo());
-        assertEquals("earthmetrictime.com", safe.getHost());
+        assertEquals("earthmetrictime.org", safe.getHost());
         assertEquals("/t/2026@046.534", safe.getPath());
         assertEquals(t, EmtInstant.parseUrl(safe.getRawPath().substring(3)));
         // A bare stamp is not an absolute URI and has no host.

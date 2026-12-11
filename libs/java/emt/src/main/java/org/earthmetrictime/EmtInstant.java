@@ -1,7 +1,7 @@
-package com.earthmetrictime;
+package org.earthmetrictime;
 
-import static com.earthmetrictime.EmtCalendar.MJD_UNIX_EPOCH;
-import static com.earthmetrictime.EmtCalendar.NS_PER_DAY;
+import static org.earthmetrictime.EmtCalendar.MJD_UNIX_EPOCH;
+import static org.earthmetrictime.EmtCalendar.NS_PER_DAY;
 
 import java.io.Serializable;
 import java.math.BigInteger;

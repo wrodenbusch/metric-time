@@ -5,12 +5,12 @@ plugins {
 }
 
 android {
-    namespace = "com.earthmetrictime.wear"
+    namespace = "org.earthmetrictime.wear"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         // The same application id as the phone app, as Wear OS expects of a companion pair.
-        applicationId = "com.earthmetrictime.app"
+        applicationId = "org.earthmetrictime.app"
         minSdk = 30
         targetSdk = 36
         versionCode = 1

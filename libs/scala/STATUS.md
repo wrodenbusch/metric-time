@@ -53,9 +53,9 @@ sources jar. Signing and uploading were not run.
 ## Release (prepared up to the owner's steps)
 
 `mvn -Prelease deploy` signs and uploads through the Central Portal. `autoPublish` is off. The enforcer refuses SNAPSHOT
-dependencies. Publish `com.earthmetrictime:emt` 0.1.0 (`libs/java`) first: this artifact depends on it. The remaining steps are the owner's (marked
-`TODO(owner)` in `pom.xml`): namespace verification for `com.earthmetrictime` (a DNS TXT record on
-earthmetrictime.com), a GPG key, and a Central Portal token under server id `central`.
+dependencies. Publish `org.earthmetrictime:emt` 0.1.0 (`libs/java`) first: this artifact depends on it. The remaining steps are the owner's (marked
+`TODO(owner)` in `pom.xml`): namespace verification for `org.earthmetrictime` (a DNS TXT record on
+earthmetrictime.org), a GPG key, and a Central Portal token under server id `central`.
 
 ## Notes
 

@@ -58,7 +58,7 @@ combination here. `apps/apple` is not built by this workflow at all.
 | Spreadsheets (LibreOffice Calc; Excel untested) (`libs/spreadsheets`) | LibreOffice Calc | not run | not run |
 <!-- conformance:end -->
 
-Website: https://earthmetrictime.com
+Website: https://earthmetrictime.org
 
 Status: first draft, built in one pass. Each directory has a `STATUS.md` saying what has and has not been tested.
 

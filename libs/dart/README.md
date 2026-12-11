@@ -5,7 +5,7 @@ Earth: `2026@346.534` is week-year 2026, day 346, 53.4 % of the UTC day elapsed.
 Dart with no dependencies, so it runs unchanged on the VM, in Flutter and on the web; it converts
 `DateTime` to and from EMT and formats and strictly parses every written form of the
 [specification](https://github.com/wrodenbusch/metric-time/blob/main/SPEC.md)
-(also at <https://earthmetrictime.com>).
+(also at <https://earthmetrictime.org>).
 
 ## Install
 

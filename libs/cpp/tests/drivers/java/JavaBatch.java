@@ -1,8 +1,8 @@
-import com.earthmetrictime.EmtCalendar;
-import com.earthmetrictime.EmtDuration;
-import com.earthmetrictime.EmtInstant;
-import com.earthmetrictime.EmtTime;
-import com.earthmetrictime.YearOverflow;
+import org.earthmetrictime.EmtCalendar;
+import org.earthmetrictime.EmtDuration;
+import org.earthmetrictime.EmtInstant;
+import org.earthmetrictime.EmtTime;
+import org.earthmetrictime.YearOverflow;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;

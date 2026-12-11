@@ -5,7 +5,7 @@
             [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [earthmetrictime.core :as emt])
-  (:import (com.earthmetrictime EmtInstant)
+  (:import (org.earthmetrictime EmtInstant)
            (java.time DayOfWeek Instant ZoneId ZoneOffset)))
 
 (def vectors
@@ -333,8 +333,8 @@
                                                    "</artifactId>\\s*<version>([^<]+)</version>"))
                                   pom)))]
     (is (= (get-in deps ['org.clojure/clojure :mvn/version]) (in-pom "org.clojure" "clojure")))
-    (is (= (get-in deps ['com.earthmetrictime/emt :mvn/version]) (in-pom "com.earthmetrictime" "emt")))
-    (is (= (get-in deps ['com.earthmetrictime/emt :mvn/version])
+    (is (= (get-in deps ['org.earthmetrictime/emt :mvn/version]) (in-pom "org.earthmetrictime" "emt")))
+    (is (= (get-in deps ['org.earthmetrictime/emt :mvn/version])
            (second (re-find #"<artifactId>emt-clj</artifactId>\s*<version>([^<]+)</version>" pom))))))
 
 (deftest odds-and-ends

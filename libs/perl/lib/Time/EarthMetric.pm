@@ -1036,7 +1036,7 @@ C<< $t->url >> (it writes C<%40>); where C<@> is forbidden use C<< $t->restricte
 
 =head1 SEE ALSO
 
-L<Time::EarthMetric::DateTime>, L<Time::EarthMetric::TimePiece>, L<https://earthmetrictime.com>
+L<Time::EarthMetric::DateTime>, L<Time::EarthMetric::TimePiece>, L<https://earthmetrictime.org>
 
 =head1 BUGS AND REPOSITORY
 

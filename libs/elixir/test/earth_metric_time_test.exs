@@ -157,10 +157,10 @@ defmodule EarthMetricTimeTest do
 
     t = ~E[2026@046.534]
     assert E.url(t, 3) == URI.encode_www_form(E.stamp(t, 3))
-    uri = URI.parse("https://earthmetrictime.com/at/#{E.url(t, 3)}?t=#{E.url(t, 3)}")
+    uri = URI.parse("https://earthmetrictime.org/at/#{E.url(t, 3)}?t=#{E.url(t, 3)}")
 
     assert {uri.userinfo, uri.host, URI.decode(uri.path), URI.decode_query(uri.query)} ==
-             {nil, "earthmetrictime.com", "/at/2026@046.534", %{"t" => "2026@046.534"}}
+             {nil, "earthmetrictime.org", "/at/2026@046.534", %{"t" => "2026@046.534"}}
 
     assert E.parse_url(E.url(t, 3)) == {:ok, t}
     assert E.parse(<<"2026@346.5", 0xFF>>) == {:error, :invalid_format}

@@ -1,4 +1,4 @@
-package com.earthmetrictime
+package org.earthmetrictime
 
 internal actual fun readVectorsFile(): String {
     val path = js("process.env.EMT_VECTORS") as String? ?: error("EMT_VECTORS not set")

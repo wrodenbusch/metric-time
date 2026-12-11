@@ -667,6 +667,6 @@ $$;
 CREATE OR REPLACE FUNCTION emt.now(digits integer DEFAULT 5) RETURNS text
 LANGUAGE sql STABLE STRICT PARALLEL SAFE AS $$ SELECT emt.stamp(transaction_timestamp(), digits) $$;
 
-COMMENT ON SCHEMA emt IS 'Earth Metric Time 1.0-draft5: https://earthmetrictime.com';
+COMMENT ON SCHEMA emt IS 'Earth Metric Time 1.0-draft5: https://earthmetrictime.org';
 
 COMMIT;

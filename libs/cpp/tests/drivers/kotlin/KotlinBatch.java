@@ -1,8 +1,8 @@
-import com.earthmetrictime.EmtCalendar;
-import com.earthmetrictime.EmtDuration;
-import com.earthmetrictime.EmtInstant;
-import com.earthmetrictime.EmtUnit;
-import com.earthmetrictime.YearOverflow;
+import org.earthmetrictime.EmtCalendar;
+import org.earthmetrictime.EmtDuration;
+import org.earthmetrictime.EmtInstant;
+import org.earthmetrictime.EmtUnit;
+import org.earthmetrictime.YearOverflow;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -102,7 +102,7 @@ public final class KotlinBatch {
                 return EmtCalendar.INSTANCE.yearStart(y) + " " + EmtCalendar.INSTANCE.yearLength(y);
             }
             case "native": // EMT -> java.time.Instant -> EMT, through the JVM adapter (JavaTime.kt)
-                return com.earthmetrictime.EmtJavaTime.toEmtInstant(com.earthmetrictime.EmtJavaTime.toJavaInstant(I.ofUnixNanosString(f[1]))).formatStamp(18);
+                return org.earthmetrictime.EmtJavaTime.toEmtInstant(org.earthmetrictime.EmtJavaTime.toJavaInstant(I.ofUnixNanosString(f[1]))).formatStamp(18);
             case "fromfields":
                 return I.of(intArg(f[1]), intArg(f[2]), longArg(f[3])).toUnixNanosString();
             default: return "ERR";

@@ -124,7 +124,7 @@ func loadVectors(t testing.TB) *vectorFile {
 	t.Helper()
 	raw, err := os.ReadFile(vectorsPath)
 	if errors.Is(err, os.ErrNotExist) && os.Getenv("EMT_REQUIRE_VECTORS") == "" {
-		// Run from the module cache (go test earthmetrictime.com/go/emt), where the shared
+		// Run from the module cache (go test earthmetrictime.org/go/emt), where the shared
 		// vectors are not part of the module. In the repository the file is always present.
 		t.Skipf("%s not found (set EMT_REQUIRE_VECTORS=1 to make this a failure)", vectorsPath)
 	}

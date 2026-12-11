@@ -3,14 +3,14 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
-  <groupId>com.earthmetrictime</groupId>
+  <groupId>org.earthmetrictime</groupId>
   <artifactId>emt-scala_3</artifactId>
   <version>0.1.0</version>
   <packaging>jar</packaging>
 
   <name>Earth Metric Time for Scala</name>
   <description>Idiomatic Scala 3 syntax over the Earth Metric Time Java library.</description>
-  <url>https://earthmetrictime.com</url>
+  <url>https://earthmetrictime.org</url>
   <licenses>
     <license>
       <name>MIT</name>
@@ -50,7 +50,7 @@
 
   <dependencies>
     <dependency>
-      <groupId>com.earthmetrictime</groupId>
+      <groupId>org.earthmetrictime</groupId>
       <artifactId>emt</artifactId>
       <version>${emt.version}</version>
     </dependency>
@@ -133,7 +133,7 @@
     <profile>
       <!-- `mvn -Prelease verify`: sources jar, Scaladoc as the -javadoc jar, GPG signatures, and a
            check that nothing depends on a SNAPSHOT. `mvn -Prelease deploy` uploads through the
-           Central Portal. Publish com.earthmetrictime:emt 0.1.0 (libs/java) first.
+           Central Portal. Publish org.earthmetrictime:emt 0.1.0 (libs/java) first.
            TODO(owner): GPG key, Central Portal token (server id "central"), namespace verification. -->
       <id>release</id>
       <build>

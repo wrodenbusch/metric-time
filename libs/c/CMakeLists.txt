@@ -2,7 +2,7 @@
 cmake_minimum_required(VERSION 3.13)
 project(emt VERSION 0.1.0 LANGUAGES C
         DESCRIPTION "Earth Metric Time - a decimal clock and calendar"
-        HOMEPAGE_URL "https://earthmetrictime.com")
+        HOMEPAGE_URL "https://earthmetrictime.org")
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)

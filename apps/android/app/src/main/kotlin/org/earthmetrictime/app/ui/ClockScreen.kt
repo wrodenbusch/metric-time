@@ -1,4 +1,4 @@
-package com.earthmetrictime.app.ui
+package org.earthmetrictime.app.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -33,15 +33,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.earthmetrictime.EmtInstant
-import com.earthmetrictime.app.R
-import com.earthmetrictime.app.logic.Conversion
-import com.earthmetrictime.face.ClockReading
-import com.earthmetrictime.face.DialSpec
-import com.earthmetrictime.face.EmtDial
-import com.earthmetrictime.face.EmtNumerals
-import com.earthmetrictime.face.EmtText
-import com.earthmetrictime.face.rememberEmtNow
+import org.earthmetrictime.EmtInstant
+import org.earthmetrictime.app.R
+import org.earthmetrictime.app.logic.Conversion
+import org.earthmetrictime.face.ClockReading
+import org.earthmetrictime.face.DialSpec
+import org.earthmetrictime.face.EmtDial
+import org.earthmetrictime.face.EmtNumerals
+import org.earthmetrictime.face.EmtText
+import org.earthmetrictime.face.rememberEmtNow
 
 /**
  * The home screen: the face, large; the full stamp; the weekday, week and quarter; and the

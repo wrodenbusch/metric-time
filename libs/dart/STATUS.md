@@ -53,4 +53,4 @@ on their own.
 ## Before publishing (owner)
 
 - Publish from a pub.dev account (`dart pub publish`); optionally set up a verified publisher for
-  `earthmetrictime.com`, which needs DNS verification. Neither can be done from here.
+  `earthmetrictime.org`, which needs DNS verification. Neither can be done from here.

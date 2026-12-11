@@ -1,7 +1,7 @@
-public final class com/earthmetrictime/datetime/KotlinxDatetimeKt {
-	public static final fun atStartOfDayInEmt (Lkotlinx/datetime/LocalDate;Lkotlinx/datetime/TimeZone;)Lcom/earthmetrictime/EmtInstant;
-	public static final fun toEmtInstant (Lkotlinx/datetime/LocalDateTime;Lkotlinx/datetime/TimeZone;)Lcom/earthmetrictime/EmtInstant;
-	public static final fun toLocalDateTime (Lcom/earthmetrictime/EmtInstant;Lkotlinx/datetime/TimeZone;)Lkotlinx/datetime/LocalDateTime;
-	public static final fun toUtcLocalDate (Lcom/earthmetrictime/EmtInstant;)Lkotlinx/datetime/LocalDate;
+public final class org/earthmetrictime/datetime/KotlinxDatetimeKt {
+	public static final fun atStartOfDayInEmt (Lkotlinx/datetime/LocalDate;Lkotlinx/datetime/TimeZone;)Lorg/earthmetrictime/EmtInstant;
+	public static final fun toEmtInstant (Lkotlinx/datetime/LocalDateTime;Lkotlinx/datetime/TimeZone;)Lorg/earthmetrictime/EmtInstant;
+	public static final fun toLocalDateTime (Lorg/earthmetrictime/EmtInstant;Lkotlinx/datetime/TimeZone;)Lkotlinx/datetime/LocalDateTime;
+	public static final fun toUtcLocalDate (Lorg/earthmetrictime/EmtInstant;)Lkotlinx/datetime/LocalDate;
 }
 

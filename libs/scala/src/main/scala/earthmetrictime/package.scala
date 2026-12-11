@@ -1,4 +1,4 @@
-/** Earth Metric Time for Scala 3: thin syntax over the Java library `com.earthmetrictime:emt`.
+/** Earth Metric Time for Scala 3: thin syntax over the Java library `org.earthmetrictime:emt`.
   *
   * {{{
   * import earthmetrictime.*
@@ -9,13 +9,13 @@
   * emt"2026@346".words(EmtWords.Style.DISPLAY)     // "Thursday · week 50 · Q4"
   * }}}
   *
-  * The value type is the Java class [[com.earthmetrictime.EmtInstant]]; nothing is re-implemented
+  * The value type is the Java class [[org.earthmetrictime.EmtInstant]]; nothing is re-implemented
   * here. The year number is the ISO 8601 week-numbering year, so the accessor is `weekYear` and
   * there is deliberately no `year`.
   */
 package earthmetrictime
 
-import com.earthmetrictime.{EmtCalendar, EmtDuration, EmtInstant, EmtTime, EmtWords, YearOverflow}
+import org.earthmetrictime.{EmtCalendar, EmtDuration, EmtInstant, EmtTime, EmtWords, YearOverflow}
 
 import java.time.{DateTimeException, DayOfWeek, Instant, OffsetDateTime, ZonedDateTime}
 import java.util.OptionalInt
@@ -84,7 +84,7 @@ extension (e: EmtInstant)
   def quarterNumber: Option[Int] = toOption(e.getQuarterNumber)
   /** Week of the quarter, 1–13; `None` in the leap week. */
   def weekOfQuarter: Option[Int] = toOption(e.getWeekOfQuarter)
-  /** This day in words: `"the 11th Thursday of Q4 2026"` by default; see [[com.earthmetrictime.EmtWords.Style]]. */
+  /** This day in words: `"the 11th Thursday of Q4 2026"` by default; see [[org.earthmetrictime.EmtWords.Style]]. */
   def words(style: EmtWords.Style = EmtWords.Style.QUARTER): String = e.toWords(style)
   def leapWeek: Boolean = e.isLeapWeek
   def longYear: Boolean = e.isLongYear

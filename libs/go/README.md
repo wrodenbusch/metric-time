@@ -10,8 +10,8 @@ between Go's `time.Time` and EMT, formats and strictly parses every written form
 Not yet published. Once it is, these are the commands (see [RELEASING.md](RELEASING.md)):
 
 ```sh
-go get earthmetrictime.com/go/emt        # requires Go 1.22 or later
-go install earthmetrictime.com/go/emt/cmd/emt@latest   # optional command-line tool
+go get earthmetrictime.org/go/emt        # requires Go 1.22 or later
+go install earthmetrictime.org/go/emt/cmd/emt@latest   # optional command-line tool
 ```
 
 Through the default module proxy any Go from 1.22 works. Fetching directly from the repository

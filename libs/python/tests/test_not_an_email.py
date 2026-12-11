@@ -115,8 +115,8 @@ def test_stamp_directly_after_slashes_is_userinfo():
     safe = t.url(3)
     assert safe == "2026%40046.534" == quote(t.stamp(3), safe="")
     assert "@" not in safe
-    parts = urlsplit(f"https://earthmetrictime.com/at/{safe}?t={safe}")
-    assert parts.username is None and parts.hostname == "earthmetrictime.com"
+    parts = urlsplit(f"https://earthmetrictime.org/at/{safe}?t={safe}")
+    assert parts.username is None and parts.hostname == "earthmetrictime.org"
     assert EMT.parse_url(parts.path.rsplit("/", 1)[1]) == t
     assert "@" not in t.restricted(3) and EMT.parse(t.restricted(3)) == t
     assert re.fullmatch(r"[a-z0-9.]+", t.restricted(3))          # container-tag and DNS-label safe apart from '.'

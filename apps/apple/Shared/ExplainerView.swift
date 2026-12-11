@@ -25,7 +25,7 @@ struct ExplainerView: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            Text(verbatim: "earthmetrictime.com")
+            Text(verbatim: "earthmetrictime.org")
                 .font(.footnote)
                 .foregroundStyle(Theme.tertiary)
         }

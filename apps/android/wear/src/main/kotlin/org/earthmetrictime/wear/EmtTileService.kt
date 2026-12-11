@@ -1,4 +1,4 @@
-package com.earthmetrictime.wear
+package org.earthmetrictime.wear
 
 import android.content.Context
 import androidx.concurrent.futures.CallbackToFutureAdapter
@@ -24,11 +24,11 @@ import androidx.wear.protolayout.TimelineBuilders
 import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
-import com.earthmetrictime.EmtInstant
-import com.earthmetrictime.face.DialRenderer
-import com.earthmetrictime.face.EmtPalette
-import com.earthmetrictime.face.EmtSpeech
-import com.earthmetrictime.face.EmtText
+import org.earthmetrictime.EmtInstant
+import org.earthmetrictime.face.DialRenderer
+import org.earthmetrictime.face.EmtPalette
+import org.earthmetrictime.face.EmtSpeech
+import org.earthmetrictime.face.EmtText
 import com.google.common.util.concurrent.ListenableFuture
 
 /**

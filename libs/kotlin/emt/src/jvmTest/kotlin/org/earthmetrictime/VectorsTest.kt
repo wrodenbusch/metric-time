@@ -1,4 +1,4 @@
-package com.earthmetrictime
+package org.earthmetrictime
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject

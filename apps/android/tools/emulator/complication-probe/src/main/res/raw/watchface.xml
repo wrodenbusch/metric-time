@@ -6,7 +6,7 @@
   <Scene backgroundColor="#FF000000">
     <ComplicationSlot x="125" y="50" width="200" height="110" slotId="0" supportedTypes="SHORT_TEXT EMPTY">
       <DefaultProviderPolicy defaultSystemProvider="EMPTY" defaultSystemProviderType="SHORT_TEXT"
-          primaryProvider="com.earthmetrictime.app/com.earthmetrictime.wear.EmtComplicationService" primaryProviderType="SHORT_TEXT"/>
+          primaryProvider="org.earthmetrictime.app/org.earthmetrictime.wear.EmtComplicationService" primaryProviderType="SHORT_TEXT"/>
       <BoundingBox x="0" y="0" width="200" height="110"/>
       <Complication type="SHORT_TEXT">
         <PartText x="0" y="0" width="200" height="70"><Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="60" color="#FFECE8DF"><Template>%s<Parameter expression="[COMPLICATION.TEXT]"/></Template></Font></Text></PartText>
@@ -15,7 +15,7 @@
     </ComplicationSlot>
     <ComplicationSlot x="45" y="180" width="360" height="100" slotId="1" supportedTypes="LONG_TEXT EMPTY">
       <DefaultProviderPolicy defaultSystemProvider="EMPTY" defaultSystemProviderType="LONG_TEXT"
-          primaryProvider="com.earthmetrictime.app/com.earthmetrictime.wear.EmtComplicationService" primaryProviderType="LONG_TEXT"/>
+          primaryProvider="org.earthmetrictime.app/org.earthmetrictime.wear.EmtComplicationService" primaryProviderType="LONG_TEXT"/>
       <BoundingBox x="0" y="0" width="360" height="100"/>
       <Complication type="LONG_TEXT">
         <PartText x="0" y="0" width="360" height="56"><Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="44" color="#FFECE8DF"><Template>%s<Parameter expression="[COMPLICATION.TEXT]"/></Template></Font></Text></PartText>
@@ -24,7 +24,7 @@
     </ComplicationSlot>
     <ComplicationSlot x="75" y="300" width="300" height="100" slotId="2" supportedTypes="RANGED_VALUE EMPTY">
       <DefaultProviderPolicy defaultSystemProvider="EMPTY" defaultSystemProviderType="RANGED_VALUE"
-          primaryProvider="com.earthmetrictime.app/com.earthmetrictime.wear.EmtComplicationService" primaryProviderType="RANGED_VALUE"/>
+          primaryProvider="org.earthmetrictime.app/org.earthmetrictime.wear.EmtComplicationService" primaryProviderType="RANGED_VALUE"/>
       <BoundingBox x="0" y="0" width="300" height="100"/>
       <Complication type="RANGED_VALUE">
         <PartText x="0" y="0" width="300" height="50"><Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="36" color="#FFFF8A5C"><Template>ranged %s<Parameter expression="[COMPLICATION.RANGED_VALUE_VALUE]"/></Template></Font></Text></PartText>

@@ -74,7 +74,7 @@ The `spoken` vectors (optional for libraries) are checked by the apps' package,
 | S4 never built on Apple platforms or Swift 6.0 | Swift 6.0.3 on Linux: pass. macOS native tests: pass (54). Device builds (`generic/platform=iOS`, watchOS `arm64_32`) are in the stand-alone repository's CI, which has not run yet; Xcode 16.0 specifically has not been used. |
 | S5 source scan covered one target | Fixed: EMTKit has its own scan with an explicit allow-list for its two drawing-only fractions. |
 | S6 SPEC §4.1 test thin | `NSDataDetector` test added (runs on Darwin only). Passed on macOS: no link found in any of the three stamps. |
-| Nits | `Duration(exactly:)` now uses the same boundary as parsing; the trap/throw split is in the README; the JSON-number caveat is documented; `.spi.yml` and `CHANGELOG.md` added. Left: localisation-proof clock-set outcome matching (in EMTKit, app-only); domain ownership of earthmetrictime.com (owner). |
+| Nits | `Duration(exactly:)` now uses the same boundary as parsing; the trap/throw split is in the README; the JSON-number caveat is documented; `.spi.yml` and `CHANGELOG.md` added. Left: localisation-proof clock-set outcome matching (in EMTKit, app-only); domain ownership of earthmetrictime.org (owner). |
 
 ## Never executed
 

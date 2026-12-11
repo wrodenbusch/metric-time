@@ -2,10 +2,10 @@
 
 Nullable Earth Metric Time types for [pgx](https://github.com/jackc/pgx) v5's native path, so that
 instants are stored as real PostgreSQL timestamps. It sits on top of the dependency-free core
-package `earthmetrictime.com/go/emt`.
+package `earthmetrictime.org/go/emt`.
 
 ```sh
-go get earthmetrictime.com/go/emt/emtpgx       # once published (not yet); requires Go 1.25 or later
+go get earthmetrictime.org/go/emt/emtpgx       # once published (not yet); requires Go 1.25 or later
 ```
 
 ```go

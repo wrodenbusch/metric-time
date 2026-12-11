@@ -1,4 +1,4 @@
-package com.earthmetrictime.jackson3;
+package org.earthmetrictime.jackson3;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;

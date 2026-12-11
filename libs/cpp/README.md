@@ -172,4 +172,4 @@ See [STATUS.md](STATUS.md) for exactly what has been tested, and [CHANGELOG.md](
 Licensed under either of [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE) at your option
 (`SPDX-License-Identifier: MIT OR Apache-2.0`). Both texts are installed to `share/doc/emt`.
 
-Project: <https://earthmetrictime.com> · Source and issues: <https://github.com/wrodenbusch/metric-time>
+Project: <https://earthmetrictime.org> · Source and issues: <https://github.com/wrodenbusch/metric-time>

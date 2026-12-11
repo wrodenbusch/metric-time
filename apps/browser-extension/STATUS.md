@@ -85,7 +85,7 @@ the script through `chrome.scripting`, and the browser injects it into the fixtu
 
 - Licence: the owner has not chosen one; `package.json` says `UNLICENSED`. The two bundled fonts
   are SIL Open Font License 1.1 and their licence texts are shipped in `fonts/`.
-- The Firefox manifest declares the add-on id `extension@earthmetrictime.com` and
+- The Firefox manifest declares the add-on id `extension@earthmetrictime.org` and
   `data_collection_permissions: none`. The id is a placeholder the owner may wish to change
   before any submission.
 - A new-tab override cannot be made optional at run time (it is a static manifest key), hence

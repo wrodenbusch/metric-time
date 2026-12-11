@@ -28,7 +28,7 @@ WriteMakefile(
         'meta-spec' => { version => 2 },
         license     => ['apache_2_0'],
         resources   => {
-            homepage   => 'https://earthmetrictime.com',
+            homepage   => 'https://earthmetrictime.org',
             repository => {
                 type => 'git',
                 url  => 'https://github.com/wrodenbusch/metric-time.git',

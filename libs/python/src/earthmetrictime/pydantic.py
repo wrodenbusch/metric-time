@@ -77,7 +77,7 @@ class _StampAnnotation:
             "type": "string", "format": "emt-stamp", "pattern": STAMP_PATTERN,
             "title": "Earth Metric Time stamp",
             "description": "week-year@day.fraction, UTC; not an e-mail address. "
-                           "https://earthmetrictime.com",
+                           "https://earthmetrictime.org",
             "examples": ["2026@346.534"],
         }
 

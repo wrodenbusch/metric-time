@@ -1,9 +1,9 @@
-module earthmetrictime.com/go/emt/emtpgx
+module earthmetrictime.org/go/emt/emtpgx
 
 go 1.25.0
 
 require (
-	earthmetrictime.com/go/emt v0.1.0 // TODO(owner): tag libs/go/v0.1.0 first; see ../RELEASING.md
+	earthmetrictime.org/go/emt v0.1.0 // TODO(owner): tag libs/go/v0.1.0 first; see ../RELEASING.md
 	github.com/jackc/pgx/v5 v5.13.0
 )
 

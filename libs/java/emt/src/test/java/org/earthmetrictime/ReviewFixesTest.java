@@ -1,4 +1,4 @@
-package com.earthmetrictime;
+package org.earthmetrictime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;

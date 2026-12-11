@@ -1,4 +1,4 @@
-/// Flutter widgets for Earth Metric Time (https://earthmetrictime.com).
+/// Flutter widgets for Earth Metric Time (https://earthmetrictime.org).
 ///
 /// ```dart
 /// import 'package:earthmetrictime_flutter/earthmetrictime_flutter.dart';

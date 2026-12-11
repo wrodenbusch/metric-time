@@ -52,7 +52,7 @@ all = [
 test = ["pytest>=7", "email-validator>=2.0", "validators>=0.20"]
 
 [project.urls]
-Homepage = "https://earthmetrictime.com"
+Homepage = "https://earthmetrictime.org"
 Documentation = "https://github.com/wrodenbusch/metric-time/tree/main/libs/python#readme"
 Source = "https://github.com/wrodenbusch/metric-time/tree/main/libs/python"
 Issues = "https://github.com/wrodenbusch/metric-time/issues"

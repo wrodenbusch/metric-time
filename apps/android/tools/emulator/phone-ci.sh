@@ -40,7 +40,7 @@ PY
 
 adb install -r -t app/build/outputs/apk/debug/app-debug.apk
 adb logcat -c
-adb shell am start -W -n com.earthmetrictime.app/.MainActivity >/dev/null
+adb shell am start -W -n org.earthmetrictime.app/.MainActivity >/dev/null
 sleep 6
 check clock
 

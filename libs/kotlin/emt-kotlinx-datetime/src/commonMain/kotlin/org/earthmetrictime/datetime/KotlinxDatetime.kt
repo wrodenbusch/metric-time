@@ -1,8 +1,8 @@
-package com.earthmetrictime.datetime
+package org.earthmetrictime.datetime
 
-import com.earthmetrictime.EmtInstant
-import com.earthmetrictime.toEmtInstant
-import com.earthmetrictime.toKotlinInstant
+import org.earthmetrictime.EmtInstant
+import org.earthmetrictime.toEmtInstant
+import org.earthmetrictime.toKotlinInstant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone

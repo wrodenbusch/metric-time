@@ -1,4 +1,4 @@
-package com.earthmetrictime.wear
+package org.earthmetrictime.wear
 
 import android.app.Application
 import android.content.pm.PackageManager
@@ -8,8 +8,8 @@ import androidx.wear.watchface.complications.data.ComplicationType
 import androidx.wear.watchface.complications.data.LongTextComplicationData
 import androidx.wear.watchface.complications.data.RangedValueComplicationData
 import androidx.wear.watchface.complications.data.ShortTextComplicationData
-import com.earthmetrictime.EmtInstant
-import com.earthmetrictime.toJavaInstant
+import org.earthmetrictime.EmtInstant
+import org.earthmetrictime.toJavaInstant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

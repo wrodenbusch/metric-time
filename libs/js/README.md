@@ -6,7 +6,7 @@ converts between that and `Date`, `Temporal`, Luxon, date-fns, Day.js and Moment
 ticking `<emt-clock>` element.
 
 Written in TypeScript, zero runtime dependencies, ESM + CommonJS + a 26 kB single-file browser
-build. Specification: <https://earthmetrictime.com>.
+build. Specification: <https://earthmetrictime.org>.
 
 ## Install
 

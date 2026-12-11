@@ -79,8 +79,8 @@ if command -v tmux >/dev/null; then
 else skipped "tmux not installed"; fi
 
 echo "== desktop widgets (static checks only: neither desktop is installed here)"
-G=desktop/gnome-shell/emt-clock@earthmetrictime.com
-K=desktop/plasma/com.earthmetrictime.clock
+G=desktop/gnome-shell/emt-clock@earthmetrictime.org
+K=desktop/plasma/org.earthmetrictime.clock
 if command -v node >/dev/null; then
     out=$(node desktop/js/test_core.mjs "$VECTORS" 2>&1); code=$?
     echo "$out"
@@ -106,11 +106,11 @@ console.log(used.length > 3 && used.every(n => typeof ctx[n] === 'function'));")
 else skipped "node not installed: desktop JS not checked"; fi
 run "GNOME metadata.json" python3 -c "
 import json; m = json.load(open('$G/metadata.json'))
-assert m['uuid'] == 'emt-clock@earthmetrictime.com' == '$(basename $G)'
+assert m['uuid'] == 'emt-clock@earthmetrictime.org' == '$(basename $G)'
 assert m['settings-schema'] == 'org.gnome.shell.extensions.emt-clock' and all(v.isdigit() for v in m['shell-version'])"
 run "Plasma metadata.json" python3 -c "
 import json; m = json.load(open('$K/metadata.json'))
-assert m['KPlugin']['Id'] == 'com.earthmetrictime.clock' == '$(basename $K)' and m['KPackageStructure'] == 'Plasma/Applet'"
+assert m['KPlugin']['Id'] == 'org.earthmetrictime.clock' == '$(basename $K)' and m['KPackageStructure'] == 'Plasma/Applet'"
 run "Plasma config XML is well-formed and matches the QML" python3 -c "
 import xml.dom.minidom as x, re
 d = x.parse('$K/contents/config/main.xml'); names = {e.getAttribute('name') for e in d.getElementsByTagName('entry')}
@@ -150,10 +150,10 @@ for f in usr/bin/emt usr/bin/emt-bar usr/lib/libemt_preload.so usr/share/man/man
          usr/share/bash-completion/completions/emt usr/share/zsh/site-functions/_emt \
          usr/share/fish/vendor_completions.d/emt.fish usr/share/emt/shell/emt.bash usr/share/emt/shell/emt.zsh \
          usr/share/emt/shell/emt.fish usr/share/emt/statusbar/waybar.jsonc usr/share/emt/systemd/emt-new-year.timer \
-         usr/share/gnome-shell/extensions/emt-clock@earthmetrictime.com/extension.js \
-         usr/share/gnome-shell/extensions/emt-clock@earthmetrictime.com/emt.js \
-         usr/share/plasma/plasmoids/com.earthmetrictime.clock/contents/ui/main.qml \
-         usr/share/plasma/plasmoids/com.earthmetrictime.clock/contents/code/emt.js; do
+         usr/share/gnome-shell/extensions/emt-clock@earthmetrictime.org/extension.js \
+         usr/share/gnome-shell/extensions/emt-clock@earthmetrictime.org/emt.js \
+         usr/share/plasma/plasmoids/org.earthmetrictime.clock/contents/ui/main.qml \
+         usr/share/plasma/plasmoids/org.earthmetrictime.clock/contents/code/emt.js; do
     if [ -e "$tmp/root/$f" ]; then ok; else bad "not installed: $f"; fi
 done
 eq "$("$tmp/root/usr/bin/emt" -d 2026-12-10 -f date)" "2026@346" "the installed binary runs"

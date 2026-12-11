@@ -114,7 +114,7 @@ Beyond the vectors, over all 6576 instants:
 - Precision arguments above 18 throw `IllegalArgumentException` (the reference does not bound them when
   formatting; the spec says 1-18).
 - Years are limited to what `Instant` holds (about ±1 000 000 000); day counts to 12 digits.
-- No JPMS `module-info.java`; the jars carry `Automatic-Module-Name` (`com.earthmetrictime`,
+- No JPMS `module-info.java`; the jars carry `Automatic-Module-Name` (`org.earthmetrictime`,
   `.jackson`, `.jackson3`, `.joda`). Not tested on the module path.
 - Not tested: Android, GraalVM native image, Jackson 2 versions other than 2.17.2, Jackson 3 versions other than
   3.2.4, Kotlin interop, Gradle consumption.
@@ -132,12 +132,12 @@ them through the Central Portal (`central-publishing-maven-plugin`; `autoPublish
 waits for a manual "Publish" in the portal). The POMs carry `<scm>`, `<issueManagement>`, licences,
 developers and version `0.1.0`. Steps only the owner can take (`TODO(owner)` in `pom.xml`):
 
-1. Verify the `com.earthmetrictime` namespace on central.sonatype.com. This needs a DNS TXT record on
-   earthmetrictime.com. If that domain cannot be verified, switch the groupId to `io.github.<account>`.
+1. Verify the `org.earthmetrictime` namespace on central.sonatype.com. This needs a DNS TXT record on
+   earthmetrictime.org. If that domain cannot be verified, switch the groupId to `io.github.<account>`.
 2. A GPG signing key, with its public key on a keyserver.
 3. A Central Portal user token in `~/.m2/settings.xml` under server id `central`.
 4. Optionally a developer e-mail and organization (Central accepts a name alone).
-5. Make sure https://earthmetrictime.com describes the library before advertising it as the project URL.
+5. Make sure https://earthmetrictime.org describes the library before advertising it as the project URL.
 
 ## Licence
 

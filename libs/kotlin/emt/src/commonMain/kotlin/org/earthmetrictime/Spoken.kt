@@ -1,4 +1,4 @@
-package com.earthmetrictime
+package org.earthmetrictime
 
 /** Spoken English for a three-digit time (SPEC §3, `spoken` vectors). */
 internal object Spoken {

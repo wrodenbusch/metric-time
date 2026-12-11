@@ -225,6 +225,6 @@ screen; the Android screens have).
   (Exact per-module counts: app 13 + 2 hints, face 2, watchface 2, wear 3.)
 - The widget's ring bitmap keeps its colours until the next tick after a light/dark switch (≤ 86.4 s).
 - The debug watch APK is 40 MB because it bundles the tile renderer for JVM screenshots; release is 2.2 MB.
-- The wear app and the phone app share the application id `com.earthmetrictime.app`; the watch face is
-  `com.earthmetrictime.app.watchface`.
+- The wear app and the phone app share the application id `org.earthmetrictime.app`; the watch face is
+  `org.earthmetrictime.app.watchface`.
 - Licence: MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE` in this directory). The manifests carry no licence field (Android has none).

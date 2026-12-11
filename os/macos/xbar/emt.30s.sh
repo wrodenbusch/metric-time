@@ -3,7 +3,7 @@
 # <xbar.version>v0.1.0</xbar.version>
 # <xbar.author>Earth Metric Time contributors</xbar.author>
 # <xbar.desc>Shows Earth Metric Time (2026@346.534) in the menu bar: one decimal clock and calendar for the whole Earth.</xbar.desc>
-# <xbar.abouturl>https://earthmetrictime.com</xbar.abouturl>
+# <xbar.abouturl>https://earthmetrictime.org</xbar.abouturl>
 # <swiftbar.hideAbout>true</swiftbar.hideAbout>
 # <swiftbar.hideRunInTerminal>true</swiftbar.hideRunInTerminal>
 #
@@ -97,4 +97,4 @@ echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') UTC | color=gray"
 echo "---"
 echo "Copy stamp | bash=/bin/sh param1=-c param2=\"printf %s '$stamp' | pbcopy\" terminal=false"
 echo "The week-year is not always the Gregorian year | color=gray size=11"
-echo "earthmetrictime.com | href=https://earthmetrictime.com"
+echo "earthmetrictime.org | href=https://earthmetrictime.org"

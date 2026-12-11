@@ -1,4 +1,4 @@
-package com.earthmetrictime.app.ui
+package org.earthmetrictime.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,14 +38,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.earthmetrictime.EmtInstant
-import com.earthmetrictime.app.R
-import com.earthmetrictime.app.data.Reminder
-import com.earthmetrictime.app.logic.Conversion
-import com.earthmetrictime.app.reminders.ReminderScheduler
-import com.earthmetrictime.face.EmtNumerals
-import com.earthmetrictime.face.EmtSpeech
-import com.earthmetrictime.face.rememberEmtNow
+import org.earthmetrictime.EmtInstant
+import org.earthmetrictime.app.R
+import org.earthmetrictime.app.data.Reminder
+import org.earthmetrictime.app.logic.Conversion
+import org.earthmetrictime.app.reminders.ReminderScheduler
+import org.earthmetrictime.face.EmtNumerals
+import org.earthmetrictime.face.EmtSpeech
+import org.earthmetrictime.face.rememberEmtNow
 
 /** Reminders at a reading of the worldwide clock. See [ReminderScheduler] for the Android rules. */
 @Composable

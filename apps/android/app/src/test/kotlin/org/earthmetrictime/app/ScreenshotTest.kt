@@ -1,4 +1,4 @@
-package com.earthmetrictime.app
+package org.earthmetrictime.app
 
 import android.app.Application
 import android.graphics.Color
@@ -15,14 +15,14 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.earthmetrictime.EmtInstant
-import com.earthmetrictime.app.data.Prefs
-import com.earthmetrictime.app.data.Reminder
-import com.earthmetrictime.app.ui.EmtTheme
-import com.earthmetrictime.app.ui.LocalZone
-import com.earthmetrictime.app.widget.EmtWidgets
-import com.earthmetrictime.face.EmtClock
-import com.earthmetrictime.face.LocalEmtClock
+import org.earthmetrictime.EmtInstant
+import org.earthmetrictime.app.data.Prefs
+import org.earthmetrictime.app.data.Reminder
+import org.earthmetrictime.app.ui.EmtTheme
+import org.earthmetrictime.app.ui.LocalZone
+import org.earthmetrictime.app.widget.EmtWidgets
+import org.earthmetrictime.face.EmtClock
+import org.earthmetrictime.face.LocalEmtClock
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -130,9 +130,9 @@ class ScreenshotTest {
         // preview image on Android 11 and older. These files are regenerated here, never hand-made.
         if (System.getProperty("roborazzi.test.record") == "true") {
             val res = "src/main/res/drawable${if (night) "-night" else ""}-nodpi"
-            val face = com.earthmetrictime.face.DialRenderer.bitmap(
-                400, now.truncatedTo(3).nsOfDay, com.earthmetrictime.face.EmtPalette.of(night),
-                com.earthmetrictime.face.DialSpec(stroke = 0.05f), readingPrecision = 3,
+            val face = org.earthmetrictime.face.DialRenderer.bitmap(
+                400, now.truncatedTo(3).nsOfDay, org.earthmetrictime.face.EmtPalette.of(night),
+                org.earthmetrictime.face.DialSpec(stroke = 0.05f), readingPrecision = 3,
             )
             java.io.File("$res/widget_clock_sample.png").outputStream().use {
                 face.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)

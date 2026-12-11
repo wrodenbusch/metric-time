@@ -10,11 +10,11 @@ Gem::Specification.new do |spec|
   spec.description = "Converts between Ruby's Time, Date and DateTime and Earth Metric Time, an exact " \
                      "decimal rewriting of UTC: a week-year, a day number and the fraction of the day elapsed. " \
                      "Pure integer arithmetic, no dependencies, no monkey-patching by default."
-  spec.homepage = "https://earthmetrictime.com"
+  spec.homepage = "https://earthmetrictime.org"
   spec.licenses = ["MIT", "Apache-2.0"]
   spec.required_ruby_version = ">= 2.7"
   spec.metadata = {
-    "homepage_uri" => "https://earthmetrictime.com",
+    "homepage_uri" => "https://earthmetrictime.org",
     "source_code_uri" => "https://github.com/wrodenbusch/metric-time/tree/main/libs/ruby",
     "bug_tracker_uri" => "https://github.com/wrodenbusch/metric-time/issues",
     "changelog_uri" => "https://github.com/wrodenbusch/metric-time/blob/main/libs/ruby/CHANGELOG.md",

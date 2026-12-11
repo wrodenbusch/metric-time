@@ -1,4 +1,4 @@
-package com.earthmetrictime.jackson;
+package org.earthmetrictime.jackson;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;

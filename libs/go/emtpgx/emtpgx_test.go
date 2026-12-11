@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"earthmetrictime.com/go/emt"
+	"earthmetrictime.org/go/emt"
 	"github.com/jackc/pgx/v5"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )

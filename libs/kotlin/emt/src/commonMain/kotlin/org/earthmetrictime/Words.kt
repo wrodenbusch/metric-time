@@ -1,4 +1,4 @@
-package com.earthmetrictime
+package org.earthmetrictime
 
 /**
  * The 1-based display labels of a day (SPEC §3a). Days count from 0 because a day number is a

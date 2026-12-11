@@ -1,6 +1,6 @@
-package com.earthmetrictime.face
+package org.earthmetrictime.face
 
-import com.earthmetrictime.EmtInstant
+import org.earthmetrictime.EmtInstant
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

@@ -1,4 +1,4 @@
-package com.earthmetrictime
+package org.earthmetrictime
 
 /** Exact decimal helpers. Integer arithmetic only: no binary floating point anywhere. */
 internal object Decimal {

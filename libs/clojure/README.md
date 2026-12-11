@@ -2,18 +2,18 @@
 
 Earth Metric Time (EMT) writes any instant as a week-year, a day number and the decimal fraction of the
 UTC day elapsed, as in `2026@346.534`. This is a small namespace of plain functions, a protocol and a
-tagged literal over the Java library `com.earthmetrictime/emt`; the calendar arithmetic is not
+tagged literal over the Java library `org.earthmetrictime/emt`; the calendar arithmetic is not
 re-implemented here.
 
 ## Install
 
-**Not yet published.** Once 0.1.0 is on Clojars (and the Java library `com.earthmetrictime/emt` 0.1.0 on
+**Not yet published.** Once 0.1.0 is on Clojars (and the Java library `org.earthmetrictime/emt` 0.1.0 on
 Maven Central), this will work:
 
 ```clojure
 ;; deps.edn
-{:deps {com.earthmetrictime/emt-clj {:mvn/version "0.1.0"}}}
-;; Leiningen: [com.earthmetrictime/emt-clj "0.1.0"]
+{:deps {org.earthmetrictime/emt-clj {:mvn/version "0.1.0"}}}
+;; Leiningen: [org.earthmetrictime/emt-clj "0.1.0"]
 ```
 
 Until then, install the Java library into your local Maven repository and use this directory directly:
@@ -21,7 +21,7 @@ Until then, install the Java library into your local Maven repository and use th
     (cd libs/java && mvn -DskipTests -pl emt -am install)
 
 ```clojure
-{:deps {com.earthmetrictime/emt-clj {:local/root "path/to/libs/clojure"}}}
+{:deps {org.earthmetrictime/emt-clj {:local/root "path/to/libs/clojure"}}}
 ```
 
 Clojure 1.11 or later. Tested on JDK 8, 11 and 21.
@@ -56,7 +56,7 @@ Every function taking an instant accepts anything that satisfies `ToEmt`:
 
 | Type | Notes |
 |---|---|
-| `com.earthmetrictime.EmtInstant` | the value type; immutable, `Comparable`, nanosecond resolution |
+| `org.earthmetrictime.EmtInstant` | the value type; immutable, `Comparable`, nanosecond resolution |
 | `java.time.Instant`, `OffsetDateTime`, `ZonedDateTime` | exact |
 | `java.util.Date` | milliseconds |
 | a bare number | **not accepted** — say which: `(emt/of-epoch-millis ms)` or `(emt/of-unix-nanos n)` (long, BigInt or BigInteger) |
@@ -105,6 +105,6 @@ one directly after `//` in a URL (use `emt/url-form`, which writes `%40`), and w
 Licensed under either of the MIT licence (`LICENSE-MIT`) or the Apache License 2.0 (`LICENSE-APACHE`), at
 your option. Both texts are inside the jar, under `META-INF/`.
 
-Source: https://github.com/wrodenbusch/metric-time · Website: https://earthmetrictime.com
+Source: https://github.com/wrodenbusch/metric-time · Website: https://earthmetrictime.org
 
 See `STATUS.md` for what has been tested.

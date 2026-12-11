@@ -69,8 +69,8 @@ test("a stamp directly after // is userinfo; the URL helper and the restricted f
   const safe = t.url(3);
   assert.strictEqual(safe, "2026%40046.534");
   assert.strictEqual(safe, encodeURIComponent(t.stamp(3)));
-  const u = new URL(`https://earthmetrictime.com/at/${safe}?t=${safe}`);
-  assert.deepStrictEqual([u.username, u.hostname], ["", "earthmetrictime.com"]);
+  const u = new URL(`https://earthmetrictime.org/at/${safe}?t=${safe}`);
+  assert.deepStrictEqual([u.username, u.hostname], ["", "earthmetrictime.org"]);
   assert.ok(EMT.parseUrl(u.pathname.split("/").pop()).equals(t));
   assert.ok(EMT.parse(u.searchParams.get("t")).equals(t)); // searchParams decodes %40
   assert.match(t.restricted(3), /^[a-z0-9.]+$/);

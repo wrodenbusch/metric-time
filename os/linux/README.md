@@ -93,19 +93,19 @@ changes (every 86.4 s at three digits), so nothing polls. Snippets to paste are 
 ## 6. Desktop clocks (loaded on CI, not yet used on a real desktop)
 
     # GNOME 45-48, for your user
-    cp -r desktop/gnome-shell/emt-clock@earthmetrictime.com ~/.local/share/gnome-shell/extensions/
-    glib-compile-schemas ~/.local/share/gnome-shell/extensions/emt-clock@earthmetrictime.com/schemas
+    cp -r desktop/gnome-shell/emt-clock@earthmetrictime.org ~/.local/share/gnome-shell/extensions/
+    glib-compile-schemas ~/.local/share/gnome-shell/extensions/emt-clock@earthmetrictime.org/schemas
     # log out and in (Wayland), then:
-    gnome-extensions enable emt-clock@earthmetrictime.com
+    gnome-extensions enable emt-clock@earthmetrictime.org
 
     # KDE Plasma 6
-    kpackagetool6 --type Plasma/Applet --install desktop/plasma/com.earthmetrictime.clock
+    kpackagetool6 --type Plasma/Applet --install desktop/plasma/org.earthmetrictime.clock
     # then add the "Earth Metric Time" widget to a panel
 
 The GNOME extension puts the stamp beside the panel clock, or replaces the clock's text
 (setting "Placement"). The Plasma applet is a panel widget to put next to, or instead of, the
 Digital Clock. Undo: `gnome-extensions disable ...` and delete the directory;
-`kpackagetool6 --type Plasma/Applet --remove com.earthmetrictime.clock`.
+`kpackagetool6 --type Plasma/Applet --remove org.earthmetrictime.clock`.
 
 Neither has ever been loaded by its desktop: see `STATUS.md` for exactly what was checked.
 

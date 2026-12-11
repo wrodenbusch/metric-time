@@ -1,4 +1,4 @@
-package com.earthmetrictime.wear
+package org.earthmetrictime.wear
 
 import android.content.ComponentName
 import android.os.Bundle
@@ -35,18 +35,18 @@ import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
-import com.earthmetrictime.atZone
-import com.earthmetrictime.face.ClockReading
-import com.earthmetrictime.face.DialSpec
-import com.earthmetrictime.face.EmtDial
-import com.earthmetrictime.face.EmtPalette
-import com.earthmetrictime.face.EmtSpeech
-import com.earthmetrictime.face.EmtStampStyle
-import com.earthmetrictime.face.EmtText
-import com.earthmetrictime.face.LocalEmtClock
-import com.earthmetrictime.face.LocalEmtPalette
-import com.earthmetrictime.face.rememberEmtNow
-import com.earthmetrictime.face.toColor
+import org.earthmetrictime.atZone
+import org.earthmetrictime.face.ClockReading
+import org.earthmetrictime.face.DialSpec
+import org.earthmetrictime.face.EmtDial
+import org.earthmetrictime.face.EmtPalette
+import org.earthmetrictime.face.EmtSpeech
+import org.earthmetrictime.face.EmtStampStyle
+import org.earthmetrictime.face.EmtText
+import org.earthmetrictime.face.LocalEmtClock
+import org.earthmetrictime.face.LocalEmtPalette
+import org.earthmetrictime.face.rememberEmtNow
+import org.earthmetrictime.face.toColor
 import kotlinx.coroutines.delay
 import java.time.ZoneId
 import java.util.Locale

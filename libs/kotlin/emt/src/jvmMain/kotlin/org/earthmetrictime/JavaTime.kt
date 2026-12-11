@@ -1,6 +1,6 @@
 @file:JvmName("EmtJavaTime")
 
-package com.earthmetrictime
+package org.earthmetrictime
 
 import java.time.Clock
 import java.time.Instant

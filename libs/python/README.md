@@ -5,7 +5,7 @@ Earth: `2026@346.534` is week-year 2026, day 346, 53.4 % of the UTC day elapsed.
 converts between that and everything Python already has (`datetime`, `time.time_ns`, NumPy,
 pandas, Arrow, Pendulum, dateutil), exactly, in integer nanoseconds.
 
-The core is standard-library only, fully typed, Python 3.9+. Specification: <https://earthmetrictime.com>.
+The core is standard-library only, fully typed, Python 3.9+. Specification: <https://earthmetrictime.org>.
 
 ## Install
 

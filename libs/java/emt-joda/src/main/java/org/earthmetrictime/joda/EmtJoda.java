@@ -1,6 +1,6 @@
-package com.earthmetrictime.joda;
+package org.earthmetrictime.joda;
 
-import com.earthmetrictime.EmtInstant;
+import org.earthmetrictime.EmtInstant;
 import org.joda.time.DateTime;
 import org.joda.time.DateTimeZone;
 import org.joda.time.Instant;

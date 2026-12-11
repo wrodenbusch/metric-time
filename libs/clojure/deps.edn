@@ -1,9 +1,9 @@
-;; Earth Metric Time for Clojure: com.earthmetrictime/emt-clj
-;; A thin layer over the Java library com.earthmetrictime/emt. Keep the two versions below equal to
+;; Earth Metric Time for Clojure: org.earthmetrictime/emt-clj
+;; A thin layer over the Java library org.earthmetrictime/emt. Keep the two versions below equal to
 ;; pom.xml (core_test checks it).
 {:paths ["src"]
  :deps  {org.clojure/clojure       {:mvn/version "1.11.4"}
-         com.earthmetrictime/emt   {:mvn/version "0.1.0"}}
+         org.earthmetrictime/emt   {:mvn/version "0.1.0"}}
  :aliases
  {:test {:extra-paths ["test"]
          :extra-deps  {org.clojure/data.json {:mvn/version "2.5.1"}}

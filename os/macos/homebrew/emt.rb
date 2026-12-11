@@ -8,7 +8,7 @@
 #
 class Emt < Formula
   desc "Earth Metric Time: a decimal clock and calendar for the whole Earth"
-  homepage "https://earthmetrictime.com"
+  homepage "https://earthmetrictime.org"
   url "https://github.com/wrodenbusch/metric-time/archive/refs/tags/v0.1.0.tar.gz" # TODO(owner): no release tag yet
   sha256 "0000000000000000000000000000000000000000000000000000000000000000" # TODO(owner): sha256 of that tarball
   license any_of: ["MIT", "Apache-2.0"]

@@ -14,7 +14,7 @@ defmodule EarthMetricTime.MixProject do
       escript: [main_module: EarthMetricTime.CLI, name: "emt"],
       description: "Earth Metric Time: one decimal clock and calendar for the whole Earth (2026@346.534)",
       source_url: @source_url,
-      homepage_url: "https://earthmetrictime.com",
+      homepage_url: "https://earthmetrictime.org",
       package: package(),
       docs: docs()
     ]
@@ -39,7 +39,7 @@ defmodule EarthMetricTime.MixProject do
     [
       licenses: ["MIT", "Apache-2.0"],
       links: %{
-        "Website" => "https://earthmetrictime.com",
+        "Website" => "https://earthmetrictime.org",
         "GitHub" => @source_url,
         "Specification" => "#{@source_url}/blob/main/SPEC.md",
         "Issues" => "#{@source_url}/issues"

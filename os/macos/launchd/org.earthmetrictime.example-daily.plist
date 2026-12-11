@@ -15,18 +15,18 @@
   a time that passed meanwhile runs at once.
 
   Install (as your own user, no root):
-      cp com.earthmetrictime.example-daily.plist ~/Library/LaunchAgents/
-      launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.earthmetrictime.example-daily.plist
+      cp org.earthmetrictime.example-daily.plist ~/Library/LaunchAgents/
+      launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/org.earthmetrictime.example-daily.plist
   Undo:
-      launchctl bootout gui/$(id -u)/com.earthmetrictime.example-daily
-      rm ~/Library/LaunchAgents/com.earthmetrictime.example-daily.plist
+      launchctl bootout gui/$(id -u)/org.earthmetrictime.example-daily
+      rm ~/Library/LaunchAgents/org.earthmetrictime.example-daily.plist
 
   Edit the paths: /usr/local/bin/emt is /opt/homebrew/bin/emt on Apple silicon Homebrew.
 -->
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.earthmetrictime.example-daily</string>
+    <string>org.earthmetrictime.example-daily</string>
     <key>ProgramArguments</key>
     <array>
         <string>/usr/local/bin/emt</string>
@@ -46,6 +46,6 @@
     <key>ProcessType</key>
     <string>Background</string>
     <key>StandardErrorPath</key>
-    <string>/tmp/com.earthmetrictime.example-daily.err</string>
+    <string>/tmp/org.earthmetrictime.example-daily.err</string>
 </dict>
 </plist>

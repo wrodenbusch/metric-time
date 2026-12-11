@@ -1,4 +1,4 @@
-package com.earthmetrictime
+package org.earthmetrictime
 
 /** Strict hand-written parsers. ASCII digits only; the whole string must match. */
 internal object Parser {

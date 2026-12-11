@@ -5,7 +5,7 @@
 #   launchd.sh /absolute/path/to/emt
 set -u
 EMT=$1
-LABEL=com.earthmetrictime.example-daily
+LABEL=org.earthmetrictime.example-daily
 SRC=$(cd "$(dirname "$0")/.." && pwd)/launchd/$LABEL.plist
 DST=$HOME/Library/LaunchAgents/$LABEL.plist
 fail=0

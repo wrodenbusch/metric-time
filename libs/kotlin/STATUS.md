@@ -40,7 +40,7 @@ Total: 46 tests on the JVM and 9 on JavaScript, 0 failures.
 | What | Result |
 |---|---|
 | `publishToMavenLocal` (into a scratch repository) | produces `emt`, `emt-jvm`, `emt-js`, `emt-kotlinx-datetime`, `emt-kotlinx-datetime-jvm`, each with `.pom`, `.module`, `-sources.jar`, `-javadoc.jar` (empty, as Central allows) |
-| POM | name, description, url `https://earthmetrictime.com`, licences MIT and Apache-2.0, developer, scm and issue tracker on `github.com/wrodenbusch/metric-time` — inspected |
+| POM | name, description, url `https://earthmetrictime.org`, licences MIT and Apache-2.0, developer, scm and issue tracker on `github.com/wrodenbusch/metric-time` — inspected |
 | Signing | with a throwaway PGP key passed through `ORG_GRADLE_PROJECT_signingInMemoryKey`/`…KeyPassword`, every artifact got an `.asc`; `gpg --verify` reports a good signature. Without a key, local publishing works unsigned |
 | Licence texts | `META-INF/LICENSE-MIT` and `META-INF/LICENSE-APACHE` inside every main jar and the JS klib (not inside the sources and javadoc jars) |
 | Consumer check | a separate project compiled against the published `emt` with Kotlin 2.4.0: builds. With Kotlin 2.3.21: refused (kotlin-stdlib 2.5.0 metadata), hence "Kotlin 2.4 or later" in the README |
@@ -50,7 +50,7 @@ supplied the secrets: `./gradlew publishToMavenCentral`, then release the deploy
 
 **Owner actions still needed** (marked `TODO(owner)` in `build.gradle.kts`):
 
-1. Verify the `com.earthmetrictime` namespace in the Central Portal (DNS TXT record on `earthmetrictime.com`).
+1. Verify the `org.earthmetrictime` namespace in the Central Portal (DNS TXT record on `earthmetrictime.org`).
 2. A Central Portal user token: `ORG_GRADLE_PROJECT_mavenCentralUsername` / `…Password`.
 3. A PGP signing key, published to a keyserver: `ORG_GRADLE_PROJECT_signingInMemoryKey`, `…KeyId` (optional), `…KeyPassword`.
 4. A real maintainer name and e-mail in the POM's `developers` block (now "Earth Metric Time contributors").

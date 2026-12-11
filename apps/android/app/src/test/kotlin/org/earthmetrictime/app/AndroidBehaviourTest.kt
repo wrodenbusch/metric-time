@@ -1,4 +1,4 @@
-package com.earthmetrictime.app
+package org.earthmetrictime.app
 
 import android.Manifest
 import android.app.AlarmManager
@@ -11,16 +11,16 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.earthmetrictime.EmtInstant
-import com.earthmetrictime.face.EmtText
-import com.earthmetrictime.app.data.Prefs
-import com.earthmetrictime.app.data.Reminder
-import com.earthmetrictime.app.reminders.ReminderReceiver
-import com.earthmetrictime.app.reminders.ReminderScheduler
-import com.earthmetrictime.app.widget.ClockWidgetProvider
-import com.earthmetrictime.app.widget.DateWidgetProvider
-import com.earthmetrictime.app.widget.EmtWidgets
-import com.earthmetrictime.face.EmtPalette
+import org.earthmetrictime.EmtInstant
+import org.earthmetrictime.face.EmtText
+import org.earthmetrictime.app.data.Prefs
+import org.earthmetrictime.app.data.Reminder
+import org.earthmetrictime.app.reminders.ReminderReceiver
+import org.earthmetrictime.app.reminders.ReminderScheduler
+import org.earthmetrictime.app.widget.ClockWidgetProvider
+import org.earthmetrictime.app.widget.DateWidgetProvider
+import org.earthmetrictime.app.widget.EmtWidgets
+import org.earthmetrictime.face.EmtPalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -96,9 +96,9 @@ class AndroidBehaviourTest {
     @Test
     fun dayLinesUseTheOneBasedLabelsOnEveryDay() {
         for (weekYear in intArrayOf(2025, 2026)) {
-            for (day in 0 until com.earthmetrictime.EmtCalendar.yearLength(weekYear)) {
+            for (day in 0 until org.earthmetrictime.EmtCalendar.yearLength(weekYear)) {
                 val t = EmtInstant.of(weekYear, day)
-                assertEquals("$weekYear@$day", t.words(com.earthmetrictime.WordsStyle.DISPLAY), EmtText.dayLine(app, t))
+                assertEquals("$weekYear@$day", t.words(org.earthmetrictime.WordsStyle.DISPLAY), EmtText.dayLine(app, t))
                 val wd = EmtText.weekdayShort(app, t.weekday)
                 val short = if (t.isLeapWeek) "$wd · W${t.isoWeek} · leap" else "$wd · W${day / 7 + 1} · Q${day / 91 + 1}"
                 assertEquals("$weekYear@$day", short, EmtText.dayLineShort(app, t))

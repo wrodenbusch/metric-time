@@ -15,7 +15,7 @@ description = {
 Converts POSIX time to and from Earth Metric Time, formats and strictly parses every
 written form (stamps, times, MJD, durations, dates in words), with exact nanosecond
 resolution on Lua 5.1-5.4 and LuaJIT. One pure-Lua file, no dependencies.]],
-   homepage = "https://earthmetrictime.com",
+   homepage = "https://earthmetrictime.org",
    issues_url = "https://github.com/wrodenbusch/metric-time/issues",
    license = "MIT OR Apache-2.0",
    maintainer = "Earth Metric Time contributors", -- TODO(owner): a real name and e-mail

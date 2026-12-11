@@ -583,7 +583,7 @@ void main() {
     final t = EmtInstant.parse('2026@046.534');
     expect(t.url(3), Uri.encodeQueryComponent(t.stamp(3)));
     final uri =
-        Uri.parse('https://earthmetrictime.com/at/${t.url(3)}?t=${t.url(3)}');
+        Uri.parse('https://earthmetrictime.org/at/${t.url(3)}?t=${t.url(3)}');
     expect([
       uri.userInfo,
       uri.host,
@@ -591,7 +591,7 @@ void main() {
       uri.queryParameters['t']
     ], [
       '',
-      'earthmetrictime.com',
+      'earthmetrictime.org',
       '2026@046.534',
       '2026@046.534'
     ]);

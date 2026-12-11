@@ -44,7 +44,7 @@ await build({
   platform: "browser",
   outfile: join(dist, "emt.min.js"),
   legalComments: "none",
-  banner: { js: `/*! earthmetrictime ${version} | https://earthmetrictime.com | MIT OR Apache-2.0 */` },
+  banner: { js: `/*! earthmetrictime ${version} | https://earthmetrictime.org | MIT OR Apache-2.0 */` },
   logLevel: "warning",
 });
 console.log(`built dist/ (emt.min.js: ${statSync(join(dist, "emt.min.js")).size} bytes)`);

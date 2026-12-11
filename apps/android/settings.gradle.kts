@@ -19,7 +19,7 @@ rootProject.name = "earth-metric-time-android"
 // calendar and the written forms, and the apps cannot drift from it.
 includeBuild("../../libs/kotlin") {
     dependencySubstitution {
-        substitute(module("com.earthmetrictime:emt")).using(project(":emt"))
+        substitute(module("org.earthmetrictime:emt")).using(project(":emt"))
     }
 }
 

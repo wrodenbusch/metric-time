@@ -5,11 +5,11 @@ plugins {
 // TEST FIXTURE, never shipped. See settings.gradle.kts.
 // renderer draws. There is no code in it at all (android:hasCode="false").
 android {
-    namespace = "com.earthmetrictime.probe"
+    namespace = "org.earthmetrictime.probe"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
-        applicationId = "com.earthmetrictime.app.probe"
+        applicationId = "org.earthmetrictime.app.probe"
         // Watch Face Format version 3 (needed for [TIMEZONE_OFFSET_MINUTES_DST]) is Wear OS 5.1, API 35.
         minSdk = 35
         targetSdk = 36

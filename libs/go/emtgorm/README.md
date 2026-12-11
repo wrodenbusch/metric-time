@@ -1,10 +1,10 @@
 # emtgorm — Earth Metric Time data types for GORM
 
 Column types for [GORM](https://gorm.io) that store Earth Metric Time instants natively. It sits on
-top of the dependency-free core package `earthmetrictime.com/go/emt`.
+top of the dependency-free core package `earthmetrictime.org/go/emt`.
 
 ```sh
-go get earthmetrictime.com/go/emt/emtgorm       # once published (not yet); requires Go 1.25 or later
+go get earthmetrictime.org/go/emt/emtgorm       # once published (not yet); requires Go 1.25 or later
 ```
 
 ```go

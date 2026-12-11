@@ -11,13 +11,13 @@ is an immutable `EmtInstant` that wraps `java.time.Instant` exactly, with every 
 
 ```xml
 <dependency>
-  <groupId>com.earthmetrictime</groupId>
+  <groupId>org.earthmetrictime</groupId>
   <artifactId>emt</artifactId>
   <version>0.1.0</version>
 </dependency>
 ```
 
-(Gradle: `implementation("com.earthmetrictime:emt:0.1.0")`.) Until then, run `mvn install` in this
+(Gradle: `implementation("org.earthmetrictime:emt:0.1.0")`.) Until then, run `mvn install` in this
 directory to put 0.1.0 in your local Maven repository, and the same dependency resolves from there.
 
 Optional modules, same group and version: `emt-jackson` (Jackson 2.x), `emt-jackson3` (Jackson 3.x,
@@ -131,7 +131,7 @@ used to find the instant and then dropped; on the way out everything is UTC.
 | epoch milliseconds | `EmtInstant.ofEpochMilli(ms)` | `toEpochMilli()` | floors |
 | Unix nanoseconds | `EmtInstant.ofUnixNanos(long or BigInteger)` | `toUnixNanos()`, `toUnixNanosExact()` | exact |
 | Jackson 2 (`emt-jackson`) | `mapper.registerModule(new EmtModule())` | | JSON strings only; the default writes 18-digit stamps (lossless; 14 digits already are), `new EmtModule(5)` writes shorter readings, `EmtModule.lossless()` writes Unix nanoseconds as a string; reads all of them (Unix-nanosecond strings of at most 26 digits, no leading zeros) |
-| Jackson 3 (`emt-jackson3`, Java 17+) | `JsonMapper.builder().addModule(new com.earthmetrictime.jackson3.EmtModule()).build()` | | identical behaviour to the Jackson 2 module |
+| Jackson 3 (`emt-jackson3`, Java 17+) | `JsonMapper.builder().addModule(new org.earthmetrictime.jackson3.EmtModule()).build()` | | identical behaviour to the Jackson 2 module |
 | Joda-Time (`emt-joda`) | `EmtJoda.toEmt(readableInstant)`, `EmtJoda.ofUtcDay(localDate)` | `EmtJoda.toJodaInstant`, `toDateTime`, `toUtcLocalDate` | Joda is millisecond resolution: to Joda floors |
 
 ## A stamp looks like an e-mail address
@@ -161,6 +161,6 @@ Licensed under either of the MIT licence ([LICENSE-MIT](LICENSE-MIT)) or the Apa
 ([LICENSE-APACHE](LICENSE-APACHE)), at your option. Both texts are inside every jar, under `META-INF/`.
 
 Source: https://github.com/wrodenbusch/metric-time · Issues: https://github.com/wrodenbusch/metric-time/issues ·
-Website: https://earthmetrictime.com
+Website: https://earthmetrictime.org
 
 See [STATUS.md](STATUS.md) for exactly what has been run.

@@ -1,4 +1,4 @@
-package com.earthmetrictime.app.ui
+package org.earthmetrictime.app.ui
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
@@ -21,10 +21,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.earthmetrictime.app.R
-import com.earthmetrictime.app.widget.ClockWidgetProvider
-import com.earthmetrictime.app.widget.DateWidgetProvider
-import com.earthmetrictime.face.LocalEmtClock
+import org.earthmetrictime.app.R
+import org.earthmetrictime.app.widget.ClockWidgetProvider
+import org.earthmetrictime.app.widget.DateWidgetProvider
+import org.earthmetrictime.face.LocalEmtClock
 
 /** The short explainer. Its examples are the reading at the moment the screen was opened. */
 @Composable

@@ -17,7 +17,7 @@ import (
 	"database/sql/driver"
 	"fmt"
 
-	"earthmetrictime.com/go/emt"
+	"earthmetrictime.org/go/emt"
 	"gorm.io/gorm"
 	"gorm.io/gorm/schema"
 )

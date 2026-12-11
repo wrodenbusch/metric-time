@@ -43,7 +43,7 @@ behaviour, and report the issue in your final reply.
 - Licence: the owner has not chosen one. Do not add a LICENSE file; where a manifest requires a licence
   field use the ecosystem's "unlicensed / proprietary" value and note it in STATUS.md.
 - Do not put any person's name, e-mail or the machine's hostname in code, manifests or requests to outside
-  services. Author fields: "Earth Metric Time contributors". Project URL: https://earthmetrictime.com
+  services. Author fields: "Earth Metric Time contributors". Project URL: https://earthmetrictime.org
 - Waiting: run builds and tests as single blocking commands. Never poll in a loop.
 - Each package needs a README written for a user of that ecosystem: what it is in two sentences, install,
   five-line example, the adapter table, and the `week_year` warning.

@@ -16,7 +16,7 @@ struct EMTWidgetBundle: WidgetBundle {
 
 /// The three-digit clock: one timeline entry per milliday (86.4 s).
 struct EMTClockWidget: Widget {
-    let kind = "com.earthmetrictime.widget.clock"
+    let kind = "org.earthmetrictime.widget.clock"
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: EMTTimelineProvider(planner: WidgetFamilies.clockPlanner)) { entry in
@@ -31,7 +31,7 @@ struct EMTClockWidget: Widget {
 /// The two-digit clock: one entry per centiday (14 min 24 s). Calmer to look at, and
 /// entirely inside Apple's guidance on how often a widget's content should change.
 struct EMTCalmWidget: Widget {
-    let kind = "com.earthmetrictime.widget.calm"
+    let kind = "org.earthmetrictime.widget.calm"
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: EMTTimelineProvider(planner: .calm)) { entry in

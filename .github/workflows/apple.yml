@@ -120,8 +120,8 @@ jobs:
           xcrun simctl bootstatus "$IOS_SIM" -b
           xcrun simctl install "$IOS_SIM" "$APP"
           shot() {  # shot <file> <tab> : relaunch on a tab, wait, capture
-            xcrun simctl terminate "$IOS_SIM" com.earthmetrictime.app 2>/dev/null || true
-            xcrun simctl launch "$IOS_SIM" com.earthmetrictime.app -startTab "$2"
+            xcrun simctl terminate "$IOS_SIM" org.earthmetrictime.app 2>/dev/null || true
+            xcrun simctl launch "$IOS_SIM" org.earthmetrictime.app -startTab "$2"
             sleep 6
             xcrun simctl io "$IOS_SIM" screenshot "$OUT/$1.png"
           }
@@ -150,13 +150,13 @@ jobs:
           xcrun simctl boot "$WATCH_SIM" || true
           xcrun simctl bootstatus "$WATCH_SIM" -b
           xcrun simctl install "$WATCH_SIM" build/Build/Products/Debug-watchsimulator/EMTWatch.app
-          xcrun simctl launch "$WATCH_SIM" com.earthmetrictime.app.watchkitapp
+          xcrun simctl launch "$WATCH_SIM" org.earthmetrictime.app.watchkitapp
           sleep 8
           xcrun simctl io "$WATCH_SIM" screenshot "$OUT/watch-clock.png"
           sleep 90
           xcrun simctl io "$WATCH_SIM" screenshot "$OUT/watch-clock-90s-later.png"
-          xcrun simctl terminate "$WATCH_SIM" com.earthmetrictime.app.watchkitapp || true
-          xcrun simctl launch "$WATCH_SIM" com.earthmetrictime.app.watchkitapp -startPage 1
+          xcrun simctl terminate "$WATCH_SIM" org.earthmetrictime.app.watchkitapp || true
+          xcrun simctl launch "$WATCH_SIM" org.earthmetrictime.app.watchkitapp -startPage 1
           sleep 6
           xcrun simctl io "$WATCH_SIM" screenshot "$OUT/watch-myday.png"
           xcrun simctl shutdown "$WATCH_SIM" || true
@@ -165,7 +165,7 @@ jobs:
             xcrun simctl boot "$SMALL_WATCH_SIM" || true
             xcrun simctl bootstatus "$SMALL_WATCH_SIM" -b
             xcrun simctl install "$SMALL_WATCH_SIM" build/Build/Products/Debug-watchsimulator/EMTWatch.app
-            xcrun simctl launch "$SMALL_WATCH_SIM" com.earthmetrictime.app.watchkitapp
+            xcrun simctl launch "$SMALL_WATCH_SIM" org.earthmetrictime.app.watchkitapp
             sleep 8
             xcrun simctl io "$SMALL_WATCH_SIM" screenshot "$OUT/watch-clock-small.png"
             xcrun simctl shutdown "$SMALL_WATCH_SIM" || true

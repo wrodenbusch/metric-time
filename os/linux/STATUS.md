@@ -55,7 +55,7 @@ virtual machines (`../ci/clock-set.sh`, which refuses to run anywhere else).
 | tmux status line | verified | a real tmux client on a pseudo-terminal drew the stamp via `statusbar/tmux.conf` |
 | waybar, polybar, i3blocks, i3bar | **UNTESTED in the bars themselves** | none installed; `waybar.jsonc` parses as JSON once comments are stripped |
 | GNOME Shell extension | **ran in GNOME Shell 46.0** (headless, ubuntu-24.04 runner) | `ci/gnome.sh`: schema compiles; `gnome-shell --headless` started; the extension reached state ACTIVE; in augment mode a label in the panel's clock box showed the present stamp and ticked; replace mode hid the stock clock text; a settings change altered the reading live; disable restored the clock and removed the label; re-enable worked; no JS error from the extension in the shell log (12/12). Not seen on a real display by a person; the preferences window (`prefs.js`, `Adw.SpinRow`) was not opened; GNOME 47-49 not tried. It uses the private `dateMenu._clockDisplay`, with a fallback. |
-| KDE Plasma applet | **loaded in Plasma 6.6.4** (Qt 6.10.2, Fedora 42 container on the ubuntu-24.04 runner) | `ci/plasma.sh`: `qmllint` on all three QML files: no errors (warnings: unqualified access to `root`/`cfg_form`, one unused import); `kpackagetool6` installs, lists and removes it; `plasmoidviewer -a com.earthmetrictime.clock` (offscreen) kept running with the applet for 20 s and logged no QML error naming the applet's files. Not placed on a real panel; the configuration page and the clock's visual output were not inspected. |
+| KDE Plasma applet | **loaded in Plasma 6.6.4** (Qt 6.10.2, Fedora 42 container on the ubuntu-24.04 runner) | `ci/plasma.sh`: `qmllint` on all three QML files: no errors (warnings: unqualified access to `root`/`cfg_form`, one unused import); `kpackagetool6` installs, lists and removes it; `plasmoidviewer -a org.earthmetrictime.clock` (offscreen) kept running with the applet for 20 s and logged no QML error naming the applet's files. Not placed on a real panel; the configuration page and the clock's visual output were not inspected. |
 | desktop JS core | verified | `desktop/js/emt-core.js` in node on all 6 576 vector instants (floored to the millisecond, including the 1-based labels), 863 years, all 377 `words` rows (labels, six styles, read back, Autumn) and all 17 `words_bad`, 152 927 checks; both packaged copies are byte-identical to it (GNOME's plus an export line) |
 | `make install` / `uninstall` | verified | into a `DESTDIR`: 16 expected files present, binary runs, uninstall leaves no file |
 | `.deb` | verified | built with `dpkg-deb`; in an `ubuntu:24.04` container: `dpkg -i`, tool, man page, shim, completions, `dpkg -r` leaves nothing. Not lintian-clean and not a Debian source package. **arm64:** `make deb-arm64` cross-compiles the package in a container (gcc-aarch64-linux-gnu). On GitHub's `ubuntu-24.04-arm` runner (image 20261129.199) that cross-built package was **installed and run**: `dpkg -i`, the binary is AArch64 ELF and gives `2026@346.534`, the `emt` test suite against the packaged binary passed 497 of 497, the packaged preload shim rewrote Python's `strftime`, the real clock set passed with it (+258.96 s, read back 2 ms after, restored within 0 ms), and `dpkg -r` removes it. A native arm64 build passed `libs/c` `make check` (831 111 checks, 0 failures), the `emt` suite, and the preload shim's suites (400 082 core checks; real programs 49 passed, 0 failed). |
@@ -81,23 +81,23 @@ preload 400 082 + 49, `tests/run-tests.sh` 59 with 0 skipped). In addition:
 
 GNOME (45–48; 46 is what CI loaded), as a user in a GNOME session:
 
-    cp -r desktop/gnome-shell/emt-clock@earthmetrictime.com ~/.local/share/gnome-shell/extensions/
-    glib-compile-schemas ~/.local/share/gnome-shell/extensions/emt-clock@earthmetrictime.com/schemas
+    cp -r desktop/gnome-shell/emt-clock@earthmetrictime.org ~/.local/share/gnome-shell/extensions/
+    glib-compile-schemas ~/.local/share/gnome-shell/extensions/emt-clock@earthmetrictime.org/schemas
     # a nested shell avoids logging out (GNOME <= 48):
     dbus-run-session -- gnome-shell --nested --wayland
-    gnome-extensions enable emt-clock@earthmetrictime.com
+    gnome-extensions enable emt-clock@earthmetrictime.org
     journalctl -f -o cat /usr/bin/gnome-shell          # errors appear here
-    gnome-extensions prefs emt-clock@earthmetrictime.com
+    gnome-extensions prefs emt-clock@earthmetrictime.org
 
 Check: the stamp appears beside the clock and changes every 86.4 s; "Instead of the clock"
 hides the clock text; disabling restores it.
 
 KDE Plasma 6:
 
-    qmllint desktop/plasma/com.earthmetrictime.clock/contents/ui/*.qml
-    kpackagetool6 --type Plasma/Applet --install desktop/plasma/com.earthmetrictime.clock
-    plasmoidviewer -a com.earthmetrictime.clock        # from plasma-sdk
-    plasmawindowed com.earthmetrictime.clock
+    qmllint desktop/plasma/org.earthmetrictime.clock/contents/ui/*.qml
+    kpackagetool6 --type Plasma/Applet --install desktop/plasma/org.earthmetrictime.clock
+    plasmoidviewer -a org.earthmetrictime.clock        # from plasma-sdk
+    plasmawindowed org.earthmetrictime.clock
 
 Bars: paste the snippet from `statusbar/` and look.
 

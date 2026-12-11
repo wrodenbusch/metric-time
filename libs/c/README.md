@@ -162,4 +162,4 @@ Dual-licensed under the MIT licence or the Apache License 2.0, at your option
 (`SPDX-License-Identifier: MIT OR Apache-2.0`): see [`LICENSE-MIT`](LICENSE-MIT) and
 [`LICENSE-APACHE`](LICENSE-APACHE). Both are installed to `share/licenses/emt/` by `make install`
 and `cmake --install`. Source: https://github.com/wrodenbusch/metric-time; website:
-https://earthmetrictime.com; bugs: https://github.com/wrodenbusch/metric-time/issues
+https://earthmetrictime.org; bugs: https://github.com/wrodenbusch/metric-time/issues

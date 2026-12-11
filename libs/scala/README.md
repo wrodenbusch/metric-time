@@ -2,7 +2,7 @@
 
 Earth Metric Time (EMT) writes any instant as a week-year, a day number and the decimal fraction of the
 UTC day elapsed, as in `2026@346.534`. This is a thin layer of Scala 3 syntax — extension methods, an
-`Ordering`, a string interpolator and extractors — over the Java library `com.earthmetrictime:emt`;
+`Ordering`, a string interpolator and extractors — over the Java library `org.earthmetrictime:emt`;
 the calendar arithmetic itself is not re-implemented here.
 
 ## Install
@@ -11,10 +11,10 @@ the calendar arithmetic itself is not re-implemented here.
 
 ```scala
 // sbt
-libraryDependencies += "com.earthmetrictime" % "emt-scala_3" % "0.1.0"
+libraryDependencies += "org.earthmetrictime" % "emt-scala_3" % "0.1.0"
 ```
 
-(Maven: `com.earthmetrictime:emt-scala_3:0.1.0`.) Until then, install both libraries into your local
+(Maven: `org.earthmetrictime:emt-scala_3:0.1.0`.) Until then, install both libraries into your local
 Maven repository and add `resolvers += Resolver.mavenLocal`:
 
     (cd libs/java  && mvn -DskipTests -pl emt -am install)
@@ -82,6 +82,6 @@ Validator's `@Email` accepts them — see `libs/java/STATUS.md`), never put one 
 Licensed under either of the MIT licence (`LICENSE-MIT`) or the Apache License 2.0 (`LICENSE-APACHE`), at
 your option. Both texts are inside the jar, under `META-INF/`.
 
-Source: https://github.com/wrodenbusch/metric-time · Website: https://earthmetrictime.com
+Source: https://github.com/wrodenbusch/metric-time · Website: https://earthmetrictime.org
 
 See `STATUS.md` for what has been tested.

@@ -1,4 +1,4 @@
-package com.earthmetrictime;
+package org.earthmetrictime;
 
 import java.time.DateTimeException;
 import java.time.format.DateTimeParseException;

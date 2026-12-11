@@ -7,7 +7,7 @@ edition = "2021"
 # and the serde/chrono/time/jiff/database features, need a current toolchain.
 rust-version = "1.63"
 description = "Earth Metric Time: one decimal clock and calendar for the whole Earth (2026@346.534)"
-homepage = "https://earthmetrictime.com"
+homepage = "https://earthmetrictime.org"
 repository = "https://github.com/wrodenbusch/metric-time"
 documentation = "https://docs.rs/earthmetrictime"
 authors = ["Earth Metric Time contributors"]

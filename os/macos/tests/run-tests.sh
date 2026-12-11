@@ -63,9 +63,9 @@ echo "$out" | head -1 | grep -Eq '^[0-9]{4}@[0-9]{3}\.[0-9]{3} \| font=' && echo
 
 python3 - <<'PY' && echo "ok launchd plist parses" || fail=1
 import plistlib
-d = plistlib.load(open("launchd/com.earthmetrictime.example-daily.plist", "rb"))
+d = plistlib.load(open("launchd/org.earthmetrictime.example-daily.plist", "rb"))
 a = d["ProgramArguments"]
-assert d["Label"] == "com.earthmetrictime.example-daily" and d["KeepAlive"] is True
+assert d["Label"] == "org.earthmetrictime.example-daily" and d["KeepAlive"] is True
 assert a[1:5] == ["at", "--wait", "250emt", "--"], a
 PY
 

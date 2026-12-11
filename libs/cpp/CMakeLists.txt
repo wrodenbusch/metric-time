@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.14)
 project(emt
   VERSION 0.1.0
   DESCRIPTION "Earth Metric Time: one decimal clock and calendar for the whole Earth"
-  HOMEPAGE_URL "https://earthmetrictime.com"
+  HOMEPAGE_URL "https://earthmetrictime.org"
   LANGUAGES CXX)
 
 # Header-only: consumers link emt::emt and #include <emt/emt.hpp>.

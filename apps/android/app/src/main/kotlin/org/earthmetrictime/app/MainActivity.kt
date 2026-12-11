@@ -1,4 +1,4 @@
-package com.earthmetrictime.app
+package org.earthmetrictime.app
 
 import android.Manifest
 import android.os.Build
@@ -29,16 +29,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.earthmetrictime.app.data.Prefs
-import com.earthmetrictime.app.data.Reminder
-import com.earthmetrictime.app.reminders.ReminderScheduler
-import com.earthmetrictime.app.ui.ClockScreen
-import com.earthmetrictime.app.ui.ConvertScreen
-import com.earthmetrictime.app.ui.EmtTheme
-import com.earthmetrictime.app.ui.LearnScreen
-import com.earthmetrictime.app.ui.MyDayScreen
-import com.earthmetrictime.app.ui.RemindersScreen
-import com.earthmetrictime.app.widget.EmtWidgets
+import org.earthmetrictime.app.data.Prefs
+import org.earthmetrictime.app.data.Reminder
+import org.earthmetrictime.app.reminders.ReminderScheduler
+import org.earthmetrictime.app.ui.ClockScreen
+import org.earthmetrictime.app.ui.ConvertScreen
+import org.earthmetrictime.app.ui.EmtTheme
+import org.earthmetrictime.app.ui.LearnScreen
+import org.earthmetrictime.app.ui.MyDayScreen
+import org.earthmetrictime.app.ui.RemindersScreen
+import org.earthmetrictime.app.widget.EmtWidgets
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

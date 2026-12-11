@@ -147,5 +147,5 @@ otherwise, any contribution intentionally submitted for inclusion in this packag
 defined in the Apache-2.0 licence, shall be dual licensed as above, without any additional
 terms or conditions.
 
-Earth Metric Time contributors · https://earthmetrictime.com ·
+Earth Metric Time contributors · https://earthmetrictime.org ·
 [source and issues](https://github.com/wrodenbusch/metric-time)

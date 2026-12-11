@@ -3,7 +3,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <parent>
-    <groupId>com.earthmetrictime</groupId>
+    <groupId>org.earthmetrictime</groupId>
     <artifactId>emt-parent</artifactId>
     <version>0.1.0</version>
   </parent>
@@ -11,7 +11,7 @@
   <artifactId>emt</artifactId>
   <name>Earth Metric Time</name>
   <description>Earth Metric Time for Java: an immutable EmtInstant over java.time.Instant, with every written form of the specification. No dependencies.</description>
-  <url>https://earthmetrictime.com</url>
+  <url>https://earthmetrictime.org</url>
 
   <dependencies>
     <dependency>
@@ -46,7 +46,7 @@
         <configuration>
           <archive>
             <manifestEntries>
-              <Automatic-Module-Name>com.earthmetrictime</Automatic-Module-Name>
+              <Automatic-Module-Name>org.earthmetrictime</Automatic-Module-Name>
             </manifestEntries>
           </archive>
         </configuration>

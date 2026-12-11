@@ -1,8 +1,8 @@
-package com.earthmetrictime.face
+package org.earthmetrictime.face
 
 import android.content.Context
-import com.earthmetrictime.EmtInstant
-import com.earthmetrictime.WordsStyle
+import org.earthmetrictime.EmtInstant
+import org.earthmetrictime.WordsStyle
 
 /** The words that go with a reading. */
 object EmtText {

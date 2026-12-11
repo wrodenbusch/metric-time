@@ -185,7 +185,7 @@ jobs:
         run: |
           set -e
           sh os/macos/tests/run-tests.sh
-          plutil -lint os/macos/launchd/com.earthmetrictime.example-daily.plist
+          plutil -lint os/macos/launchd/org.earthmetrictime.example-daily.plist
           sh os/macos/xbar/emt.30s.sh
           [ "$(sh os/macos/xbar/emt.30s.sh --stamp 1796906937)" = 2026@346.533 ] && echo plugin-ok
           # the plugin's title agrees with the tool (allow one tick). Capture the whole output

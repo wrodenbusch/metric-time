@@ -5,7 +5,7 @@ the date as a year and a day number (`2026@346`). One Gradle project:
 
 | Module | What it is |
 |---|---|
-| `app` | The phone app (`com.earthmetrictime.app`): clock, converter, "my day", EMT reminders, explainer, and two home-screen widgets |
+| `app` | The phone app (`org.earthmetrictime.app`): clock, converter, "my day", EMT reminders, explainer, and two home-screen widgets |
 | `wear` | The Wear OS app: watch app, complication data source, tile |
 | `watchface` | A Watch Face Format watch face (a resource-only APK, no code) |
 | `face` | Shared by all of them: the day ring, the palette, the spoken readings |
@@ -57,7 +57,7 @@ A three-digit reading changes every 86.4 s, which none of Android's built-in clo
   It never wakes a sleeping phone; a missed tick is delivered as the device wakes. Cost while awake: one
   small redraw per 86.4 s. If exact alarms are unavailable the clock widget shows two digits (`.53`,
   14.4 minutes) rather than a third it cannot keep honest. Details and trade-offs are in
-  `app/src/main/kotlin/com/earthmetrictime/app/widget/EmtWidgets.kt` and `STATUS.md`.
+  `app/src/main/kotlin/org/earthmetrictime/app/widget/EmtWidgets.kt` and `STATUS.md`.
 - **Complication and tile** hand the system a timeline: one entry per milliday, each valid for exactly
   its 86.4 s, so the watch switches entries itself without running the app.
   A complication changes only when the watch face it sits on redraws, so on a face that redraws once

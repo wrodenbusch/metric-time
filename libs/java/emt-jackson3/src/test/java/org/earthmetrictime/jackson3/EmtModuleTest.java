@@ -1,11 +1,11 @@
-package com.earthmetrictime.jackson3;
+package org.earthmetrictime.jackson3;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.earthmetrictime.EmtInstant;
-import com.earthmetrictime.EmtTime;
+import org.earthmetrictime.EmtInstant;
+import org.earthmetrictime.EmtTime;
 import java.math.BigInteger;
 import java.util.Collections;
 import java.util.Map;

@@ -220,9 +220,9 @@ final class AdapterTests: XCTestCase {
             let precision = text.split(separator: ".")[1].count
             let escaped = t.urlStamp(precision: precision)
             XCTAssertFalse(escaped.contains("@"))
-            for string in ["https://earthmetrictime.com/at/\(escaped)", "https://earthmetrictime.com/?t=\(escaped)"] {
+            for string in ["https://earthmetrictime.org/at/\(escaped)", "https://earthmetrictime.org/?t=\(escaped)"] {
                 let components = try XCTUnwrap(URLComponents(string: string), string)
-                XCTAssertEqual(components.host, "earthmetrictime.com", string)
+                XCTAssertEqual(components.host, "earthmetrictime.org", string)
                 XCTAssertNil(components.user, string)
                 XCTAssertTrue((components.path + (components.query ?? "")).contains(text), string)
                 // And what comes back out of the URL parses to the same instant.
