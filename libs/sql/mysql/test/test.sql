@@ -60,7 +60,7 @@ BEGIN
     DECLARE r VARCHAR(100);
     DECLARE EXIT HANDLER FOR SQLEXCEPTION RETURN 1;
     CASE kind WHEN 0 THEN SET r = emt_stamp(0, p); WHEN 1 THEN SET r = emt_time(0, p); WHEN 2 THEN SET r = emt_clock(0, p);
-              WHEN 3 THEN SET r = emt_make(2025, 364, 0); WHEN 4 THEN SET r = emt_duration(1, 'cd', 3); END CASE;
+              WHEN 3 THEN SET r = emt_make(2025, 364, 0); WHEN 4 THEN SET r = emt_duration(1, 'xd', 3); END CASE;
     RETURN 0;
 END //
 DROP FUNCTION IF EXISTS emt_words_raises //
@@ -69,6 +69,30 @@ BEGIN
     DECLARE r DECIMAL(40,0);
     DECLARE EXIT HANDLER FOR SQLSTATE '22007' RETURN 1;
     SET r = emt_parse_words(s);
+    RETURN 0;
+END //
+DROP FUNCTION IF EXISTS emt_dwords_raises //
+CREATE FUNCTION emt_dwords_raises(s VARCHAR(1024) CHARACTER SET utf8mb4) RETURNS INT DETERMINISTIC
+BEGIN
+    DECLARE r DECIMAL(40,0);
+    DECLARE EXIT HANDLER FOR SQLSTATE '22007' RETURN 1;
+    SET r = emt_parse_duration_words(s);
+    RETURN 0;
+END //
+-- 1 when the call raises any error: draft 7 argument checks
+DROP FUNCTION IF EXISTS emt_d7_raises //
+CREATE FUNCTION emt_d7_raises(kind INT) RETURNS INT DETERMINISTIC
+BEGIN
+    DECLARE r VARCHAR(200) CHARACTER SET utf8mb4;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION RETURN 1;
+    CASE kind
+        WHEN 0 THEN SET r = emt_unit_ns('day');
+        WHEN 1 THEN SET r = emt_unit_ns('CD');
+        WHEN 2 THEN SET r = emt_duration_words(1, 'h', 'short', 0);
+        WHEN 3 THEN SET r = emt_duration_words(1, 'auto', 'Short', 0);
+        WHEN 4 THEN SET r = emt_duration_words(1, 'cd', 'short', 19);
+        WHEN 5 THEN SET r = emt_words(0, 'Moon');
+    END CASE;
     RETURN 0;
 END //
 -- 1 when the call raises any error: draft 6 argument checks and range limits
@@ -124,8 +148,8 @@ CALL emt_check('vectors: years', JSON_LENGTH(@doc, '$.years'), 863);
 CALL emt_check('vectors: plus_years', JSON_LENGTH(@doc, '$.plus_years'), 9);
 CALL emt_check('vectors: durations', JSON_LENGTH(@doc, '$.durations'), 9);
 CALL emt_check('vectors: roundtrip', JSON_LENGTH(@doc, '$.roundtrip'), 407);
-CALL emt_check('vectors: duration_ok', JSON_LENGTH(@doc, '$.duration_ok'), 17);
-CALL emt_check('vectors: duration_bad', JSON_LENGTH(@doc, '$.duration_bad'), 20);
+CALL emt_check('vectors: duration_ok', JSON_LENGTH(@doc, '$.duration_ok'), 27);
+CALL emt_check('vectors: duration_bad', JSON_LENGTH(@doc, '$.duration_bad'), 26);
 CALL emt_check('vectors: duration_roundtrip', JSON_LENGTH(@doc, '$.duration_roundtrip'), 200);
 CALL emt_check('vectors: spoken', JSON_LENGTH(@doc, '$.spoken'), 1000);
 CALL emt_check('vectors: words', JSON_LENGTH(@doc, '$.words'), 377);
@@ -133,7 +157,14 @@ CALL emt_check('vectors: words_bad', JSON_LENGTH(@doc, '$.words_bad'), 17);
 CALL emt_check('vectors: recur_quarter', JSON_LENGTH(@doc, '$.recur_quarter'), 60);
 CALL emt_check('vectors: recur_year', JSON_LENGTH(@doc, '$.recur_year'), 25);
 CALL emt_check('vectors: next_quarterly', JSON_LENGTH(@doc, '$.next_quarterly'), 60);
-CALL emt_check('vectors: spec_version is 1.0-draft6', JSON_UNQUOTE(JSON_EXTRACT(@doc, '$.spec_version')) = '1.0-draft6', 1);
+CALL emt_check('vectors: units', JSON_LENGTH(@doc, '$.units'), 5);
+CALL emt_check('vectors: duration_units', JSON_LENGTH(@doc, '$.duration_units'), 52);
+CALL emt_check('vectors: duration_words', JSON_LENGTH(@doc, '$.duration_words'), 50);
+CALL emt_check('vectors: duration_words_ok', JSON_LENGTH(@doc, '$.duration_words_ok'), 19);
+CALL emt_check('vectors: duration_words_bad', JSON_LENGTH(@doc, '$.duration_words_bad'), 24);
+CALL emt_check('vectors: moons', JSON_LENGTH(@doc, '$.moons'), 377);
+CALL emt_check('vectors: moons_bad', JSON_LENGTH(@doc, '$.moons_bad'), 14);
+CALL emt_check('vectors: spec_version is 1.0-draft7', JSON_UNQUOTE(JSON_EXTRACT(@doc, '$.spec_version')) = '1.0-draft7', 1);
 
 CALL emt_check('instants: rows matching on all nine fields', (SELECT COUNT(*) FROM emt_test_instants i WHERE
     emt_week_year(unix_ns) = week_year AND emt_day(unix_ns) = day AND emt_ns_of_day(unix_ns) = ns_of_day
@@ -232,9 +263,9 @@ CALL emt_check('durations', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.durations[
       AND BINARY emt_duration(ns, 'md', 0) = md0 AND BINARY emt_duration(ns, 'ud', 0) = ud0 AND BINARY emt_duration(ns, 'µd', 0) = ud0), 9);
 
 CALL emt_check('duration_ok', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.duration_ok[*]' COLUMNS (input VARCHAR(100) CHARACTER SET utf8mb4 PATH '$.input', ns DECIMAL(40,0) PATH '$.ns')) c
-    WHERE emt_parse_duration(input) = ns), 17);
+    WHERE emt_parse_duration(input) = ns), 27);
 CALL emt_check('duration_bad: rejected', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.duration_bad[*]' COLUMNS (s VARCHAR(100) CHARACTER SET utf8mb4 PATH '$')) c
-    WHERE emt_duration_raises(s) = 1), 20);
+    WHERE emt_duration_raises(s) = 1), 26);
 CALL emt_check('duration_roundtrip: format, parse and format(parse) on 200 rows x 5 forms', (SELECT SUM(
       (BINARY emt_duration(ns, 'd', 18) = d18 AND emt_parse_duration(d18) = p18 AND p18 = ns AND BINARY emt_duration(emt_parse_duration(d18), 'd', 18) = d18)
     + (BINARY emt_duration(ns, 'd', 14) = d14 AND emt_parse_duration(d14) = p14 AND p14 = ns AND BINARY emt_duration(emt_parse_duration(d14), 'd', 14) = d14)
@@ -318,6 +349,75 @@ CALL emt_check('draft 6 spot checks', (SELECT
     + (emt_misc_raises(0) AND emt_misc_raises(1) AND emt_misc_raises(2) AND emt_misc_raises(3) AND emt_misc_raises(4)
        AND emt_misc_raises(5) AND emt_misc_raises(6) AND emt_misc_raises(7) AND emt_misc_raises(8) AND emt_misc_raises(9))), 11);
 
+-- draft 7: units of duration (dd, cd, constants), durations in words, moons.
+CALL emt_check('units: the five constants by symbol and by name', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.units[*]' COLUMNS (
+        nm VARCHAR(16) PATH '$.name', sym VARCHAR(4) PATH '$.symbol', ns DECIMAL(40,0) PATH '$.ns')) c
+    WHERE emt_unit_ns(sym) = ns AND emt_unit_ns(nm) = ns AND emt_parse_duration(CONCAT('1', sym)) = ns), 5);
+CALL emt_check('duration_units: dd and cd at 0, 3 and 13 / 0, 2 and 12 digits, format, parse and format(parse) (52 rows x 6)', (SELECT SUM(
+      (BINARY emt_duration(ns, 'dd', 0) = dd0 AND emt_parse_duration(dd0) = p_dd0 AND BINARY emt_duration(p_dd0, 'dd', 0) = dd0)
+    + (BINARY emt_duration(ns, 'dd', 3) = dd3 AND emt_parse_duration(dd3) = p_dd3 AND BINARY emt_duration(p_dd3, 'dd', 3) = dd3)
+    + (BINARY emt_duration(ns, 'dd', 13) = dd13 AND emt_parse_duration(dd13) = p_dd13 AND BINARY emt_duration(p_dd13, 'dd', 13) = dd13)
+    + (BINARY emt_duration(ns, 'cd', 0) = cd0 AND emt_parse_duration(cd0) = p_cd0 AND BINARY emt_duration(p_cd0, 'cd', 0) = cd0)
+    + (BINARY emt_duration(ns, 'cd', 2) = cd2 AND emt_parse_duration(cd2) = p_cd2 AND BINARY emt_duration(p_cd2, 'cd', 2) = cd2)
+    + (BINARY emt_duration(ns, 'cd', 12) = cd12 AND emt_parse_duration(cd12) = p_cd12 AND BINARY emt_duration(p_cd12, 'cd', 12) = cd12))
+    FROM JSON_TABLE(@doc, '$.duration_units[*]' COLUMNS (ns DECIMAL(40,0) PATH '$.ns',
+        dd0 VARCHAR(80) PATH '$.dd0', p_dd0 DECIMAL(40,0) PATH '$.parsed_dd0', dd3 VARCHAR(80) PATH '$.dd3', p_dd3 DECIMAL(40,0) PATH '$.parsed_dd3',
+        dd13 VARCHAR(80) PATH '$.dd13', p_dd13 DECIMAL(40,0) PATH '$.parsed_dd13', cd0 VARCHAR(80) PATH '$.cd0', p_cd0 DECIMAL(40,0) PATH '$.parsed_cd0',
+        cd2 VARCHAR(80) PATH '$.cd2', p_cd2 DECIMAL(40,0) PATH '$.parsed_cd2', cd12 VARCHAR(80) PATH '$.cd12', p_cd12 DECIMAL(40,0) PATH '$.parsed_cd12')) c), 312);
+DROP TABLE IF EXISTS emt_test_dwords;
+CREATE TABLE emt_test_dwords AS
+SELECT t.ns, k.k, k.unit, k.style, k.p,
+       CASE k.k WHEN 'auto_short' THEN auto_short WHEN 'auto_formal' THEN auto_formal WHEN 'short_cd0' THEN short_cd0 WHEN 'formal_cd0' THEN formal_cd0
+                WHEN 'short_cd2' THEN short_cd2 WHEN 'formal_cd2' THEN formal_cd2 WHEN 'short_dd1' THEN short_dd1 WHEN 'formal_dd1' THEN formal_dd1
+                WHEN 'short_d3' THEN short_d3 WHEN 'formal_d3' THEN formal_d3 WHEN 'short_md0' THEN short_md0 WHEN 'formal_md0' THEN formal_md0
+                WHEN 'short_ud0' THEN short_ud0 ELSE formal_ud0 END AS txt
+FROM JSON_TABLE(@doc, '$.duration_words[*]' COLUMNS (ns DECIMAL(40,0) PATH '$.ns',
+        auto_short VARCHAR(100) PATH '$.auto_short', auto_formal VARCHAR(100) PATH '$.auto_formal',
+        short_cd0 VARCHAR(100) PATH '$.short_cd0', formal_cd0 VARCHAR(100) PATH '$.formal_cd0', short_cd2 VARCHAR(100) PATH '$.short_cd2',
+        formal_cd2 VARCHAR(100) PATH '$.formal_cd2', short_dd1 VARCHAR(100) PATH '$.short_dd1', formal_dd1 VARCHAR(100) PATH '$.formal_dd1',
+        short_d3 VARCHAR(100) PATH '$.short_d3', formal_d3 VARCHAR(100) PATH '$.formal_d3', short_md0 VARCHAR(100) PATH '$.short_md0',
+        formal_md0 VARCHAR(100) PATH '$.formal_md0', short_ud0 VARCHAR(100) PATH '$.short_ud0', formal_ud0 VARCHAR(100) PATH '$.formal_ud0')) t,
+     (SELECT 'auto_short' AS k, 'auto' AS unit, 'short' AS style, 0 AS p UNION ALL SELECT 'auto_formal', 'auto', 'formal', 0
+      UNION ALL SELECT 'short_cd0', 'cd', 'short', 0 UNION ALL SELECT 'formal_cd0', 'cd', 'formal', 0
+      UNION ALL SELECT 'short_cd2', 'cd', 'short', 2 UNION ALL SELECT 'formal_cd2', 'cd', 'formal', 2
+      UNION ALL SELECT 'short_dd1', 'dd', 'short', 1 UNION ALL SELECT 'formal_dd1', 'dd', 'formal', 1
+      UNION ALL SELECT 'short_d3', 'd', 'short', 3 UNION ALL SELECT 'formal_d3', 'd', 'formal', 3
+      UNION ALL SELECT 'short_md0', 'md', 'short', 0 UNION ALL SELECT 'formal_md0', 'md', 'formal', 0
+      UNION ALL SELECT 'short_ud0', 'ud', 'short', 0 UNION ALL SELECT 'formal_ud0', 'ud', 'formal', 0) k;
+CALL emt_check('duration_words: 50 rows x 14 forms (auto, cd, dd, d, md, ud; short and formal) written exactly', (SELECT COUNT(*) FROM emt_test_dwords
+    WHERE BINARY emt_duration_words(ns, unit, style, p) = txt), 700);
+CALL emt_check('duration_words: each read back by emt_parse_duration_words equals emt_parse_duration of the number and symbol', (SELECT COUNT(*) FROM emt_test_dwords
+    WHERE unit <> 'auto' AND emt_parse_duration_words(txt) = emt_parse_duration(emt_duration(ns, unit, p))
+      AND BINARY emt_duration_words(emt_parse_duration_words(txt), unit, style, p) = txt), 600);
+CALL emt_check('duration_words: auto forms read back and re-written unchanged', (SELECT COUNT(*) FROM emt_test_dwords
+    WHERE unit = 'auto' AND BINARY emt_duration_words(emt_parse_duration_words(txt), 'auto', style, 0) = txt
+      AND emt_try_parse_duration_words(txt) = emt_parse_duration_words(txt)), 100);
+CALL emt_check('duration_words_ok', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.duration_words_ok[*]' COLUMNS (input VARCHAR(100) CHARACTER SET utf8mb4 PATH '$.input', ns DECIMAL(40,0) PATH '$.ns')) c
+    WHERE emt_parse_duration_words(input) = ns), 19);
+CALL emt_check('duration_words_bad: rejected by emt_parse_duration_words and emt_try_parse_duration_words', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.duration_words_bad[*]' COLUMNS (s VARCHAR(100) CHARACTER SET utf8mb4 PATH '$')) c
+    WHERE emt_dwords_raises(s) = 1 AND emt_try_parse_duration_words(s) IS NULL), 24);
+DROP TABLE IF EXISTS emt_test_moons;
+CREATE TABLE emt_test_moons AS
+SELECT t.*, emt_make(wy, d, 0) AS u FROM JSON_TABLE(@doc, '$.moons[*]' COLUMNS (
+    wy BIGINT PATH '$.week_year', d INT PATH '$.day', moon INT PATH '$.moon', dom INT PATH '$.day_of_moon',
+    w VARCHAR(128) CHARACTER SET utf8mb4 PATH '$.words')) t;
+CALL emt_check('moons: emt_moon and emt_day_of_moon (NULL in the leap week), the moon style, read back', (SELECT COUNT(*) FROM emt_test_moons
+    WHERE emt_moon(u) <=> moon AND emt_day_of_moon(u) <=> dom AND BINARY emt_words(u, 'moon') = w
+      AND emt_parse_words(w) = u AND emt_try_parse_words(w) = u), 377);
+CALL emt_check('moons: leap-week rows have no moon and read as the leap form', (SELECT COUNT(*) FROM emt_test_moons
+    WHERE d >= 364 AND moon IS NULL AND emt_moon(u) IS NULL AND w LIKE BINARY 'leap %'), (SELECT COUNT(*) FROM emt_test_moons WHERE d >= 364));
+CALL emt_check('moons_bad: rejected by emt_parse_words and emt_try_parse_words', (SELECT COUNT(*) FROM JSON_TABLE(@doc, '$.moons_bad[*]' COLUMNS (s VARCHAR(200) CHARACTER SET utf8mb4 PATH '$')) c
+    WHERE emt_words_raises(s) = 1 AND emt_try_parse_words(s) IS NULL), 14);
+CALL emt_check('draft 7 spot checks', (SELECT
+      (BINARY emt_duration(1728000000000, 'cd', 0) = '2cd' AND emt_parse_duration('2cd') = 1728000000000)
+    + (BINARY emt_duration(1800000000000, 'd', 3) = '0.020d')
+    + (BINARY emt_duration_words(1800000000000, 'auto', 'short', 0) = '2 centi' AND BINARY emt_duration_words(1800000000000, 'auto', 'formal', 0) = '2 centidays')
+    + (BINARY emt_duration_words(8640000000000, 'dd', 'formal', 0) = '1 deciday' AND BINARY emt_duration_words(-86400000000000, 'auto', 'short', 0) = '-1 day')
+    + (BINARY emt_duration_words(86400000, 'µd', 'formal', 0) = '1 microday')
+    + (BINARY emt_words(emt_parse('2026@346'), 'moon') = 'moon 13, day 11, 2026' AND emt_parse_words('moon 13, day 11, 2026') = emt_parse('2026@346'))
+    + (emt_unit_ns('µd') = 86400000 AND emt_unit_ns(NULL) IS NULL AND emt_duration_words(NULL, 'auto', 'short', 0) IS NULL AND emt_moon(NULL) IS NULL)
+    + (emt_d7_raises(0) AND emt_d7_raises(1) AND emt_d7_raises(2) AND emt_d7_raises(3) AND emt_d7_raises(4) AND emt_d7_raises(5))), 8);
+
 -- review fixes (2026-12-10)
 CALL emt_check('review: week-years limited to +-999999999 like the other engines; out-of-range instants raise instead of formatting', (SELECT
       (emt_year_start(999999999) IS NOT NULL AND emt_year_length(999999999) IN (364, 371) AND emt_year_start(-999999999) IS NOT NULL)
@@ -328,7 +428,7 @@ CALL emt_check('review: a NULL precision gives NULL, like a NULL instant (six fo
     AND emt_mjd(0, NULL) IS NULL AND emt_duration(0, 'd', NULL) IS NULL AND emt_restricted(0, NULL) IS NULL), 1);
 CALL emt_check('review: library functions installed (all of them SQL SECURITY INVOKER)', (SELECT COUNT(*) FROM information_schema.ROUTINES
     WHERE ROUTINE_SCHEMA = DATABASE() AND ROUTINE_TYPE = 'FUNCTION' AND ROUTINE_NAME LIKE 'emt%' AND RIGHT(ROUTINE_NAME, 7) <> '_raises'
-      AND SECURITY_TYPE = 'INVOKER'), 64);
+      AND SECURITY_TYPE = 'INVOKER'), 70);
 CALL emt_check('review: no library function is SQL SECURITY DEFINER', (SELECT COUNT(*) FROM information_schema.ROUTINES
     WHERE ROUTINE_SCHEMA = DATABASE() AND ROUTINE_TYPE = 'FUNCTION' AND ROUTINE_NAME LIKE 'emt%' AND RIGHT(ROUTINE_NAME, 7) <> '_raises'
       AND SECURITY_TYPE <> 'INVOKER'), 0);
@@ -355,6 +455,7 @@ UPDATE emt_test_events SET utc = '2027-01-01 00:00:00' WHERE id = 1;
 CALL emt_check('... and follows an UPDATE', (SELECT COUNT(*) FROM emt_test_events WHERE id = 1 AND stamp = '2026@368.00000'), 1);
 
 DROP TABLE emt_test_words; DROP FUNCTION emt_words_raises; DROP FUNCTION emt_misc_raises;
+DROP TABLE emt_test_dwords; DROP TABLE emt_test_moons; DROP FUNCTION emt_dwords_raises; DROP FUNCTION emt_d7_raises;
 DROP TABLE emt_test_events; DROP TABLE emt_test_native; DROP TABLE emt_test_instants; DROP TABLE emt_test_roundtrip; DROP TABLE emt_test_roundtrip_us;
 DROP PROCEDURE emt_check; DROP PROCEDURE emt_check_loaded; DROP FUNCTION emt_parse_raises; DROP FUNCTION emt_time_raises; DROP FUNCTION emt_plus_raises; DROP FUNCTION emt_duration_raises; DROP FUNCTION emt_stamp_raises;
 SELECT 'ALL MYSQL TESTS PASSED' AS result;
