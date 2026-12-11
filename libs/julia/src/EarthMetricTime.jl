@@ -42,8 +42,11 @@ export EMTInstant, EMTFormatError, fields, stamp, datestamp, restricted, urlstam
        timeofday, clockface, mjd, spoken, parseurl, parsetime, isstamp, plusyears, plusdays,
        nsbetween, formatduration, parseduration, yearstart, yearlength, islongyear, unixnanoseconds,
        emtnow, labels, ordinal, words, parsewords, tryparsewords, nthweekdayofquarter, nthweekdayofyear,
-       nextquarterly, WEEKDAY_NAMES, SEASON_NAMES, NANOS_PER_DAY, MJD_UNIX_EPOCH, MAX_PRECISION, MIN_WEEK_YEAR, MAX_WEEK_YEAR
+       nextquarterly, durationwords, parsedurationwords, tryparsedurationwords, DAY, DECIDAY, CENTIDAY,
+       MILLIDAY, MICRODAY, UNITS, SPEC_VERSION, WEEKDAY_NAMES, SEASON_NAMES, NANOS_PER_DAY, MJD_UNIX_EPOCH, MAX_PRECISION, MIN_WEEK_YEAR, MAX_WEEK_YEAR
 
+"The version of SPEC.md this package implements."
+const SPEC_VERSION = "1.0-draft7"
 "The length of every EMT day in nanoseconds: exactly 86 400 SI seconds."
 const NANOS_PER_DAY = Int64(86_400_000_000_000)
 "The Modified Julian Date of 1970-01-01."
@@ -178,6 +181,7 @@ display labels (SPEC section 3a) count from 1:
 | `quarter_number` | display label 1-4, or `nothing` in the leap week |
 | `week_of_quarter` | display label 1-13, or `nothing` in the leap week |
 | `weekday_name` | `"Monday"` ... `"Sunday"` |
+| `moon`, `day_of_moon` | optional four-week label: moon 1-13, day 1-28; `nothing` in the leap week |
 | `leap_week`, `long_year` | `Bool` |
 | `mjd_day`, `unix_day` | whole Modified Julian Date; days since 1970-01-01 |
 | `millidays` | thousandths of the day elapsed, 0-999 |
@@ -204,7 +208,7 @@ end
 
 const PROPERTIES = (:week_year, :day, :ns_of_day, :weekday, :week, :quarter, :leap_week, :long_year,
                     :mjd_day, :unix_day, :millidays, :unix_ns, :iso_week, :iso_weekday, :quarter_number,
-                    :week_of_quarter, :weekday_name)
+                    :week_of_quarter, :weekday_name, :moon, :day_of_moon)
 
 Base.propertynames(::EMTInstant) = PROPERTIES
 
@@ -236,6 +240,8 @@ function Base.getproperty(t::EMTInstant, name::Symbol)
     name === :quarter_number && return day >= 364 ? nothing : day ÷ 91 + 1
     name === :week_of_quarter && return day >= 364 ? nothing : (day % 91) ÷ 7 + 1
     name === :weekday_name && return WEEKDAY_NAMES[day % 7 + 1]
+    name === :moon && return day >= 364 ? nothing : day ÷ 28 + 1
+    name === :day_of_moon && return day >= 364 ? nothing : day % 28 + 1
     throw(ArgumentError("EMTInstant has no property $name (there is deliberately no `year`: use `week_year`)"))
 end
 
@@ -448,7 +454,7 @@ Base.show(io::IO, t::EMTInstant) = print(io, "EMTInstant(\"", stamp(t, 9), "\")"
 const STAMP_RE = r"\A(-?)([0-9]{4,})(@|emt)([0-9]{3})(?:\.([0-9]{1,18}))?\z"
 const MJD_RE = r"\A(?:mjd|MJD ?)(-?)([0-9]+)(?:\.([0-9]{1,18}))?\z"
 const TIME_RE = r"\A([0-9]{3})(?:\.([0-9]{1,15}))?(?:emt| EMT)\z"
-const DURATION_RE = r"\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|µd)\z"
+const DURATION_RE = r"\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|dd|cd|md|ud|µd)\z"
 
 # The earliest whole nanosecond inside [units/scale, (units+1)/scale) days; if the
 # interval is narrower than a nanosecond and contains none, the floor of its start.
@@ -548,19 +554,47 @@ isstamp(s::AbstractString) = occursin('@', s) && tryparse(EMTInstant, s) !== not
 
 # ---------- durations ----------
 
-const UNITS = Dict(:d => (1, "d"), :md => (1_000, "md"), :ud => (1_000_000, "ud"))
+"One day, `d`: 86 400 SI seconds, as a `Dates.Nanosecond` (SPEC section 3b)."
+const DAY = Dates.Nanosecond(NANOS_PER_DAY)
+"One deciday, `dd` (everyday name \"deci\"): 2 h 24 min, as a `Dates.Nanosecond`."
+const DECIDAY = Dates.Nanosecond(NANOS_PER_DAY ÷ 10)
+"One centiday, `cd` (everyday name \"centi\"): 14 min 24 s, as a `Dates.Nanosecond`."
+const CENTIDAY = Dates.Nanosecond(NANOS_PER_DAY ÷ 100)
+"One milliday, `md` (everyday name \"milli\"): 86.4 s, as a `Dates.Nanosecond`."
+const MILLIDAY = Dates.Nanosecond(NANOS_PER_DAY ÷ 1000)
+"One microday, `ud` or `µd` (everyday name \"micro\"): 0.0864 s, as a `Dates.Nanosecond`."
+const MICRODAY = Dates.Nanosecond(NANOS_PER_DAY ÷ 1_000_000)
+
+"""
+    UNITS
+
+The five named units of SPEC section 3b, largest first, as `(name, symbol, size)` named
+tuples: `(name = "CENTIDAY", symbol = :cd, size = Nanosecond(864000000000))`, ...
+"""
+const UNITS = ((name="DAY", symbol=:d, size=DAY), (name="DECIDAY", symbol=:dd, size=DECIDAY),
+               (name="CENTIDAY", symbol=:cd, size=CENTIDAY), (name="MILLIDAY", symbol=:md, size=MILLIDAY),
+               (name="MICRODAY", symbol=:ud, size=MICRODAY))
+
+# unit symbol => (units per day, suffix written)
+const UNIT_SCALES = Dict(:d => (1, "d"), :dd => (10, "dd"), :cd => (100, "cd"), :md => (1_000, "md"),
+                         :ud => (1_000_000, "ud"),
+                         # The micro sign U+00B5 (as typed, and as read by parseduration) and the
+                         # Greek mu U+03BC (Julia normalises `:µd` in source code to it).
+                         Symbol("\u00b5d") => (1_000_000, "ud"), Symbol("\u03bcd") => (1_000_000, "ud"))
+const UNIT_ERROR = "unit must be :d, :dd, :cd, :md, :ud or :µd"
 
 """
     formatduration(ns::Integer; unit=:d, precision=3)
     formatduration(p::Dates.Period; unit=:d, precision=3)
 
-Write a duration as decimal days (`"0.062d"`), millidays (`unit=:md`, `"62.5md"`) or
-microdays (`unit=:ud`, `"62500ud"`), truncated toward zero.
+Write a duration as decimal days (`"0.062d"`), decidays (`unit=:dd`, `"0.6dd"`),
+centidays (`unit=:cd`, `"6.25cd"`), millidays (`unit=:md`, `"62.5md"`) or microdays
+(`unit=:ud` or `:µd`, written `"62500ud"`), truncated toward zero. The default is unchanged.
 """
 function formatduration(ns::Integer; unit::Symbol=:d, precision::Integer=3)
-    haskey(UNITS, unit) || throw(ArgumentError("unit must be :d, :md or :ud"))
+    haskey(UNIT_SCALES, unit) || throw(ArgumentError(UNIT_ERROR))
     p = check_precision(precision, 0)
-    scale, suffix = UNITS[unit]
+    scale, suffix = UNIT_SCALES[unit]
     pow = big(10)^p
     units = abs(big(ns)) * scale * pow ÷ NANOS_PER_DAY
     whole, frac = divrem(units, pow)
@@ -571,8 +605,8 @@ formatduration(p::Dates.FixedPeriod; kwargs...) = formatduration(Dates.tons(p); 
 """
     parseduration(s) -> Int128
 
-Parse a duration written in decimal days (`"0.0625d"`), millidays (`"62.5md"`) or
-microdays (`"10ud"`, also `"10µd"`) into signed nanoseconds. The magnitude is the
+Parse a duration written in decimal days (`"0.0625d"`), decidays (`"1.5dd"`), centidays
+(`"2cd"`), millidays (`"62.5md"`) or microdays (`"10ud"`, also `"10µd"`) into signed nanoseconds. The magnitude is the
 smallest one inside the interval the digits name (else truncated toward zero), so a
 formatted duration parses back to a value that formats identically, and 14 fraction
 digits of a day carry a nanosecond duration exactly.
@@ -584,11 +618,92 @@ function parseduration(s::AbstractString)
     m === nothing && throw(EMTFormatError("not an Earth Metric Time duration", s))
     sign, n, f, unit = m.captures[1], m.captures[2], something(m.captures[3], ""), m.captures[4]
     length(n) > 1 && n[1] == '0' && throw(EMTFormatError("non-canonical duration", s))
-    scale = unit == "d" ? 1 : unit == "md" ? 1_000 : 1_000_000
+    scale = UNIT_SCALES[Symbol(unit)][1]
     # The same rule as for instants, applied to the magnitude.
     ns = earliest(parse(BigInt, n * f), scale * big(10)^length(f))
     ns <= typemax(Int128) || throw(EMTFormatError("duration out of range", s; outofrange=true))
     return isempty(sign) ? Int128(ns) : -Int128(ns)
+end
+
+# Durations in words (SPEC section 3b): (singular, plural) per unit. The everyday short
+# names have no plural.
+const DW_FORMAL = Dict(:d => ("day", "days"), :dd => ("deciday", "decidays"), :cd => ("centiday", "centidays"),
+                       :md => ("milliday", "millidays"), :ud => ("microday", "microdays"))
+const DW_SHORT = Dict(:d => ("day", "days"), :dd => ("deci", "deci"), :cd => ("centi", "centi"),
+                      :md => ("milli", "milli"), :ud => ("micro", "micro"))
+# word => (unit, :one | :many | :any)
+const DW_WORDS = let w = Dict{String,Tuple{Symbol,Symbol}}()
+    for u in UNITS, (one, many) in (DW_FORMAL[u.symbol], DW_SHORT[u.symbol])
+        sym = u.symbol
+        w[one] = one == many ? (sym, :any) : (sym, :one)
+        one == many || (w[many] = (sym, :many))
+    end
+    w
+end
+const DW_RE = r"\A(-?[0-9]+(?:\.[0-9]{1,18})?) ([a-z]+)\z"
+
+function auto_unit(ns::Integer)
+    for u in UNITS
+        abs(big(ns)) >= Dates.value(u.size) && return u.symbol
+    end
+    return :ud
+end
+
+"""
+    durationwords(ns::Integer; unit=:auto, style=:short, precision=0) -> String
+    durationwords(p::Dates.Period; ...)
+
+A duration in words (SPEC section 3b). The number is exactly [`formatduration`](@ref)'s
+(truncated toward zero, `precision` decimals), then a space and the unit's name:
+
+- `style=:short`, the everyday form: `day`/`days`, and `deci`, `centi`, `milli`, `micro`
+  with no plural: `"2 centi"`;
+- `style=:formal`: `"2 centidays"`, `"1 deciday"`, `"0.5 days"`.
+
+The singular is used only when the number is exactly `1` or `-1`. `unit=:auto` picks the
+largest unit of which the duration holds one whole (`:d`, `:dd`, `:cd`, `:md`, else `:ud`):
+30 minutes is `"2 centi"`, 3 hours `"1 deci"`, 36 hours `"1 day"`. Otherwise give
+`:d`, `:dd`, `:cd`, `:md`, `:ud` or `:µd`. Read back with [`parsedurationwords`](@ref).
+"""
+function durationwords(ns::Integer; unit::Symbol=:auto, style::Symbol=:short, precision::Integer=0)
+    style in (:short, :formal) || throw(ArgumentError("style must be :short or :formal"))
+    u = unit === :auto ? auto_unit(ns) : get(UNIT_SCALES, unit, (0, ""))[2] == "ud" ? :ud : unit
+    haskey(DW_FORMAL, u) || throw(ArgumentError("unit must be :auto, :d, :dd, :cd, :md, :ud or :µd"))
+    text = formatduration(ns; unit=u, precision=precision)
+    num = text[1:end-length(UNIT_SCALES[u][2])]
+    one, many = (style === :short ? DW_SHORT : DW_FORMAL)[u]
+    return string(num, ' ', lstrip(==('-'), num) == "1" ? one : many)
+end
+durationwords(p::Dates.FixedPeriod; kwargs...) = durationwords(Dates.tons(p); kwargs...)
+
+"""
+    parsedurationwords(s) -> Int128
+    tryparsedurationwords(s) -> Int128 or nothing
+
+The strict inverse of [`durationwords`](@ref), in either style: `"2 centi"`,
+`"1 deciday"`, `"0.5 days"` give signed nanoseconds by the same rule as
+[`parseduration`](@ref). Exact spacing and lower case; a singular name only with the
+number exactly `1` or `-1`, a plural never with it; the short names have one form.
+"""
+function parsedurationwords(s::AbstractString)
+    m = isvalid(s) ? match(DW_RE, s) : nothing
+    (m === nothing || !haskey(DW_WORDS, m.captures[2])) &&
+        throw(EMTFormatError("not an Earth Metric Time duration in words", s))
+    num, word = m.captures[1], m.captures[2]
+    sym, number = DW_WORDS[word]
+    isone = lstrip(==('-'), num) == "1"
+    number === :one && !isone && throw(EMTFormatError("singular unit name needs the number 1", s))
+    number === :many && isone && throw(EMTFormatError("plural unit name with the number 1", s))
+    return parseduration(string(num, sym))
+end
+
+function tryparsedurationwords(s::AbstractString)
+    try
+        return parsedurationwords(s)
+    catch e
+        e isa EMTFormatError || rethrow()
+        return nothing
+    end
 end
 
 # ---------- weeks, quarters and dates in words (SPEC section 3a, English) ----------
@@ -618,8 +733,9 @@ end
     labels(t::EMTInstant) -> NamedTuple
 
 The 1-based display labels of SPEC section 3a: `(iso_week, iso_weekday, quarter_number,
-week_of_quarter, weekday_name, leap_week)`. `quarter_number` and `week_of_quarter` are
-`nothing` in the leap week (days 364-370), which belongs to no quarter.
+week_of_quarter, weekday_name, leap_week, moon, day_of_moon)`. `quarter_number`,
+`week_of_quarter`, `moon` (1-13) and `day_of_moon` (1-28) are `nothing` in the leap week
+(days 364-370), which belongs to no quarter and no moon.
 """
 function labels(week_year::Integer, day::Integer)
     wy = check_week_year(week_year)
@@ -628,7 +744,8 @@ function labels(week_year::Integer, day::Integer)
     return (iso_week=d ÷ 7 + 1, iso_weekday=d % 7 + 1,
             quarter_number=leap ? nothing : d ÷ 91 + 1,
             week_of_quarter=leap ? nothing : (d % 91) ÷ 7 + 1,
-            weekday_name=WEEKDAY_NAMES[d % 7 + 1], leap_week=leap)
+            weekday_name=WEEKDAY_NAMES[d % 7 + 1], leap_week=leap,
+            moon=leap ? nothing : d ÷ 28 + 1, day_of_moon=leap ? nothing : d % 28 + 1)
 end
 labels(t::EMTInstant) = (f = fields(t); labels(f.week_year, f.day))
 
@@ -649,8 +766,9 @@ For 2026@346:
 | `:year` | `"the 50th Thursday of 2026"` |
 | `:week` | `"Thursday of week 50, 2026"` |
 | `:display` | `"Thursday · week 50 · Q4"` |
+| `:moon` | `"moon 13, day 11, 2026"` |
 
-In the leap week `:quarter` and `:season` give `"leap Thursday 2026"` and `:display` gives
+In the leap week `:quarter`, `:season` and `:moon` give `"leap Thursday 2026"` and `:display` gives
 `"Thursday · leap week"`. Read the forms back with [`parsewords`](@ref).
 """
 function words(week_year::Integer, day::Integer; style::Symbol=:quarter)
@@ -659,13 +777,14 @@ function words(week_year::Integer, day::Integer; style::Symbol=:quarter)
     style === :day && return string(y, " day ", lpad(day, 3, '0'))
     style === :display &&
         return L.leap_week ? string(wd, " · leap week") : string(wd, " · week ", L.iso_week, " · Q", L.quarter_number)
-    L.leap_week && style in (:quarter, :season) && return string("leap ", wd, ' ', y)
+    L.leap_week && style in (:quarter, :season, :moon) && return string("leap ", wd, ' ', y)
     style === :quarter && return string("the ", ordinal(L.week_of_quarter), ' ', wd, " of Q", L.quarter_number, ' ', y)
     style === :season &&
         return string("the ", ordinal(L.week_of_quarter), ' ', wd, " of ", SEASON_NAMES[L.quarter_number], ' ', y)
     style === :year && return string("the ", ordinal(L.iso_week), ' ', wd, " of ", y)
     style === :week && return string(wd, " of week ", L.iso_week, ", ", y)
-    throw(ArgumentError("style must be :day, :quarter, :season, :year, :week or :display"))
+    style === :moon && return string("moon ", L.moon, ", day ", L.day_of_moon, ", ", y)
+    throw(ArgumentError("style must be :day, :quarter, :season, :year, :week, :moon or :display"))
 end
 words(t::EMTInstant; style::Symbol=:quarter) = (f = fields(t); words(f.week_year, f.day; style=style))
 
@@ -679,6 +798,7 @@ const W_PATTERNS = (
     (:year, Regex("\\Athe $W_ORD $W_WD of $W_YEAR\\z")),
     (:week, Regex("\\A$W_WD of week ([1-9][0-9]?), $W_YEAR\\z")),
     (:leap, Regex("\\Aleap $W_WD $W_YEAR\\z")),
+    (:moon, Regex("\\Amoon ([1-9][0-9]?), day ([1-9][0-9]?), $W_YEAR\\z")),
 )
 
 function words_year(y::AbstractString, s::AbstractString)
@@ -702,6 +822,10 @@ function parsewords_(s::AbstractString)
             y, d = words_year(g[1], s), parse(Int64, g[2])
         elseif kind === :leap
             y, d = words_year(g[2], s), 364 + weekday_index(g[1])
+        elseif kind === :moon
+            mo, dm = parse(Int64, g[1]), parse(Int64, g[2])
+            (1 <= mo <= 13 && 1 <= dm <= 28) || throw(EMTFormatError("a year has 13 moons of 28 days", s))
+            y, d = words_year(g[3], s), (mo - 1) * 28 + dm - 1
         elseif kind === :week
             y, d = words_year(g[3], s), (parse(Int64, g[2]) - 1) * 7 + weekday_index(g[1])
         else
@@ -728,7 +852,7 @@ end
     tryparsewords(s) -> (week_year, day) or nothing
 
 The strict inverse of [`words`](@ref): reads exactly the forms it writes (styles `:day`,
-`:quarter`, `:season`, `:year`, `:week`, and `"leap Thursday 2026"`), with "Autumn"
+`:quarter`, `:season`, `:year`, `:week`, `:moon`, and `"leap Thursday 2026"`), with "Autumn"
 accepted as well as "Fall". Casing, single spaces and the correct ordinal suffix are
 required; a day that does not exist in that week-year is an [`EMTFormatError`](@ref)
 with `outofrange = true`. The `:display` line names no year and is not read.
