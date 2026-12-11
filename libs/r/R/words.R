@@ -18,6 +18,8 @@
     week_of_quarter = ifelse(leap, NA_real_, (day %% 91) %/% 7 + 1),
     weekday_name = .WEEKDAYS[day %% 7 + 1],
     leap_week = leap,
+    moon = ifelse(leap, NA_real_, day %/% 28 + 1),
+    day_of_moon = ifelse(leap, NA_real_, day %% 28 + 1),
     stringsAsFactors = FALSE
   )
 }
@@ -31,6 +33,11 @@
 #' no quarter and no week of the quarter: both are `NA` there, and
 #' [emt_leap_week()] is `TRUE`. `emt_weekday_name()` is the English weekday name.
 #'
+#' Moons (draft 7, optional) divide the 364 ordinary days into 13 four-week moons:
+#' `emt_moon()` is 1-13 and `emt_day_of_moon()` 1-28. Every moon begins on a Monday;
+#' the leap week belongs to no moon (both are `NA` there). Quarters stay the primary
+#' division, and moons and quarters never mix in one written date.
+#'
 #' The 0-based [emt_week()], [emt_weekday()] and [emt_quarter()] remain for
 #' arithmetic. `emt_labels()` gives every label for a week-year and day number, as
 #' the reference's `labels()` does.
@@ -39,11 +46,11 @@
 #' @param week_year,day Numeric vectors: a week-year and a 0-based day in it.
 #' @return A numeric or character vector the length of `x`; `emt_labels()` a data
 #'   frame with columns `iso_week`, `iso_weekday`, `quarter_number`,
-#'   `week_of_quarter`, `weekday_name` and `leap_week`.
+#'   `week_of_quarter`, `weekday_name`, `leap_week`, `moon` and `day_of_moon`.
 #' @examples
 #' x <- emt_parse("2026@346.534")
 #' emt_iso_week(x); emt_iso_weekday(x); emt_quarter_number(x); emt_week_of_quarter(x)
-#' emt_weekday_name(x)
+#' emt_weekday_name(x); emt_moon(x); emt_day_of_moon(x)   # moon 13, day 11
 #' emt_labels(2026, c(346, 368))
 #' @export
 emt_iso_week <- function(x) emt_day(x) %/% 7 + 1
@@ -63,6 +70,14 @@ emt_week_of_quarter <- function(x) .labels(emt_day(x))$week_of_quarter
 #' @rdname emt_iso_week
 #' @export
 emt_weekday_name <- function(x) .WEEKDAYS[emt_weekday(x) + 1]
+
+#' @rdname emt_iso_week
+#' @export
+emt_moon <- function(x) .labels(emt_day(x))$moon
+
+#' @rdname emt_iso_week
+#' @export
+emt_day_of_moon <- function(x) .labels(emt_day(x))$day_of_moon
 
 #' @rdname emt_iso_week
 #' @export
@@ -110,9 +125,10 @@ emt_ordinal <- function(n) {
 #' | `"year"` | `the 50th Thursday of 2026` |
 #' | `"week"` | `Thursday of week 50, 2026` |
 #' | `"day"` | `2026 day 346` |
+#' | `"moon"` | `moon 13, day 11, 2026` (2026@094 is `moon 4, day 11, 2026`) |
 #' | `"display"` | `Thursday · week 50 · Q4` (a display line, not parsed back) |
 #'
-#' In the leap week the `"quarter"` and `"season"` styles give `leap Thursday 2026`,
+#' In the leap week the `"quarter"`, `"season"` and `"moon"` styles give `leap Thursday 2026`,
 #' and `"display"` gives `Thursday · leap week`. Seasons are names for quarters
 #' (Q1 Winter ... Q4 Fall), not astronomical seasons; use quarters in contracts,
 #' schedules and software.
@@ -120,24 +136,24 @@ emt_ordinal <- function(n) {
 #' `emt_parse_words()` reads exactly those forms back (all but `"display"`), and
 #' `Autumn` as well as `Fall`. It is strict: casing, single spaces and the correct
 #' ordinal suffix are required (`the 11st Thursday ...` is refused), a quarter has 13
-#' weeks, and the day must exist in that week-year (`leap Thursday 2025` is refused:
+#' weeks, a year 13 moons of 28 days, and the day must exist in that week-year (`leap Thursday 2025` is refused:
 #' 2025 has no leap week). The result is the start (00:00 UTC) of that day.
 #' Free-form natural language is not read.
 #'
 #' @param x For `emt_words()`, an `emt` vector (or something [as_emt()] converts);
 #'   for `emt_parse_words()`, a character vector.
-#' @param style One of `"quarter"`, `"season"`, `"year"`, `"week"`, `"day"`, `"display"`.
+#' @param style One of `"quarter"`, `"season"`, `"year"`, `"week"`, `"day"`, `"moon"`, `"display"`.
 #' @param strict If `TRUE` (default) an invalid string is an error; if `FALSE` it gives `NA`.
 #' @return `emt_words()` a character vector; `emt_parse_words()` an `emt` vector.
 #' @examples
 #' x <- emt_parse("2026@346.534")
 #' emt_words(x)
-#' emt_words(x, "season"); emt_words(x, "week"); emt_words(x, "display")
+#' emt_words(x, "season"); emt_words(x, "week"); emt_words(x, "moon"); emt_words(x, "display")
 #' emt_words(emt_parse("2026@367"))
 #' emt_parse_words(c("the 1st Thursday of Spring 2026", "Thursday of week 50, 2026"))
 #' emt_parse_words("the 11st Thursday of Q4 2026", strict = FALSE)
 #' @export
-emt_words <- function(x, style = c("quarter", "season", "year", "week", "day", "display")) {
+emt_words <- function(x, style = c("quarter", "season", "year", "week", "day", "moon", "display")) {
   style <- match.arg(style)
   day <- emt_day(x)
   L <- .labels(day)
@@ -156,6 +172,9 @@ emt_words <- function(x, style = c("quarter", "season", "year", "week", "day", "
     season = ifelse(leap, paste0("leap ", wd, " ", y),
       paste0("the ", emt_ordinal(L$week_of_quarter), " ", wd, " of ", .SEASONS[L$quarter_number], " ", y)
     ),
+    moon = ifelse(leap, paste0("leap ", wd, " ", y),
+      paste0("moon ", num(L$moon), ", day ", num(L$day_of_moon), ", ", y)
+    ),
     year = paste0("the ", emt_ordinal(L$iso_week), " ", wd, " of ", y),
     week = paste0(wd, " of week ", num(L$iso_week), ", ", y)
   )
@@ -172,7 +191,8 @@ emt_words <- function(x, style = c("quarter", "season", "year", "week", "day", "
   season = paste0("\\Athe ", .W_ORD, " ", .W_WD, " of (Winter|Spring|Summer|Fall|Autumn) ", .W_YEAR, "\\z"),
   year = paste0("\\Athe ", .W_ORD, " ", .W_WD, " of ", .W_YEAR, "\\z"),
   week = paste0("\\A", .W_WD, " of week ([1-9][0-9]?), ", .W_YEAR, "\\z"),
-  leap = paste0("\\Aleap ", .W_WD, " ", .W_YEAR, "\\z")
+  leap = paste0("\\Aleap ", .W_WD, " ", .W_YEAR, "\\z"),
+  moon = paste0("\\Amoon ([1-9][0-9]?), day ([1-9][0-9]?), ", .W_YEAR, "\\z")
 )
 
 # Canonical year text -> number, or NA: no "-0000", no leading zero beyond four digits,
@@ -193,7 +213,7 @@ emt_parse_words <- function(x, strict = TRUE) {
   day <- rep(NA_real_, length(x))
   wd_index <- function(name) match(name, .WEEKDAYS) - 1
   for (kind in names(.W_RE)) {
-    n_groups <- c(day = 2L, quarter = 5L, season = 5L, year = 4L, week = 3L, leap = 2L)[[kind]]
+    n_groups <- c(day = 2L, quarter = 5L, season = 5L, year = 4L, week = 3L, leap = 2L, moon = 3L)[[kind]]
     g <- .groups(x, .W_RE[[kind]], n_groups)
     hit <- which(!is.na(g[, 1]))
     if (!length(hit)) next
@@ -204,6 +224,11 @@ emt_parse_words <- function(x, strict = TRUE) {
     } else if (kind == "leap") {
       y <- .words_year(g[, 2])
       d <- 364 + wd_index(g[, 1])
+    } else if (kind == "moon") {
+      mo <- as.numeric(g[, 1])
+      dm <- as.numeric(g[, 2])
+      y <- .words_year(g[, 3])
+      d <- ifelse(mo >= 1 & mo <= 13 & dm >= 1 & dm <= 28, (mo - 1) * 28 + dm - 1, NA) # 13 moons of 28 days
     } else if (kind == "week") {
       y <- .words_year(g[, 3])
       d <- (as.numeric(g[, 2]) - 1) * 7 + wd_index(g[, 1])

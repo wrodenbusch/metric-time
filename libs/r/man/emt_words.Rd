@@ -5,7 +5,10 @@
 \alias{emt_parse_words}
 \title{Dates in words}
 \usage{
-emt_words(x, style = c("quarter", "season", "year", "week", "day", "display"))
+emt_words(
+  x,
+  style = c("quarter", "season", "year", "week", "day", "moon", "display")
+)
 
 emt_parse_words(x, strict = TRUE)
 }
@@ -13,7 +16,7 @@ emt_parse_words(x, strict = TRUE)
 \item{x}{For \code{emt_words()}, an \code{emt} vector (or something \code{\link[=as_emt]{as_emt()}} converts);
 for \code{emt_parse_words()}, a character vector.}
 
-\item{style}{One of \code{"quarter"}, \code{"season"}, \code{"year"}, \code{"week"}, \code{"day"}, \code{"display"}.}
+\item{style}{One of \code{"quarter"}, \code{"season"}, \code{"year"}, \code{"week"}, \code{"day"}, \code{"moon"}, \code{"display"}.}
 
 \item{strict}{If \code{TRUE} (default) an invalid string is an error; if \code{FALSE} it gives \code{NA}.}
 }
@@ -32,11 +35,12 @@ SPEC section 3a; the time of day is ignored. For \verb{2026@346}:
    \code{"year"} \tab \verb{the 50th Thursday of 2026} \cr
    \code{"week"} \tab \verb{Thursday of week 50, 2026} \cr
    \code{"day"} \tab \verb{2026 day 346} \cr
+   \code{"moon"} \tab \verb{moon 13, day 11, 2026} (2026@094 is \verb{moon 4, day 11, 2026}) \cr
    \code{"display"} \tab \verb{Thursday · week 50 · Q4} (a display line, not parsed back) \cr
 }
 
 
-In the leap week the \code{"quarter"} and \code{"season"} styles give \verb{leap Thursday 2026},
+In the leap week the \code{"quarter"}, \code{"season"} and \code{"moon"} styles give \verb{leap Thursday 2026},
 and \code{"display"} gives \verb{Thursday · leap week}. Seasons are names for quarters
 (Q1 Winter ... Q4 Fall), not astronomical seasons; use quarters in contracts,
 schedules and software.
@@ -44,14 +48,14 @@ schedules and software.
 \code{emt_parse_words()} reads exactly those forms back (all but \code{"display"}), and
 \code{Autumn} as well as \code{Fall}. It is strict: casing, single spaces and the correct
 ordinal suffix are required (\verb{the 11st Thursday ...} is refused), a quarter has 13
-weeks, and the day must exist in that week-year (\verb{leap Thursday 2025} is refused:
+weeks, a year 13 moons of 28 days, and the day must exist in that week-year (\verb{leap Thursday 2025} is refused:
 2025 has no leap week). The result is the start (00:00 UTC) of that day.
 Free-form natural language is not read.
 }
 \examples{
 x <- emt_parse("2026@346.534")
 emt_words(x)
-emt_words(x, "season"); emt_words(x, "week"); emt_words(x, "display")
+emt_words(x, "season"); emt_words(x, "week"); emt_words(x, "moon"); emt_words(x, "display")
 emt_words(emt_parse("2026@367"))
 emt_parse_words(c("the 1st Thursday of Spring 2026", "Thursday of week 50, 2026"))
 emt_parse_words("the 11st Thursday of Q4 2026", strict = FALSE)
