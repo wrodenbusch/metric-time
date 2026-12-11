@@ -122,4 +122,24 @@ final class WordsTest extends TestCase
         // the last of the quarter
         self::assertSame('2026@360', Emt::of(2026, 346)->nextQuarterly(-1, 4)->formatDate());
     }
+
+    /** Draft 7: SPEC section 3a's moon examples and invariants. */
+    public function testMoons(): void
+    {
+        self::assertSame('moon 13, day 11, 2026', Emt::of(2026, 346)->toWords(WordStyle::Moon));
+        self::assertSame('moon 4, day 11, 2026', Emt::of(2026, 94)->toWords(WordStyle::Moon));
+        self::assertSame('leap Thursday 2026', Emt::of(2026, 367)->toWords(WordStyle::Moon));
+        self::assertNull(Emt::of(2026, 367)->moon());
+        self::assertNull(Emt::of(2026, 367)->dayOfMoon());
+        self::assertTrue(Emt::parseWords('moon 13, day 28, 2025')->equals(Emt::of(2025, 363)));
+        for ($moon = 1; $moon <= 13; ++$moon) {
+            $first = Emt::parseWords("moon $moon, day 1, 2026");
+            self::assertSame(1, $first->isoWeekday(), "moon $moon begins on a Monday");
+            self::assertSame('Saturday', $first->plusDays(12)->weekdayName(), "the 13th of moon $moon");
+        }
+        self::assertSame(84, Emt::parseWords('moon 4, day 1, 2026')->day());
+        foreach (['moon 1, day 1, -0000', 'moon 1, day 1, 1000000000', 'moon 99, day 1, 2026', 'moon 1, day 99, 2026'] as $bad) {
+            self::assertNull(Emt::tryParseWords($bad), $bad);
+        }
+    }
 }

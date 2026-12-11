@@ -1,14 +1,15 @@
 # Status — libs/php (`earthmetrictime/emt`)
 
-Tested on Linux x86-64 in Docker on 2026-12-10 against spec 1.0 draft 6 (the suite asserts `spec_version` `1.0-draft6`): 64 tests and 881 263 assertions pass on PHP 8.1, 8.2, 8.3, 8.4 and 8.5, with every row of every section of `vectors/vectors.json` checked, including the draft-6 dates in words and recurrences. Not yet published to Packagist.
+Tested on Linux x86-64 in Docker on 2026-12-11 against spec 1.0 draft 7 (the suite asserts `spec_version` `1.0-draft7`): 72 tests and 886 367 assertions pass on PHP 8.1, 8.2, 8.3, 8.4 and 8.5, with every row of every section of `vectors/vectors.json` checked, including draft 7's deciday and centiday units, durations in words and moons. Not yet published to Packagist.
 
 ## What was run, and what passed
 
 | Run | PHP | PHPUnit | Carbon | Result |
 |---|---|---|---|---|
-| `composer update && vendor/bin/phpunit` in the `composer:2` image | 8.5.13 | 11.5.58 | 3.15.2 | 64 tests, 881 263 assertions, 0 failures, 0 warnings |
-| dependencies resolved for PHP 8.1.0 (`composer config platform.php 8.1.0`) in a copy under `/tmp`, then `php vendor/bin/phpunit` in each of the `php:8.1-cli`, `php:8.2-cli`, `php:8.3-cli` and `php:8.4-cli` images | 8.1.34, 8.2.36, 8.3.37, 8.4.28 | 10.5.67 | 3.15.2 | each: 64 tests, 881 263 assertions, 0 failures |
+| `composer update && vendor/bin/phpunit` in the `composer:2` image | 8.5.13 | 11.5.58 | 3.15.2 | 72 tests, 886 367 assertions, 0 failures, 0 warnings (2026-12-11) |
+| dependencies resolved for PHP 8.1.0 (`composer config platform.php 8.1.0`) in a copy under `/tmp`, then `php vendor/bin/phpunit` in each of the `php:8.1-cli`, `php:8.2-cli`, `php:8.3-cli` and `php:8.4-cli` images | 8.1.34, 8.2.36, 8.3.37, 8.4.28 | 10.5.67 | 3.15.2 | each: 72 tests, 886 367 assertions, 0 failures (2026-12-11) |
 | differential fuzz against `reference/emt_ref.py` (PHP 8.4): 3 000 random days × random style through `toWords()`; 6 000 strings (the reference's output and a one-character mutation of it) through `parseWords()`; 2 000 each of `nthWeekdayOfQuarter`, `nthWeekdayOfYear` and `nextQuarterly` (instants up to ±10^20 ns) | 8.4.28 | – | – | 15 000 cases, 0 mismatches; 67 mutated strings name a year beyond ±999 999 999, which the reference accepts and this package rejects by design (see limits) |
+| draft-7 differential fuzz against the reference (PHP 8.4, 2026-12-11): 4 000 random durations (±10^6, ±10^15 and ±10^22 ns, and whole multiples of each unit) through `toWords()` with a random unit (`auto`, every symbol, `µd`), style and precision 0–18; 8 000 strings (the reference's output and a one-character mutation) through `Duration::parseWords()`; 8 000 `format()` calls in `dd` and `cd`; 2 000 random days through the `Moon` words style | 8.4.28 | – | – | 22 000 cases, 0 mismatches; 30 mutated strings name a duration beyond the supported ±7.3 × 10^11 days, which the reference accepts and this package rejects by design |
 
 `composer validate --strict`: valid. The 8.1 image has neither `bcmath` nor `gmp` loaded, so "no
 extensions required" was exercised, not assumed. The CI workflow (`.github/workflows/conformance.yml`)
@@ -37,9 +38,9 @@ records only the runs above, made on this machine.
 - parse_ok 29/29, parse_bad 41/41 rejected, parse_url_ok 3/3, time_ok 9/9, time_bad 17/17 rejected,
   years 863/863, plus_years 9/9 (clamp mode, and the reject mode throws exactly on the 3 clamped
   rows), durations 9/9 (each from both string and int input).
-- **Duration parsing (drafts 3 and 5):** duration_ok 17/17 and duration_bad 20/20 rejected, counts pinned.
+- **Duration parsing (drafts 3, 5 and 7):** duration_ok 27/27 and duration_bad 26/26 rejected, counts pinned.
   `Duration::parse()` returns a `Duration`; `Duration::parseNanos()` gives the signed nanoseconds as a
-  decimal string and is checked on all 17 rows; `Duration::parseNanosInt()` is checked on the 16 rows
+  decimal string and is checked on all 27 rows; `Duration::parseNanosInt()` is checked on the 26 rows
   that fit a 64-bit int and asserted to throw on the one that does not
   (`123456789.123456789d` = 10666666580266666569600 ns). Parsing follows the draft-5 rule — the
   smallest whole-nanosecond magnitude inside the written interval, else its start truncated toward
@@ -59,10 +60,19 @@ records only the runs above, made on this machine.
   `weekOfQuarter()` are also checked against the row's 0-based fields. `tests/WordsTest.php` adds the
   spec's own examples, ordinal suffixes 1st–53rd and their wrong forms, negative and 9-digit years,
   the leap week, argument range checks, and that `nextQuarterly()` is strictly after its instant.
+- **Draft 7, units, durations in words and moons: every row, counts pinned.** units 5/5 (each
+  constant `Duration::DAY` … `MICRODAY` by name, `Duration::UNITS` by symbol, and `parse('1' . symbol)`);
+  duration_units 52/52 (all six `dd`/`cd` columns: format, parse to `parsed_*`, format back);
+  duration_words 50/50 (all 14 columns, `auto` and fixed units, both styles, each read back by
+  `Duration::parseWords()` and written again unchanged); duration_words_ok 19/19; duration_words_bad
+  24/24 rejected with `ParseException`; moons 377/377 (`moon()`, `dayOfMoon()`, null in the leap week,
+  the `Moon` words style, read back by `Emt::parseWords()`); moons_bad 14/14 rejected; the changed
+  duration_ok 27/27 (including `1dd`, `2cd`) and duration_bad 26/26 rejected. `tests/WordsTest.php`
+  adds the spec's moon examples (2026@094 is moon 4, day 11; every moon starts on a Monday).
 - **spoken (draft 4): 1000 of 1000 rows** through `Emt::spokenMillidays()` and through `$t->spoken()`
   on an instant in each milliday; values outside 0–999 throw.
 - **DateInterval adapter:** `toDateInterval(truncate: true)` then `fromDateInterval()` returns the
-  duration truncated toward zero to the microsecond on all 226 values of `durations`, `duration_ok` and
+  duration truncated toward zero to the microsecond on all 236 values of `durations`, `duration_ok` and
   `duration_roundtrip`; without `truncate` the sub-microsecond ones throw; PHP's own
   `DateTimeImmutable::add()` moves a UTC value by exactly that much (durations under 3 000 000 days).
   Every seventh microsecond value 0–999 999 round-trips through the float property `f`. Intervals with
@@ -130,8 +140,8 @@ records only the runs above, made on this machine.
 Dual-licensed MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`); `composer.json` says
 `["MIT", "Apache-2.0"]`, which Composer reads as a choice. Both files are in the package and are not
 export-ignored, so they ship in the dist archive. Checked with `git archive` of the split commit
-(what GitHub serves Packagist as the dist zip): it holds `composer.json`, `README.md`, both licence
-files and `src/` only.
+(what GitHub serves Packagist as the dist zip): it holds `composer.json`, `README.md`, `CHANGELOG.md`,
+both licence files and `src/` only.
 
 ## Publishing (not done; owner steps)
 
@@ -143,8 +153,8 @@ published from a read-only split repository, not from the monorepo.
   prefers the monorepo's `vectors/vectors.json` when present). Later releases pass the split
   repository's previous `main` so each release is a fast-forward. It pushes nothing. Tested in a
   throwaway clone under `/tmp`: the split commit pushed to a local bare repository, cloned, and
-  `composer validate --strict` (valid) and `composer install && vendor/bin/phpunit` there (PHP 8.5.13:
-  64 tests, 881 263 assertions, OK, reading `tests/vectors.json`); a second release built with the
+  `composer validate --strict` (valid) and `composer install && vendor/bin/phpunit` there (PHP 8.5.13,
+  re-run 2026-12-11: 72 tests, 886 367 assertions, OK, reading `tests/vectors.json`); a second release built with the
   first as its parent is a fast-forward of it.
 - **TODO(owner):** create the split repository (proposed name `wrodenbusch/emt-php`), push the commit
   the script prints with tag `v0.1.0`, submit the repository on packagist.org (this claims the

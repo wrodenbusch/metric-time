@@ -184,6 +184,21 @@ final class Emt implements \Stringable, \JsonSerializable
         return $this->isLeapWeek() ? null : intdiv($this->day, 91) + 1;
     }
 
+    /**
+     * The moon, 1..13 (draft 7, optional): a week-year divides into 13 moons of four weeks, each
+     * beginning on a Monday. Null in the leap week. Moons and quarters never mix in one written date.
+     */
+    public function moon(): ?int
+    {
+        return $this->isLeapWeek() ? null : intdiv($this->day, 28) + 1;
+    }
+
+    /** The day of the moon, 1..28; null in the leap week. */
+    public function dayOfMoon(): ?int
+    {
+        return $this->isLeapWeek() ? null : $this->day % 28 + 1;
+    }
+
     /** The week of the quarter, 1..13, for display; null in the leap week. */
     public function weekOfQuarter(): ?int
     {
@@ -359,8 +374,8 @@ final class Emt implements \Stringable, \JsonSerializable
      * The date in English words (SPEC section 3a), with exactly the reference's wording. For 2026@346:
      * Quarter "the 11th Thursday of Q4 2026" (the default), Season "the 11th Thursday of Fall 2026",
      * Year "the 50th Thursday of 2026", Week "Thursday of week 50, 2026", Day "2026 day 346",
-     * Display "Thursday · week 50 · Q4". In the leap week Quarter and Season give "leap Thursday 2026"
-     * and Display gives "Thursday · leap week". The time of day is not part of any of them.
+     * Display "Thursday · week 50 · Q4", Moon "moon 13, day 11, 2026". In the leap week Quarter,
+     * Season and Moon give "leap Thursday 2026" and Display gives "Thursday · leap week". The time of day is not part of any of them.
      */
     public function toWords(WordStyle $style = WordStyle::Quarter): string
     {

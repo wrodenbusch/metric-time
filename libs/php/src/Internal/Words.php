@@ -60,7 +60,7 @@ final class Words
         if ($style === WordStyle::Display) {
             return $leap ? "$wd · leap week" : "$wd · week $isoWeek · Q" . (intdiv($day, 91) + 1);
         }
-        if ($leap && ($style === WordStyle::Quarter || $style === WordStyle::Season)) {
+        if ($leap && ($style === WordStyle::Quarter || $style === WordStyle::Season || $style === WordStyle::Moon)) {
             return "leap $wd $y";
         }
         $q = intdiv($day, 91) + 1;
@@ -70,6 +70,7 @@ final class Words
             WordStyle::Season => 'the ' . self::ordinal($wq) . " $wd of " . self::SEASONS[$q - 1] . " $y",
             WordStyle::Year => 'the ' . self::ordinal($isoWeek) . " $wd of $y",
             WordStyle::Week => "$wd of week $isoWeek, $y",
+            WordStyle::Moon => 'moon ' . (intdiv($day, 28) + 1) . ', day ' . ($day % 28 + 1) . ", $y",
         };
     }
 
@@ -91,6 +92,7 @@ final class Words
             'year' => "/\\Athe $ord $wd of $y\\z/",
             'week' => "/\\A$wd of week ([1-9][0-9]?), $y\\z/",
             'leap' => "/\\Aleap $wd $y\\z/",
+            'moon' => "/\\Amoon ([1-9][0-9]?), day ([1-9][0-9]?), $y\\z/",
         ];
         foreach ($patterns as $kind => $rx) {
             if (preg_match($rx, $s, $m) !== 1) {
@@ -102,6 +104,14 @@ final class Words
             } elseif ($kind === 'leap') {
                 $wy = self::yearOf($m[2], $s);
                 $d = 364 + self::weekdayIndex($m[1]);
+            } elseif ($kind === 'moon') {
+                $moon = (int) $m[1];
+                $dayOfMoon = (int) $m[2];
+                if ($moon > 13 || $dayOfMoon > 28) {
+                    throw new ParseException('a year has 13 moons of 28 days: ' . Text::quote($s));
+                }
+                $wy = self::yearOf($m[3], $s);
+                $d = ($moon - 1) * 28 + $dayOfMoon - 1;
             } elseif ($kind === 'week') {
                 $wy = self::yearOf($m[3], $s);
                 $d = ((int) $m[2] - 1) * 7 + self::weekdayIndex($m[1]);
