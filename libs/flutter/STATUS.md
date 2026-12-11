@@ -1,6 +1,6 @@
 # Status — Flutter package (`libs/flutter`)
 
-The Flutter widgets show the SPEC draft 6 labels — weeks and quarters counted from 1
+The Flutter widgets, built on the SPEC draft 7 core, show the 1-based labels — weeks and quarters counted from 1
 (`Thursday · week 50 · Q4`) and the date in words (`the 11th Thursday of Q4 2026`) — and pass all
 17 widget, golden and vector tests headless with Flutter 3.44.0; nothing has been seen on a device
 or in a browser, and the package is not yet published (it can be once its `earthmetrictime`

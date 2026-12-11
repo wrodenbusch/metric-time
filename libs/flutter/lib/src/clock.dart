@@ -188,7 +188,7 @@ class _DayLinePainter extends CustomPainter {
 /// (`Thursday · week 50 · Q4`) and the date in words (`the 11th Thursday of Q4 2026`).
 ///
 /// It keeps itself up to date with a timer that fires exactly when the reading changes:
-/// every milliday (86.4 s) at three digits, every 0.864 s at five. Nothing else moves.
+/// every milliday (86.4 s) at three digits, every 10 micro (0.864 s) at five. Nothing else moves.
 /// Tapping the reading switches between three and five digits when [toggleOnTap] is true.
 ///
 /// The reading is brought up to date when the app returns to the foreground, since

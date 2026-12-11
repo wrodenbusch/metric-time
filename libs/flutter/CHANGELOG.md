@@ -1,6 +1,7 @@
 ## 0.1.0
 
-Initial release, for SPEC 1.0 draft 6 (https://earthmetrictime.org).
+Initial release, for SPEC 1.0 draft 7 (https://earthmetrictime.org). The re-exported core
+adds the draft 7 units of duration ("2 centi"), durations in words and moon labels.
 
 - `EmtClock`: the face — label, `.534` reading with its point, day line, stamp, the calendar
   line (`Thursday · week 50 · Q4`) and the date in words (`the 11th Thursday of Q4 2026`).
