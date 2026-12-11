@@ -26,8 +26,8 @@ Describe 'vectors.json' {
         $V.instants.Count | Should -Be 6576
         $V.parse_ok.Count | Should -BeGreaterThan 0
         $V.parse_bad.Count | Should -BeGreaterThan 0
-        $V.spec_version | Should -Be '1.0-draft6'
-        foreach ($k in 'roundtrip', 'duration_ok', 'duration_bad', 'duration_roundtrip', 'spoken', 'words', 'words_bad', 'recur_quarter', 'recur_year', 'next_quarterly') { $V.$k.Count | Should -BeGreaterThan 0 }
+        $V.spec_version | Should -Be '1.0-draft7'
+        foreach ($k in 'roundtrip', 'duration_ok', 'duration_bad', 'duration_roundtrip', 'spoken', 'words', 'words_bad', 'recur_quarter', 'recur_year', 'next_quarterly', 'units', 'duration_units', 'duration_words', 'duration_words_ok', 'duration_words_bad', 'moons', 'moons_bad') { $V.$k.Count | Should -BeGreaterThan 0 }
     }
 
     It 'instants: every field of every row (bigint path)' {
@@ -260,7 +260,7 @@ Describe 'vectors.json' {
             $n++
         }
         Report 'duration_ok' $n
-        $n | Should -Be 17
+        $n | Should -Be $V.duration_ok.Count
     }
 
     It 'duration_bad: every string is rejected' {
@@ -270,7 +270,7 @@ Describe 'vectors.json' {
             $n++
         }
         Report 'duration_bad' $n
-        $n | Should -Be 20
+        $n | Should -Be $V.duration_bad.Count
     }
 
     It 'duration_roundtrip: d18, d14, md15, ud12 are exact; d6 parses to parsed_d6' {
@@ -378,6 +378,118 @@ Describe 'vectors.json' {
         }
         Report 'next_quarterly' $V.next_quarterly.Count
         $bad | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'vectors.json, draft 7' {
+    It 'units: the five constants' {
+        $n = 0
+        foreach ($r in $V.units) {
+            $u = Get-EmtUnit $r.name
+            $u.Symbol | Should -BeExactly $r.symbol
+            $u.Nanoseconds | Should -Be (Big $r.ns)
+            ConvertFrom-EmtDuration ('1' + $r.symbol) -AsNanoseconds | Should -Be (Big $r.ns)
+            $n++
+        }
+        Report 'units' $n
+        $n | Should -Be 5
+    }
+
+    It 'duration_units: dd and cd, formatted and parsed' {
+        $bad = [System.Collections.Generic.List[string]]::new()
+        $n = 0
+        foreach ($r in $V.duration_units) {
+            $ns = Big $r.ns
+            foreach ($k in @(@('dd', 0), @('dd', 3), @('dd', 13), @('cd', 0), @('cd', 2), @('cd', 12))) {
+                $key = "$($k[0])$($k[1])"
+                $text = $r.$key
+                if ((Format-EmtDuration -Nanoseconds $ns -Unit $k[0] -Precision $k[1]) -cne $text) { $bad.Add("format $key of $($r.ns)") }
+                if ((ConvertFrom-EmtDuration $text -AsNanoseconds) -ne (Big $r."parsed_$key")) { $bad.Add("parse $text") }
+            }
+            $n++
+        }
+        Report 'duration_units' $n
+        $n | Should -Be $V.duration_units.Count
+        $bad | Should -BeNullOrEmpty
+    }
+
+    It 'duration_words: 14 forms per row, each read back' {
+        $forms = @(@('auto', 0, 'auto'), @('cd', 0, 'cd0'), @('cd', 2, 'cd2'), @('dd', 1, 'dd1'), @('d', 3, 'd3'), @('md', 0, 'md0'), @('ud', 0, 'ud0'))
+        $bad = [System.Collections.Generic.List[string]]::new()
+        $n = 0
+        foreach ($r in $V.duration_words) {
+            $ns = Big $r.ns
+            foreach ($f in $forms) {
+                foreach ($st in 'Short', 'Formal') {
+                    $key = if ($f[0] -eq 'auto') { "auto_$($st.ToLowerInvariant())" } else { "$($st.ToLowerInvariant())_$($f[2])" }
+                    $want = $r.$key
+                    $got = ConvertTo-EmtDurationWords -Nanoseconds $ns -Unit $f[0] -Style $st -Precision $f[1]
+                    if ($got -cne $want) { $bad.Add("$key of $($r.ns): $got") }
+                    $null = ConvertFrom-EmtDurationWords $want -AsNanoseconds
+                }
+            }
+            $n++
+        }
+        Report 'duration_words' $n
+        $n | Should -Be $V.duration_words.Count
+        $bad | Should -BeNullOrEmpty
+    }
+
+    It 'duration_words_ok' {
+        $n = 0
+        foreach ($c in $V.duration_words_ok) {
+            ConvertFrom-EmtDurationWords $c.input -AsNanoseconds | Should -Be (Big $c.ns) -Because $c.input
+            $n++
+        }
+        Report 'duration_words_ok' $n
+        $n | Should -Be $V.duration_words_ok.Count
+    }
+
+    It 'duration_words_bad: every string is rejected' {
+        $n = 0
+        foreach ($s in $V.duration_words_bad) {
+            { ConvertFrom-EmtDurationWords $s -AsNanoseconds } | Should -Throw -Because "'$s' must be rejected"
+            $n++
+        }
+        Report 'duration_words_bad' $n
+        $n | Should -Be $V.duration_words_bad.Count
+    }
+
+    It 'moons: labels, the moon style, and reading back' {
+        $bad = [System.Collections.Generic.List[string]]::new()
+        $n = 0
+        foreach ($r in $V.moons) {
+            $got = ConvertTo-EmtWords -WeekYear $r.week_year -Day $r.day -Style Moon
+            if ($got -cne $r.words) { $bad.Add("words $($r.week_year) $($r.day): $got") }
+            $back = ConvertFrom-EmtWords $r.words
+            if ($back.WeekYear -ne $r.week_year -or $back.Day -ne $r.day -or $back.Moon -ne $r.moon -or $back.DayOfMoon -ne $r.day_of_moon) {
+                $bad.Add("read $($r.words)")
+            }
+            $n++
+        }
+        Report 'moons' $n
+        $n | Should -Be $V.moons.Count
+        $bad | Should -BeNullOrEmpty
+    }
+
+    It 'moons_bad: every string is rejected' {
+        $n = 0
+        foreach ($s in $V.moons_bad) {
+            { ConvertFrom-EmtWords $s } | Should -Throw -ExceptionType ([System.FormatException])
+            $n++
+        }
+        Report 'moons_bad' $n
+        $n | Should -Be $V.moons_bad.Count
+    }
+
+    It 'Get-EmtDate carries the moon; none in the leap week' {
+        $f = Get-EmtDate '2026@346'
+        $f.Moon | Should -Be 13
+        $f.DayOfMoon | Should -Be 11
+        (Get-EmtDate '2026@366').Moon | Should -BeNullOrEmpty
+        (Get-EmtUnit CENTIDAY).TimeSpan | Should -Be ([TimeSpan]::new(0, 14, 24))
+        ConvertTo-EmtDurationWords ([TimeSpan]::FromMinutes(30)) | Should -BeExactly '2 centi'
+        ConvertFrom-EmtDurationWords '2 centi' | Should -Be ([TimeSpan]::FromSeconds(1728))
     }
 }
 

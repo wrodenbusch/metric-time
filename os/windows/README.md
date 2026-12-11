@@ -51,7 +51,9 @@ from 0. Weeks, weekdays and quarters are shown counted from 1 (`IsoWeek` 50, `Qu
 | Cmdlet | What it does |
 |---|---|
 | `Get-EmtDate` | Now (or any instant) as an object: `WeekYear`, `Day`, `NsOfDay`, `Weekday`, `Week`, `Quarter`, `LeapWeek`, `LongYear`, `MjdDay`, `UnixNanoseconds`, and the 1-based labels `IsoWeek`, `IsoWeekday`, `QuarterNumber`, `WeekOfQuarter`, `WeekdayName`. With `-Format` and `-Precision`, a string. |
-| `ConvertTo-EmtWords` | A date in words (SPEC 3a): `-Style Quarter` (default, "the 11th Thursday of Q4 2026"), `Season`, `Year`, `Week`, `Day`, `Display`. Takes an instant, a stamp, or `-WeekYear`/`-Day`. |
+| `ConvertTo-EmtWords` | A date in words (SPEC 3a): `-Style Quarter` (default, "the 11th Thursday of Q4 2026"), `Season`, `Year`, `Week`, `Day`, `Display`, `Moon` ("moon 13, day 11, 2026"). Takes an instant, a stamp, or `-WeekYear`/`-Day`. |
+| `Get-EmtUnit` | The five units of duration (SPEC 3b): `DAY` d, `DECIDAY` dd, `CENTIDAY` cd, `MILLIDAY` md, `MICRODAY` ud, with exact nanoseconds and a `TimeSpan`. `Format-EmtDuration -Unit cd` writes `2.083cd`; `ConvertFrom-EmtDuration '2cd'` reads it. |
+| `ConvertTo-EmtDurationWords` / `ConvertFrom-EmtDurationWords` | A duration in words: `-Style Short` ("2 centi", the default) or `Formal` ("2 centidays"); `-Unit auto` picks the largest unit holding one whole (30 minutes is "2 centi"). Read back strictly. |
 | `ConvertFrom-EmtWords` | Strict reading of those forms (Autumn as well as Fall) to `WeekYear`, `Day` and the labels, or the start of that day with `-AsUnixNanoseconds` / `-AsDateTimeOffset`. Dates in words are also accepted wherever a cmdlet takes an instant as a string. |
 | `Get-EmtNthWeekday` | Day number of the Nth weekday of a quarter (`-Quarter 1..4`, N = 1..13 or -1..-13) or of a week-year. |
 | `Get-EmtNextQuarterly` | The next Nth-weekday-of-the-quarter after an instant (default now): `-N 3 -IsoWeekday 1` is every third Monday of the quarter (days 014, 105, 196, 287). |

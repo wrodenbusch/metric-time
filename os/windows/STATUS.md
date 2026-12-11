@@ -1,5 +1,15 @@
 # STATUS: os/windows
 
+**Draft 7 (2026-12-11), Linux containers only so far:** the module and the tray app's C# core accept
+`dd`/`cd` durations, expose the five units (`Get-EmtUnit`; `EmtCore.Centiday` etc.), write and read
+durations in words (`ConvertTo-EmtDurationWords` / `ConvertFrom-EmtDurationWords`: "2 centi",
+"2 centidays") and carry moons (`Moon`, `DayOfMoon`, `-Style Moon`: "moon 13, day 11, 2026").
+Pester passed 57 of 57 under PowerShell 7 in the `mcr.microsoft.com/powershell` container and the
+C# core 229 922 checks with 0 failures in the .NET 8 SDK container, both on every draft-7 vector
+section (units, duration_units, duration_words, duration_words_ok, duration_words_bad, moons,
+moons_bad) and the changed duration_ok/duration_bad; the tray app compiles. None of the draft-7
+code has run on Windows or under Windows PowerShell 5.1 yet.
+
 **Draft 6 (2026-12-10):** the module gained the 1-based labels on `Get-EmtDate`,
 `ConvertTo-EmtWords`, `ConvertFrom-EmtWords`, `Get-EmtNthWeekday` and `Get-EmtNextQuarterly`, and
 the tray app's tooltip and menu show "Thursday · week 50 · Q4" and "the 11th Thursday of Q4 2026".

@@ -18,7 +18,16 @@ $script:RxOpt       = [System.Text.RegularExpressions.RegexOptions]::CultureInva
 # \z, not \Z: in .NET \Z also matches before a final newline. [0-9], not \d: \d matches any Unicode digit.
 $script:RxStamp     = [regex]::new('\A(-?)([0-9]{4,})(@|emt)([0-9]{3})(?:\.([0-9]{1,18}))?\z', $script:RxOpt)
 $script:RxMjd       = [regex]::new('\A(?:mjd|MJD ?)(-?)([0-9]+)(?:\.([0-9]{1,18}))?\z', $script:RxOpt)
-$script:RxDuration  = [regex]::new("\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|$([char]0xB5)d)\z", $script:RxOpt)
+$script:RxDuration  = [regex]::new("\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|dd|cd|md|ud|$([char]0xB5)d)\z", $script:RxOpt)
+# Units of duration (SPEC section 3b): name, symbol, nanoseconds, units per day, formal and short names.
+$script:Units       = @(
+    @('DAY',      'd',  [bigint]86400000000000, 1,       'day',      'days',      'day',   'days'),
+    @('DECIDAY',  'dd', [bigint]8640000000000,  10,      'deciday',  'decidays',  'deci',  'deci'),
+    @('CENTIDAY', 'cd', [bigint]864000000000,   100,     'centiday', 'centidays', 'centi', 'centi'),
+    @('MILLIDAY', 'md', [bigint]86400000000,    1000,    'milliday', 'millidays', 'milli', 'milli'),
+    @('MICRODAY', 'ud', [bigint]86400000,       1000000, 'microday', 'microdays', 'micro', 'micro')
+)
+$script:RxDurWords  = [regex]::new('\A(-?[0-9]+(?:\.[0-9]{1,18})?) ([a-z]+)\z', $script:RxOpt)
 $script:Ones        = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.Split(' ')
 $script:Tens        = '_ _ twenty thirty forty fifty sixty seventy eighty ninety'.Split(' ')
 $script:RxTime      = [regex]::new('\A([0-9]{3})(?:\.([0-9]{1,15}))?(?:emt| EMT)\z', $script:RxOpt)
@@ -36,7 +45,8 @@ $script:RxWords     = @(
     @('season',  [regex]::new("\Athe $($script:RxOrd) $($script:RxWD) of (Winter|Spring|Summer|Fall|Autumn) $($script:RxWY)\z", $script:RxOpt)),
     @('year',    [regex]::new("\Athe $($script:RxOrd) $($script:RxWD) of $($script:RxWY)\z", $script:RxOpt)),
     @('week',    [regex]::new("\A$($script:RxWD) of week ([1-9][0-9]?), $($script:RxWY)\z", $script:RxOpt)),
-    @('leap',    [regex]::new("\Aleap $($script:RxWD) $($script:RxWY)\z", $script:RxOpt))
+    @('leap',    [regex]::new("\Aleap $($script:RxWD) $($script:RxWY)\z", $script:RxOpt)),
+    @('moon',    [regex]::new("\Amoon ([1-9][0-9]?), day ([1-9][0-9]?), $($script:RxWY)\z", $script:RxOpt))
 )
 
 # ---------------------------------------------------------------- integer helpers
@@ -128,6 +138,9 @@ function FieldsFromUnixNs([bigint]$ns) {
         QuarterNumber   = $(if ($day -ge 364) { $null } else { [int](FloorDiv $day 91) + 1 })
         WeekOfQuarter   = $(if ($day -ge 364) { $null } else { [int](FloorDiv ($day % 91) 7) + 1 })
         WeekdayName     = $script:WeekdayNames[[int]$wd]
+        # draft 7: optional four-week moons; none in the leap week
+        Moon            = $(if ($day -ge 364) { $null } else { [int](FloorDiv $day 28) + 1 })
+        DayOfMoon       = $(if ($day -ge 364) { $null } else { $day % 28 + 1 })
     }
 }
 
@@ -150,6 +163,8 @@ function Labels([bigint]$weekYear, [int]$day) {
         WeekOfQuarter = $(if ($leap) { $null } else { [int][math]::Floor(($day % 91) / 7) + 1 })
         WeekdayName   = $script:WeekdayNames[$day % 7]
         LeapWeek      = $leap
+        Moon          = $(if ($leap) { $null } else { [int][math]::Floor($day / 28) + 1 })
+        DayOfMoon     = $(if ($leap) { $null } else { $day % 28 + 1 })
     }
 }
 
@@ -160,12 +175,13 @@ function Words([bigint]$weekYear, [int]$day, [string]$style) {
         'Day'     { return "$y day $($day.ToString('000', $script:Inv))" }
         'Display' { if ($L.LeapWeek) { return "$wd $d leap week" } else { return "$wd $d week $($L.IsoWeek) $d Q$($L.QuarterNumber)" } }
     }
-    if ($L.LeapWeek -and ($style -eq 'Quarter' -or $style -eq 'Season')) { return "leap $wd $y" }
+    if ($L.LeapWeek -and ($style -eq 'Quarter' -or $style -eq 'Season' -or $style -eq 'Moon')) { return "leap $wd $y" }
     switch -CaseSensitive ($style) {
         'Quarter' { return "the $(Ordinal $L.WeekOfQuarter) $wd of Q$($L.QuarterNumber) $y" }
         'Season'  { return "the $(Ordinal $L.WeekOfQuarter) $wd of $($script:Seasons[$L.QuarterNumber - 1]) $y" }
         'Year'    { return "the $(Ordinal $L.IsoWeek) $wd of $y" }
         'Week'    { return "$wd of week $($L.IsoWeek), $y" }
+        'Moon'    { return "moon $($L.Moon), day $($L.DayOfMoon), $y" }
     }
     throw [System.ArgumentException]::new("unknown style '$style'")
 }
@@ -191,6 +207,11 @@ function ParseWords([string]$s) {
             'day'  { $y = WordsYear $g[0]; $d = [int]$g[1] }
             'leap' { $y = WordsYear $g[1]; $d = 364 + [array]::IndexOf($script:WeekdayNames, $g[0]) }
             'week' { $y = WordsYear $g[2]; $d = ([int]$g[1] - 1) * 7 + [array]::IndexOf($script:WeekdayNames, $g[0]) }
+            'moon' {
+                $mo = [int]$g[0]; $dm = [int]$g[1]
+                if ($mo -lt 1 -or $mo -gt 13 -or $dm -lt 1 -or $dm -gt 28) { throw [System.FormatException]::new('a year has 13 moons of 28 days') }
+                $y = WordsYear $g[2]; $d = ($mo - 1) * 28 + $dm - 1
+            }
             default {
                 $n = [int]$g[0]
                 if ((Ordinal $n) -cne ($g[0] + $g[1])) { throw [System.FormatException]::new('wrong ordinal suffix') }
@@ -372,10 +393,58 @@ function ParseDuration([string]$s) {
     if (-not $m.Success) { throw [System.FormatException]::new("not an Earth Metric Time duration: '$s'") }
     $n = $m.Groups[2].Value; $f = $m.Groups[3].Value
     if ($n.Length -gt 1 -and $n[0] -eq '0') { throw [System.FormatException]::new('non-canonical duration') }
-    $mult = switch -CaseSensitive ($m.Groups[4].Value) { 'd' { 1 } 'md' { 1000 } default { 1000000 } }
+    $mult = switch -CaseSensitive ($m.Groups[4].Value) { 'd' { 1 } 'dd' { 10 } 'cd' { 100 } 'md' { 1000 } default { 1000000 } }
     $ns = Earliest (ParseDigits ($n + $f)) ([bigint]$mult * (Pow10 $f.Length))
     if ($m.Groups[1].Value -ne '') { return [bigint]::Negate($ns) }
     return $ns
+}
+
+# Decimal duration in a unit (d, dd, cd, md, ud), truncated toward zero.
+function FormatDuration([bigint]$ns, [string]$unit, [int]$precision) {
+    $mult = switch -CaseSensitive ($unit) { 'd' { 1 } 'dd' { 10 } 'cd' { 100 } 'md' { 1000 } 'ud' { 1000000 } default { throw [System.ArgumentException]::new("unknown unit '$unit'") } }
+    $p10 = Pow10 $precision
+    $units = [bigint]::Divide([bigint]::Abs($ns) * $mult * $p10, $script:NsPerDay)
+    $whole = [bigint]::Divide($units, $p10)
+    $frac = $units - $whole * $p10
+    $s = if ($ns.Sign -lt 0 -and -not $units.IsZero) { '-' } else { '' }
+    $s += Dec $whole
+    if ($precision -gt 0) { $s += '.' + (Dec $frac).PadLeft($precision, '0') }
+    return $s + $unit
+}
+
+# Durations in words (SPEC section 3b): '2 centi' (Short) or '2 centidays' (Formal).
+function DurationWords([bigint]$ns, [string]$unit, [string]$style, [int]$precision) {
+    if ($unit -ceq 'auto') {
+        $unit = 'ud'
+        foreach ($u in $script:Units) { if ([bigint]::Abs($ns) -ge $u[2]) { $unit = $u[1]; break } }
+    }
+    $u = @($script:Units | Where-Object { $_[1] -ceq $unit })[0]
+    $text = FormatDuration $ns $unit $precision
+    $num = $text.Substring(0, $text.Length - $unit.Length)
+    $one = $num.TrimStart('-') -ceq '1'
+    $name = if ($style -eq 'Formal') { if ($one) { $u[4] } else { $u[5] } } else { if ($one) { $u[6] } else { $u[7] } }
+    return "$num $name"
+}
+
+function ParseDurationWords([string]$s) {
+    if ($null -eq $s) { $s = '' }
+    $m = $script:RxDurWords.Match($s)
+    if ($m.Success) {
+        $num = $m.Groups[1].Value; $word = $m.Groups[2].Value
+        $one = $num.TrimStart('-') -ceq '1'
+        foreach ($u in $script:Units) {
+            for ($i = 4; $i -le 7; $i++) {
+                if ($u[$i] -cne $word) { continue }
+                $anyNumber = ($i -ge 6 -and $u[6] -ceq $u[7])
+                if (-not $anyNumber) {
+                    $singular = ($i -eq 4 -or $i -eq 6)
+                    if ($singular -ne $one) { throw [System.FormatException]::new("'$word' does not go with the number $num") }
+                }
+                return ParseDuration ($num + $u[1])
+            }
+        }
+    }
+    throw [System.FormatException]::new("not an Earth Metric Time duration in words: '$s'")
 }
 
 # English spoken form of a three-digit time: 534 -> 'five thirty-four E M T'.
@@ -554,7 +623,8 @@ function ConvertFrom-EmtTime {
 function Format-EmtDuration {
     <#
     .SYNOPSIS
-    Formats a duration as decimal days ('0.062d'), millidays ('62.5md') or microdays ('62500ud').
+    Formats a duration as decimal days ('0.062d'), decidays ('dd'), centidays ('2cd'), millidays
+    ('62.5md') or microdays ('62500ud').
     .DESCRIPTION
     Truncated toward zero. Takes a TimeSpan or -Nanoseconds.
     #>
@@ -565,22 +635,103 @@ function Format-EmtDuration {
         [TimeSpan]$Duration,
         [Parameter(ParameterSetName = 'Ns', Mandatory = $true)]
         [bigint]$Nanoseconds,
-        [ValidateSet('d', 'md', 'ud')]
+        [ValidateSet('d', 'dd', 'cd', 'md', 'ud')]
         [string]$Unit = 'd',
         [ValidateRange(0, 18)]
         [int]$Precision = 3
     )
     process {
         $ns = if ($PSCmdlet.ParameterSetName -eq 'Ns') { $Nanoseconds } else { [bigint]$Duration.Ticks * 100 }
-        $mult = switch ($Unit) { 'd' { 1 } 'md' { 1000 } 'ud' { 1000000 } }
-        $p10 = Pow10 $Precision
-        $units = [bigint]::Divide([bigint]::Abs($ns) * $mult * $p10, $script:NsPerDay)
-        $whole = [bigint]::Divide($units, $p10)
-        $frac = $units - $whole * $p10
-        $s = if ($ns.Sign -lt 0 -and -not $units.IsZero) { '-' } else { '' }
-        $s += Dec $whole
-        if ($Precision -gt 0) { $s += '.' + (Dec $frac).PadLeft($Precision, '0') }
-        $s + $Unit
+        FormatDuration $ns $Unit.ToLowerInvariant() $Precision
+    }
+}
+
+function Get-EmtUnit {
+    <#
+    .SYNOPSIS
+    The five units of duration (SPEC section 3b): DAY d, DECIDAY dd, CENTIDAY cd, MILLIDAY md, MICRODAY ud.
+    .DESCRIPTION
+    Each has Name, Symbol, Nanoseconds (exact, [long]), TimeSpan (to the 100 ns tick, exact for all
+    five), FormalName ('centiday') and ShortName ('centi'). A clock reads digit by digit: .534 is
+    5 deci, 3 centi, 4 milli.
+    .EXAMPLE
+    (Get-EmtUnit CENTIDAY).TimeSpan          # 00:14:24
+    #>
+    [CmdletBinding()]
+    param([Parameter(Position = 0)][ValidateSet('DAY', 'DECIDAY', 'CENTIDAY', 'MILLIDAY', 'MICRODAY')][string]$Name)
+    foreach ($u in $script:Units) {
+        if ($Name -and $u[0] -ne $Name) { continue }
+        [pscustomobject]@{
+            PSTypeName  = 'EarthMetricTime.Unit'
+            Name        = $u[0]
+            Symbol      = $u[1]
+            Nanoseconds = [long]$u[2]
+            TimeSpan    = [TimeSpan]::new([long]($u[2] / 100))
+            FormalName  = $u[4]
+            ShortName   = $u[6]
+        }
+    }
+}
+
+function ConvertTo-EmtDurationWords {
+    <#
+    .SYNOPSIS
+    Writes a duration in words: '2 centi' (Short, the everyday form) or '2 centidays' (Formal).
+    .DESCRIPTION
+    The number is exactly Format-EmtDuration's (truncated toward zero, -Precision decimals, default 0),
+    then the unit's name: day/days, and deci, centi, milli, micro with no plural (Short), or
+    deciday/decidays ... microday/microdays (Formal). The singular only for exactly 1 or -1.
+    -Unit auto (default) picks the largest unit of which the duration holds one whole: 30 minutes is
+    '2 centi', 3 hours '1 deci', 36 hours '1 day'.
+    .EXAMPLE
+    ConvertTo-EmtDurationWords ([TimeSpan]::FromMinutes(30))          # 2 centi
+    #>
+    [CmdletBinding(DefaultParameterSetName = 'TimeSpan')]
+    [OutputType([string])]
+    param(
+        [Parameter(ParameterSetName = 'TimeSpan', Mandatory = $true, Position = 0, ValueFromPipeline = $true)]
+        [TimeSpan]$Duration,
+        [Parameter(ParameterSetName = 'Ns', Mandatory = $true)]
+        [bigint]$Nanoseconds,
+        [ValidateSet('auto', 'd', 'dd', 'cd', 'md', 'ud')]
+        [string]$Unit = 'auto',
+        [ValidateSet('Short', 'Formal')]
+        [string]$Style = 'Short',
+        [ValidateRange(0, 18)]
+        [int]$Precision = 0
+    )
+    process {
+        $ns = if ($PSCmdlet.ParameterSetName -eq 'Ns') { $Nanoseconds } else { [bigint]$Duration.Ticks * 100 }
+        DurationWords $ns $Unit.ToLowerInvariant() $Style $Precision
+    }
+}
+
+function ConvertFrom-EmtDurationWords {
+    <#
+    .SYNOPSIS
+    Reads a duration in words ('2 centi', '1 deciday', '0.5 days') into a TimeSpan or exact nanoseconds.
+    .DESCRIPTION
+    Strict: lower case, one space; a singular name only with the number 1 or -1 and a plural never
+    with them; the short names (deci, centi, milli, micro) have one form. The number follows the
+    rules of ConvertFrom-EmtDuration and the result its earliest-instant rule. Throws FormatException.
+    .EXAMPLE
+    ConvertFrom-EmtDurationWords '2 centi'        # 00:28:48
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true, Position = 0, ValueFromPipeline = $true)]
+        [AllowEmptyString()]
+        [string]$Text,
+        [switch]$AsNanoseconds
+    )
+    process {
+        $ns = ParseDurationWords $Text
+        if ($AsNanoseconds) { return $ns }
+        $ticks = [bigint]::Divide($ns, 100)
+        if ($ticks -gt [long]::MaxValue -or $ticks -lt [long]::MinValue) {
+            throw [System.ArgumentOutOfRangeException]::new('Text', 'the duration is outside the range of TimeSpan; use -AsNanoseconds')
+        }
+        [TimeSpan]::new([long]$ticks)
     }
 }
 
@@ -589,7 +740,7 @@ function ConvertFrom-EmtDuration {
     .SYNOPSIS
     Parses a duration ('0.0625d', '62.5md', '10ud', '-1.5d') into a TimeSpan or exact nanoseconds.
     .DESCRIPTION
-    Strict: -?DIGITS[.DIGITS] followed by d, md, ud (or the micro sign and d); no whitespace, no
+    Strict: -?DIGITS[.DIGITS] followed by d, dd, cd, md, ud (or the micro sign and d); no whitespace, no
     leading zeros beyond a single 0, at most 18 fraction digits. The result is the smallest
     magnitude inside the interval the digits name (so Format-EmtDuration gives the same digits
     back, and 14 fraction digits of a day carry a nanosecond exactly), with the sign applied.
@@ -654,7 +805,8 @@ function ConvertTo-EmtWords {
     .DESCRIPTION
     Styles, for 2026@346: Quarter (default) 'the 11th Thursday of Q4 2026'; Season 'the 11th Thursday of
     Fall 2026'; Year 'the 50th Thursday of 2026'; Week 'Thursday of week 50, 2026'; Day '2026 day 346';
-    Display 'Thursday <middle dot> week 50 <middle dot> Q4'. In the leap week Quarter and Season give
+    Display 'Thursday <middle dot> week 50 <middle dot> Q4'; Moon 'moon 13, day 11, 2026' (draft 7, optional
+    four-week moons). In the leap week Quarter, Season and Moon give
     'leap Thursday 2026'. Season names are for casual use; schedules and software use Q1-Q4.
     .EXAMPLE
     Get-Date | ConvertTo-EmtWords
@@ -672,7 +824,7 @@ function ConvertTo-EmtWords {
         [bigint]$WeekYear,
         [Parameter(ParameterSetName = 'Fields', Mandatory = $true)]
         [int]$Day,
-        [ValidateSet('Quarter', 'Season', 'Year', 'Week', 'Day', 'Display')]
+        [ValidateSet('Quarter', 'Season', 'Year', 'Week', 'Day', 'Display', 'Moon')]
         [string]$Style = 'Quarter'
     )
     process {
@@ -725,6 +877,8 @@ function ConvertFrom-EmtWords {
                     WeekOfQuarter = $L.WeekOfQuarter
                     WeekdayName   = $L.WeekdayName
                     LeapWeek      = $L.LeapWeek
+                    Moon          = $L.Moon
+                    DayOfMoon     = $L.DayOfMoon
                 }
             }
         }
@@ -953,21 +1107,6 @@ function Disable-EmtPrompt {
     if ($null -ne $script:SavedPrompt) {
         Set-Item -Path Function:\global:prompt -Value $script:SavedPrompt
         $script:SavedPrompt = $null
-$script:WeekdayNames = 'Monday Tuesday Wednesday Thursday Friday Saturday Sunday'.Split(' ')
-$script:Seasons     = 'Winter Spring Summer Fall'.Split(' ')
-$script:Dot         = [string][char]0xB7     # MIDDLE DOT; the file stays ASCII for Windows PowerShell 5.1
-$script:RxWY        = '(-?[0-9]{4,})'
-$script:RxWD        = '(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)'
-$script:RxOrd       = '([1-9][0-9]?)(st|nd|rd|th)'
-# Case-sensitive (no IgnoreCase), whole string (\A ... \z), exact single spaces.
-$script:RxWords     = @(
-    @('day',     [regex]::new("\A$($script:RxWY) day ([0-9]{3})\z", $script:RxOpt)),
-    @('quarter', [regex]::new("\Athe $($script:RxOrd) $($script:RxWD) of Q([1-4]) $($script:RxWY)\z", $script:RxOpt)),
-    @('season',  [regex]::new("\Athe $($script:RxOrd) $($script:RxWD) of (Winter|Spring|Summer|Fall|Autumn) $($script:RxWY)\z", $script:RxOpt)),
-    @('year',    [regex]::new("\Athe $($script:RxOrd) $($script:RxWD) of $($script:RxWY)\z", $script:RxOpt)),
-    @('week',    [regex]::new("\A$($script:RxWD) of week ([1-9][0-9]?), $($script:RxWY)\z", $script:RxOpt)),
-    @('leap',    [regex]::new("\Aleap $($script:RxWD) $($script:RxWY)\z", $script:RxOpt))
-)
     }
 }
 
@@ -1058,7 +1197,7 @@ function New-EmtScheduledTaskTrigger {
 Export-ModuleMember -Function @(
     'Get-EmtDate', 'ConvertTo-EmtStamp', 'ConvertFrom-EmtStamp', 'ConvertFrom-EmtTime',
     'Format-EmtDuration', 'ConvertFrom-EmtDuration', 'Get-EmtSpokenTime', 'Get-EmtWeekYear', 'Add-EmtWeekYear', 'Set-EmtDate',
-    'ConvertTo-EmtWords', 'ConvertFrom-EmtWords', 'Get-EmtNthWeekday', 'Get-EmtNextQuarterly',
+    'ConvertTo-EmtWords', 'ConvertFrom-EmtWords', 'Get-EmtUnit', 'ConvertTo-EmtDurationWords', 'ConvertFrom-EmtDurationWords', 'Get-EmtNthWeekday', 'Get-EmtNextQuarterly',
     'Get-EmtPromptString', 'Enable-EmtPrompt', 'Disable-EmtPrompt',
     'ConvertTo-EmtTriggerTime', 'New-EmtScheduledTaskTrigger'
 )

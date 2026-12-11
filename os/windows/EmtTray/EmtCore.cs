@@ -1,5 +1,5 @@
 // Earth Metric Time core for the tray clock: a self-contained, single-file port of
-// reference/emt_ref.py (SPEC.md 1.0 draft 6). No dependencies beyond System.Numerics.
+// reference/emt_ref.py (SPEC.md 1.0 draft 7). No dependencies beyond System.Numerics.
 //
 // Rules enforced here: integers only (no double), FLOOR division, truncated fractions,
 // strict ASCII parsing, and the year number is always called WeekYear (it is the ISO
@@ -36,11 +36,26 @@ namespace EmtTray
         public int? QuarterNumber => LeapWeek ? (int?)null : Day / 91 + 1;
         public int? WeekOfQuarter => LeapWeek ? (int?)null : Day % 91 / 7 + 1;
         public string WeekdayName => EmtCore.WeekdayNames[Weekday];
+        // draft 7: optional four-week moons; none in the leap week
+        public int? Moon => LeapWeek ? (int?)null : Day / 28 + 1;          // 1-13
+        public int? DayOfMoon => LeapWeek ? (int?)null : Day % 28 + 1;     // 1-28
     }
 
     internal static class EmtCore
     {
         public const long NsPerDay = 86_400_000_000_000L;
+
+        // Units of duration (SPEC section 3b), in nanoseconds.
+        public const long Day = 86_400_000_000_000L;      // d
+        public const long Deciday = 8_640_000_000_000L;   // dd, 2 h 24 min ("deci")
+        public const long Centiday = 864_000_000_000L;    // cd, 14 min 24 s ("centi")
+        public const long Milliday = 86_400_000_000L;     // md, 86.4 s ("milli")
+        public const long Microday = 86_400_000L;         // ud, 0.0864 s ("micro")
+        /// <summary>(Name, Symbol, Nanoseconds), largest first.</summary>
+        public static readonly (string Name, string Symbol, long Nanoseconds)[] Units =
+        {
+            ("DAY", "d", Day), ("DECIDAY", "dd", Deciday), ("CENTIDAY", "cd", Centiday), ("MILLIDAY", "md", Milliday), ("MICRODAY", "ud", Microday),
+        };
         public const int MjdUnixEpoch = 40_587;
         private const long UnixEpochTicks = 621_355_968_000_000_000L;
         private static readonly BigInteger NsPerDayBig = NsPerDay;
@@ -203,11 +218,11 @@ namespace EmtTray
             return "mjd" + sign + Dec(whole) + (precision > 0 ? "." + Dec(frac).PadLeft(precision, '0') : "");
         }
 
-        /// <summary>Unit is "d", "md" or "ud". Truncated toward zero.</summary>
+        /// <summary>Unit is "d", "dd", "cd", "md" or "ud". Truncated toward zero.</summary>
         public static string FormatDuration(BigInteger ns, string unit = "d", int precision = 3)
         {
             CheckPrecision(precision, 0);
-            int mult = unit switch { "d" => 1, "md" => 1000, "ud" => 1_000_000, "µd" => 1_000_000, _ => throw new ArgumentException("unit must be d, md or ud", nameof(unit)) };
+            int mult = UnitsPerDay(unit);
             BigInteger p10 = Pow10(precision);
             BigInteger units = BigInteger.Abs(ns) * mult * p10 / NsPerDayBig;
             BigInteger whole = BigInteger.DivRem(units, p10, out BigInteger frac);
@@ -279,7 +294,64 @@ namespace EmtTray
 
         // ---------- durations and speech ----------
 
-        private static readonly Regex DurationRx = new Regex(@"\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|\u00B5d)\z", RegexOptions.CultureInvariant);
+        private static readonly Regex DurationRx = new Regex(@"\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|dd|cd|md|ud|\u00B5d)\z", RegexOptions.CultureInvariant);
+
+        private static int UnitsPerDay(string unit) => unit switch
+        {
+            "d" => 1, "dd" => 10, "cd" => 100, "md" => 1000, "ud" => 1_000_000, "\u00b5d" => 1_000_000,
+            _ => throw new ArgumentException("unit must be d, dd, cd, md or ud", nameof(unit)),
+        };
+
+        private static readonly (string Symbol, string Formal1, string Formal2, string Short1, string Short2)[] DurationNames =
+        {
+            ("d", "day", "days", "day", "days"), ("dd", "deciday", "decidays", "deci", "deci"), ("cd", "centiday", "centidays", "centi", "centi"),
+            ("md", "milliday", "millidays", "milli", "milli"), ("ud", "microday", "microdays", "micro", "micro"),
+        };
+        private static readonly Regex DurationWordsRx = new Regex(@"\A(-?[0-9]+(?:\.[0-9]{1,18})?) ([a-z]+)\z", RegexOptions.CultureInvariant);
+
+        /// <summary>A duration in words (SPEC section 3b): style "short" ("2 centi", no plural for
+        /// deci/centi/milli/micro) or "formal" ("2 centidays"). The number is FormatDuration's; the
+        /// singular only for exactly 1 or -1. unit "auto" picks the largest unit holding one whole.</summary>
+        public static string DurationWords(BigInteger ns, string unit = "auto", string style = "short", int precision = 0)
+        {
+            if (unit == "auto")
+            {
+                unit = "ud";
+                foreach (var u in Units) if (BigInteger.Abs(ns) >= u.Nanoseconds) { unit = u.Symbol; break; }
+            }
+            if (unit == "\u00b5d") unit = "ud";
+            int k = Array.FindIndex(DurationNames, x => x.Symbol == unit);
+            if (k < 0) throw new ArgumentException("unit must be auto, d, dd, cd, md or ud", nameof(unit));
+            if (style != "short" && style != "formal") throw new ArgumentException("style must be short or formal", nameof(style));
+            string text = FormatDuration(ns, unit, precision);
+            string num = text.Substring(0, text.Length - unit.Length);
+            bool one = num.TrimStart('-') == "1";
+            var n = DurationNames[k];
+            return num + " " + (style == "formal" ? (one ? n.Formal1 : n.Formal2) : (one ? n.Short1 : n.Short2));
+        }
+
+        /// <summary>Strict inverse of DurationWords, both styles -> signed nanoseconds. Throws FormatException.</summary>
+        public static BigInteger ParseDurationWords(string s)
+        {
+            Match m = s == null ? Match.Empty : DurationWordsRx.Match(s);
+            if (m.Success)
+            {
+                string num = m.Groups[1].Value, word = m.Groups[2].Value;
+                bool one = num.TrimStart('-') == "1";
+                foreach (var n in DurationNames)
+                {
+                    string[] forms = { n.Formal1, n.Formal2, n.Short1, n.Short2 };
+                    for (int i = 0; i < 4; i++)
+                    {
+                        if (forms[i] != word) continue;
+                        bool anyNumber = i >= 2 && n.Short1 == n.Short2;
+                        if (!anyNumber && (i == 0 || i == 2) != one) throw new FormatException("'" + word + "' does not go with the number " + num);
+                        return ParseDuration(num + n.Symbol);
+                    }
+                }
+            }
+            throw new FormatException("not an Earth Metric Time duration in words: '" + s + "'");
+        }
 
         /// <summary>"0.0625d", "62.5md", "10ud", "-1.5d" -> signed nanoseconds: the earliest rule applied
         /// to the magnitude, then the sign. Strict; throws FormatException.</summary>
@@ -289,7 +361,7 @@ namespace EmtTray
             if (!m.Success) throw new FormatException("not an Earth Metric Time duration: '" + s + "'");
             string n = m.Groups[2].Value, f = m.Groups[3].Value;
             if (n.Length > 1 && n[0] == '0') throw new FormatException("non-canonical duration");
-            int mult = m.Groups[4].Value == "d" ? 1 : m.Groups[4].Value == "md" ? 1000 : 1_000_000;
+            int mult = UnitsPerDay(m.Groups[4].Value);
             BigInteger ns = Earliest(Digits(n + f), mult * Pow10(f.Length));
             return m.Groups[1].Length > 0 ? -ns : ns;
         }
@@ -325,6 +397,7 @@ namespace EmtTray
             ("year", new Regex(@"\Athe " + ORD + " " + WD + " of " + WY + @"\z", RegexOptions.CultureInvariant)),
             ("week", new Regex(@"\A" + WD + " of week ([1-9][0-9]?), " + WY + @"\z", RegexOptions.CultureInvariant)),
             ("leap", new Regex(@"\Aleap " + WD + " " + WY + @"\z", RegexOptions.CultureInvariant)),
+            ("moon", new Regex(@"\Amoon ([1-9][0-9]?), day ([1-9][0-9]?), " + WY + @"\z", RegexOptions.CultureInvariant)),
         };
 
         public static string Ordinal(int n)
@@ -333,7 +406,7 @@ namespace EmtTray
             return n.ToString(CultureInfo.InvariantCulture) + (t >= 10 && t <= 20 ? "th" : u == 1 ? "st" : u == 2 ? "nd" : u == 3 ? "rd" : "th");
         }
 
-        /// <summary>Written-out form. style: day, quarter, season, year, week or display.</summary>
+        /// <summary>Written-out form. style: day, quarter, season, year, week, moon or display.</summary>
         public static string Words(BigInteger weekYear, int day, string style = "quarter")
         {
             if (day < 0 || day >= WeekYearLength(weekYear)) throw new ArgumentOutOfRangeException(nameof(day), "day out of range for year");
@@ -345,13 +418,14 @@ namespace EmtTray
                 case "day": return y + " day " + day.ToString("000", CultureInfo.InvariantCulture);
                 case "display": return leap ? wd + " \u00b7 leap week" : wd + " \u00b7 week " + isoWeek + " \u00b7 Q" + q;
             }
-            if (leap && (style == "quarter" || style == "season")) return "leap " + wd + " " + y;
+            if (leap && (style == "quarter" || style == "season" || style == "moon")) return "leap " + wd + " " + y;
             switch (style)
             {
                 case "quarter": return "the " + Ordinal(wq) + " " + wd + " of Q" + q + " " + y;
                 case "season": return "the " + Ordinal(wq) + " " + wd + " of " + Seasons[q - 1] + " " + y;
                 case "year": return "the " + Ordinal(isoWeek) + " " + wd + " of " + y;
                 case "week": return wd + " of week " + isoWeek + ", " + y;
+                case "moon": return "moon " + (day / 28 + 1) + ", day " + (day % 28 + 1) + ", " + y;
             }
             throw new ArgumentException("unknown style", nameof(style));
         }
@@ -384,6 +458,11 @@ namespace EmtTray
                 {
                     case "day": y = WordsYear(G(1)); d = int.Parse(G(2), CultureInfo.InvariantCulture); break;
                     case "leap": y = WordsYear(G(2)); d = 364 + Array.IndexOf(WeekdayNames, G(1)); break;
+                    case "moon":
+                        int mo = int.Parse(G(1), CultureInfo.InvariantCulture), dm = int.Parse(G(2), CultureInfo.InvariantCulture);
+                        if (mo > 13 || dm > 28) throw new FormatException("a year has 13 moons of 28 days");
+                        y = WordsYear(G(3)); d = (mo - 1) * 28 + dm - 1;
+                        break;
                     case "week": y = WordsYear(G(3)); d = (int.Parse(G(2), CultureInfo.InvariantCulture) - 1) * 7 + Array.IndexOf(WeekdayNames, G(1)); break;
                     default:
                         int n = int.Parse(G(1), CultureInfo.InvariantCulture);

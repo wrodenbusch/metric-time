@@ -326,6 +326,88 @@ namespace EmtTray
                   Throws<ArgumentOutOfRangeException>(() => EmtCore.NthWeekdayOfYear(2025, 53, 1)), "recurrence ranges");
             Eq(EmtCore.Words(2026, 346, "display"), "Thursday \u00b7 week 50 \u00b7 Q4", "display line");
 
+            // ---- draft 7: units, dd/cd, durations in words, moons ----
+            n = 0;
+            foreach (JsonElement c in v.GetProperty("units").EnumerateArray())
+            {
+                n++;
+                string name = c.GetProperty("name").GetString()!, sym = c.GetProperty("symbol").GetString()!;
+                var u = Array.Find(EmtCore.Units, x => x.Name == name);
+                Check(u.Symbol == sym && u.Nanoseconds == Big(c.GetProperty("ns")), "unit " + name);
+                Check(EmtCore.ParseDuration("1" + sym) == Big(c.GetProperty("ns")), "1" + sym);
+            }
+            Check(EmtCore.Centiday == 864_000_000_000L && EmtCore.Deciday == 8_640_000_000_000L, "unit constants");
+            counts.Add($"units {n}");
+            n = 0;
+            foreach (JsonElement c in v.GetProperty("duration_units").EnumerateArray())
+            {
+                n++;
+                BigInteger ns = Big(c.GetProperty("ns"));
+                foreach (var (unit, prec) in new[] { ("dd", 0), ("dd", 3), ("dd", 13), ("cd", 0), ("cd", 2), ("cd", 12) })
+                {
+                    string key = unit + prec, text = c.GetProperty(key).GetString()!;
+                    Eq(EmtCore.FormatDuration(ns, unit, prec), text, $"duration_units {ns} {key}");
+                    Check(EmtCore.ParseDuration(text) == Big(c.GetProperty("parsed_" + key)), $"duration_units parse {text}");
+                }
+            }
+            counts.Add($"duration_units {n}");
+            n = 0;
+            foreach (JsonElement c in v.GetProperty("duration_words").EnumerateArray())
+            {
+                n++;
+                BigInteger ns = Big(c.GetProperty("ns"));
+                foreach (var (unit, prec, key) in new[] { ("auto", 0, "auto"), ("cd", 0, "cd0"), ("cd", 2, "cd2"), ("dd", 1, "dd1"), ("d", 3, "d3"), ("md", 0, "md0"), ("ud", 0, "ud0") })
+                    foreach (string st in new[] { "short", "formal" })
+                    {
+                        string k = unit == "auto" ? "auto_" + st : st + "_" + key, want = c.GetProperty(k).GetString()!;
+                        Eq(EmtCore.DurationWords(ns, unit, st, prec), want, $"duration_words {ns} {k}");
+                        string num = want.Substring(0, want.IndexOf(' '));
+                        string sym = unit != "auto" ? unit : want.Contains("deci") ? "dd" : want.Contains("centi") ? "cd" : want.Contains("milli") ? "md" : want.Contains("micro") ? "ud" : "d";
+                        Check(EmtCore.ParseDurationWords(want) == EmtCore.ParseDuration(num + sym), "duration words read back " + want);
+                    }
+            }
+            counts.Add($"duration_words {n}");
+            n = 0;
+            foreach (JsonElement c in v.GetProperty("duration_words_ok").EnumerateArray())
+            {
+                n++;
+                string s = c.GetProperty("input").GetString()!;
+                Check(EmtCore.ParseDurationWords(s) == Big(c.GetProperty("ns")), "duration_words_ok " + s);
+            }
+            counts.Add($"duration_words_ok {n}");
+            n = 0;
+            foreach (JsonElement c in v.GetProperty("duration_words_bad").EnumerateArray())
+            {
+                n++;
+                string s = c.GetString()!;
+                Check(Throws<FormatException>(() => EmtCore.ParseDurationWords(s)), "duration_words_bad accepted: '" + s + "'");
+            }
+            counts.Add($"duration_words_bad {n}");
+            n = 0;
+            foreach (JsonElement c in v.GetProperty("moons").EnumerateArray())
+            {
+                n++;
+                BigInteger y = Big(c.GetProperty("week_year"));
+                int day = c.GetProperty("day").GetInt32();
+                string want = c.GetProperty("words").GetString()!;
+                EmtFields f = EmtCore.FromUnixNs(EmtCore.ToUnixNs(y, day, 0));
+                int? Opt(string k) => c.GetProperty(k).ValueKind == JsonValueKind.Null ? (int?)null : c.GetProperty(k).GetInt32();
+                Check(f.Moon == Opt("moon") && f.DayOfMoon == Opt("day_of_moon"), $"moon labels {y} {day}");
+                Eq(EmtCore.Words(y, day, "moon"), want, $"moon words {y} {day}");
+                var back = EmtCore.ParseWords(want);
+                Check(back.WeekYear == y && back.Day == day, "parse moon words " + want);
+            }
+            counts.Add($"moons {n}");
+            n = 0;
+            foreach (JsonElement c in v.GetProperty("moons_bad").EnumerateArray())
+            {
+                n++;
+                string s = c.GetString()!;
+                Check(Throws<FormatException>(() => EmtCore.ParseWords(s)), "moons_bad accepted: '" + s + "'");
+            }
+            counts.Add($"moons_bad {n}");
+            Eq(EmtCore.DurationWords(new BigInteger(1_800_000_000_000L)), "2 centi", "30 minutes is 2 centi");
+
             // ---- the clock-setting plan (the dry-run text), pure logic only ----
             int before = checks;
             var now = new DateTimeOffset(2026, 12, 10, 23, 59, 0, TimeSpan.Zero);
