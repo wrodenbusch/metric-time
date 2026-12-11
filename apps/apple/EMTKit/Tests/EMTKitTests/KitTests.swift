@@ -63,6 +63,8 @@ final class SpokenTests: XCTestCase {
         XCTAssertEqual(EMTSpoken.duration(.millidays(250), unit: .days, precision: 2), "0.25 days")
         XCTAssertEqual(EMTSpoken.duration(.millidays(-100), unit: .days, precision: 1), "minus 0.1 days")
         XCTAssertEqual(EMTSpoken.duration(.microdays(10), unit: .microdays, precision: 0), "10 microdays")
+        XCTAssertEqual(EMTSpoken.duration(.centidays(2), unit: .centidays, precision: 0), "2 centidays")
+        XCTAssertEqual(EMTSpoken.duration(.deciday, unit: .decidays, precision: 1), "1 deciday")
     }
 
     func testNames() {

@@ -9,7 +9,8 @@ First release, against specification `1.0-draft7`.
   `EMT.nanosecondsPerDeciday`, `.nanosecondsPerCentiday`, `Unit.nanoseconds`); durations in
   words (`words(_:style:precision:)`, "2 centi" / "2 centidays") and their strict reading
   (`EMTDuration(parsingWords:)`); four-week moons (`moon`, `dayOfMoon`, the `.moon` words style
-  "moon 13, day 11, 2026", read back by `EMT.parseWords`).
+  "moon 13, day 11, 2026", read back by `EMT.parseWords`). `EMTDuration.Unit` gains two cases,
+  so an exhaustive `switch` over it needs `.decidays` and `.centidays`.
 
 - `EMTInstant` (nanoseconds, week-years ±1 000 000 000), fields, every written form of SPEC §3,
   strict parsing, `EMTDuration`, week-year arithmetic.
