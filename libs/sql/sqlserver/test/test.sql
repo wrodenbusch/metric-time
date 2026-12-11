@@ -102,7 +102,7 @@ FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.instants') WITH (
 GO
 DECLARE @n bigint, @v nvarchar(40);
 SELECT @v = JSON_VALUE(j, '$.spec_version') FROM emt_test.doc;
-SET @n = CASE WHEN @v = N'1.0-draft6' THEN 1 ELSE 0 END;       EXEC emt_test.expect N'vectors: spec_version is 1.0-draft6', @n, 1;
+SET @n = CASE WHEN @v = N'1.0-draft7' THEN 1 ELSE 0 END;       EXEC emt_test.expect N'vectors: spec_version is 1.0-draft7', @n, 1;
 SELECT @n = COUNT(*) FROM emt_test.instants;                    EXEC emt_test.expect N'vectors: instants', @n, 6576;
 SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.parse_ok');           EXEC emt_test.expect N'vectors: parse_ok', @n, 29;
 SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.parse_bad');          EXEC emt_test.expect N'vectors: parse_bad', @n, 41;
@@ -113,8 +113,8 @@ SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.years');      
 SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.plus_years');         EXEC emt_test.expect N'vectors: plus_years', @n, 9;
 SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.durations');          EXEC emt_test.expect N'vectors: durations', @n, 9;
 SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.roundtrip');          EXEC emt_test.expect N'vectors: roundtrip', @n, 407;
-SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.duration_ok');        EXEC emt_test.expect N'vectors: duration_ok', @n, 17;
-SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.duration_bad');       EXEC emt_test.expect N'vectors: duration_bad', @n, 20;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.duration_ok');        EXEC emt_test.expect N'vectors: duration_ok', @n, 27;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.duration_bad');       EXEC emt_test.expect N'vectors: duration_bad', @n, 26;
 SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.duration_roundtrip'); EXEC emt_test.expect N'vectors: duration_roundtrip', @n, 200;
 SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.spoken');             EXEC emt_test.expect N'vectors: spoken', @n, 1000;
 SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.words');              EXEC emt_test.expect N'vectors: words', @n, 377;
@@ -122,6 +122,13 @@ SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.words_bad');  
 SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.recur_quarter');      EXEC emt_test.expect N'vectors: recur_quarter', @n, 60;
 SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.recur_year');         EXEC emt_test.expect N'vectors: recur_year', @n, 25;
 SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.next_quarterly');     EXEC emt_test.expect N'vectors: next_quarterly', @n, 60;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.units');              EXEC emt_test.expect N'vectors: units', @n, 5;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.duration_units');     EXEC emt_test.expect N'vectors: duration_units', @n, 52;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.duration_words');     EXEC emt_test.expect N'vectors: duration_words', @n, 50;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.duration_words_ok');  EXEC emt_test.expect N'vectors: duration_words_ok', @n, 19;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.duration_words_bad'); EXEC emt_test.expect N'vectors: duration_words_bad', @n, 24;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.moons');              EXEC emt_test.expect N'vectors: moons', @n, 377;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.moons_bad');          EXEC emt_test.expect N'vectors: moons_bad', @n, 14;
 GO
 
 -- ---------- 1. every instants row through the exact nanosecond functions ----------
@@ -323,11 +330,11 @@ EXEC emt_test.expect N'durations (and 14 fraction digits of a day carry the nano
 
 SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.duration_ok') WITH (input nvarchar(200), ns varchar(40)) c
 WHERE emt.parse_duration_ns(c.input) = CAST(c.ns AS decimal(38, 0)) AND emt.try_parse_duration_ns(c.input) = CAST(c.ns AS decimal(38, 0));
-EXEC emt_test.expect N'duration_ok', @n, 17;
+EXEC emt_test.expect N'duration_ok (including dd and cd)', @n, 27;
 SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.duration_bad') b WHERE emt.try_parse_duration_ns(b.value) IS NULL;
-EXEC emt_test.expect N'duration_bad: try_parse_duration_ns gives NULL', @n, 20;
+EXEC emt_test.expect N'duration_bad: try_parse_duration_ns gives NULL', @n, 26;
 EXEC emt_test.count_raises N'$.duration_bad', N'emt.parse_duration_ns(@s)', @n OUTPUT;
-EXEC emt_test.expect N'duration_bad: emt.parse_duration_ns stops with the emt error', @n, 20;
+EXEC emt_test.expect N'duration_bad: emt.parse_duration_ns stops with the emt error', @n, 26;
 
 SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.duration_roundtrip') WITH (
     ns varchar(40), d18 varchar(80), parsed_d18 varchar(40), d14 varchar(80), parsed_d14 varchar(40), md15 varchar(80), parsed_md15 varchar(40),
@@ -449,7 +456,7 @@ EXEC emt_test.raises N'emt.time_ns(0, 2)', N'', @r OUTPUT; SET @n += @r;
 EXEC emt_test.raises N'emt.clock_ns(0, 0)', N'', @r OUTPUT; SET @n += @r;
 EXEC emt_test.raises N'emt.make_ns(2025, 364, 0)', N'', @r OUTPUT; SET @n += @r;
 EXEC emt_test.raises N'emt.make_ns(2026, 0, 86400000000000)', N'', @r OUTPUT; SET @n += @r;
-EXEC emt_test.raises N'emt.duration_ns(1, N''cd'', 3)', N'', @r OUTPUT; SET @n += @r;
+EXEC emt_test.raises N'emt.duration_ns(1, N''xd'', 3)', N'', @r OUTPUT; SET @n += @r;
 EXEC emt_test.raises N'emt.duration_ns(1, N''D'', 3)', N'', @r OUTPUT; SET @n += @r;
 EXEC emt_test.raises N'emt.spoken(1000)', N'', @r OUTPUT; SET @n += @r;
 EXEC emt_test.raises N'emt.spoken(-1)', N'', @r OUTPUT; SET @n += @r;
@@ -468,6 +475,81 @@ EXEC emt_test.raises N'emt.nth_weekday_of_year(2025, 53, 1)', N'', @r OUTPUT; SE
 EXEC emt_test.raises N'emt.nth_weekday_of_year(2026, -54, 1)', N'', @r OUTPUT; SET @n += @r;
 EXEC emt_test.raises N'emt.nth_weekday_of_year(2026, 1, 0)', N'', @r OUTPUT; SET @n += @r;
 EXEC emt_test.expect N'error paths stop with the emt error (245)', @n, 24;
+GO
+
+-- ---------- 5b. draft 7: units, dd and cd, durations in words, moons ----------
+DECLARE @n bigint;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.units') WITH (name nvarchar(20), symbol nvarchar(4), ns varchar(30)) c
+JOIN emt.units() u ON emt_test.eq(u.name, c.name) = 1 AND emt_test.eq(u.symbol, c.symbol) = 1 AND u.ns = CAST(c.ns AS bigint)
+WHERE emt.unit_ns(c.symbol) = CAST(c.ns AS bigint) AND emt.unit_ns(c.name) = CAST(c.ns AS bigint);
+EXEC emt_test.expect N'units: emt.unit_ns by symbol and by name, and emt.units()', @n, 5;
+SELECT @n = COUNT(*) FROM emt.units();
+EXEC emt_test.expect N'units: emt.units() has five rows', @n, 5;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.duration_units') r
+CROSS APPLY (VALUES (N'dd', 0, 'dd0'), (N'dd', 3, 'dd3'), (N'dd', 13, 'dd13'), (N'cd', 0, 'cd0'), (N'cd', 2, 'cd2'), (N'cd', 12, 'cd12')) k(unit, p, fk)
+CROSS APPLY (SELECT CAST(JSON_VALUE(r.value, '$.ns') AS decimal(38, 0)) AS ns,
+                    CAST(JSON_VALUE(r.value, '$.' + k.fk) AS varchar(80)) AS str,
+                    CAST(JSON_VALUE(r.value, '$.parsed_' + k.fk) AS decimal(38, 0)) AS parsed) x
+WHERE emt_test.eq(emt.duration_ns(x.ns, k.unit, k.p), x.str) = 1 AND emt.parse_duration_ns(x.str) = x.parsed
+  AND emt.try_parse_duration_ns(x.str) = x.parsed AND emt_test.eq(emt.duration_ns(x.parsed, k.unit, k.p), x.str) = 1;
+EXEC emt_test.expect N'duration_units: dd and cd formatted, parsed and re-formatted (52 rows x 6 forms)', @n, 312;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.duration_words') r
+CROSS APPLY (VALUES ('auto_short', N'auto', N'short', 0), ('auto_formal', N'auto', N'formal', 0),
+                    ('short_cd0', N'cd', N'short', 0), ('formal_cd0', N'cd', N'formal', 0), ('short_cd2', N'cd', N'short', 2), ('formal_cd2', N'cd', N'formal', 2),
+                    ('short_dd1', N'dd', N'short', 1), ('formal_dd1', N'dd', N'formal', 1), ('short_d3', N'd', N'short', 3), ('formal_d3', N'd', N'formal', 3),
+                    ('short_md0', N'md', N'short', 0), ('formal_md0', N'md', N'formal', 0), ('short_ud0', N'ud', N'short', 0), ('formal_ud0', N'ud', N'formal', 0)) k(fk, unit, style, p)
+CROSS APPLY (SELECT CAST(JSON_VALUE(r.value, '$.ns') AS decimal(38, 0)) AS ns, CAST(JSON_VALUE(r.value, '$.' + k.fk) AS nvarchar(120)) AS str) x
+-- the unit actually used, worked out here independently: auto = the largest unit holding one whole
+CROSS APPLY (SELECT CASE WHEN k.unit <> N'auto' THEN k.unit WHEN ABS(x.ns) >= 86400000000000 THEN N'd' WHEN ABS(x.ns) >= 8640000000000 THEN N'dd'
+                         WHEN ABS(x.ns) >= 864000000000 THEN N'cd' WHEN ABS(x.ns) >= 86400000000 THEN N'md' ELSE N'ud' END AS sym) u
+WHERE emt_test.neq(emt.duration_words_ns(x.ns, k.unit, k.style, k.p), x.str) = 1
+  AND emt.parse_duration_words_ns(x.str) = emt.parse_duration_ns(LEFT(x.str, CHARINDEX(N' ', x.str) - 1) + u.sym)
+  AND emt.try_parse_duration_words_ns(x.str) = emt.parse_duration_ns(LEFT(x.str, CHARINDEX(N' ', x.str) - 1) + u.sym);
+EXEC emt_test.expect N'duration_words: every row x 14 forms written exactly and read back (50 x 14)', @n, 700;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.duration_words_ok') WITH (input nvarchar(200), ns varchar(40)) c
+WHERE emt.parse_duration_words_ns(c.input) = CAST(c.ns AS decimal(38, 0)) AND emt.try_parse_duration_words_ns(c.input) = CAST(c.ns AS decimal(38, 0));
+EXEC emt_test.expect N'duration_words_ok', @n, 19;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.duration_words_bad') b WHERE emt.try_parse_duration_words_ns(b.value) IS NULL;
+EXEC emt_test.expect N'duration_words_bad: try_parse_duration_words_ns gives NULL', @n, 24;
+EXEC emt_test.count_raises N'$.duration_words_bad', N'emt.parse_duration_words_ns(@s)', @n OUTPUT;
+EXEC emt_test.expect N'duration_words_bad: emt.parse_duration_words_ns stops with the emt error', @n, 24;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.moons') WITH (week_year int, [day] int, moon int, day_of_moon int, words nvarchar(100)) m
+CROSS APPLY (SELECT emt.make_ns(m.week_year, m.[day], 0) AS u) x
+WHERE ISNULL(emt.moon_ns(x.u), -1) = ISNULL(m.moon, -1) AND ISNULL(emt.day_of_moon_ns(x.u), -1) = ISNULL(m.day_of_moon, -1)
+  AND ISNULL(emt.moon_ns(x.u + 86399999999999), -1) = ISNULL(m.moon, -1)
+  AND emt_test.neq(emt.words_ns(x.u, N'moon'), m.words) = 1 AND emt.parse_words_ns(m.words) = x.u AND emt.try_parse_words_ns(m.words) = x.u;
+EXEC emt_test.expect N'moons: moon, day_of_moon, the moon words style and its reading, every row', @n, 377;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.moons') WITH (week_year int, [day] int, moon int) m WHERE m.moon IS NULL;
+EXEC emt_test.expect N'moons: leap-week rows (no moon)', @n, 8;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.moons') WITH (week_year int, [day] int, moon int, day_of_moon int, words nvarchar(100)) m
+CROSS APPLY (SELECT emt.try_to_datetimeoffset(emt.make_ns(m.week_year, m.[day], 0)) AS t) x
+WHERE x.t IS NOT NULL AND ISNULL(emt.moon(x.t), -1) = ISNULL(m.moon, -1) AND ISNULL(emt.day_of_moon(x.t), -1) = ISNULL(m.day_of_moon, -1)
+  AND emt_test.neq(emt.words(x.t, N'moon'), m.words) = 1 AND emt.parse_words(m.words) = x.t;
+EXEC emt_test.expect N'moons via datetimeoffset (rows inside years 1-9999)', @n, 375;
+SELECT @n = COUNT(*) FROM emt_test.doc CROSS APPLY OPENJSON(j, '$.moons_bad') b WHERE emt.try_parse_words_ns(b.value) IS NULL AND emt.try_parse_words(b.value) IS NULL;
+EXEC emt_test.expect N'moons_bad: try_parse_words_ns gives NULL', @n, 14;
+EXEC emt_test.count_raises N'$.moons_bad', N'emt.parse_words_ns(@s)', @n OUTPUT;
+EXEC emt_test.expect N'moons_bad: emt.parse_words_ns stops with the emt error', @n, 14;
+DECLARE @r bit;
+SET @n = 0;
+IF emt.duration_words_ns(1800000000000, N'auto', N'short', 0) = N'2 centi' SET @n += 1;          -- 30 minutes
+IF emt_test.neq(emt.duration_words_ns(1728000000000, N'cd', N'formal', 0), N'2 centidays') = 1 SET @n += 1;
+IF emt_test.neq(emt.duration_words_ns(8640000000000, N'auto', N'formal', 0), N'1 deciday') = 1 SET @n += 1;
+IF emt_test.neq(emt.duration_words_ns(-86400000000000, N'auto', N'formal', 0), N'-1 day') = 1 SET @n += 1;
+IF emt_test.neq(emt.duration_words_ns(86400000, NCHAR(181) + N'd', N'short', 0), N'1 micro') = 1 SET @n += 1;
+IF emt.duration_ns(1728000000000, N'cd', 0) = '2cd' AND emt.duration_ns(8640000000000, N'dd', 0) = '1dd' SET @n += 1;
+IF emt.unit_ns(NCHAR(181) + N'd') = 86400000 AND emt.duration_words_ns(NULL, N'auto', N'short', 0) IS NULL SET @n += 1;
+IF emt.try_parse_duration_words_ns(N'2' + NCHAR(160) + N'centi') IS NULL AND emt.try_parse_duration_words_ns(N'2m days') IS NULL
+   AND emt.try_parse_duration_words_ns(N'2 CENTI') IS NULL SET @n += 1;
+IF emt_test.neq(emt.words_ns(emt.make_ns(2026, 346, 0), N'moon'), N'moon 13, day 11, 2026') = 1 SET @n += 1;
+EXEC emt_test.expect N'draft 7 spot checks', @n, 9;
+SET @n = 0;
+EXEC emt_test.raises N'emt.unit_ns(N''D'')', N'', @r OUTPUT; SET @n += @r;
+EXEC emt_test.raises N'emt.unit_ns(N''day'')', N'', @r OUTPUT; SET @n += @r;
+EXEC emt_test.raises N'emt.duration_words_ns(1, N''hd'', N''short'', 0)', N'', @r OUTPUT; SET @n += @r;
+EXEC emt_test.raises N'emt.duration_words_ns(1, N''auto'', N''Short'', 0)', N'', @r OUTPUT; SET @n += @r;
+EXEC emt_test.raises N'emt.words_ns(0, N''Moon'')', N'', @r OUTPUT; SET @n += @r;
+EXEC emt_test.expect N'draft 7 error paths stop with the emt error (245)', @n, 5;
 GO
 
 -- ---------- 6. determinism in practice ----------
