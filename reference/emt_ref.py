@@ -260,7 +260,7 @@ def _auto_unit(ns):
 
 def duration_words(ns, unit="auto", style="short", precision=0):
     """'2 centi' / '2 centidays'. The number is exactly format_duration's number (truncated toward
-    zero, `precision` decimals); the name is singular only when that number is exactly '1'.
+    zero, `precision` decimals); the name is singular only when that number is exactly '1' or '-1'.
     unit='auto' picks the largest unit with a whole count of at least 1 (30 minutes -> '2 centi')."""
     if unit == "auto":
         unit = _auto_unit(ns)
