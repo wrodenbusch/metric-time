@@ -6,7 +6,7 @@ import * as emt from "../dist/esm/index.js";
 import { vectors } from "./helpers.mjs";
 
 const { EMT, EMTParseError } = emt;
-const STYLES = ["day", "quarter", "season", "year", "week", "display"];
+const STYLES = ["day", "quarter", "season", "year", "week", "display"]; // the words rows do not carry "moon"
 const LABELS = [["iso_week", "isoWeek"], ["iso_weekday", "isoWeekday"], ["quarter_number", "quarterNumber"],
   ["week_of_quarter", "weekOfQuarter"], ["weekday_name", "weekdayName"], ["leap_week", "leapWeek"]];
 

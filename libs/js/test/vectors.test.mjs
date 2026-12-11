@@ -234,13 +234,13 @@ test("roundtrip: 407 rows; parsing returns the earliest nanosecond in the named 
   }
 });
 
-test("duration_ok: 17 cases; duration_bad: 20 strings are rejected", () => {
-  assert.strictEqual(vectors.duration_ok.length, 17);
+test("duration_ok: 27 cases (dd and cd included); duration_bad: 26 strings are rejected", () => {
+  assert.strictEqual(vectors.duration_ok.length, 27);
   for (const c of vectors.duration_ok) {
     assert.strictEqual(emt.parseDuration(c.input), BigInt(c.ns), c.input);
     assert.strictEqual(Duration.parse(c.input).ns, BigInt(c.ns), c.input);
   }
-  assert.strictEqual(vectors.duration_bad.length, 20);
+  assert.strictEqual(vectors.duration_bad.length, 26);
   for (const s of vectors.duration_bad) {
     assert.throws(() => emt.parseDuration(s), emt.EMTParseError, JSON.stringify(s));
     assert.throws(() => Duration.parse(s), RangeError, JSON.stringify(s));

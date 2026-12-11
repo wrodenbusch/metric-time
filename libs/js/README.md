@@ -75,13 +75,14 @@ t.words();                                            // => "the 11th Thursday o
 [t.words("season"), t.words("day")];                  // => ["the 11th Thursday of Fall 2026", "2026 day 346"]
 EMT.parse("2026@367").words();                        // => "leap Thursday 2026"
 EMT.parse("2026@367").quarterNumber;                  // => null
+[t.moon, t.dayOfMoon, t.words("moon")];               // => [13, 11, "moon 13, day 11, 2026"]
 parseWords("the 1st Thursday of Spring 2026");        // => { weekYear: 2026, day: 94 }
 EMT.fromWords("Thursday of week 50, 2026").date();    // => "2026@346"
 [1, 2, 3, 4].map((q) => nthWeekdayOfQuarter(2027, q, 3, 1)); // => [14, 105, 196, 287]
 t.nextQuarterly(-1, 5).date();                        // => "2026@361"
 ```
 
-Styles are `day`, `quarter` (the default), `season`, `year`, `week` and `display`, with exactly
+Styles are `day`, `quarter` (the default), `season`, `year`, `week`, `moon` and `display`, with exactly
 the specification's English wording. `parseWords` / `EMT.fromWords` read those forms strictly
 (casing, spacing and the right ordinal suffix; "Autumn" is accepted as well as "Fall") and
 throw `EMTParseError` on anything else; free-form language is out of scope. Recurrences:
@@ -89,7 +90,36 @@ throw `EMTParseError` on anything else; free-form language is out of scope. Recu
 the end, `nthWeekdayOfYear(weekYear, n, isoWeekday)`, and `nextQuarterly(afterUnixNs, n,
 isoWeekday)` / `t.nextQuarterly(n, isoWeekday)`, the next such day strictly after an instant.
 The season names are casual names for quarters, not astronomical seasons; use Q1–Q4 in
-software and contracts.
+software and contracts. Moons are an optional label: thirteen four-week moons (`moon` 1–13,
+`dayOfMoon` 1–28, both `null` in the leap week), every one starting on a Monday; quarters stay
+the primary division, and the two never mix in one written date.
+
+## Units of duration
+
+A day divides decimally: 1 deci (`dd`) is 2 h 24 min, 1 centi (`cd`) 14 min 24 s, 1 milli (`md`)
+86.4 s, 1 micro (`ud`) 0.0864 s. Read a clock digit by digit: `.534` is 5 deci, 3 centi, 4 milli.
+
+```js
+import { Duration, CENTIDAY, DURATION_UNITS, durationWords } from "earthmetrictime";
+
+CENTIDAY;                                             // => 864000000000n
+DURATION_UNITS.map((u) => u.symbol);                  // => ["d", "dd", "cd", "md", "ud"]
+Duration.parse("2cd").equals(Duration.CENTIDAY.times(2)); // => true
+Duration.parse("2cd").words();                        // => "2 centi"
+Duration.parse("2cd").words("cd", "formal");          // => "2 centidays"
+durationWords(30n * 60_000_000_000n);                 // => "2 centi"
+new Duration(3n * 3_600_000_000_000n).words();       // => "1 deci"
+Duration.parseWords("0.5 days").format("dd", 0);      // => "5dd"
+Duration.parse("1.5d").words("d", "short", 1);        // => "1.5 days"
+```
+
+The constants `DAY`, `DECIDAY`, `CENTIDAY`, `MILLIDAY` and `MICRODAY` are `bigint` nanoseconds
+(also `Duration.DAY` ... as `Duration` values). `formatDuration` and `Duration#format` take any
+symbol (`d`, `dd`, `cd`, `md`, `ud`); the default output is still days to three decimals.
+`durationWords(ns, unit = "auto", style = "short", precision = 0)` writes the everyday form
+("2 centi", no plural for deci/centi/milli/micro) or the formal one ("2 centidays"); `auto` picks
+the largest unit holding one whole. The singular appears only for exactly 1 or −1. Its strict
+inverse is `parseDurationWords` / `Duration.parseWords`.
 
 ## Two paths: exact `bigint`, fast `number`
 
@@ -351,7 +381,8 @@ implementation: `fromUnixNs`, `toUnixNs`, `yearStart`, `yearLength`, `isLongYear
 `formatStamp`, `formatDate`, `formatRestricted`, `formatUrl`, `formatShort`, `formatTime`,
 `formatClock`, `formatMjd`, `formatDuration`, `parse`, `parseUrl`, `parseTime`,
 `parseDuration`, `parseTicks` (parse at another resolution), `spoken`, `labels`, `words`,
-`parseWords`, `ordinal`, `nthWeekdayOfQuarter`, `nthWeekdayOfYear`, `nextQuarterly`, plus
+`parseWords`, `ordinal`, `nthWeekdayOfQuarter`, `nthWeekdayOfYear`, `nextQuarterly`,
+`durationWords`, `parseDurationWords`, the unit constants, plus
 `formatIso` / `parseIso`, `isStamp`, and the floor-division helpers `floorDiv` / `floorMod`.
 
 ## Limits worth knowing

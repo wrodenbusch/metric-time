@@ -47,7 +47,7 @@ test("no remote code, no network, no analytics, no eval: every shipped file", ()
       if (/\.(png|woff2)$/.test(file) || /LICENSE\.txt$/.test(file)) continue;
       const text = readFileSync(file, "utf8");
       const urls = (text.match(/https?:\/\/[^\s"'<>)]+/g) ?? [])
-        .filter((u) => !/^http:\/\/www\.w3\.org\/2000\/svg$/.test(u) && !/^https:\/\/earthmetrictime\.com\/?$/.test(u));
+        .filter((u) => !/^http:\/\/www\.w3\.org\/2000\/svg$/.test(u) && !/^https:\/\/earthmetrictime\.org\/?$/.test(u));
       assert.deepStrictEqual(urls, [], `${file} mentions a URL`);
       for (const banned of [/\bfetch\s*\(/, /XMLHttpRequest/, /WebSocket/, /sendBeacon/, /\beval\s*\(/, /new Function\b/,
         /importScripts/, /<script[^>]+src=["'](?:https?:)?\/\//, /document\.cookie/, /chrome\.storage/, /chrome\.cookies/,

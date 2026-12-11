@@ -1,15 +1,16 @@
 # Status: libs/js (`earthmetrictime` 0.1.0)
 
-Implements specification 1.0 draft 6, including §3a (1-based week and quarter labels, dates in
-words, strict reading of them, and quarterly recurrences), and passes every section of
-`vectors/vectors.json`: 79 tests, 0 failures on Node 22 and on Bun 1.3, run on Linux x86-64 on
-2026-12-10. Not yet published to npm; `npm pack --dry-run` produces a 76-file, 62.6 kB tarball
-that includes both licence texts.
+Implements specification 1.0 draft 7: 1-based week and quarter labels, dates in words and their
+strict reading, quarterly recurrences, four-week moons, the deciday and centiday units with
+constants for all five units, and durations in words ("2 centi", "2 centidays"). Passes every
+section of `vectors/vectors.json`: 85 tests, 0 failures on Node 22 and on Bun 1.3, run on Linux
+x86-64 on 2026-12-11. Not yet published to npm; `npm pack --dry-run` produces a 77-file, 67.7 kB
+tarball that includes both licence texts.
 
 ## What was built
 
 `npm run build` (esbuild 0.25 + TypeScript 5): `dist/esm` and `dist/cjs` (one file per module,
-with `.d.ts` beside each), and `dist/emt.min.js` (26 012 bytes, IIFE, global `EMT`; banner carries the version and the licence). `tsc`
+with `.d.ts` beside each), and `dist/emt.min.js` (28 687 bytes, IIFE, global `EMT`; banner carries the version and the licence). `tsc`
 type-checks the sources in strict mode with `noUncheckedIndexedAccess` as part of the build.
 `dist/` is git-ignored by the repository; **`dist/emt.min.js` alone is force-added** so a static
 site can include it without a build step. Rebuild it with `npm ci && npm run build`.
@@ -18,10 +19,10 @@ site can include it without a build step. Rebuild it with `npm ci && npm run bui
 
 | Environment | Result |
 |---|---|
-| Node 22.21.1, `npm test` (node:test, 12 files) | **79 passed, 0 failed, 0 skipped** |
-| Bun 1.3.11, `bun test` (the same files) | **79 passed, 0 failed** |
-| Node 18.20.8 and Node 20.20.2 (`node:18-slim`, `node:20-slim`), running the artefacts built on Node 22 | draft 5 build: **65 passed**, 1 skipped (no Chromium in the container) on each. **Not re-run for draft 6.** |
-| `npm pack --dry-run` | 76 files, 62.6 kB; `LICENSE-MIT`, `LICENSE-APACHE`, `README.md`, `STATUS.md` included; no sources or tests (asserted by `test/packaging.test.mjs`) |
+| Node 22.21.1, `npm test` (node:test, 13 files) | **85 passed, 0 failed, 0 skipped** |
+| Bun 1.3.11, `bun test` (the same files) | **85 passed, 0 failed** |
+| Node 18.20.8 and Node 20.20.2 (`node:18-slim`, `node:20-slim`), running the artefacts built on Node 22 | draft 7 build: **84 passed, 0 failed**, 1 skipped (no Chromium in the container) on each |
+| `npm pack --dry-run` | 77 files, 67.7 kB; `LICENSE-MIT`, `LICENSE-APACHE`, `README.md`, `STATUS.md`, `CHANGELOG.md` included; no sources or tests (asserted by `test/packaging.test.mjs`) |
 
 How the browser bundle was checked (both run as part of `npm test`):
 
@@ -46,13 +47,19 @@ Firefox, Safari, and any mobile browser: **never run**.
   milliseconds, and with the `bigint` core on the floored instant for the other 3 809.
 - `parse_ok` 29, `parse_bad` 41 (all rejected), `parse_url_ok` 3, `time_ok` 9, `time_bad` 17
   (all rejected), `years` 863, `plus_years` 9 (clamp and raise), `durations` 9,
-  `roundtrip` 407, `duration_ok` 17, `duration_bad` 20 (all rejected), `duration_roundtrip` 200,
+  `roundtrip` 407, `duration_ok` 27 (including `1dd`, `2cd`), `duration_bad` 26 (all rejected), `duration_roundtrip` 200,
   `spoken` 1 000 (functions, `EMT.spoken()` and the millisecond path).
 - Draft 6 (§3a), `test/words.test.mjs`: `words` 377 rows (all six labels through `labels()`,
   the `EMT` getters and `EMT.labels`; all six styles through `words()` and `EMT.words()`; every
   non-display style read back by `parseWords()` and `EMT.fromWords()`, and every Fall row again
   with "Autumn"), `words_bad` 17 (all rejected with `EMTParseError`), `recur_quarter` 60,
   `recur_year` 25, `next_quarterly` 60 (function and `EMT.nextQuarterly()`).
+- Draft 7 (§3b and moons), `test/draft7.test.mjs`: `units` 5 (the constants, `DURATION_UNITS`
+  and the `Duration` statics), `duration_units` 52 rows × 6 forms (formatted in `dd` and `cd`
+  and read back), `duration_words` 50 rows × 14 forms (function and `Duration#words`, each read
+  back by `parseDurationWords`), `duration_words_ok` 19, `duration_words_bad` 24 (all rejected),
+  `moons` 377 (labels, `EMT` getters, the `moon` style, read back by `parseWords`), `moons_bad` 14
+  (all rejected).
 - Adapters: Temporal (through `@js-temporal/polyfill`, passed explicitly; neither Node 22 nor
   Bun 1.3 has a native `Temporal`) holds all 6 576 rows exactly to the nanosecond. Luxon,
   Day.js and Moment: all 6 576 rows at millisecond resolution, cross-checked against each
@@ -121,7 +128,7 @@ in Chromium).
 - Older majors of the date libraries and frameworks: `peerDependencies` declares only the
   majors that were run (react 19, vue 3.5+, luxon 3, date-fns 4, dayjs 1.11+, moment 2.30+);
   a test asserts each declared major equals the installed one.
-- The draft 6 functions through the minified bundle: they are exported on the global (`EMT.words`,
+- The draft 6 and 7 functions through the minified bundle: they are exported on the global (`EMT.words`,
   `EMT.parseWords` ...) and the browser extension's tests use them in Chromium, but this
   package's jsdom bundle test checks only the draft 5 surface.
 - The CLI never sets the clock; there is no clock-setting code in this package.
