@@ -24,6 +24,9 @@
 //! `Buffer`. Fractions are truncated, never rounded, and every division of a possibly
 //! negative value is `@divFloor` / `@mod`.
 
+/// The SPEC.md draft this file implements, and the `spec_version` of the vectors it passes.
+pub const spec_version = "1.0-draft7";
+
 /// The length of every EMT day in nanoseconds: exactly 86 400 SI seconds.
 pub const ns_per_day: i64 = 86_400_000_000_000;
 /// The Modified Julian Date of 1970-01-01.
@@ -748,26 +751,53 @@ pub fn isStamp(s: []const u8) bool {
 
 // ---------- durations ----------
 
-/// Units for writing durations. Decidays and centidays are always written as words.
+/// The named units of duration (SPEC 3b) in nanoseconds: `emt.units.centiday` is
+/// 864,000,000,000 ns (14 min 24 s). Integers, never floating point.
+pub const units = struct {
+    /// "d", 24 h.
+    pub const day: i64 = 86_400_000_000_000;
+    /// "dd", everyday name "deci": 2 h 24 min.
+    pub const deciday: i64 = 8_640_000_000_000;
+    /// "cd", everyday name "centi": 14 min 24 s.
+    pub const centiday: i64 = 864_000_000_000;
+    /// "md", everyday name "milli": 86.4 s.
+    pub const milliday: i64 = 86_400_000_000;
+    /// "ud" (also read as "µd"), everyday name "micro": 86.4 ms.
+    pub const microday: i64 = 86_400_000;
+};
+
+/// Units for writing and reading durations; the tag name is the symbol.
 pub const Unit = enum {
     /// Days, "d".
     d,
+    /// Decidays (2 h 24 min), "dd".
+    dd,
+    /// Centidays (14 min 24 s), "cd".
+    cd,
     /// Millidays (86.4 s), "md".
     md,
     /// Microdays (86.4 ms), "ud". The micro sign is never written.
     ud,
 
-    fn nsPer(self: Unit) u64 {
+    /// The unit's length in nanoseconds (the matching `units` constant).
+    pub fn ns(self: Unit) i64 {
         return switch (self) {
-            .d => 86_400_000_000_000,
-            .md => 86_400_000_000,
-            .ud => 86_400_000,
+            .d => units.day,
+            .dd => units.deciday,
+            .cd => units.centiday,
+            .md => units.milliday,
+            .ud => units.microday,
         };
+    }
+
+    fn nsPer(self: Unit) u64 {
+        return @intCast(self.ns());
     }
 };
 
-/// Writes a duration in nanoseconds as decimal days ("0.062d"), millidays ("62.5md") or
-/// microdays ("62500ud") with `precision` fraction digits (0-18), truncated toward zero.
+/// Writes a duration in nanoseconds as decimal days ("0.062d"), decidays ("dd"), centidays
+/// ("2cd"), millidays ("62.5md") or microdays ("62500ud") with `precision` fraction digits
+/// (0-18), truncated toward zero.
 pub fn formatDuration(buf: *Buffer, ns: i128, unit: Unit, precision: u8) PrecisionError![]const u8 {
     if (precision > max_precision) return error.Precision;
     const per: u128 = unit.nsPer();
@@ -797,7 +827,13 @@ pub fn formatDuration(buf: *Buffer, ns: i128, unit: Unit, precision: u8) Precisi
 pub fn parseDuration(input: []const u8) ParseError!i128 {
     var s = input;
     var per: u128 = undefined;
-    if (endsWith(s, "md")) {
+    if (endsWith(s, "dd")) {
+        s = s[0 .. s.len - 2];
+        per = Unit.dd.nsPer();
+    } else if (endsWith(s, "cd")) {
+        s = s[0 .. s.len - 2];
+        per = Unit.cd.nsPer();
+    } else if (endsWith(s, "md")) {
         s = s[0 .. s.len - 2];
         per = Unit.md.nsPer();
     } else if (endsWith(s, "ud")) {
@@ -810,6 +846,12 @@ pub fn parseDuration(input: []const u8) ParseError!i128 {
         s = s[0 .. s.len - 1];
         per = Unit.d.nsPer();
     } else return error.Syntax;
+    return durationNumber(s, per);
+}
+
+/// "-?digits(.digits)?" (canonical) in units of `per` ns -> signed ns, by the earliest rule.
+fn durationNumber(text: []const u8, per: u128) ParseError!i128 {
+    var s = text;
     const neg = s.len > 0 and s[0] == '-';
     if (neg) s = s[1..];
     const n = digitRun(s);
@@ -862,6 +904,10 @@ pub const Labels = struct {
     weekday_name: []const u8,
     /// Days 364-370.
     leap_week: bool,
+    /// 1-13: the optional four-week moon (draft 7); null in the leap week.
+    moon: ?u8,
+    /// 1-28: the day of the moon; null in the leap week. Every moon begins on a Monday.
+    day_of_moon: ?u8,
 };
 
 fn labelsOf(day: u16) Labels {
@@ -873,6 +919,8 @@ fn labelsOf(day: u16) Labels {
         .week_of_quarter = if (leap) null else @as(u8, @intCast((day % 91) / 7 + 1)),
         .weekday_name = weekday_names[day % 7],
         .leap_week = leap,
+        .moon = if (leap) null else @as(u8, @intCast(day / 28 + 1)),
+        .day_of_moon = if (leap) null else @as(u8, @intCast(day % 28 + 1)),
     };
 }
 
@@ -897,6 +945,8 @@ pub const WordsStyle = enum {
     week,
     /// "Thursday · week 50 · Q4"; in the leap week "Thursday · leap week"
     display,
+    /// "moon 13, day 11, 2026" (draft 7); in the leap week "leap Thursday 2026"
+    moon,
 };
 
 /// A day of a week-year, as returned by `parseWords`.
@@ -918,10 +968,17 @@ fn writeYear(out: *Out, week_year: i64) void {
     out.uint(@abs(week_year), 4);
 }
 
+fn writeLeap(out: *Out, l: Labels, week_year: i64) void {
+    out.text("leap ");
+    out.text(l.weekday_name);
+    out.byte(' ');
+    writeYear(out, week_year);
+}
+
 fn writeWords(buf: *Buffer, week_year: i64, day: u16, style: WordsStyle) []const u8 {
     const l = labelsOf(day);
     var out = Out{ .buf = buf };
-    const leap_form = l.leap_week and (style == .quarter or style == .season);
+    const leap_form = l.leap_week and (style == .quarter or style == .season or style == .moon);
     switch (style) {
         .day => {
             writeYear(&out, week_year);
@@ -939,12 +996,15 @@ fn writeWords(buf: *Buffer, week_year: i64, day: u16, style: WordsStyle) []const
                 out.uint(l.quarter_number.?, 1);
             }
         },
-        .quarter, .season => if (leap_form) {
-            out.text("leap ");
-            out.text(l.weekday_name);
-            out.byte(' ');
+        .moon => if (leap_form) writeLeap(&out, l, week_year) else {
+            out.text("moon ");
+            out.uint(l.moon.?, 1);
+            out.text(", day ");
+            out.uint(l.day_of_moon.?, 1);
+            out.text(", ");
             writeYear(&out, week_year);
-        } else {
+        },
+        .quarter, .season => if (leap_form) writeLeap(&out, l, week_year) else {
             out.text("the ");
             writeOrdinal(&out, l.week_of_quarter.?);
             out.byte(' ');
@@ -1040,7 +1100,7 @@ fn checkedDay(week_year: i64, day: u32) ParseError!YearDay {
     return .{ .week_year = week_year, .day = @intCast(day) };
 }
 
-/// Reads exactly the forms `words` writes (and "Autumn" for "Fall") back into a day of a
+/// Reads exactly the forms `words` writes (including the moon form, and "Autumn" for "Fall") back into a day of a
 /// week-year. Strict: exact casing and single spaces, the correct ordinal suffix, no
 /// surrounding white space, a canonical year. Free-form language is out of scope.
 /// `error.Syntax` if the text is not one of the forms; `error.Range` if it names a day
@@ -1073,6 +1133,16 @@ pub fn parseWords(input: []const u8) ParseError!YearDay {
         const wd = c.oneOf(&weekday_names) orelse return error.Syntax;
         if (!c.lit(" ")) return error.Syntax;
         return checkedDay(try c.yearAtEnd(), 364 + @as(u32, @intCast(wd)));
+    }
+    if (c.lit("moon ")) {
+        // "moon 13, day 11, 2026"
+        const mo = c.small() orelse return error.Syntax;
+        if (!c.lit(", day ")) return error.Syntax;
+        const dm = c.small() orelse return error.Syntax;
+        if (!c.lit(", ")) return error.Syntax;
+        const y = try c.yearAtEnd();
+        if (mo > 13 or dm > 28) return error.Range; // 13 moons of 28 days
+        return checkedDay(y, (@as(u32, mo) - 1) * 28 + dm - 1);
     }
     if (c.oneOf(&weekday_names)) |wd| {
         // "Thursday of week 50, 2026"
@@ -1131,4 +1201,73 @@ pub fn nextQuarterly(after: Instant, n: i8, iso_weekday: u8) RangeError!Instant 
         }
     }
     unreachable; // a quarter later always exists within two week-years
+}
+
+// ----- durations in words (SPEC 3b) -----
+
+/// The two ways of naming a unit in words.
+pub const DurationStyle = enum {
+    /// Everyday names, no plural: "2 centi", "1 deci", "3 milli", "5 micro"; days are
+    /// "1 day" / "2 days".
+    short,
+    /// "2 centidays", "1 deciday", "0.5 days", "3 millidays", "5 microdays".
+    formal,
+};
+
+const unit_words = [5]struct { unit: Unit, one: []const u8, many: []const u8, short: []const u8 }{
+    .{ .unit = .d, .one = "day", .many = "days", .short = "" },
+    .{ .unit = .dd, .one = "deciday", .many = "decidays", .short = "deci" },
+    .{ .unit = .cd, .one = "centiday", .many = "centidays", .short = "centi" },
+    .{ .unit = .md, .one = "milliday", .many = "millidays", .short = "milli" },
+    .{ .unit = .ud, .one = "microday", .many = "microdays", .short = "micro" },
+};
+
+/// The largest unit of which `ns` holds at least one whole; microdays below that.
+pub fn autoUnit(ns: i128) Unit {
+    const a = @abs(ns);
+    for (unit_words) |w| if (a >= @as(u128, w.unit.nsPer())) return w.unit;
+    return .ud;
+}
+
+/// Writes a duration in words: the number exactly as `formatDuration` writes it
+/// (truncated toward zero, `precision` decimals), a space, then the unit's name, singular
+/// only when the number is exactly "1" or "-1". `unit` null means automatic: the largest
+/// unit holding at least one whole, so 30 minutes is "2 centi" and 36 hours "1 day".
+pub fn durationWords(buf: *Buffer, ns: i128, unit: ?Unit, style: DurationStyle, precision: u8) PrecisionError![]const u8 {
+    const u = unit orelse autoUnit(ns);
+    var tmp: Buffer = undefined;
+    const full = try formatDuration(&tmp, ns, u, precision);
+    const num = full[0 .. full.len - @tagName(u).len];
+    const w = unit_words[@backingInt(u)];
+    const one = eqlBytes(num, "1") or eqlBytes(num, "-1");
+    const name = if (style == .short and w.short.len > 0) w.short else if (one) w.one else w.many;
+    var out = Out{ .buf = buf };
+    out.text(num);
+    out.byte(' ');
+    out.text(name);
+    return out.slice();
+}
+
+fn eqlBytes(a: []const u8, b: []const u8) bool {
+    return a.len == b.len and startsWith(a, b);
+}
+
+/// Strictly reads a duration in words, in either style ("2 centi", "1 deciday",
+/// "0.5 days"), into signed nanoseconds by the same rule as `parseDuration`. One space,
+/// lower case; a singular name only with the number exactly 1 or -1, a plural name never
+/// with it; the short names have one form.
+pub fn parseDurationWords(input: []const u8) ParseError!i128 {
+    const sp = indexOfByte(input, ' ') orelse return error.Syntax;
+    const num = input[0..sp];
+    const word = input[sp + 1 ..];
+    const one = eqlBytes(num, "1") or eqlBytes(num, "-1");
+    for (unit_words) |w| {
+        if (eqlBytes(word, w.one)) {
+            if (!one) return error.Syntax; // "2 day", "1.0 deciday"
+        } else if (eqlBytes(word, w.many)) {
+            if (one) return error.Syntax; // "1 days"
+        } else if (w.short.len == 0 or !eqlBytes(word, w.short)) continue;
+        return durationNumber(num, w.unit.nsPer());
+    }
+    return error.Syntax;
 }

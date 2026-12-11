@@ -205,14 +205,14 @@ test "durations, duration_ok, duration_bad" {
         same(try emt.formatDuration(&b, ns, .md, 0), str(c, "md0"), "md0");
         same(try emt.formatDuration(&b, ns, .ud, 0), str(c, "ud0"), "ud0");
     }
-    for (try rows(v, "duration_ok", 17)) |c| {
+    for (try rows(v, "duration_ok", 27)) |c| {
         const got = emt.parseDuration(str(c, "input")) catch {
             check(false, "duration_ok rejected", str(c, "input"));
             continue;
         };
         check(got == try big(c, "ns"), "duration_ok", str(c, "input"));
     }
-    for (try rows(v, "duration_bad", 20)) |c| {
+    for (try rows(v, "duration_bad", 26)) |c| {
         check(emt.parseDuration(c.string) == error.Syntax, "duration_bad accepted", c.string);
     }
     try done();
@@ -357,7 +357,7 @@ test "properties: format, parse, round trip at every precision" {
         var qpow: u128 = 1;
         e = 0;
         while (e < q) : (e += 1) qpow *= 10;
-        const units = [_]struct { u: emt.Unit, scale: u128 }{ .{ .u = .d, .scale = 1 }, .{ .u = .md, .scale = 1_000 }, .{ .u = .ud, .scale = 1_000_000 } };
+        const units = [_]struct { u: emt.Unit, scale: u128 }{ .{ .u = .d, .scale = 1 }, .{ .u = .dd, .scale = 10 }, .{ .u = .cd, .scale = 100 }, .{ .u = .md, .scale = 1_000 }, .{ .u = .ud, .scale = 1_000_000 } };
         for (units) |u| {
             const value = @abs(dur) * u.scale * qpow / @as(u128, @intCast(day128));
             const text = try emt.formatDuration(&b, dur, u.u, q);
@@ -469,6 +469,7 @@ test "words: labels and every written style (SPEC 3a)" {
         .{ .key = "day", .style = .day },   .{ .key = "quarter", .style = .quarter }, .{ .key = "season", .style = .season },
         .{ .key = "year", .style = .year }, .{ .key = "week", .style = .week },       .{ .key = "display", .style = .display },
     };
+    try expect(eql(u8, v.object.get("spec_version").?.string, emt.spec_version));
     for (try rows(v, "words", 377)) |r| {
         const y = int(r, "week_year");
         const what = str(r, "day");
@@ -597,4 +598,128 @@ test "review S3: order and toUnixSeconds return named types" {
     try expect(o == .eq and s.seconds == 1_796_906_937 and s.nanoseconds == 600_000_000);
     // The tags match std.math.Order, so converting is a tag lookup.
     try expect(std.meta.stringToEnum(std.math.Order, @tagName(t.order(try t.addNs(1)))).? == .lt);
+}
+
+// ---------- draft 7: units of duration, durations in words, moons ----------
+
+test "units: the five constants" {
+    const v = try vectors();
+    const want = [_]struct { name: []const u8, sym: []const u8, ns: i64, unit: emt.Unit }{
+        .{ .name = "DAY", .sym = "d", .ns = emt.units.day, .unit = .d },
+        .{ .name = "DECIDAY", .sym = "dd", .ns = emt.units.deciday, .unit = .dd },
+        .{ .name = "CENTIDAY", .sym = "cd", .ns = emt.units.centiday, .unit = .cd },
+        .{ .name = "MILLIDAY", .sym = "md", .ns = emt.units.milliday, .unit = .md },
+        .{ .name = "MICRODAY", .sym = "ud", .ns = emt.units.microday, .unit = .ud },
+    };
+    for (try rows(v, "units", 5), want) |r, w| {
+        check(eql(u8, str(r, "name"), w.name) and eql(u8, str(r, "symbol"), w.sym) and
+            (try big(r, "ns")) == w.ns and w.unit.ns() == w.ns and eql(u8, @tagName(w.unit), w.sym), "unit", w.name);
+    }
+    try expect(emt.units.day == emt.ns_per_day);
+    try done();
+}
+
+test "duration_units: formatting and reading dd and cd" {
+    const v = try vectors();
+    var b: emt.Buffer = undefined;
+    const forms = [_]struct { key: []const u8, parsed: []const u8, unit: emt.Unit, p: u8 }{
+        .{ .key = "dd0", .parsed = "parsed_dd0", .unit = .dd, .p = 0 },    .{ .key = "dd3", .parsed = "parsed_dd3", .unit = .dd, .p = 3 },
+        .{ .key = "dd13", .parsed = "parsed_dd13", .unit = .dd, .p = 13 }, .{ .key = "cd0", .parsed = "parsed_cd0", .unit = .cd, .p = 0 },
+        .{ .key = "cd2", .parsed = "parsed_cd2", .unit = .cd, .p = 2 },    .{ .key = "cd12", .parsed = "parsed_cd12", .unit = .cd, .p = 12 },
+    };
+    for (try rows(v, "duration_units", 52)) |c| {
+        const ns = try big(c, "ns");
+        for (forms) |f| {
+            const text = str(c, f.key);
+            same(try emt.formatDuration(&b, ns, f.unit, f.p), text, f.key);
+            const want = try big(c, f.parsed);
+            check((try emt.parseDuration(text)) == want, "parseDuration", text);
+            const again = try emt.formatDuration(&b, want, f.unit, f.p);
+            check(eql(u8, again, text) or (text[0] == '-' and eql(u8, again, text[1..])), "format(parse(s)) == s for", text);
+        }
+    }
+    try done();
+}
+
+test "duration_words, duration_words_ok, duration_words_bad" {
+    const v = try vectors();
+    var b: emt.Buffer = undefined;
+    var b2: emt.Buffer = undefined;
+    const forms = [_]struct { key: []const u8, unit: ?emt.Unit, style: emt.DurationStyle, p: u8 }{
+        .{ .key = "auto_short", .unit = null, .style = .short, .p = 0 }, .{ .key = "auto_formal", .unit = null, .style = .formal, .p = 0 },
+        .{ .key = "short_cd0", .unit = .cd, .style = .short, .p = 0 },   .{ .key = "formal_cd0", .unit = .cd, .style = .formal, .p = 0 },
+        .{ .key = "short_cd2", .unit = .cd, .style = .short, .p = 2 },   .{ .key = "formal_cd2", .unit = .cd, .style = .formal, .p = 2 },
+        .{ .key = "short_dd1", .unit = .dd, .style = .short, .p = 1 },   .{ .key = "formal_dd1", .unit = .dd, .style = .formal, .p = 1 },
+        .{ .key = "short_d3", .unit = .d, .style = .short, .p = 3 },     .{ .key = "formal_d3", .unit = .d, .style = .formal, .p = 3 },
+        .{ .key = "short_md0", .unit = .md, .style = .short, .p = 0 },   .{ .key = "formal_md0", .unit = .md, .style = .formal, .p = 0 },
+        .{ .key = "short_ud0", .unit = .ud, .style = .short, .p = 0 },   .{ .key = "formal_ud0", .unit = .ud, .style = .formal, .p = 0 },
+    };
+    for (try rows(v, "duration_words", 50)) |c| {
+        const ns = try big(c, "ns");
+        for (forms) |f| {
+            const text = str(c, f.key);
+            same(try emt.durationWords(&b, ns, f.unit, f.style, f.p), text, f.key);
+            // Reading it back gives what parseDuration gives for the same digits and unit.
+            const u = f.unit orelse emt.autoUnit(ns);
+            const want = try emt.parseDuration(try emt.formatDuration(&b2, ns, u, f.p));
+            const got = emt.parseDurationWords(text) catch {
+                check(false, "parseDurationWords rejected", text);
+                continue;
+            };
+            check(got == want, "parseDurationWords", text);
+        }
+    }
+    for (try rows(v, "duration_words_ok", 19)) |c| {
+        const got = emt.parseDurationWords(str(c, "input")) catch {
+            check(false, "duration_words_ok rejected", str(c, "input"));
+            continue;
+        };
+        check(got == try big(c, "ns"), "duration_words_ok", str(c, "input"));
+    }
+    for (try rows(v, "duration_words_bad", 24)) |c| {
+        if (emt.parseDurationWords(c.string)) |_| check(false, "duration_words_bad accepted", c.string) else |_| {}
+    }
+    // SPEC 3b examples: 30 minutes is "2 centi", 3 hours "1 deci", 36 hours "1 day".
+    const minute: i128 = 60_000_000_000;
+    try expect(eql(u8, try emt.durationWords(&b, 30 * minute, null, .short, 0), "2 centi"));
+    try expect(eql(u8, try emt.durationWords(&b, 180 * minute, null, .short, 0), "1 deci"));
+    try expect(eql(u8, try emt.durationWords(&b, 180 * minute, null, .formal, 0), "1 deciday"));
+    try expect(eql(u8, try emt.durationWords(&b, 36 * 60 * minute, null, .short, 0), "1 day"));
+    try expect(eql(u8, try emt.durationWords(&b, emt.units.day, .d, .formal, 1), "1.0 days"));
+    try expect(eql(u8, try emt.durationWords(&b, -emt.units.centiday, null, .formal, 0), "-1 centiday"));
+    try expect(emt.durationWords(&b, 1, null, .short, 19) == error.Precision);
+    // The longest possible text fits a Buffer.
+    _ = try emt.durationWords(&b, std.math.minInt(i128), .ud, .formal, 18);
+    try expect((try emt.parseDuration("2cd")) == 2 * emt.units.centiday and (try emt.parseDuration("1dd")) == emt.units.deciday);
+    try done();
+}
+
+test "moons, moons_bad" {
+    const v = try vectors();
+    var b: emt.Buffer = undefined;
+    for (try rows(v, "moons", 377)) |r| {
+        const y = int(r, "week_year");
+        const d: u16 = @intCast(int(r, "day"));
+        const l = try emt.labels(y, d);
+        const mo: ?i64 = if (l.moon) |m| m else null;
+        const dm: ?i64 = if (l.day_of_moon) |x| x else null;
+        const text = str(r, "words");
+        check(mo == optInt(r, "moon") and dm == optInt(r, "day_of_moon"), "moon labels of", text);
+        same(try emt.words(&b, y, d, .moon), text, "moon words");
+        const back = emt.parseWords(text) catch {
+            check(false, "parseWords rejected", text);
+            continue;
+        };
+        check(back.week_year == y and back.day == d, "parseWords", text);
+    }
+    for (try rows(v, "moons_bad", 14)) |c| {
+        if (emt.parseWords(c.string)) |_| check(false, "moons_bad accepted", c.string) else |_| {}
+    }
+    // SPEC 3a: 2026@094 is "moon 4, day 11, 2026"; the 13th of every moon is a Saturday.
+    const t = try emt.parse("2026@094");
+    try expect(eql(u8, t.words(&b, .moon), "moon 4, day 11, 2026"));
+    var m: u16 = 0;
+    while (m < 13) : (m += 1) try expect((try emt.labels(2026, m * 28 + 12)).iso_weekday == 6);
+    try expect((try emt.parseWords("moon 13, day 28, 2025")).day == 363);
+    try done();
 }

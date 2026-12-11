@@ -100,7 +100,7 @@ fn request(line: []const u8, out: *[256]u8) ![]const u8 {
         }
         return out[0..len];
     } else if (std.mem.eql(u8, op, "duration") and count == 4) {
-        const unit: emt.Unit = if (std.mem.eql(u8, p[1], "d")) .d else if (std.mem.eql(u8, p[1], "md")) .md else if (std.mem.eql(u8, p[1], "ud")) .ud else return error.Bad;
+        const unit = std.meta.stringToEnum(emt.Unit, p[1]) orelse return error.Bad; // d, dd, cd, md, ud
         text = try emt.formatDuration(&b, try integer(i64, p[3]), unit, try integer(u8, p[2]));
     } else if (std.mem.eql(u8, op, "parseduration") and count == 2) {
         const ns = try emt.parseDuration(p[1]);

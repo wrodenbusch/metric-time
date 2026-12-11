@@ -4,8 +4,8 @@ Earth Metric Time writes any instant as plain decimal numbers that read the same
 Earth: `2026@346.534` is week-year 2026, day 346, 53.4 % of the UTC day elapsed. `src/emt.zig` is a
 single file that depends on nothing — not even `std` — allocates nothing and does no I/O; it converts
 POSIX time to and from EMT, formats and strictly parses every written form of the
-[specification](../../SPEC.md) (draft 6), writes dates out in English ("the 11th Thursday of Q4 2026")
-and computes quarterly recurrences.
+[specification](../../SPEC.md) (draft 7), writes dates and durations out in English ("the 11th
+Thursday of Q4 2026", "2 centi") and computes quarterly recurrences.
 
 ## Install
 
@@ -51,6 +51,19 @@ _ = t.words(&w, .year);          // "the 50th Thursday of 2026"      (.week: "Th
 const l = t.labels();            // l.iso_week == 50, l.quarter_number.? == 4, l.week_of_quarter.? == 11
 const d = try emt.parseWords("the 1st Thursday of Spring 2026");   // .{ .week_year = 2026, .day = 94 }
 const next = try emt.nextQuarterly(t, 3, 1);   // the next "third Monday of the quarter": 2027@014
+_ = t.words(&w, .moon);          // "moon 13, day 11, 2026" — optional four-week moons; l.moon.? == 13
+```
+
+Durations in days and their decimal parts — deci (`dd`, 2 h 24 min), centi (`cd`, 14 min 24 s),
+milli (`md`, 86.4 s), micro (`ud`, 86.4 ms) — with the lengths as integer constants
+`emt.units.day`, `.deciday`, `.centiday`, `.milliday`, `.microday` (nanoseconds, `i64`):
+
+```zig
+const ns = try emt.parseDuration("2cd");                            // 2 * emt.units.centiday
+_ = try emt.formatDuration(&w, ns, .cd, 0);                         // "2cd"
+_ = try emt.durationWords(&w, 30 * 60 * std.time.ns_per_s, null, .short, 0);  // "2 centi" (auto unit)
+_ = try emt.durationWords(&w, ns, .cd, .formal, 0);                 // "2 centidays"
+_ = try emt.parseDurationWords("1 deciday");                        // emt.units.deciday
 ```
 
 ## `week_year` is not the Gregorian year
@@ -62,8 +75,8 @@ called `year` — use `fields().week_year`, and convert to and from other calend
 
 In `fields()` days, weeks, weekdays (0 = Monday) and quarters count from 0, for arithmetic. Anything
 you *show* should use `labels()` or `words()`: ISO week 1–53, weekday 1 = Monday, Q1–Q4, week of the
-quarter 1–13. The leap week (days 364–370) has no quarter: `quarter_number` is `null` and it is
-written "leap Thursday 2026".
+quarter 1–13, and optionally moon 1–13 with day of the moon 1–28. The leap week (days 364–370) has no
+quarter and no moon: `quarter_number` and `moon` are `null` and it is written "leap Thursday 2026".
 
 ## Adapters
 
@@ -79,7 +92,8 @@ forms every clock API produces.
 | `std.fmt` | `"{f}"` prints the stamp with `emt.default_precision` (5) digits | — | through `Instant.format(writer)` |
 | dates in words | `t.words(&buf, style)`, `emt.words(&buf, week_year, day, style)`, `t.labels()` | `emt.parseWords` → `.week_year`, `.day` | styles `.day`, `.quarter`, `.season`, `.year`, `.week`, `.display`; strict; "Autumn" read as "Fall" |
 | recurrences | `emt.nthWeekdayOfQuarter(wy, q, n, iso_weekday)`, `emt.nthWeekdayOfYear(wy, n, iso_weekday)` → day; `emt.nextQuarterly(t, n, iso_weekday)` → `Instant` | — | `n` negative counts from the end; weekday 1 = Monday |
-| durations | `emt.formatDuration(&buf, ns, .md, 1)` → `"62.5md"`, `a.diffNs(b)` | `emt.parseDuration("62.5md")` → `i128` | |
+| durations | `emt.formatDuration(&buf, ns, .md, 1)` → `"62.5md"`, `a.diffNs(b)` | `emt.parseDuration("62.5md")` → `i128` | units `.d`, `.dd`, `.cd`, `.md`, `.ud` (`µd` is read too); `emt.units.*` constants |
+| durations in words | `emt.durationWords(&buf, ns, unit_or_null, .short / .formal, precision)` → `"2 centi"`, `"2 centidays"` | `emt.parseDurationWords` → `i128` | singular only for exactly 1 / -1; null unit = largest unit holding one whole |
 | ordering | `a.order(b)` → `emt.Order` (`.lt`, `.eq`, `.gt`, the tags of `std.math.Order`) | — | or compare `unix_ns` directly |
 
 There is no `now()` in the library because reading a clock is I/O; the command-line tool shows the
