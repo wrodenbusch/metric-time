@@ -18,7 +18,7 @@
 
   Integer arguments must be integers: a double, ratio or decimal is refused with an
   IllegalArgumentException, never truncated."
-  (:import (org.earthmetrictime EmtCalendar EmtDuration EmtDuration$Unit EmtInstant EmtTime EmtWords
+  (:import (org.earthmetrictime EmtCalendar EmtDuration EmtDuration$Unit EmtDuration$WordStyle EmtInstant EmtTime EmtWords
                                 EmtWords$Style YearOverflow)
            (java.io Writer)
            (java.math BigInteger)
@@ -148,17 +148,22 @@
 (defn weekday-name    "\"Monday\" ... \"Sunday\"."                     [x] (.getWeekdayName (to-emt x)))
 (defn quarter-number  "1-4, or nil in the leap week."                [x] (opt-int (.getQuarterNumber (to-emt x))))
 (defn week-of-quarter "1-13, or nil in the leap week."               [x] (opt-int (.getWeekOfQuarter (to-emt x))))
+(defn moon            "Moon 1-13 (four-week months), or nil in the leap week." [x] (opt-int (.getMoon (to-emt x))))
+(defn day-of-moon     "Day of the moon 1-28, or nil in the leap week." [x] (opt-int (.getDayOfMoon (to-emt x))))
 
 (defn labels
   "The 1-based display labels of the instant's day:
-  {:iso-week 50 :iso-weekday 4 :quarter-number 4 :week-of-quarter 11 :weekday-name \"Thursday\" :leap-week? false}.
-  :quarter-number and :week-of-quarter are nil in the leap week."
+  {:iso-week 50 :iso-weekday 4 :quarter-number 4 :week-of-quarter 11 :moon 13 :day-of-moon 11
+   :weekday-name \"Thursday\" :leap-week? false}.
+  :quarter-number, :week-of-quarter, :moon and :day-of-moon are nil in the leap week."
   [x]
   (let [e (to-emt x)]
     {:iso-week        (.getIsoWeek e)
      :iso-weekday     (.getIsoWeekday e)
      :quarter-number  (opt-int (.getQuarterNumber e))
      :week-of-quarter (opt-int (.getWeekOfQuarter e))
+     :moon            (opt-int (.getMoon e))
+     :day-of-moon     (opt-int (.getDayOfMoon e))
      :weekday-name    (.getWeekdayName e)
      :leap-week?      (.isLeapWeek e)}))
 
@@ -221,7 +226,7 @@
 
 (def ^:private word-styles
   {:day EmtWords$Style/DAY, :quarter EmtWords$Style/QUARTER, :season EmtWords$Style/SEASON,
-   :year EmtWords$Style/YEAR, :week EmtWords$Style/WEEK, :display EmtWords$Style/DISPLAY})
+   :year EmtWords$Style/YEAR, :week EmtWords$Style/WEEK, :display EmtWords$Style/DISPLAY, :moon EmtWords$Style/MOON})
 
 (defn words
   "The instant's day written out in English. style is one of
@@ -230,6 +235,7 @@
     :year              \"the 50th Thursday of 2026\"
     :week              \"Thursday of week 50, 2026\"
     :day               \"2026 day 346\"
+    :moon              \"moon 13, day 11, 2026\"           (leap week: \"leap Thursday 2026\")
     :display           \"Thursday · week 50 · Q4\"        (leap week: \"Thursday · leap week\")"
   (^String [x] (words x :quarter))
   (^String [x style]
@@ -355,7 +361,19 @@
 ;; ---------------------------------------------------------------------------
 
 (def ^:private units
-  {:d EmtDuration$Unit/DAYS, :md EmtDuration$Unit/MILLIDAYS, :ud EmtDuration$Unit/MICRODAYS})
+  {:d EmtDuration$Unit/DAYS, :dd EmtDuration$Unit/DECIDAYS, :cd EmtDuration$Unit/CENTIDAYS,
+   :md EmtDuration$Unit/MILLIDAYS, :ud EmtDuration$Unit/MICRODAYS})
+
+;; The five units of SPEC 3b, in integer nanoseconds.
+(def DAY      "One day (d): 86 400 s, in nanoseconds."          86400000000000)
+(def DECIDAY  "One deciday (dd): 2 h 24 min, in nanoseconds."   8640000000000)
+(def CENTIDAY "One centiday (cd): 14 min 24 s, in nanoseconds." 864000000000)
+(def MILLIDAY "One milliday (md): 86.4 s, in nanoseconds."      86400000000)
+(def MICRODAY "One microday (ud): 86.4 ms, in nanoseconds."     86400000)
+
+(defn- unit-of [unit]
+  (or (units unit)
+      (throw (IllegalArgumentException. (str "unit must be :d, :dd, :cd, :md or :ud, not " (pr-str unit))))))
 
 (defn- big-integer ^BigInteger [n]
   (cond
@@ -365,19 +383,41 @@
     :else (throw (IllegalArgumentException. (str "nanoseconds must be an integer, not " (class n))))))
 
 (defn format-duration
-  "Integer nanoseconds as decimal days (\"0.062d\"), millidays (:md) or microdays (:ud),
-  truncated toward zero. unit default :d, digits default 3."
+  "Integer nanoseconds as decimal days (\"0.062d\"), decidays (:dd), centidays (:cd), millidays (:md)
+  or microdays (:ud), truncated toward zero. unit default :d, digits default 3."
   (^String [nanos] (format-duration nanos :d 3))
   (^String [nanos unit] (format-duration nanos unit 3))
   (^String [nanos unit digits]
-   (let [u (or (units unit) (throw (IllegalArgumentException. (str "unit must be :d, :md or :ud, not " unit))))]
+   (let [u (unit-of unit)]
      (EmtDuration/formatNanos (big-integer nanos) ^EmtDuration$Unit u (int (->int "digits" digits))))))
 
 (defn parse-duration
-  "\"0.0625d\", \"62.5md\", \"10ud\", \"-1.5d\" -> signed nanoseconds as a BigInt. Strict; at most
-  30 integer digits."
+  "\"0.0625d\", \"2cd\", \"1.5dd\", \"62.5md\", \"10ud\", \"-1.5d\" -> signed nanoseconds as a BigInt.
+  Strict; at most 30 integer digits."
   [^CharSequence s]
   (bigint (EmtDuration/parseNanos s)))
+
+(def ^:private word-style-of
+  {:short EmtDuration$WordStyle/SHORT, :formal EmtDuration$WordStyle/FORMAL})
+
+(defn duration-words
+  "Integer nanoseconds in words (SPEC 3b): \"2 centi\" (style :short, the default) or \"2 centidays\"
+  (:formal). Options: :unit :auto (default: the largest unit holding at least one whole) or
+  :d :dd :cd :md :ud; :style :short or :formal; :digits decimals, default 0. The number is truncated
+  toward zero, and the name is singular only for exactly 1 or -1."
+  (^String [nanos] (duration-words nanos {}))
+  (^String [nanos {:keys [unit style digits] :or {unit :auto style :short digits 0}}]
+   (let [u  (when-not (= unit :auto) (unit-of unit))
+         st (or (word-style-of style)
+                (throw (IllegalArgumentException. (str "style must be :short or :formal, not " (pr-str style)))))]
+     (EmtDuration/formatWordsNanos (big-integer nanos) ^EmtDuration$Unit u ^EmtDuration$WordStyle st
+                                   (int (->int "digits" digits))))))
+
+(defn parse-duration-words
+  "\"2 centi\", \"1 deciday\", \"0.5 days\" -> signed nanoseconds as a BigInt. Strict (exact spacing,
+  lower case, singular only with 1 or -1). Throws java.time.format.DateTimeParseException otherwise."
+  [^CharSequence s]
+  (bigint (EmtDuration/parseWordsNanos s)))
 
 ;; ---------------------------------------------------------------------------
 ;; printing and reading
