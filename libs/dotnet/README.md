@@ -4,7 +4,7 @@ Earth Metric Time (EMT) is one decimal clock and calendar for the whole Earth: `
 day 346, 53.4 % of the UTC day elapsed, everywhere at once. This package converts between .NET instants and
 EMT, formats every written form of the specification and parses them strictly.
 
-Targets `netstandard2.0` and `net8.0`. Version 0.1 implements SPEC 1.0 draft 6 of the specification at
+Targets `netstandard2.0` and `net8.0`. Version 0.1 implements SPEC 1.0 draft 7 of the specification at
 <https://earthmetrictime.org>; the specification is still a draft and may change before 1.0.
 
 ## Install
@@ -25,6 +25,9 @@ Console.WriteLine($"{t:S3} {t:T}");      // 2026@346.534 534emt
 EmtInstant p = EmtInstant.Parse("2026@346.534");
 Console.WriteLine($"{p.WeekdayName} · week {p.IsoWeek} · Q{p.QuarterNumber}");   // Thursday · week 50 · Q4
 Console.WriteLine(p.ToWords());          // the 11th Thursday of Q4 2026
+Console.WriteLine(p.ToWords(EmtWordsStyle.Moon));   // moon 13, day 11, 2026
+EmtDuration wait = EmtDuration.Parse("2cd");        // two centidays = 28 min 48 s
+Console.WriteLine(wait.ToWords());       // 2 centi
 ```
 
 ## `WeekYear` is not the Gregorian year
@@ -45,7 +48,7 @@ nanosecond over week-years −999 999 999 … 999 999 999, far beyond `DateTimeO
 
 | Fields | `WeekYear`, `Day`, `NanosecondOfDay`, `IsLeapWeek`, `IsLongYear`, `MjdDay`, `UnixDay`, `Milliday` |
 |---|---|
-| Display labels, 1-based | `IsoWeek`, `IsoWeekday`, `QuarterNumber`, `WeekOfQuarter` (both `null` in the leap week), `WeekdayName`, `Labels` |
+| Display labels, 1-based | `IsoWeek`, `IsoWeekday`, `QuarterNumber`, `WeekOfQuarter`, `Moon`, `DayOfMoon` (the last four `null` in the leap week), `WeekdayName`, `Labels` |
 | Arithmetic fields, 0-based | `Week`, `Weekday`, `Quarter` (4 in the leap week) |
 
 | Written form | Format | Format string | Parse |
@@ -59,7 +62,8 @@ nanosecond over week-years −999 999 999 … 999 999 999, far beyond `DateTimeO
 | Restricted `2026emt346.534` | `ToRestricted(5)` | `R` | `Parse` |
 | URL `2026%40346.534` | `ToUrl(5)` | `U` | `ParseUrl` |
 | In words `the 11th Thursday of Q4 2026` | `ToWords(style)`, `EmtWords.Format` | | `EmtWords.Parse`, `ParseWords` |
-| Duration `0.062d`, `62.5md`, `62500ud` | `EmtDuration.ToString(unit, precision)` | `d6`, `md1`, `ud0` | `EmtDuration.Parse` / `TryParse`, `ParseNanoseconds`, `ParseTimeSpan` |
+| Duration in words `2 centi`, `2 centidays` | `EmtDuration.ToWords(style, unit, precision)` | | `EmtDuration.ParseWords` / `TryParseWords` |
+| Duration `0.062d`, `2cd`, `1dd`, `62.5md`, `62500ud` | `EmtDuration.ToString(unit, precision)` | `d6`, `md1`, `ud0` | `EmtDuration.Parse` / `TryParse`, `ParseNanoseconds`, `ParseTimeSpan` |
 
 Fractions are **truncated, never rounded**, up to 18 digits. Output and parsing ignore the current culture and
 any `IFormatProvider`: the decimal marker is always `.` and digits are ASCII. Parsing is strict: the whole
@@ -85,8 +89,13 @@ For 2026@346, with exactly the specification's English wording, whatever the cur
 | `NthOfWeekYear` | `the 50th Thursday of 2026` |
 | `Week` | `Thursday of week 50, 2026` |
 | `Display` | `Thursday · week 50 · Q4` |
+| `Moon` | `moon 13, day 11, 2026` |
 
-A leap-week day (364–370) belongs to no quarter: `leap Thursday 2026`, displayed `Thursday · leap week`.
+Moons are an optional four-week label: 13 moons of 28 days, each beginning on a Monday (`Moon` 1–13, `DayOfMoon`
+1–28). Quarters stay the primary division; moons and quarters never mix in one written date.
+
+A leap-week day (364–370) belongs to no quarter and no moon: `leap Thursday 2026` (in the quarter, season and moon
+styles), displayed `Thursday · leap week`.
 `EmtWords.Parse(text)` returns `(WeekYear, Day)` and `EmtInstant.ParseWords(text)` the start of that day. Reading
 is strict: exact casing and spacing, the right ordinal suffix (`11th`, never `11st`), at most 13 weeks in a
 quarter, a day that exists; `Autumn` is read as well as `Fall`. Free-form language is not read.
@@ -119,7 +128,14 @@ Also implemented: `IFormattable`, `IEquatable<T>`, `IComparable<T>`, comparison 
 
 ### Durations
 
-`EmtDuration.Parse("62.5md")` reads `-?DIGITS[.DIGITS](d|md|ud|µd)` strictly: no whitespace, no `+`, no leading
+Units (SPEC §3b), as `long` nanoseconds in `EmtUnits`: `Day` (`d`, 24 h), `Deciday` (`dd`, "deci", 2 h 24 min),
+`Centiday` (`cd`, "centi", 14 min 24 s), `Milliday` (`md`, "milli", 86.4 s), `Microday` (`ud`, "micro", 0.0864 s).
+`EmtDuration.FromDecidays`/`FromCentidays` and the format strings `dd3`/`cd2` go with them; the default output
+(`0.062d`) is unchanged. `ToWords()` writes "2 centi" (short; deci, centi, milli and micro have no plural) or
+`ToWords(EmtDurationWordsStyle.Formal)` "2 centidays"; the singular only for exactly `1`/`-1`; with no unit given
+it uses the largest unit the duration holds one whole of (30 minutes is "2 centi", 3 hours "1 deci").
+
+`EmtDuration.Parse("62.5md")` reads `-?DIGITS[.DIGITS](d|dd|cd|md|ud|µd)` strictly: no whitespace, no `+`, no leading
 zeros beyond a single `0`, at most 18 fraction digits and at most 30 integer digits (`EmtDuration.MaxIntegerDigits`,
 a library limit far beyond any instant; it keeps parsing fast on hostile input), culture-independent. The result is exact signed
 nanoseconds (`EmtDuration.Nanoseconds`, a `BigInteger`; also `ParseNanoseconds`) found by the same rule as for

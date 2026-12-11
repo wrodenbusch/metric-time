@@ -1,8 +1,9 @@
 # Status — libs/dotnet
 
-EarthMetricTime 0.1.0 for .NET implements SPEC 1.0 draft 6 and passes every section of the shared test vectors,
-including dates in words and recurrences: 53 of 53 tests pass against both the `net8.0` and the `netstandard2.0`
-build, on Linux x64 in the `mcr.microsoft.com/dotnet/sdk:8.0` container (SDK 8.0.428, runtime 8.0.34), 2026-12-10.
+EarthMetricTime 0.1.0 for .NET implements SPEC 1.0 draft 7 and passes every section of the shared test vectors,
+including decidays and centidays, durations in words, moons, dates in words and recurrences: 61 of 61 tests pass
+against both the `net8.0` and the `netstandard2.0` build (the latter run on the .NET 8 runtime), on Linux x64 in the
+`mcr.microsoft.com/dotnet/sdk:8.0` container (SDK 8.0.428, runtime 8.0.34), 2026-12-11.
 Both packages pack and install from a local folder; neither is published to nuget.org yet. Nothing here has been
 run on Windows, macOS, .NET Framework, Mono, Unity or Xamarin.
 
@@ -20,13 +21,13 @@ run on Windows, macOS, .NET Framework, Mono, Unity or Xamarin.
 - **Installed and used from the package** (`tests/package-smoke/run.sh`, in the SDK container): both `.nupkg` files are
   restored from a local folder source (nuget.org only for dependencies, a private package cache) into three fresh
   projects created under `/tmp`, outside the repository:
-  - a `net8.0` console app with ordinary `PackageReference`s — runs, 14 asserted result lines (stamp, fields,
+  - a `net8.0` console app with ordinary `PackageReference`s — runs, 15 asserted result lines (stamp, fields,
     Unix nanoseconds, the 1 January case, duration parse, JSON converter and its round trip, NodaTime both ways,
     spoken form, dates in words and the display line, reading words, the next quarterly date, duration JSON and its
-    round trip), and the loaded assemblies report `.NETCoreApp,Version=v8.0`, i.e. `lib/net8.0`;
+    round trip, and the draft 7 durations in words, unit constant and moon line), and the loaded assemblies report `.NETCoreApp,Version=v8.0`, i.e. `lib/net8.0`;
   - a `netstandard2.0` class library holding that same code — NuGet resolves `lib/netstandard2.0/*.dll` for both
     packages (checked in `obj/project.assets.json`), it compiles warning-free, and the app above runs it;
-  - a `net8.0` console app forced onto the packages' `lib/netstandard2.0` assemblies — same 14 lines, and the loaded
+  - a `net8.0` console app forced onto the packages' `lib/netstandard2.0` assemblies — same 15 lines, and the loaded
     assemblies report `.NETStandard,Version=v2.0`. So the packaged netstandard2.0 build has been executed, on the
     .NET 8 runtime only (still never on .NET Framework).
   - in NuGet's extracted copy of each package: both licence files, the README, the licence expression and the
@@ -34,8 +35,8 @@ run on Windows, macOS, .NET Framework, Mono, Unity or Xamarin.
 
 ## What was run
 
-`dotnet test` (Debug and Release): two xUnit projects, the same 53 tests each, **53 passed, 0 failed, 0 skipped** in
-both (spec draft 6; `spec_version` `1.0-draft6` is asserted). Build: 0 warnings, 0 errors.
+`dotnet test` (Debug and Release): two xUnit projects, the same 61 tests each, **61 passed, 0 failed, 0 skipped** in
+both (spec draft 7; `spec_version` `1.0-draft7` is asserted). Build: 0 warnings, 0 errors.
 
 - `tests/EarthMetricTime.Tests` runs against the `net8.0` build of both libraries.
 - `tests/EarthMetricTime.NetStandard20.Tests` compiles the same test sources and runs them on the .NET 8 runtime
@@ -58,12 +59,18 @@ Both load the whole of `vectors/vectors.json` from the repository root. Counts, 
 | `durations` | 9 | pass (5 formats each) |
 | `spoken` (draft 4) | 1000 of 1000 | `EmtInstant.SpokenTime(millidays)` equals `text`; `ToSpoken()` equals it at the first and last nanosecond of that milliday; run under the `tr-TR` culture; every value 0–999 is covered |
 | `duration_roundtrip` (draft 5) | 200 of 200 (× 5 forms = 1000 checks) | `d18`, `d14`, `md15`, `ud12`, `d6` each format from `ns` to the given text, parse to `parsed_*` (the first four equal `ns`), and `format(parse(s)) == s`; `ParseTimeSpan`/`TryParseTimeSpan` on all 1000 against an expected tick count the test derives from the written digits |
-| `duration_ok` (draft 3) | 17 of 17 | `Parse`, `TryParse`, `ParseNanoseconds`, `TryParseNanoseconds` equal `ns` exactly (BigInteger); 16 rows also through `ParseTimeSpan`/`TryParseTimeSpan`; the one row `TimeSpan` cannot hold, `123456789.123456789d`, is asserted to throw `OverflowException` |
-| `duration_bad` (draft 3) | 20 | all rejected by every `TryParse*` (false) and `Parse*` (`FormatException`), also under 5 cultures |
+| `duration_ok` (draft 3, 7) | 27 of 27 | `Parse`, `TryParse`, `ParseNanoseconds`, `TryParseNanoseconds` equal `ns` exactly (BigInteger); 26 rows also through `ParseTimeSpan`/`TryParseTimeSpan`; the one row `TimeSpan` cannot hold, `123456789.123456789d`, is asserted to throw `OverflowException` |
+| `duration_bad` (draft 3, 7) | 26 | all rejected by every `TryParse*` (false) and `Parse*` (`FormatException`), also under 5 cultures |
 | `words` (draft 6) | 377 of 377 (8 leap-week rows) | all six labels; all six styles written by `EmtWords.Format` and `ToWords` equal the row; the five dated styles read back by `EmtWords.Parse`/`TryParse` to the same day and by `ParseWords` to its start; the `Fall` rows also read with `Autumn`; the display line is never read; run under `ar-SA` |
 | `words_bad` (draft 6) | 17 | all rejected (`TryParse` false, `Parse` throws `FormatException`) |
 | `recur_quarter` / `recur_year` (draft 6) | 60 / 25 | `EmtCalendar.NthWeekdayOfQuarter` / `NthWeekdayOfYear` equal `day` |
 | `next_quarterly` (draft 6) | 60 | `NextQuarterly(n, isoWeekday)` equals `next_unix_ns`, is later than the input and at 00:00 |
+| `units` (draft 7) | 5 | `EmtUnits.Day`…`Microday` equal `ns`; symbol and `Parse("1" + symbol)` agree |
+| `duration_units` (draft 7) | 52 (× 6 forms = 312 checks) | `dd0`, `dd3`, `dd13`, `cd0`, `cd2`, `cd12` formatted by `ToString(unit, p)` and by format string; parse to `parsed_*`; re-format to the same text |
+| `duration_words` (draft 7) | 50 | `auto_short`/`auto_formal` and short and formal in `cd0`, `cd2`, `dd1`, `d3`, `md0`, `ud0` equal `ToWords`; each read back by `ParseWords` to the value `Parse` gives the same number and re-written identically; run under `de-DE` |
+| `duration_words_ok` / `duration_words_bad` (draft 7) | 19 / 24 | `ParseWords` equals `ns` / all rejected |
+| `moons` (draft 7) | 377 (8 leap-week rows) | `Moon`, `DayOfMoon` (null in the leap week) from `EmtWords.Labels` and from an instant; the `Moon` style written and read back |
+| `moons_bad` (draft 7) | 14 | all rejected |
 | `roundtrip` (draft 2) | 407 of 407, **0 skipped** | at 12, 14 and 18 digits: `ToStamp`/`ToMjd` equal `stampN`/`mjdN`; `Parse` of the stamp, MJD, restricted and URL forms equals `parsedN`; `format(parse(s), p) == s`; `time18` formats and parses to the row's nanosecond of day |
 
 Draft 2 parse rule (earliest representable instant inside the written interval, else the floor of its start),

@@ -143,6 +143,12 @@ namespace EarthMetricTime
         /// <summary>Week of the quarter, 1–13 (SPEC §3a); <c>null</c> in the leap week.</summary>
         public int? WeekOfQuarter => Labels.WeekOfQuarter;
 
+        /// <summary>Moon 1–13 (draft 7, an optional four-week label); <c>null</c> in the leap week.</summary>
+        public int? Moon => Labels.Moon;
+
+        /// <summary>Day of the moon, 1–28; <c>null</c> in the leap week.</summary>
+        public int? DayOfMoon => Labels.DayOfMoon;
+
         /// <summary>The English weekday name, "Monday" … "Sunday".</summary>
         public string WeekdayName => EmtWords.WeekdayNames[Weekday];
 
