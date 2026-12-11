@@ -199,7 +199,7 @@ jobs:
           set -e
           make -C os/cli install PREFIX=/tmp/emt-prefix && make -C libs/c install PREFIX=/tmp/emt-prefix
           find /tmp/emt-prefix \( -type f -o -type l \) | sort
-          MANPATH=/tmp/emt-prefix/share/man man emt | head -5
+          MANPATH=/tmp/emt-prefix/share/man man emt > "$RUNNER_TEMP/emt.man" && head -5 "$RUNNER_TEMP/emt.man"   # no pipe: head closing early made man fail under pipefail
           otool -L /tmp/emt-prefix/lib/libemt.0.1.dylib | sed -n 2p
           # a program linked against the installed dylib, through pkg-config-style flags
           printf '#include <emt.h>\n#include <stdio.h>\nint main(void){char b[EMT_BUFSIZE];emt_format_stamp(b,sizeof b,1796906937600000000LL,3);puts(b);return 0;}\n' > /tmp/t.c
