@@ -194,8 +194,11 @@ FORMAT_COLUMNS = [   # header, function, extra args, expected(row) -> text as it
     ("quarter_number", "EMT_QUARTER_NUMBER", (), lambda ns, f: label_text(f, "quarter_number")),
     ("week_of_quarter", "EMT_WEEK_OF_QUARTER", (), lambda ns, f: label_text(f, "week_of_quarter")),
     ("weekday_name", "EMT_WEEKDAY_NAME", (), lambda ns, f: ref.labels(f["week_year"], f["day"])["weekday_name"]),
+    # draft 7: moons
+    ("moon", "EMT_MOON", (), lambda ns, f: label_text(f, "moon")),
+    ("day_of_moon", "EMT_DAY_OF_MOON", (), lambda ns, f: label_text(f, "day_of_moon")),
 ] + [(f"words:{st}", "EMT_WORDS", (f'"{st}"',), (lambda st: lambda ns, f: ref.words(f["week_year"], f["day"], st))(st))
-     for st in ("quarter", "season", "year", "week", "day", "display")]
+     for st in ("quarter", "season", "year", "week", "day", "display", "moon")]
 
 WORD_STYLES = ("day", "quarter", "season", "year", "week", "display")
 
@@ -464,10 +467,13 @@ def draft6(desktop, vectors):
     sheet = doc.Sheets.getByIndex(0)
     sheet.getCellByPosition(0, 1).setValue(serial_of_day(2026, 346) + 0.534)          # A2: 2026-12-10 12:48:57.6
     sheet.getCellByPosition(1, 1).setString("2026@346.534")                             # B2: the stamp text
+    sheet.getCellByPosition(0, 2).setFormula("=30/1440")                                # A3: 30 minutes
     bad = 0
     for k, (name, args, example) in enumerate(F.LISTING):
         if name == "EMT_PARSE":
             args = ("B2",)
+        if name in ("EMT_DURATION", "EMT_DURATION_WORDS"):     # documented as "when B2 holds 30 minutes"
+            args = ("A3",) + tuple(args[1:])
         c = sheet.getCellByPosition(2 + k, 1)
         c.setFormula(lo(F.plain(name, *args)))
         d = sheet.getCellByPosition(2 + k, 2)
@@ -480,12 +486,168 @@ def draft6(desktop, vectors):
             m = re.search(r"shows as (\S+)$|for the text (\S+)$", example)
             wanted = (m.group(1) + ".000") if m.group(1) else m.group(2)
             okk = stamp == wanted
+        elif name in ("EMT_DURATION", "EMT_DURATION_WORDS", "EMT_UNIT"):
+            okk = got == re.split(r",| \(", example)[0]
         else:
             okk = got == example
         if not okk:
             bad += 1
             print(f"     MISMATCH formulas.md example {name}{args}: got {got!r}, documented {example!r}")
     note(bad == 0, f"all {len(F.LISTING)} examples printed in formulas.md are what the formulas give", f"{bad} wrong")
+    doc.close(True)
+
+
+DUR_POW = {"d": 0, "dd": 1, "cd": 2, "md": 3, "ud": 6}
+
+
+def dur_expected(fn, ms, unit, digits):
+    """What a duration formula should give for a duration snapped to ms: the reference, or #N/A where
+    the formulas refuse (the exact integer arithmetic would need a numerator of 10^15 or more)."""
+    u = unit if unit != "auto" else ref._auto_unit(ms * NS_PER_MS)
+    dee = digits + DUR_POW["ud" if u == "µd" else u]
+    if abs(ms) * 10 ** max(dee - 5, 0) >= 10**15:
+        return "#N/A"
+    return fn(ms * NS_PER_MS)
+
+
+def draft7(desktop, vectors):
+    """SPEC draft 7 sections the formulas can be held to: units, duration_units, duration_words and
+    moons. (duration_words_ok/_bad, moons_bad and the changed duration_ok/_bad are about READING text,
+    which the formulas do not do; the Google Sheets tests cover them.)"""
+    want = {"units": 5, "duration_units": 52, "duration_words": 50, "duration_words_ok": 19,
+            "duration_words_bad": 24, "moons": 377, "moons_bad": 14, "duration_ok": 27, "duration_bad": 26}
+    note(all(len(vectors[k]) == n for k, n in want.items()), "draft 7 vector sections present with their pinned sizes",
+         ", ".join(f"{k} {len(vectors[k])}" for k in want))
+    note(vectors["spec_version"] == "1.0-draft7", "vectors are spec 1.0-draft7")
+
+    # ---- units: EMT_UNIT gives the size as a spreadsheet duration (days)
+    doc = new_calc(desktop)
+    sheet = doc.Sheets.getByIndex(0)
+    cases = [[(F.plain("EMT_UNIT", f'"{u["symbol"]}"'), repr(int(u["ns"]) / ref.NS_PER_DAY) if int(u["ns"]) != ref.NS_PER_DAY else "1"),
+              (F.let_formula("EMT_UNIT", f'"{u["symbol"]}"'), repr(int(u["ns"]) / ref.NS_PER_DAY) if int(u["ns"]) != ref.NS_PER_DAY else "1")]
+             for u in vectors["units"]]
+    cases.append([(F.plain("EMT_UNIT", '"µd"'), repr(1e-06)), (F.plain("EMT_UNIT", '"h"'), "#N/A")])
+    # 100 centidays, 10 decidays, 1000 millidays make a day, exactly, in the sheet
+    cases.append([(F.plain("EMT_DURATION", F.plain("EMT_UNIT", '"cd"')[1:] + "*100", '"d"', 0), "1d"),
+                  (F.plain("EMT_DURATION", F.plain("EMT_UNIT", '"md"')[1:] + "*1000", '"cd"', 0), "100cd")])
+    fill(sheet, 0, 0, [[lo(f) for f, _ in row] for row in cases], True)
+    doc.calculateAll()
+    check_table(sheet, cases, 0, "units: EMT_UNIT for all five symbols (and µd), plain and LET")
+    doc.close(True)
+
+    # ---- duration_units and duration_words: a duration of days in a cell, snapped to the millisecond
+    def dur_rows(section):
+        rows, skipped, exact = [], 0, 0
+        for r in vectors[section]:
+            ns = int(r["ns"])
+            m, value, clear = snap(ns, 0)
+            if not clear:
+                skipped += 1
+                continue
+            exact += ns == m * NS_PER_MS
+            rows.append((r, m, value))
+        return rows, skipped, exact
+
+    doc = new_calc(desktop)
+    sheet = doc.Sheets.getByIndex(0)
+    rows, skipped, exact = dur_rows("duration_units")
+    fill(sheet, 0, 0, [[v] for _, _, v in rows], False)
+    cases, vector_cells = [], 0
+    for i, (r, m, _) in enumerate(rows):
+        row = []
+        for unit, ps in (("dd", (0, 3, 13)), ("cd", (0, 2, 12))):
+            for p in ps:
+                want = dur_expected(lambda n: ref.format_duration(n, unit, p), m, unit, p)
+                if want != "#N/A" and int(r["ns"]) == m * NS_PER_MS:
+                    assert want == r[f"{unit}{p}"]
+                    vector_cells += 1
+                row.append((F.plain("EMT_DURATION", f"A{i + 1}", f'"{unit}"', p), want))
+                row.append((F.let_formula("EMT_DURATION", f"A{i + 1}", f'"{unit}"', p), want))
+        cases.append(row)
+    fill(sheet, 1, 0, [[lo(f) for f, _ in row] for row in cases], True)
+    doc.calculateAll()
+    check_table(sheet, cases, 1, f"duration_units: {len(rows)} rows ({exact} whole milliseconds, the rest snapped; {skipped} "
+                f"skipped at a half-millisecond tie), dd and cd at 0/3/13 and 0/2/12 digits, plain and LET; "
+                f"{vector_cells} cells equal the vector strings themselves")
+    doc.close(True)
+
+    doc = new_calc(desktop)
+    sheet = doc.Sheets.getByIndex(0)
+    rows, skipped, exact = dur_rows("duration_words")
+    fill(sheet, 0, 0, [[v, "auto", "formal"] for _, _, v in rows], False)
+    cases, vector_cells = [], 0
+    for i, (r, m, _) in enumerate(rows):
+        a = f"A{i + 1}"
+        row = []
+        for k, wv in r.items():
+            if k == "ns":
+                continue
+            am = re.fullmatch(r"auto_(short|formal)", k)
+            if am:
+                unit, style, p = "auto", am.group(1), 0
+            else:
+                mm = re.fullmatch(r"(short|formal)_([a-z]+)([0-9]+)", k)
+                style, unit, p = mm.group(1), mm.group(2), int(mm.group(3))
+            want = dur_expected(lambda n: ref.duration_words(n, unit, style, p), m, unit, p)
+            if want != "#N/A" and int(r["ns"]) == m * NS_PER_MS:
+                assert want == wv
+                vector_cells += 1
+            row.append((F.plain("EMT_DURATION_WORDS", a, f'"{unit}"', f'"{style}"', p), want))
+            row.append((F.let_formula("EMT_DURATION_WORDS", a, f'"{unit}"', f'"{style}"', p), want))
+        # the general plain form, unit and style read from cells
+        row.append((F.plain("EMT_DURATION_WORDS", a, f"B{i + 1}", f"C{i + 1}", 0),
+                    dur_expected(lambda n: ref.duration_words(n, "auto", "formal", 0), m, "auto", 0)))
+        cases.append(row)
+    fill(sheet, 3, 0, [[lo(f) for f, _ in row] for row in cases], True)
+    doc.calculateAll()
+    check_table(sheet, cases, 3, f"duration_words: {len(rows)} rows ({exact} whole milliseconds; {skipped} skipped at a tie), "
+                f"all 14 forms, plain and LET, plus the general plain form; {vector_cells} cells equal the vector strings themselves")
+    doc.close(True)
+
+    # ---- refusals and the examples of SPEC 3b
+    doc = new_calc(desktop)
+    sheet = doc.Sheets.getByIndex(0)
+    sheet.getCellByPosition(0, 0).setFormula("=30/1440")          # 30 minutes
+    sheet.getCellByPosition(0, 1).setFormula("=3/24")
+    sheet.getCellByPosition(0, 2).setFormula("=36/24")
+    sheet.getCellByPosition(0, 3).setFormula("=-30/1440")
+    sheet.getCellByPosition(1, 0).setString("Short")
+    cases = [[(F.plain("EMT_DURATION_WORDS", "A1"), "2 centi"), (F.let_formula("EMT_DURATION_WORDS", "A1"), "2 centi")],
+             [(F.plain("EMT_DURATION_WORDS", "A2"), "1 deci"), (F.plain("EMT_DURATION_WORDS", "A3", '"auto"', '"formal"'), "1 day")],
+             [(F.plain("EMT_DURATION", "A1", '"cd"', 2), "2.08cd"), (F.plain("EMT_DURATION_WORDS", "A4", '"auto"', '"formal"'), "-2 centidays")],
+             [(F.plain("EMT_DURATION", "A1"), "0.020d"), (F.plain("EMT_DURATION", "A1", '"µd"', 0), "20833ud")],
+             [(F.plain("EMT_DURATION", "A1", '"h"'), "#N/A"), (F.plain("EMT_DURATION", "A1", '"Cd"'), "#N/A")],
+             [(F.plain("EMT_DURATION", "A1", '"cd"', 16), "#N/A"), (F.plain("EMT_DURATION", "A1", '"cd"', 1.5), "#N/A")],
+             [(F.plain("EMT_DURATION_WORDS", "A1", '"auto"', "B1"), "#N/A"), (F.let_formula("EMT_DURATION_WORDS", "A1", '"auto"', '"casual"'), "#N/A")],
+             [(F.plain("EMT_DURATION", "1000000", '"ud"', 3), "#N/A"), (F.plain("EMT_DURATION", "1000000", '"d"', 3), "1000000.000d")]]
+    fill(sheet, 2, 0, [[lo(f) for f, _ in row] for row in cases], True)
+    doc.calculateAll()
+    check_table(sheet, cases, 2, "durations: SPEC 3b examples (30 minutes is 2 centi), and refusals of unknown units, styles and digits")
+    doc.close(True)
+
+    # ---- moons
+    doc = new_calc(desktop)
+    sheet = doc.Sheets.getByIndex(0)
+    rows, skipped = [], 0
+    for r in vectors["moons"]:
+        y, d = r["week_year"], r["day"]
+        if not (1900 <= y <= 9999 and F.FIRST_UNIX_DAY <= ref.year_start(y) + d <= F.LAST_UNIX_DAY):
+            skipped += 1
+            continue
+        rows.append((r, 25569 + ref.year_start(y) + d + 0.25))
+    fill(sheet, 0, 0, [[v] for _, v in rows], False)
+    cases = []
+    for i, (r, _) in enumerate(rows):
+        a = f"A{i + 1}"
+        blank = lambda v: "" if v is None else str(v)
+        cases.append([(F.plain("EMT_MOON", a), blank(r["moon"])), (F.let_formula("EMT_MOON", a), blank(r["moon"])),
+                      (F.plain("EMT_DAY_OF_MOON", a), blank(r["day_of_moon"])), (F.let_formula("EMT_DAY_OF_MOON", a), blank(r["day_of_moon"])),
+                      (F.plain("EMT_WORDS", a, '"moon"'), r["words"]), (F.let_formula("EMT_WORDS", a, '"moon"'), r["words"])])
+    fill(sheet, 1, 0, [[lo(f) for f, _ in row] for row in cases], True)
+    doc.calculateAll()
+    check_table(sheet, cases, 1, f"moons: {len(rows)} rows ({skipped} outside the supported range skipped), moon, day of moon "
+                f"and the moon style, plain and LET")
+    note(len(rows) + skipped == 377, "every moons row is either used or counted as skipped")
     doc.close(True)
 
 
@@ -650,6 +812,7 @@ def main():
         doc.close(True)
 
         draft6(desktop, vectors)
+        draft7(desktop, vectors)
 
         # ---- floating-point traps ------------------------------------------------------------
         doc = new_calc(desktop)
