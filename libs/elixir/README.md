@@ -53,6 +53,11 @@ Weeks, weekdays and quarters are labels and count from 1 for display, like every
 all. The leap week (days 364–370 of a long year) belongs to no quarter: its `quarter_number` is
 `nil`. The 0-based `week/1`, `weekday/1` and `quarter/1` are kept for arithmetic.
 
+A week-year can also be divided into 13 optional four-week **moons**, as an alternative to
+quarters for people who want a month-sized unit: `moon/1` (1–13) and `day_of_moon/1` (1–28), also
+in `labels/1`. Every moon begins on a Monday. The leap week belongs to no moon, so both are `nil`
+there.
+
 ## Dates in words and recurrences
 
 ```elixir
@@ -62,6 +67,7 @@ EarthMetricTime.words(t, :quarter)                 # "the 11th Thursday of Q4 20
 EarthMetricTime.words(t, :season)                  # "the 11th Thursday of Fall 2026"
 EarthMetricTime.words(t, :year)                    # "the 50th Thursday of 2026"
 EarthMetricTime.words(t, :week)                    # "Thursday of week 50, 2026"
+EarthMetricTime.words(t, :moon)                    # "moon 13, day 11, 2026"
 EarthMetricTime.words({2026, 367})                 # "leap Thursday 2026"
 EarthMetricTime.parse_words("leap Thursday 2026")  # {:ok, {2026, 367}}; strict, not natural language
 EarthMetricTime.nth_weekday_of_quarter(2026, 4, -1, 5)   # {:ok, 361}: the last Friday of Q4
@@ -71,6 +77,25 @@ EarthMetricTime.next_quarterly(t, 3, 1)            # {:ok, ~E[2027@014]}: next "
 
 Season names (Q1 Winter … Q4 Fall; "Autumn" is read too) are for casual use; use Q1–Q4 in
 contracts, schedules and software. English only in this version.
+
+## Durations
+
+Durations are integer nanoseconds, written in decimal days and their parts (SPEC §3b). The five
+units are constants: `day_ns/0`, `deciday_ns/0` (2 h 24 min), `centiday_ns/0` (14 min 24 s),
+`milliday_ns/0` (86.4 s) and `microday_ns/0`; `units/0` lists them.
+
+```elixir
+half_hour = 1_800_000_000_000
+EarthMetricTime.format_duration(half_hour, :cd, 0)                # "2cd"
+EarthMetricTime.parse_duration("2cd")                              # {:ok, 1_728_000_000_000}
+EarthMetricTime.duration_words(half_hour)                          # "2 centi" (unit chosen automatically)
+EarthMetricTime.duration_words(half_hour, style: :formal)          # "2 centidays"
+EarthMetricTime.parse_duration_words("1 deciday")                  # {:ok, 8_640_000_000_000}
+EarthMetricTime.add(~E[2026@346.534], 2, :centiday)                # ~E[2026@346.554]
+```
+
+The everyday names deci, centi, milli and micro have no plural ("back in two centi"); the formal
+names do. The singular is used only for exactly 1 or -1.
 
 ## Adapters
 
@@ -87,7 +112,7 @@ contracts, schedules and software. English only in this version.
 | `Ecto.Type` (optional dep) | `EarthMetricTime.Ecto.UnixNanos` → `bigint` | same | exact nanoseconds, 1677–2262 |
 | `Jason.Encoder` (optional dep) | `Jason.encode!(t)` | `parse/1` on the decoded string | the 18-digit stamp, exact |
 | `Enum.sort/2`, `Enum.max/2` | `compare/2` | — | `Enum.sort(list, EarthMetricTime)` |
-| durations | `format_duration(ns, :md, 1)` → `"62.5md"`, `diff/2` | `parse_duration/1`, `add(t, 250, :milliday)` | integer nanoseconds; units `:nanosecond … :second`, `:microday`, `:milliday`, `:day`, `:week` |
+| durations | `format_duration(ns, :md, 1)` → `"62.5md"` (also `:d`, `:dd`, `:cd`, `:ud`), `duration_words/2`, `diff/2` | `parse_duration/1`, `parse_duration_words/1`, `add(t, 250, :milliday)` | integer nanoseconds; units `:nanosecond … :second`, `:microday`, `:milliday`, `:centiday`, `:deciday`, `:day`, `:week` |
 
 Written forms: `stamp/2`, `date/1`, `restricted/2`, `url/2`, `short/2`, `time/2`, `clock/2`, `mjd/2`,
 `spoken/1`, `words/2`; parsers `parse/1`, `parse!/1`, `parse_url/1`, `parse_time/1`, `parse_words/1`. Fractions are truncated,

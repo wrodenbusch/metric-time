@@ -389,7 +389,9 @@ defmodule EarthMetricTime do
           quarter_number: 1..4 | nil,
           week_of_quarter: 1..13 | nil,
           weekday_name: String.t(),
-          leap_week: boolean
+          leap_week: boolean,
+          moon: 1..13 | nil,
+          day_of_moon: 1..28 | nil
         }
 
   @doc """
@@ -401,11 +403,15 @@ defmodule EarthMetricTime do
   quarter, so its `quarter_number` and `week_of_quarter` are `nil`. The 0-based
   `week/1`, `weekday/1` and `quarter/1` remain for arithmetic.
 
+  The optional four-week **moons** (draft 7) are also labels: `moon` is 1-13 and
+  `day_of_moon` 1-28. Every moon begins on a Monday. The leap week belongs to no moon, so
+  both are `nil` there. Quarters stay the primary division.
+
   Raises `ArgumentError` for a `{week_year, day}` that does not exist.
 
       iex> EarthMetricTime.labels(EarthMetricTime.parse!("2026@346.534"))
       %{iso_week: 50, iso_weekday: 4, quarter_number: 4, week_of_quarter: 11,
-        weekday_name: "Thursday", leap_week: false}
+        weekday_name: "Thursday", leap_week: false, moon: 13, day_of_moon: 11}
       iex> EarthMetricTime.labels({2026, 367}).quarter_number
       nil
   """
@@ -422,7 +428,9 @@ defmodule EarthMetricTime do
       quarter_number: if(leap, do: nil, else: div(day, 91) + 1),
       week_of_quarter: if(leap, do: nil, else: div(rem(day, 91), 7) + 1),
       weekday_name: Enum.at(@weekdays, rem(day, 7)),
-      leap_week: leap
+      leap_week: leap,
+      moon: if(leap, do: nil, else: div(day, 28) + 1),
+      day_of_moon: if(leap, do: nil, else: rem(day, 28) + 1)
     }
   end
 
@@ -450,6 +458,14 @@ defmodule EarthMetricTime do
   @spec week_of_quarter(t) :: 1..13 | nil
   def week_of_quarter(t), do: labels(t).week_of_quarter
 
+  @doc "The four-week moon, 1-13, or `nil` in the leap week (draft 7, optional)."
+  @spec moon(t) :: 1..13 | nil
+  def moon(t), do: labels(t).moon
+
+  @doc "The day of the moon, 1-28, or `nil` in the leap week (draft 7, optional)."
+  @spec day_of_moon(t) :: 1..28 | nil
+  def day_of_moon(t), do: labels(t).day_of_moon
+
   @doc ~S'The English name of the weekday, `"Monday"` ... `"Sunday"`.'
   @spec weekday_name(t) :: String.t()
   def weekday_name(t), do: Enum.at(@weekdays, weekday(t))
@@ -476,7 +492,7 @@ defmodule EarthMetricTime do
     Integer.to_string(n) <> suffix
   end
 
-  @word_styles [:day, :quarter, :season, :year, :week, :display]
+  @word_styles [:day, :quarter, :season, :year, :week, :moon, :display]
 
   @doc """
   The day of an instant, or a `{week_year, day}` date, written out in English with the
@@ -489,6 +505,7 @@ defmodule EarthMetricTime do
   | `:season` | `"the 11th Thursday of Fall 2026"` | `"leap Thursday 2026"` |
   | `:year` | `"the 50th Thursday of 2026"` | `"the 53rd Thursday of 2026"` |
   | `:week` | `"Thursday of week 50, 2026"` | `"Thursday of week 53, 2026"` |
+  | `:moon` | `"moon 13, day 11, 2026"` | `"leap Thursday 2026"` |
   | `:display` | `"Thursday · week 50 · Q4"` | `"Thursday · leap week"` |
 
   Seasons name quarters for casual use (Q1 Winter ... Q4 Fall); use Q1-Q4 in contracts,
@@ -503,7 +520,7 @@ defmodule EarthMetricTime do
       iex> EarthMetricTime.words({2026, 94}, :season)
       "the 1st Thursday of Spring 2026"
   """
-  @spec words(t | date, :day | :quarter | :season | :year | :week | :display) :: String.t()
+  @spec words(t | date, :day | :quarter | :season | :year | :week | :moon | :display) :: String.t()
   def words(date, style \\ :quarter)
 
   def words(%__MODULE__{} = t, style), do: words({week_year(t), day(t)}, style)
@@ -519,7 +536,8 @@ defmodule EarthMetricTime do
       {:day, _} -> "#{y} day #{String.pad_leading(Integer.to_string(day), 3, "0")}"
       {:display, true} -> "#{wd} · leap week"
       {:display, false} -> "#{wd} · week #{l.iso_week} · Q#{l.quarter_number}"
-      {s, true} when s in [:quarter, :season] -> "leap #{wd} #{y}"
+      {s, true} when s in [:quarter, :season, :moon] -> "leap #{wd} #{y}"
+      {:moon, false} -> "moon #{l.moon}, day #{l.day_of_moon}, #{y}"
       {:quarter, false} -> "the #{ordinal(l.week_of_quarter)} #{wd} of Q#{l.quarter_number} #{y}"
       {:season, false} -> "the #{ordinal(l.week_of_quarter)} #{wd} of #{Enum.at(@seasons, l.quarter_number - 1)} #{y}"
       {:year, _} -> "the #{ordinal(l.iso_week)} #{wd} of #{y}"
@@ -535,6 +553,7 @@ defmodule EarthMetricTime do
   @words_season_re Regex.compile!("\\Athe #{@w_ord} #{@w_wd} of (Winter|Spring|Summer|Fall|Autumn) #{@w_year}\\z")
   @words_year_re Regex.compile!("\\Athe #{@w_ord} #{@w_wd} of #{@w_year}\\z")
   @words_week_re Regex.compile!("\\A#{@w_wd} of week ([1-9][0-9]?), #{@w_year}\\z")
+  @words_moon_re Regex.compile!("\\Amoon ([1-9][0-9]?), day ([1-9][0-9]?), #{@w_year}\\z")
   @words_leap_re Regex.compile!("\\Aleap #{@w_wd} #{@w_year}\\z")
 
   @doc """
@@ -545,13 +564,15 @@ defmodule EarthMetricTime do
 
   Returns `{:error, :invalid_format}` for anything that is not one of those forms, and
   `{:error, :out_of_range}` for a well-formed date that does not exist (a 14th week of a
-  quarter, a leap week in a short year, a day beyond the year's end, or a week-year
+  quarter, a 14th moon or a 29th day of a moon, a leap week in a short year, a day beyond the year's end, or a week-year
   outside -999,999,999...999,999,999).
 
       iex> EarthMetricTime.parse_words("the 11th Thursday of Q4 2026")
       {:ok, {2026, 346}}
       iex> EarthMetricTime.parse_words("leap Thursday 2026")
       {:ok, {2026, 367}}
+      iex> EarthMetricTime.parse_words("moon 13, day 11, 2026")
+      {:ok, {2026, 346}}
       iex> EarthMetricTime.parse_words("the 11st Thursday of Q4 2026")
       {:error, :invalid_format}
       iex> EarthMetricTime.parse_words("leap Thursday 2025")
@@ -582,6 +603,14 @@ defmodule EarthMetricTime do
       m = Regex.run(@words_week_re, s, capture: :all_but_first) ->
         [wd, w, y] = m
         words_date(y, fn _ -> (String.to_integer(w) - 1) * 7 + weekday_index(wd) end)
+
+      m = Regex.run(@words_moon_re, s, capture: :all_but_first) ->
+        [mo, dm, y] = m
+        {mo, dm} = {String.to_integer(mo), String.to_integer(dm)}
+
+        if mo <= 13 and dm <= 28,
+          do: words_date(y, fn _ -> (mo - 1) * 28 + dm - 1 end),
+          else: {:error, :out_of_range}
 
       m = Regex.run(@words_leap_re, s, capture: :all_but_first) ->
         [wd, y] = m
@@ -737,6 +766,8 @@ defmodule EarthMetricTime do
     millisecond: 1_000_000,
     second: 1_000_000_000,
     microday: 86_400_000,
+    centiday: 864_000_000_000,
+    deciday: 8_640_000_000_000,
     milliday: 86_400_000_000,
     day: @ns_per_day,
     week: 7 * @ns_per_day
@@ -744,7 +775,7 @@ defmodule EarthMetricTime do
 
   @doc """
   The instant `amount` units later (earlier if negative). Units: `:nanosecond` (default),
-  `:microsecond`, `:millisecond`, `:second`, `:microday`, `:milliday`, `:day`, `:week`.
+  `:microsecond`, `:millisecond`, `:second`, `:microday`, `:milliday`, `:centiday`, `:deciday`, `:day`, `:week`.
   Raises `ArgumentError` beyond the supported range. There is no year unit: see
   `plus_years/3`.
 
@@ -904,7 +935,7 @@ defmodule EarthMetricTime do
   @stamp_re ~r/\A(-?)([0-9]{4,})(@|emt)([0-9]{3})(?:\.([0-9]{1,18}))?\z/
   @mjd_re ~r/\A(?:mjd|MJD ?)(-?)([0-9]+)(?:\.([0-9]{1,18}))?\z/
   @time_re ~r/\A([0-9]{3})(?:\.([0-9]{1,15}))?(?:emt| EMT)\z/
-  @duration_re ~r/\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|µd)\z/
+  @duration_re ~r/\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|dd|cd|md|ud|µd)\z/
 
   # The earliest whole nanosecond inside [units/scale, (units+1)/scale) days; if the
   # interval is narrower than a nanosecond and contains none, the floor of its start.
@@ -1023,19 +1054,66 @@ defmodule EarthMetricTime do
   def stamp?(s) when is_binary(s), do: String.contains?(s, "@") and match?({:ok, _}, parse(s))
   def stamp?(_), do: false
 
-  # ---------- durations ----------
+  # ---------- units of duration (SPEC section 3b) ----------
 
-  @duration_units %{d: 1, md: 1_000, ud: 1_000_000}
+  @doc "The spec version these functions implement and the shared vectors test: `\"1.0-draft7\"`."
+  @spec spec_version() :: String.t()
+  def spec_version, do: "1.0-draft7"
+
+  @doc "One day (`d`) in nanoseconds: 86 400 000 000 000 (24 h). The same as `ns_per_day/0`."
+  @spec day_ns() :: pos_integer
+  def day_ns, do: @ns_per_day
+
+  @doc "One deciday (`dd`, everyday name \"deci\") in nanoseconds: 8 640 000 000 000 (2 h 24 min)."
+  @spec deciday_ns() :: pos_integer
+  def deciday_ns, do: div(@ns_per_day, 10)
+
+  @doc "One centiday (`cd`, everyday name \"centi\") in nanoseconds: 864 000 000 000 (14 min 24 s)."
+  @spec centiday_ns() :: pos_integer
+  def centiday_ns, do: div(@ns_per_day, 100)
+
+  @doc "One milliday (`md`, everyday name \"milli\") in nanoseconds: 86 400 000 000 (86.4 s)."
+  @spec milliday_ns() :: pos_integer
+  def milliday_ns, do: div(@ns_per_day, 1000)
+
+  @doc "One microday (`ud` or `µd`, everyday name \"micro\") in nanoseconds: 86 400 000 (0.0864 s)."
+  @spec microday_ns() :: pos_integer
+  def microday_ns, do: div(@ns_per_day, 1_000_000)
 
   @doc """
-  Writes a number of nanoseconds as decimal days (`:d`), millidays (`:md`) or microdays
-  (`:ud`), truncated toward zero.
+  The five units of duration, largest first, as `{name, symbol, nanoseconds}`.
+
+      iex> EarthMetricTime.units()
+      [{:day, :d, 86_400_000_000_000}, {:deciday, :dd, 8_640_000_000_000}, {:centiday, :cd, 864_000_000_000},
+       {:milliday, :md, 86_400_000_000}, {:microday, :ud, 86_400_000}]
+  """
+  @spec units() :: [{atom, atom, pos_integer}]
+  def units do
+    [
+      {:day, :d, day_ns()},
+      {:deciday, :dd, deciday_ns()},
+      {:centiday, :cd, centiday_ns()},
+      {:milliday, :md, milliday_ns()},
+      {:microday, :ud, microday_ns()}
+    ]
+  end
+
+  # ---------- durations ----------
+
+  @duration_units %{d: 1, dd: 10, cd: 100, md: 1_000, ud: 1_000_000}
+  @duration_scale %{"d" => 1, "dd" => 10, "cd" => 100, "md" => 1_000, "ud" => 1_000_000, "µd" => 1_000_000}
+
+  @doc """
+  Writes a number of nanoseconds as decimal days (`:d`, the default), decidays (`:dd`),
+  centidays (`:cd`), millidays (`:md`) or microdays (`:ud`), truncated toward zero.
 
       iex> ninety_minutes = 5_400_000_000_000
       iex> {EarthMetricTime.format_duration(ninety_minutes, :d, 4), EarthMetricTime.format_duration(ninety_minutes, :md, 1)}
       {"0.0625d", "62.5md"}
+      iex> EarthMetricTime.format_duration(30 * 60 * 1_000_000_000, :cd, 0)
+      "2cd"
   """
-  @spec format_duration(integer, :d | :md | :ud, 0..18) :: String.t()
+  @spec format_duration(integer, :d | :dd | :cd | :md | :ud, 0..18) :: String.t()
   def format_duration(ns, unit \\ :d, precision \\ 3) when is_integer(ns) and is_map_key(@duration_units, unit) do
     check_precision(precision, 0)
     pow = Integer.pow(10, precision)
@@ -1045,8 +1123,9 @@ defmodule EarthMetricTime do
   end
 
   @doc """
-  Parses a duration written in decimal days (`"0.0625d"`), millidays (`"62.5md"`) or
-  microdays (`"10ud"`, also `"10µd"`) into signed nanoseconds. The magnitude is the
+  Parses a duration written in decimal days (`"0.0625d"`), decidays (`"1dd"`), centidays
+  (`"2cd"`), millidays (`"62.5md"`) or microdays (`"10ud"`, also `"10µd"`) into signed
+  nanoseconds. The magnitude is the
   smallest one inside the interval the digits name (else truncated toward zero), so a
   formatted duration parses back to a value that formats identically, and 14 fraction
   digits of a day carry a nanosecond duration exactly.
@@ -1065,7 +1144,7 @@ defmodule EarthMetricTime do
         if byte_size(whole) > 1 and String.starts_with?(whole, "0") do
           {:error, :invalid_format}
         else
-          scale = if unit == "d", do: 1, else: if(unit == "md", do: 1_000, else: 1_000_000)
+          scale = Map.fetch!(@duration_scale, unit)
           # the same rule as for instants, applied to the magnitude
           ns = earliest(String.to_integer(whole <> frac), scale * Integer.pow(10, byte_size(frac)))
           {:ok, if(sign == "-", do: -ns, else: ns)}
@@ -1075,6 +1154,107 @@ defmodule EarthMetricTime do
         {:error, :invalid_format}
     end
   end
+
+  # ---------- durations in words (SPEC section 3b) ----------
+
+  @dw_formal %{
+    d: {"day", "days"},
+    dd: {"deciday", "decidays"},
+    cd: {"centiday", "centidays"},
+    md: {"milliday", "millidays"},
+    ud: {"microday", "microdays"}
+  }
+  @dw_short %{
+    d: {"day", "days"},
+    dd: {"deci", "deci"},
+    cd: {"centi", "centi"},
+    md: {"milli", "milli"},
+    ud: {"micro", "micro"}
+  }
+  # word => {symbol, :one | :many | :any}
+  @dw_words (for {sym, {one, many}} <- Map.to_list(@dw_formal) ++ Map.to_list(@dw_short), reduce: %{} do
+               acc ->
+                 if one == many,
+                   do: Map.put(acc, one, {sym, :any}),
+                   else: acc |> Map.put(one, {sym, :one}) |> Map.put(many, {sym, :many})
+             end)
+  @dw_re ~r/\A(-?[0-9]+(?:\.[0-9]{1,18})?) ([a-z]+)\z/
+
+  @doc """
+  A duration in words: the number exactly as `format_duration/3` writes it (truncated
+  toward zero), a space, and the unit's name.
+
+  Options:
+
+    * `unit:` `:auto` (the default: the largest unit of which the duration holds at least
+      one whole, `:d`, `:dd`, `:cd`, `:md`, else `:ud`) or one of those symbols;
+    * `style:` `:short` (the default, the everyday names: day/days, and deci, centi,
+      milli, micro with no plural) or `:formal` (day, deciday, centiday, milliday,
+      microday, with plurals);
+    * `precision:` decimals, 0 (the default) to 18.
+
+  The singular is used only when the written number is exactly `1` or `-1`.
+
+      iex> thirty_minutes = 1_800_000_000_000
+      iex> EarthMetricTime.duration_words(thirty_minutes)
+      "2 centi"
+      iex> EarthMetricTime.duration_words(thirty_minutes, style: :formal)
+      "2 centidays"
+      iex> EarthMetricTime.duration_words(3 * 3_600_000_000_000, style: :formal)
+      "1 deciday"
+      iex> EarthMetricTime.duration_words(43_200_000_000_000, unit: :d, precision: 1)
+      "0.5 days"
+  """
+  @spec duration_words(integer, keyword) :: String.t()
+  def duration_words(ns, opts \\ []) when is_integer(ns) do
+    opts = Keyword.validate!(opts, unit: :auto, style: :short, precision: 0)
+    unit = if opts[:unit] == :auto, do: auto_unit(ns), else: opts[:unit]
+
+    names =
+      case opts[:style] do
+        :short -> @dw_short
+        :formal -> @dw_formal
+        other -> raise ArgumentError, "style must be :short or :formal, got: #{inspect(other)}"
+      end
+
+    unless is_map_key(@duration_units, unit),
+      do: raise(ArgumentError, "unit must be :auto, :d, :dd, :cd, :md or :ud, got: #{inspect(unit)}")
+
+    text = format_duration(ns, unit, opts[:precision])
+    num = binary_part(text, 0, byte_size(text) - byte_size(Atom.to_string(unit)))
+    {one, many} = names[unit]
+    num <> " " <> if(String.trim_leading(num, "-") == "1", do: one, else: many)
+  end
+
+  defp auto_unit(ns), do: Enum.find_value(units(), :ud, fn {_, sym, size} -> if abs(ns) >= size, do: sym end)
+
+  @doc """
+  Strictly reads a duration in words, in either style, into signed nanoseconds, with the
+  same earliest-value rule as `parse_duration/1`. Spacing and lower case must be exact; a
+  singular name needs the number `1` or `-1` and a plural name must not have it.
+
+      iex> EarthMetricTime.parse_duration_words("2 centi")
+      {:ok, 1_728_000_000_000}
+      iex> EarthMetricTime.parse_duration_words("1 deciday")
+      {:ok, 8_640_000_000_000}
+      iex> EarthMetricTime.parse_duration_words("1 days")
+      {:error, :invalid_format}
+  """
+  @spec parse_duration_words(String.t()) :: {:ok, integer} | {:error, :invalid_format}
+  def parse_duration_words(s) when is_binary(s) do
+    with [_, num, word] <- Regex.run(@dw_re, s),
+         {sym, number} <- Map.get(@dw_words, word),
+         one? = String.trim_leading(num, "-") == "1",
+         true <- number == :any or (number == :one and one?) or (number == :many and not one?) do
+      parse_duration(num <> Atom.to_string(sym))
+    else
+      _ -> {:error, :invalid_format}
+    end
+  end
+
+  @doc "Like `parse_duration_words/1` but raises `ArgumentError`."
+  @spec parse_duration_words!(String.t()) :: integer
+  def parse_duration_words!(s), do: bang(parse_duration_words(s), s)
 end
 
 defimpl String.Chars, for: EarthMetricTime do
