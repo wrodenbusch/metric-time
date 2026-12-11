@@ -4,7 +4,7 @@
 --   lua bin/emt.lua now|format|parse|time|batch [-p N] [-form F] [ARG]     (run from libs/lua)
 --
 -- Forms: stamp, date, restricted, url, short, time, clock, mjd, and in words: words
--- ("the 11th Thursday of Q4 2026"), display ("Thursday · week 50 · Q4"). `batch` answers the
+-- ("the 11th Thursday of Q4 2026"), display ("Thursday · week 50 · Q4"), moon ("moon 13, day 11, 2026"). `batch` answers the
 -- tab-separated protocol shared by every language's tool, one request per line.
 local dir = arg[0]:match("^(.*)[/\\]bin[/\\][^/\\]*$") or "."
 package.path = dir .. "/?.lua;" .. package.path
@@ -26,6 +26,7 @@ local function fmt(t, form, p)
   if form == "date" then return t:date() end
   if form == "words" then return t:words("quarter") end
   if form == "display" then return t:words("display") end
+  if form == "moon" then return t:words("moon") end
   local method = must(FORMS[form], "unknown form")
   return t[method](t, p)
 end
