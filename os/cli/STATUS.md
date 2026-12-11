@@ -1,12 +1,15 @@
 # STATUS: os/cli (the `emt` tool, 0.1.0)
 
-Implements specification **draft 6**: on top of draft 5, the 1-based week and quarter labels
-(`emt cal`, `explain`, `fields`/`json`, `is`), dates in words (`--words`, `-f words-*`, read back
-as input) and `emt next` for "third Monday of the quarter". Draft 6 passed on the development
-machine (538 passed, 0 failed) and on GitHub's runners on 2026-12-10 (run 48656227409): Ubuntu
-24.04 x86-64 and arm64 (538 passed; 531 and 1 skipped under the sanitizers), macOS 26.7 arm64 and
-15.7 Intel (188 passed, 3 skipped each), MSYS2 on Windows Server 2025 (180 passed, 3 skipped).
-The counts in the next paragraph are of the draft-5 code.
+Implements specification **draft 7**: on top of draft 6 (1-based week and quarter labels, dates in
+words, `emt next`), `emt add` accepts `dd`/`cd` and durations in words ("2 centi"), `emt diff`
+writes `dd`/`cd` and words (`-w`, `--formal`), and moons appear in `-f words-moon`, `fields`/`json`,
+`emt is moon=` and `explain`. Draft 7 was built and tested on the Linux development machine on
+2026-12-11: 554 passed, 0 failed, and 547 passed with 1 skipped under ASan + UBSan, including
+`vector_cli` (17 106 checks through the binary, now with the moons, moons_bad, duration_units,
+duration_words, duration_words_ok and duration_words_bad sections). The draft-6 code passed
+GitHub's runners on 2026-12-10 (run 48656227409: Ubuntu x86-64 and arm64 538 passed, macOS 26.7
+arm64 and 15.7 Intel 188 passed with 3 skips each, MSYS2 on Windows 180 passed with 3 skips); the
+draft-7 code has not been run there yet. The counts in the next paragraph are of the draft-5 code.
 
 Verified on Linux x86-64 (Ubuntu 24.04, gcc 13.3.0, glibc 2.39, systemd 255) on 2026-12-10, and
 built and tested with a second C library and compiler in a container (below).
