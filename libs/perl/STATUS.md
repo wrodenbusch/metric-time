@@ -1,22 +1,22 @@
 # Status — libs/perl (Time::EarthMetric 0.1)
 
-Time::EarthMetric 0.1 passes every section of the specification 1.0 draft 6 test vectors on perl 5.38 and 5.26, including dates in words, strict reading of them and quarterly recurrences; the CPAN tarball built with `make dist` passes its own 188 tests with no repository files present. It is not yet published: nothing has been uploaded to CPAN.
+Time::EarthMetric 0.1 passes every section of the specification 1.0 draft 7 test vectors on perl 5.38 and 5.26, including decidays and centidays, durations in words ("2 centi"), moons, dates in words and quarterly recurrences; the CPAN tarball built with `make dist` passes its own 202 tests with no repository files present. It is not yet published: nothing has been uploaded to CPAN.
 
-## What was run (2026-12-10)
+## What was run (2026-12-11)
 
 | Where | Command | Result |
 |---|---|---|
-| Local perl 5.38.2 (no DateTime, no Email::Valid) | `prove -l t` | 5 files, 188 top-level tests, all pass; the DateTime and Email::Valid subtests skip |
-| Local perl 5.38.2, copy of the directory outside the repository, `EMT_VECTORS` unset | `perl Makefile.PL && make dist && make disttest` | tarball built; 5 files, 188 tests, all pass from the shipped `t/data/vectors.json` |
-| `perl:5.38` Docker image (5.38.5) + DateTime, Email::Valid, Net::Domain::TLD from CPAN | unpack the tarball; `perl Makefile.PL && make && make test`, `EMT_VECTORS` unset | 5 files, 188 tests, all pass, **nothing skipped** |
-| `perl:5.26` Docker image (5.26.3), core modules only | unpack the tarball; `perl Makefile.PL && make && make test` | 188 tests pass (DateTime and Email::Valid subtests skip) |
+| Local perl 5.38.2 (no DateTime, no Email::Valid) | `prove -l t` | 5 files, 202 top-level tests, all pass; the DateTime and Email::Valid subtests skip |
+| Local perl 5.38.2, copy of the directory outside the repository, `EMT_VECTORS` unset | `perl Makefile.PL && make dist && make disttest` | tarball built; 5 files, 202 tests, all pass from the shipped `t/data/vectors.json` |
+| `perl:5.38` Docker image (5.38.5) + DateTime, Email::Valid, Net::Domain::TLD from CPAN | unpack the tarball; `perl Makefile.PL && make && make test`, `EMT_VECTORS` unset | 5 files, 202 tests, all pass, **nothing skipped** |
+| `perl:5.26` Docker image (5.26.3), core modules only | unpack the tarball; `perl Makefile.PL && make && make test` | 202 tests pass (DateTime and Email::Valid subtests skip) |
 
 The tests read the vectors from `$EMT_VECTORS`, else the copy shipped in the distribution
 (`t/data/vectors.json`), else `vectors/vectors.json` at the repository root. `t/00-vectors-copy.t`
 fails inside the repository if the shipped copy is not byte-identical to the repository file; refresh it
 with `cp ../../vectors/vectors.json t/data/vectors.json`.
 
-`t/01-vectors.t` checks that `spec_version` is `1.0-draft6` and pins the size of every section, so a
+`t/01-vectors.t` checks that `spec_version` is `1.0-draft7` and pins the size of every section, so a
 partial file cannot pass:
 
 - `instants`: all **6576 rows, none skipped**, 24 values per row (the nine fields, `unix_ns` round trip and
@@ -33,7 +33,15 @@ partial file cannot pass:
   with "Autumn", back to the same week-year and day. `from_words` gives 00:00 of that day.
 - `words_bad`: all **17** rejected. `recur_quarter` **60**, `recur_year` **25** and `next_quarterly` **60**,
   all equal to the reference, plus the out-of-range refusals.
-- `duration_ok` 17, `duration_bad` 20 (all rejected), `duration_roundtrip` 200 rows × 5 forms, `spoken` 1000,
+- Draft 7: `units` **5** (each constant equals the vector, is a native integer, matches its `UNITS` entry,
+  and `1<symbol>` parses to it); `duration_units` all **52 rows**, 630 checks (formatting in `dd` and `cd` at
+  every listed precision, natively and through `Math::BigInt` for the long rows, and parsing back to
+  `parsed_*`); `duration_words` all **50 rows** × 14 forms (auto, and fixed units, in both styles), each also
+  read back by `parse_duration_words`; `duration_words_ok` **19**; `duration_words_bad` **24**, all rejected;
+  `moons` all **377 rows** (8 in the leap week, with no moon) — `moon` and `day_of_moon` as a function, a method
+  and through `labels`, the `moon` words style, and `parse_words` back to the same day; `moons_bad` **14**, all
+  rejected.
+- `duration_ok` 27 (including `1dd`, `2cd`), `duration_bad` 26 (all rejected), `duration_roundtrip` 200 rows × 5 forms, `spoken` 1000,
   `parse_ok` 29, `parse_bad` 41 (all rejected), `parse_url_ok` 3, `time_ok` 9, `time_bad` 17 (all rejected),
   `years` 863, `plus_years` 9 (clamp mode and error mode), `durations` 9 (native and `Math::BigInt` paths).
 
@@ -74,7 +82,8 @@ for an instant that formats as `.533`.
 - `parse_duration` always computes with `Math::BigInt` (and returns a native integer when the result fits 18 digits).
 - `diff_ns` returns a native integer under about 290 years and a `Math::BigInt` beyond.
 - String operators (`eq`, `cmp`) compare the five-digit stamps; `<=>` and `==` compare instants.
-- Dates in words are English only (the specification has no other language yet).
+- Dates and durations in words are English only (the specification has no other language yet).
+- Unit constants are integer nanoseconds (`CENTIDAY == 864_000_000_000`); there is no floating-point form.
 
 ## Packaging and licence
 

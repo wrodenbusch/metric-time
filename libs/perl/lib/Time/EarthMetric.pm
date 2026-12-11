@@ -878,7 +878,7 @@ Time::EarthMetric - Earth Metric Time: one decimal clock and calendar for the wh
 
 =head1 VERSION
 
-0.1 (specification 1.0 draft 6). Not yet published on CPAN.
+0.1 (specification 1.0 draft 7). Not yet published on CPAN.
 
 =head1 SYNOPSIS
 
@@ -898,7 +898,8 @@ Time::EarthMetric - Earth Metric Time: one decimal clock and calendar for the wh
 
 Earth Metric Time (EMT) writes an instant as a week-year, a day number counted from 0
 and the decimal fraction of the UTC day that has elapsed: C<2026@346.534>. It is an exact
-function of POSIX time; there are no time zones and no months.
+function of POSIX time; there are no time zones and no Gregorian months (optional four-week
+I<moons> exist as display labels).
 
 An object is immutable and holds the Unix day and the nanoseconds of that day as two
 native 64-bit integers. No floating point is used anywhere. L<Math::BigInt> is loaded
@@ -973,6 +974,11 @@ All return native integers unless stated.
 
 1-based display labels. C<quarter_number> and C<week_of_quarter> are C<undef> in the leap week.
 
+=item moon, day_of_moon
+
+The optional four-week moons: C<moon> 1-13 and C<day_of_moon> 1-28, both C<undef> in the leap
+week. Every moon begins on a Monday.
+
 =item weekday_name
 
 C<Monday> .. C<Sunday>.
@@ -988,8 +994,8 @@ quarter, leap_week, long_year, mjd_day).
 
 =item labels
 
-A hash reference of the six display labels (iso_week, iso_weekday, quarter_number,
-week_of_quarter, weekday_name, leap_week). Also a function, C<labels($week_year, $day)>.
+A hash reference of the eight display labels (iso_week, iso_weekday, quarter_number,
+week_of_quarter, weekday_name, leap_week, moon, day_of_moon). Also a function, C<labels($week_year, $day)>.
 
 =item epoch, nanosecond
 
@@ -1052,9 +1058,10 @@ English only. For 2026@346:
     $t->words('season')    the 11th Thursday of Fall 2026
     $t->words('year')      the 50th Thursday of 2026
     $t->words('week')      Thursday of week 50, 2026
+    $t->words('moon')      moon 13, day 11, 2026
     $t->words('display')   Thursday · week 50 · Q4          (a character string; U+00B7)
 
-In the leap week the quarter and season styles give C<leap Thursday 2026> and the display gives
+In the leap week the quarter, season and moon styles give C<leap Thursday 2026> and the display gives
 C<Thursday · leap week>. Seasons are names for quarters (Q1 Winter, Q2 Spring, Q3 Summer, Q4 Fall),
 not astronomical seasons; use Q1-Q4 in schedules and software.
 
@@ -1062,6 +1069,35 @@ C<words($week_year, $day, $style)> is also a function. C<parse_words($string)> r
 C<($week_year, $day)> and accepts exactly those forms (exact casing and spacing, the correct
 ordinal suffix, C<Autumn> as well as C<Fall>); it dies on anything else. C<ordinal($n)> gives
 C<1st>, C<11th>, C<22nd>.
+
+=head1 UNITS OF DURATION
+
+Constants in integer nanoseconds, exported on request (or all with C<:units>):
+
+    DAY        d    86_400_000_000_000   24 h
+    DECIDAY    dd    8_640_000_000_000   2 h 24 min
+    CENTIDAY   cd      864_000_000_000   14 min 24 s
+    MILLIDAY   md       86_400_000_000   86.4 s
+    MICRODAY   ud           86_400_000   0.0864 s
+
+C<UNITS> is the list C<(['DAY', 'd', DAY], ['DECIDAY', 'dd', DECIDAY], ...)>, largest first.
+Read a clock digit by digit: C<.534> is 5 deci, 3 centi, 4 milli.
+
+=head1 DURATIONS IN WORDS
+
+    duration_words($ns, $unit = 'auto', $style = 'short', $p = 0)
+
+    duration_words(1_800_000_000_000)                    2 centi       (30 minutes)
+    duration_words(1_800_000_000_000, 'auto', 'formal')  2 centidays
+    duration_words(43_200_000_000_000, 'd', 'short', 1)  0.5 days
+
+The number is exactly C<format_duration>'s number (truncated toward zero). The short style uses
+C<day>/C<days> and C<deci>, C<centi>, C<milli>, C<micro> with no plural; the formal style uses
+C<deciday>/C<decidays> and so on. The singular is used only when the number is exactly C<1> or
+C<-1>. Unit C<auto> picks the largest unit of which the duration holds one whole.
+
+C<parse_duration_words($string)> reads both styles back strictly (lower case, one space, singular
+only with 1) and returns signed nanoseconds as C<parse_duration> does.
 
 =head1 RECURRENCES
 
@@ -1097,12 +1133,12 @@ C<534emt>, C<534.12emt>, C<534 EMT> to nanoseconds of day (a native integer).
 
 =item format_duration($ns, $unit = 'd', $p = 3)
 
-Units C<d>, C<md>, C<ud> (C<µd> is accepted and written C<ud>). C<$ns> is an integer, a string
+Units C<d>, C<dd>, C<cd>, C<md>, C<ud> (C<µd> is accepted and written C<ud>). C<$ns> is an integer, a string
 of decimal digits with an optional leading C<->, or a L<Math::BigInt>. Truncated toward zero.
 
 =item parse_duration($string)
 
-C<0.0625d>, C<62.5md>, C<10ud>, C<-1.5d> to signed nanoseconds: the smallest magnitude inside
+C<0.0625d>, C<2cd>, C<1.5dd>, C<62.5md>, C<10ud>, C<-1.5d> to signed nanoseconds: the smallest magnitude inside
 the written interval, so that formatting it again gives the same string. Returns a native
 integer, or a L<Math::BigInt> when the result needs more than 18 digits.
 
@@ -1119,6 +1155,10 @@ The Unix day of day 0, the length (364 or 371) and whether it is 371.
 =item ordinal, labels, words, parse_words, nth_weekday_of_quarter, nth_weekday_of_year
 
 See L</DATES IN WORDS> and L</RECURRENCES>.
+
+=item duration_words, parse_duration_words, DAY, DECIDAY, CENTIDAY, MILLIDAY, MICRODAY, UNITS
+
+See L</DURATIONS IN WORDS> and L</UNITS OF DURATION>.
 
 =back
 
