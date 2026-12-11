@@ -1,8 +1,8 @@
 # Status — Zig library (`libs/zig`)
 
-The Zig library implements SPEC draft 6 and passes every section of the shared vectors, including the
-new dates-in-words and recurrence sections: 16 of 16 tests pass with Zig 0.17.1 on Linux x86-64 in
-Debug and ReleaseFast, and as a 32-bit x86 build. It is not yet published: the package is meant to be
+The Zig library implements SPEC draft 7 and passes every section of the shared vectors, including the
+new deciday and centiday units, durations in words and moons: 20 of 20 tests pass with Zig 0.17.1 on
+Linux x86-64 in Debug and ReleaseFast, and as a 32-bit x86 build. It is not yet published: the package is meant to be
 fetched as a release tarball of this directory, and that release has not been made.
 
 Everything below was run on Linux x86-64 with **Zig 0.17.1** only, downloaded from ziglang.org into
@@ -11,14 +11,14 @@ Zig). Zig's standard library and build system change between releases. `src/emt.
 all, so it should be the most durable part; `build.zig`, `src/main.zig` and `src/tests.zig` are
 written for 0.17.1 and will probably need changes on other versions.
 
-## Verified (2026-12-10, UTC)
+## Verified (2026-12-11, UTC)
 
 | What | How | Result |
 |---|---|---|
 | Formatting | `zig fmt --check src build.zig build.zig.zon` | clean |
-| Shared vectors (`spec_version` 1.0-draft6), read at run time from `../../vectors/vectors.json` (or `$EMT_VECTORS`) with `std.json` | `zig build test --summary all` (Debug, so integer overflow and out-of-bounds are checked) | **16 of 16 tests pass.** 6576 of 6576 instants field-for-field, 0 skipped; all 29 `parse_ok`, 41 `parse_bad`, 3 `parse_url_ok`, 9 `time_ok`, 17 `time_bad`, 863 `years`, 9 `plus_years`, 9 `durations`, 407 `roundtrip`, 17 `duration_ok`, 20 `duration_bad`, 200 `duration_roundtrip`, 1000 `spoken`; draft 6: 377 `words` rows (labels, all six styles written, five styles read back, "Autumn" read as "Fall"), 17 `words_bad` rejected, 60 `recur_quarter`, 25 `recur_year`, 60 `next_quarterly`. |
-| The same suite in other modes | `zig build test -Doptimize=ReleaseFast`; `zig build test -Dtarget=x86-linux-musl -Doptimize=ReleaseSafe` (32-bit) | 16 of 16 in each |
-| Properties | same run | 200,000 random instants × random precision 0–18: stamp fraction digits and durations equal the reference formulas in `u128`; parse(format) lands in the interval, exactly from 14 digits; format(parse(s)) == s. |
+| Shared vectors (`spec_version` 1.0-draft7, checked against `emt.spec_version`), read at run time from `../../vectors/vectors.json` (or `$EMT_VECTORS`) with `std.json` | `zig build test --summary all` (Debug, so integer overflow and out-of-bounds are checked) | **20 of 20 tests pass.** 6576 of 6576 instants field-for-field, 0 skipped; all 29 `parse_ok`, 41 `parse_bad`, 3 `parse_url_ok`, 9 `time_ok`, 17 `time_bad`, 863 `years`, 9 `plus_years`, 9 `durations`, 407 `roundtrip`, 27 `duration_ok`, 26 `duration_bad`, 200 `duration_roundtrip`, 1000 `spoken`; draft 6: 377 `words` rows (labels, all six styles written, five styles read back, "Autumn" read as "Fall"), 17 `words_bad` rejected, 60 `recur_quarter`, 25 `recur_year`, 60 `next_quarterly`; draft 7: 5 `units`, 52 `duration_units` (6 forms each, written and read back), 50 `duration_words` (14 forms each, written and read back), 19 `duration_words_ok`, 24 `duration_words_bad` rejected, 377 `moons` (labels, words, read back), 14 `moons_bad` rejected. |
+| The same suite in other modes | `zig build test -Doptimize=ReleaseFast`; `zig build test -Dtarget=x86-linux-musl -Doptimize=ReleaseSafe` (32-bit) | 20 of 20 in each |
+| Properties | same run | 200,000 random instants × random precision 0–18: stamp fraction digits and durations (in d, dd, cd, md, ud) equal the reference formulas in `u128`; parse(format) lands in the interval, exactly from 14 digits; format(parse(s)) == s. |
 | Ranges, errors, guards | same run | range and precision errors, `i128` edges of duration parsing and formatting, recurrence argument checks, `isStamp` on the spec examples, `std.Uri` reading a stamp after `//` as user and host. |
 | Review regressions (`research/reviews/zig.md`) | same run | `"{f}"` prints `2026@346.53400` (S1); `Instant{ .unix_ns = maxInt(i128) }` and `minInt(i128)` read as `max`/`min` in every method, no trap (S2); `emt.Order`, `emt.UnixSeconds` are nameable (S3). |
 | Freestanding | `zig build-obj -OReleaseSmall src/emt.zig` for `wasm32-freestanding`, `thumb-freestanding-eabi`, `riscv32-freestanding` | compiles (only code reachable from exports is analysed) |
