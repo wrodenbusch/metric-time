@@ -199,7 +199,7 @@ final RegExp _mjdRe =
     RegExp(r'^(?:mjd|MJD ?)(-?)([0-9]+)(?:\.([0-9]{1,18}))?$');
 final RegExp _timeRe = RegExp(r'^([0-9]{3})(?:\.([0-9]{1,15}))?(?:emt| EMT)$');
 final RegExp _durationRe =
-    RegExp(r'^(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|µd)$');
+    RegExp(r'^(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|dd|cd|md|ud|µd)$');
 
 // Dart's `$` can match before a final line terminator only in multi-line mode, which
 // is not used here; the explicit check below keeps that true on every platform.
@@ -394,6 +394,13 @@ final class EmtInstant implements Comparable<EmtInstant> {
   /// The week within the quarter for display, 1-13, or null in the leap week.
   int? get weekOfQuarter => leapWeek ? null : (day % 91) ~/ 7 + 1;
 
+  /// The four-week moon for display, 1-13, or null in the leap week (SPEC 3a, draft 7).
+  int? get moon => leapWeek ? null : day ~/ 28 + 1;
+
+  /// The day of the moon for display, 1-28, or null in the leap week. Every moon
+  /// begins on a Monday.
+  int? get dayOfMoon => leapWeek ? null : day % 28 + 1;
+
   /// The English weekday name, `Thursday`.
   String get weekdayName => emtWeekdayNames[weekday];
 
@@ -583,28 +590,75 @@ bool emtIsStamp(String s) => s.contains('@') && EmtInstant.tryParse(s) != null;
 
 // ---------- durations ----------
 
-/// Units for writing durations. Decidays and centidays are always written as words.
+/// The length of one day in nanoseconds (SPEC section 3b), `d`.
+const int emtDay = emtNanosPerDay;
+
+/// One deciday, `dd` (everyday name "deci"): 8 640 000 000 000 ns = 2 h 24 min.
+const int emtDeciday = emtNanosPerDay ~/ 10;
+
+/// One centiday, `cd` (everyday name "centi"): 864 000 000 000 ns = 14 min 24 s.
+const int emtCentiday = emtNanosPerDay ~/ 100;
+
+/// One milliday, `md` (everyday name "milli"): 86 400 000 000 ns = 86.4 s.
+const int emtMilliday = emtNanosPerDay ~/ 1000;
+
+/// One microday, `ud` (everyday name "micro"): 86 400 000 ns = 0.0864 s.
+const int emtMicroday = emtNanosPerDay ~/ 1000000;
+
+/// The units of duration (SPEC section 3b), largest first.
 enum EmtDurationUnit {
   /// Days, `d`.
-  days(1, 'd'),
+  days(1, 'd', 'day', 'days', 'day', 'days'),
 
-  /// Millidays (86.4 s), `md`.
-  millidays(1000, 'md'),
+  /// Decidays (2 h 24 min), `dd`; everyday name "deci".
+  decidays(10, 'dd', 'deciday', 'decidays', 'deci', 'deci'),
 
-  /// Microdays (86.4 ms), `ud`. The micro sign is never written.
-  microdays(1000000, 'ud');
+  /// Centidays (14 min 24 s), `cd`; everyday name "centi".
+  centidays(100, 'cd', 'centiday', 'centidays', 'centi', 'centi'),
+
+  /// Millidays (86.4 s), `md`; everyday name "milli".
+  millidays(1000, 'md', 'milliday', 'millidays', 'milli', 'milli'),
+
+  /// Microdays (86.4 ms), `ud`; everyday name "micro". `µd` is read but never written.
+  microdays(1000000, 'ud', 'microday', 'microdays', 'micro', 'micro');
 
   final int _perDay;
+
+  /// The symbol written after the number, `cd`.
   final String suffix;
-  const EmtDurationUnit(this._perDay, this.suffix);
+  final String _formalOne, _formalMany, _shortOne, _shortMany;
+  const EmtDurationUnit(this._perDay, this.suffix, this._formalOne,
+      this._formalMany, this._shortOne, this._shortMany);
+
+  /// The length of one unit in nanoseconds (exact; at most 8.64e13, so web-safe).
+  int get nanoseconds => emtNanosPerDay ~/ _perDay;
+
+  /// The length of one unit as a Dart [Duration] (exact: every unit is a whole number
+  /// of microseconds).
+  Duration get duration => Duration(microseconds: nanoseconds ~/ 1000);
+
+  /// The unit with this symbol (`d`, `dd`, `cd`, `md`, `ud` or `µd`), or null.
+  static EmtDurationUnit? fromSymbol(String symbol) => symbol == 'µd'
+      ? microdays
+      : values.where((u) => u.suffix == symbol).firstOrNull;
+}
+
+/// How a duration is written in words (SPEC section 3b).
+enum EmtDurationStyle {
+  /// The everyday form: `day`/`days`, and `deci`, `centi`, `milli`, `micro` with no
+  /// plural: "2 centi".
+  short,
+
+  /// The formal form: "2 centidays", "1 deciday".
+  formal,
 }
 
 /// A Dart [Duration] (microseconds) as nanoseconds.
 BigInt emtDurationToNanoseconds(Duration d) =>
     BigInt.from(d.inMicroseconds) * BigInt.from(1000);
 
-/// Writes a duration of [nanoseconds] as decimal days (`0.062d`), millidays (`62.5md`)
-/// or microdays (`62500ud`) with [precision] fraction digits (0-18), truncated toward zero.
+/// Writes a duration of [nanoseconds] as decimal days (`0.062d`), decidays, centidays
+/// (`2.08cd`), millidays (`62.5md`) or microdays (`62500ud`) with [precision] fraction digits (0-18), truncated toward zero.
 String emtFormatDuration(BigInt nanoseconds,
     {EmtDurationUnit unit = EmtDurationUnit.days, int precision = 3}) {
   _checkPrecision(precision, 0);
@@ -618,8 +672,8 @@ String emtFormatDuration(BigInt nanoseconds,
   return '$sign${units ~/ pow}$frac${unit.suffix}';
 }
 
-/// Parses a duration written in decimal days (`0.0625d`), millidays (`62.5md`) or
-/// microdays (`10ud`, also `10µd`) into signed nanoseconds. The magnitude is the smallest
+/// Parses a duration written in decimal days (`0.0625d`), decidays (`1dd`), centidays
+/// (`2cd`), millidays (`62.5md`) or microdays (`10ud`, also `10µd`) into signed nanoseconds. The magnitude is the smallest
 /// one inside the interval the digits name (else truncated toward zero), so a formatted
 /// duration parses back to a value that formats identically, and 14 fraction digits of
 /// a day carry a nanosecond duration exactly.
@@ -632,12 +686,63 @@ BigInt emtParseDuration(String s) {
   final n = m[2]!, f = m[3] ?? '', unit = m[4]!;
   if (n.length > 1 && n.startsWith('0'))
     throw EmtFormatException('non-canonical duration', s);
-  final perDay = unit == 'd' ? 1 : (unit == 'md' ? 1000 : 1000000);
+  final perDay = EmtDurationUnit.fromSymbol(unit)!._perDay;
   // The same rule as for instants, applied to the magnitude: the smallest whole
   // nanosecond inside the interval the digits name, else the floor of its start.
   final ns = _earliest(
       BigInt.parse(n + f), BigInt.from(perDay) * BigInt.from(10).pow(f.length));
   return m[1]!.isEmpty ? ns : -ns;
+}
+
+/// A duration in words (SPEC section 3b): the number exactly as [emtFormatDuration]
+/// writes it (truncated toward zero, [precision] decimals), a space, then the unit's
+/// name — "2 centi" ([EmtDurationStyle.short], the default) or "2 centidays"
+/// ([EmtDurationStyle.formal]). The singular is used only when the number is exactly
+/// `1` or `-1` ("1.0 days"). With no [unit], the largest unit of which the duration holds
+/// at least one whole is chosen (30 minutes is "2 centi"), microdays below that.
+String emtDurationWords(BigInt nanoseconds,
+    {EmtDurationUnit? unit,
+    EmtDurationStyle style = EmtDurationStyle.short,
+    int precision = 0}) {
+  final u = unit ??
+      EmtDurationUnit.values.firstWhere(
+          (u) => nanoseconds.abs() >= BigInt.from(u.nanoseconds),
+          orElse: () => EmtDurationUnit.microdays);
+  final text = emtFormatDuration(nanoseconds, unit: u, precision: precision);
+  final number = text.substring(0, text.length - u.suffix.length);
+  final one = number == '1' || number == '-1';
+  final name = style == EmtDurationStyle.short
+      ? (one ? u._shortOne : u._shortMany)
+      : (one ? u._formalOne : u._formalMany);
+  return '$number $name';
+}
+
+final RegExp _durationWordsRe =
+    RegExp(r'^(-?[0-9]+(?:\.[0-9]{1,18})?) ([a-z]+)$');
+
+/// Strictly reads a duration in words written by [emtDurationWords] in either style
+/// ("2 centi", "1 deciday", "0.5 days") into signed nanoseconds, by the same rule as
+/// [emtParseDuration]. Lower case and single spaces only; a singular name only with the
+/// number `1` or `-1`, a plural name never with them. Otherwise throws an
+/// [EmtFormatException].
+BigInt emtParseDurationWords(String s) {
+  final m = _fullMatch(_durationWordsRe, s);
+  if (m != null) {
+    final number = m[1]!, word = m[2]!;
+    final one = number == '1' || number == '-1';
+    for (final u in EmtDurationUnit.values) {
+      final isOne = word == u._formalOne || word == u._shortOne;
+      final isMany = word == u._formalMany || word == u._shortMany;
+      if (!isOne && !isMany) continue;
+      // Short names other than "day" have one form for every number.
+      if (isOne && !isMany && !one)
+        throw EmtFormatException('singular unit name needs the number 1', s);
+      if (isMany && !isOne && one)
+        throw EmtFormatException('plural unit name with the number 1', s);
+      return emtParseDuration('$number${u.suffix}');
+    }
+  }
+  throw EmtFormatException('not an Earth Metric Time duration in words', s);
 }
 
 // ---------- spoken ----------
@@ -693,12 +798,14 @@ const List<String> emtWeekdayNames = [
 const List<String> emtSeasonNames = ['Winter', 'Spring', 'Summer', 'Fall'];
 
 /// The 1-based display labels of a day (SPEC section 3a). [quarterNumber] and
-/// [weekOfQuarter] are null in the leap week.
+/// [weekOfQuarter], [moon] and [dayOfMoon] are null in the leap week.
 typedef EmtLabels = ({
   int isoWeek,
   int isoWeekday,
   int? quarterNumber,
   int? weekOfQuarter,
+  int? moon,
+  int? dayOfMoon,
   String weekdayName,
   bool leapWeek,
 });
@@ -722,6 +829,9 @@ enum EmtWordsStyle {
 
   /// The display line `Thursday · week 50 · Q4`; in the leap week `Thursday · leap week`.
   display,
+
+  /// `moon 13, day 11, 2026` for `2026@346`; in the leap week `leap Thursday 2026`.
+  moon,
 }
 
 /// An English ordinal: 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st, ...
@@ -746,6 +856,8 @@ EmtLabels emtLabels(int weekYear, int day) {
     isoWeekday: day % 7 + 1,
     quarterNumber: leap ? null : day ~/ 91 + 1,
     weekOfQuarter: leap ? null : (day % 91) ~/ 7 + 1,
+    moon: leap ? null : day ~/ 28 + 1,
+    dayOfMoon: leap ? null : day % 28 + 1,
     weekdayName: emtWeekdayNames[day % 7],
     leapWeek: leap,
   );
@@ -764,7 +876,8 @@ String emtWords(int weekYear, int day,
       return l.leapWeek
           ? '$wd · leap week'
           : '$wd · week ${l.isoWeek} · Q${l.quarterNumber}';
-    case EmtWordsStyle.quarter || EmtWordsStyle.season when l.leapWeek:
+    case EmtWordsStyle.quarter || EmtWordsStyle.season || EmtWordsStyle.moon
+        when l.leapWeek:
       return 'leap $wd $y';
     case EmtWordsStyle.quarter:
       return 'the ${emtOrdinal(l.weekOfQuarter!)} $wd of Q${l.quarterNumber} $y';
@@ -775,6 +888,8 @@ String emtWords(int weekYear, int day,
       return 'the ${emtOrdinal(l.isoWeek)} $wd of $y';
     case EmtWordsStyle.week:
       return '$wd of week ${l.isoWeek}, $y';
+    case EmtWordsStyle.moon:
+      return 'moon ${l.moon}, day ${l.dayOfMoon}, $y';
   }
 }
 
@@ -789,6 +904,8 @@ final RegExp _wSeasonRe = RegExp(
 final RegExp _wYearRe = RegExp('^the $_wOrd $_wWeekday of $_wYear\$');
 final RegExp _wWeekRe = RegExp('^$_wWeekday of week ([1-9][0-9]?), $_wYear\$');
 final RegExp _wLeapRe = RegExp('^leap $_wWeekday $_wYear\$');
+final RegExp _wMoonRe =
+    RegExp('^moon ([1-9][0-9]?), day ([1-9][0-9]?), $_wYear\$');
 
 int _wordsYear(String y, String s) {
   final digits = y.startsWith('-') ? y.substring(1) : y;
@@ -834,6 +951,12 @@ int _wordsYear(String y, String s) {
   } else if ((m = _fullMatch(_wWeekRe, s)) != null) {
     weekYear = _wordsYear(m![3]!, s);
     day = (int.parse(m[2]!) - 1) * 7 + weekdayIndex(m[1]!);
+  } else if ((m = _fullMatch(_wMoonRe, s)) != null) {
+    final moon = int.parse(m![1]!), dayOfMoon = int.parse(m[2]!);
+    if (moon > 13 || dayOfMoon > 28)
+      throw EmtFormatException('a year has 13 moons of 28 days', s);
+    weekYear = _wordsYear(m[3]!, s);
+    day = (moon - 1) * 28 + dayOfMoon - 1;
   } else if ((m = _fullMatch(_wLeapRe, s)) != null) {
     weekYear = _wordsYear(m![2]!, s);
     day = 364 + weekdayIndex(m[1]!);

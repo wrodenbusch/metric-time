@@ -32,7 +32,7 @@ EmtDayLine.at(t)                          // the day line on its own
 
 | Piece | What it does |
 |---|---|
-| `EmtClock` | Label, reading, day line, stamp, calendar line (`Thursday · week 50 · Q4`) and the date in words (`the 11th Thursday of Q4 2026`), left-aligned, never wider than 560 (and exactly 560 inside a parent of unbounded width, such as a `Row`). Refreshes when the app returns to the foreground. A timer fires exactly when the reading changes: every milliday (86.4 s) at three digits, every 0.864 s at five. Tapping the reading switches between three digits and five (`toggleOnTap`, `onPrecisionChanged`). Inject `now:` in tests. |
+| `EmtClock` | Label, reading, day line, stamp, calendar line (`Thursday · week 50 · Q4`) and the date in words (`the 11th Thursday of Q4 2026`), left-aligned, never wider than 560 (and exactly 560 inside a parent of unbounded width, such as a `Row`). Refreshes when the app returns to the foreground. A timer fires exactly when the reading changes: every milliday (86.4 s) at three digits, every 10 micro (0.864 s) at five. Tapping the reading switches between three digits and five (`toggleOnTap`, `onPrecisionChanged`). Inject `now:` in tests. |
 | `EmtReading` | The point (a disc in the accent colour, 0.15 × the digit size, seated on the baseline) and the digits in light weight with tabular figures; the 4th and 5th digits half-size and secondary. |
 | `EmtDayLine` | The day as a line: elapsed part in the accent colour, the rest a quiet track, the point riding above the present moment, nine deciday ticks below. Decorative, excluded from semantics. |
 | `EmtStampText` | A stamp, monospaced and verbatim. |
