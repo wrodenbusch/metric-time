@@ -91,8 +91,13 @@ module EarthMetricTime
   , diffNanos
     -- * Durations
   , DurationUnit (..)
+  , unitNanos
+  , unitSymbol
   , formatDuration
   , parseDuration
+  , DurationStyle (..)
+  , durationInWords
+  , parseDurationWords
     -- * Adapters for the @time@ package
   , fromUTCTime
   , toUTCTime
@@ -103,6 +108,10 @@ module EarthMetricTime
   , getCurrentInstant
     -- * Constants
   , nanosPerDay
+  , nanosPerDeciday
+  , nanosPerCentiday
+  , nanosPerMilliday
+  , nanosPerMicroday
   , mjdUnixEpoch
   , maxPrecision
   , minWeekYear
@@ -483,6 +492,8 @@ data Labels = Labels
   , weekOfQuarter :: Maybe Int  -- ^ 1-13; 'Nothing' in the leap week
   , weekdayName :: String       -- ^ @\"Monday\"@ ... @\"Sunday\"@
   , isLeapWeek :: Bool          -- ^ days 364-370
+  , moon :: Maybe Int           -- ^ 1-13, an optional four-week label; 'Nothing' in the leap week
+  , dayOfMoon :: Maybe Int      -- ^ 1-28 (every moon begins on a Monday); 'Nothing' in the leap week
   }
   deriving (Eq, Show)
 
@@ -499,7 +510,7 @@ seasonNames = ["Winter", "Spring", "Summer", "Fall"]
 -- not exist.
 --
 -- >>> labels 2026 346
--- Right (Labels {isoWeek = 50, isoWeekday = 4, quarterNumber = Just 4, weekOfQuarter = Just 11, weekdayName = "Thursday", isLeapWeek = False})
+-- Right (Labels {isoWeek = 50, isoWeekday = 4, quarterNumber = Just 4, weekOfQuarter = Just 11, weekdayName = "Thursday", isLeapWeek = False, moon = Just 13, dayOfMoon = Just 11})
 labels :: Integer -> Int -> Either EmtError Labels
 labels wy d
   | not (weekYearOk wy) || d < 0 || toInteger d >= yearLengthRaw wy = Left OutOfRange
@@ -514,6 +525,8 @@ labelsOfDay d =
     , weekOfQuarter = if leap then Nothing else Just (d `mod` 91 `div` 7 + 1)
     , weekdayName = weekdayNames !! (d `mod` 7) -- d is 0-370, so the index is 0-6
     , isLeapWeek = leap
+    , moon = if leap then Nothing else Just (d `div` 28 + 1)
+    , dayOfMoon = if leap then Nothing else Just (d `mod` 28 + 1)
     }
   where leap = d >= 364
 
@@ -535,13 +548,14 @@ ordinal n = show n ++ suffix
           _ -> "th"
 
 -- | The written-out forms, shown for 2026\@346 (the reference's styles @day@, @quarter@,
--- @season@, @year@, @week@ and @display@).
+-- @season@, @year@, @week@, @moon@ and @display@).
 data WordStyle
   = DayNumber  -- ^ @\"2026 day 346\"@
   | Quarter    -- ^ @\"the 11th Thursday of Q4 2026\"@; in the leap week @\"leap Thursday 2026\"@
   | Season     -- ^ @\"the 11th Thursday of Fall 2026\"@ (casual); leap week as 'Quarter'
   | OfYear     -- ^ @\"the 50th Thursday of 2026\"@ (N is the ISO week)
   | OfWeek     -- ^ @\"Thursday of week 50, 2026\"@
+  | Moon       -- ^ @\"moon 13, day 11, 2026\"@ (optional four-week moons); leap week as 'Quarter'
   | Display    -- ^ @\"Thursday · week 50 · Q4\"@, or @\"Monday · leap week\"@; not parsed
   deriving (Eq, Show, Enum, Bounded)
 
@@ -563,11 +577,12 @@ dateInWords style wy d = do
     Display
       | isLeapWeek l -> wd ++ " \183 leap week"
       | otherwise -> wd ++ " \183 week " ++ show (isoWeek l) ++ " \183 Q" ++ q
-    _ | isLeapWeek l && style `elem` [Quarter, Season] -> "leap " ++ wd ++ " " ++ y
+    _ | isLeapWeek l && style `elem` [Quarter, Season, Moon] -> "leap " ++ wd ++ " " ++ y
     Quarter -> "the " ++ woq ++ " " ++ wd ++ " of Q" ++ q ++ " " ++ y
     Season -> "the " ++ woq ++ " " ++ wd ++ " of " ++ season ++ " " ++ y
     OfYear -> "the " ++ ordinal (isoWeek l) ++ " " ++ wd ++ " of " ++ y
     OfWeek -> wd ++ " of week " ++ show (isoWeek l) ++ ", " ++ y
+    Moon -> "moon " ++ maybe "" show (moon l) ++ ", day " ++ maybe "" show (dayOfMoon l) ++ ", " ++ y
 
 -- | An instant's day written out in English.
 instantInWords :: WordStyle -> Instant -> String
@@ -578,7 +593,8 @@ instantInWords style t =
 -- | The strict inverse of 'dateInWords' (every style except 'Display'): the week-year and
 -- the day, counting from 0. Exact casing and single spaces are required, the ordinal
 -- suffix must be the right one for the number, a quarter has 13 weeks, and the day must
--- exist in that week-year (@\"leap Thursday 2025\"@ is 'OutOfRange'). @\"Autumn\"@ is
+-- exist in that week-year (@\"leap Thursday 2025\"@ is 'OutOfRange'); a year has 13 moons
+-- of 28 days. @\"Autumn\"@ is
 -- accepted as well as @\"Fall\"@. Free-form English is out of scope.
 --
 -- >>> parseWords "leap Thursday 2026"
@@ -586,7 +602,7 @@ instantInWords style t =
 -- >>> parseWords "the 11st Thursday of Q4 2026"
 -- Left SyntaxError
 parseWords :: String -> Either EmtError (Integer, Int)
-parseWords s = case [r | Just r <- map ($ s) [wordsDay, wordsOrdinal, wordsWeek, wordsLeap]] of
+parseWords s = case [r | Just r <- map ($ s) [wordsDay, wordsOrdinal, wordsWeek, wordsLeap, wordsMoon]] of
   (r : _) -> r
   [] -> Left SyntaxError
 
@@ -648,6 +664,24 @@ wordsLeap s = do
   yr <- stripPrefix " " s1
   if isYearToken yr then Just () else Nothing
   Just (wordsYear yr >>= \y -> inYear y (364 + w))
+
+-- "moon 13, day 11, 2026"
+wordsMoon :: String -> Maybe (Either EmtError (Integer, Int))
+wordsMoon s = do
+  (mo, s1) <- smallNumber =<< stripPrefix "moon " s
+  (dm, s2) <- smallNumber =<< stripPrefix ", day " s1
+  yr <- stripPrefix ", " s2
+  if isYearToken yr then Just () else Nothing
+  Just $ do
+    if mo > 13 || dm > 28 then Left OutOfRange else Right ()
+    y <- wordsYear yr
+    inYear y ((mo - 1) * 28 + dm - 1)
+
+-- 1 or 2 digits, no leading zero, at the front: (value, the rest).
+smallNumber :: String -> Maybe (Int, String)
+smallNumber s =
+  let (ds, rest) = span isDigit s
+   in if length ds `elem` [1, 2] && take 1 ds /= "0" then Just (digitValue ds, rest) else Nothing
 
 -- A weekday name at the front: (0 = Monday, the rest).
 weekdayToken :: String -> Maybe (Int, String)
@@ -839,12 +873,33 @@ isStamp s = '@' `elem` s && either (const False) (const True) (parseStamp False 
 
 -- ---------- durations ----------
 
--- | Units for writing durations. Decidays and centidays are always written as words.
+-- | The units of duration (SPEC section 3b), largest first. Read a clock digit by digit:
+-- @.534@ is 5 deci, 3 centi, 4 milli.
 data DurationUnit
-  = Days       -- ^ @d@
-  | Millidays  -- ^ @md@ (86.4 s)
-  | Microdays  -- ^ @ud@ (86.4 ms); the micro sign is never written
+  = Days       -- ^ @d@, 24 h
+  | Decidays   -- ^ @dd@, 2 h 24 min
+  | Centidays  -- ^ @cd@, 14 min 24 s
+  | Millidays  -- ^ @md@, 86.4 s
+  | Microdays  -- ^ @ud@, 0.0864 s; the micro sign @µd@ is read but never written
   deriving (Eq, Show, Enum, Bounded)
+
+-- | The length of each unit in nanoseconds (integers; 'nanosPerDay' is the day).
+nanosPerDeciday, nanosPerCentiday, nanosPerMilliday, nanosPerMicroday :: Integer
+nanosPerDeciday = nanosPerDay `div` 10
+nanosPerCentiday = nanosPerDay `div` 100
+nanosPerMilliday = nanosPerDay `div` 1000
+nanosPerMicroday = nanosPerDay `div` 1000000
+
+-- | The length of a unit in nanoseconds.
+--
+-- >>> map unitNanos [minBound .. maxBound]
+-- [86400000000000,8640000000000,864000000000,86400000000,86400000]
+unitNanos :: DurationUnit -> Integer
+unitNanos u = nanosPerDay `div` fst (unitScale u)
+
+-- | The symbol written after the number: @d@, @dd@, @cd@, @md@, @ud@.
+unitSymbol :: DurationUnit -> String
+unitSymbol = snd . unitScale
 
 -- | The largest number of integer digits 'parseDuration' accepts.
 maxDurationDigits :: Int
@@ -852,14 +907,18 @@ maxDurationDigits = 40
 
 unitScale :: DurationUnit -> (Integer, String)
 unitScale Days = (1, "d")
+unitScale Decidays = (10, "dd")
+unitScale Centidays = (100, "cd")
 unitScale Millidays = (1000, "md")
 unitScale Microdays = (1000000, "ud")
 
--- | Writes a number of nanoseconds as decimal days, millidays or microdays with the
--- given number of fraction digits (0-18), truncated toward zero.
+-- | Writes a number of nanoseconds in any unit with the given number of fraction digits
+-- (0-18), truncated toward zero.
 --
 -- >>> formatDuration Millidays 1 5400000000000
 -- Right "62.5md"
+-- >>> formatDuration Centidays 0 1800000000000
+-- Right "2cd"
 formatDuration :: DurationUnit -> Int -> Integer -> Either EmtError String
 formatDuration unit p ns
   | p < 0 || p > maxPrecision = Left BadPrecision
@@ -873,8 +932,9 @@ formatDuration unit p ns
     units = abs ns * scale * 10 ^ p `quot` nanosPerDay
     (whole, frac) = units `quotRem` (10 ^ p)
 
--- | Parses a duration written in decimal days (@"0.0625d"@), millidays (@"62.5md"@) or
--- microdays (@"10ud"@, also with the micro sign) into signed nanoseconds. The magnitude
+-- | Parses a duration written in decimal days (@"0.0625d"@), decidays (@"1dd"@),
+-- centidays (@"2cd"@), millidays (@"62.5md"@) or microdays (@"10ud"@, also with the
+-- micro sign) into signed nanoseconds. The magnitude
 -- is the smallest one inside the interval the digits name (else truncated toward zero),
 -- so a formatted duration parses back to a value that formats identically, and 14
 -- fraction digits of a day carry a nanosecond duration exactly. Strict: an optional @-@, digits with no leading zeros beyond a single
@@ -886,7 +946,9 @@ formatDuration unit p ns
 parseDuration :: String -> Either EmtError Integer
 parseDuration s = do
   (body, scale) <- case () of
-    _ | "md" `isSuffixOf` s -> Right (take (length s - 2) s, 1000)
+    _ | "dd" `isSuffixOf` s -> Right (take (length s - 2) s, 10)
+      | "cd" `isSuffixOf` s -> Right (take (length s - 2) s, 100)
+      | "md" `isSuffixOf` s -> Right (take (length s - 2) s, 1000)
       | "ud" `isSuffixOf` s -> Right (take (length s - 2) s, 1000000)
       | "\181d" `isSuffixOf` s -> Right (take (length s - 2) s, 1000000)
       | "d" `isSuffixOf` s -> Right (take (length s - 1) s, 1)
@@ -901,6 +963,89 @@ parseDuration s = do
   -- the same rule as for instants, applied to the magnitude
   let ns = earliest (digitsToInteger (whole ++ frac)) (scale * 10 ^ length frac)
   Right (if neg then negate ns else ns)
+
+-- | The two ways of naming units in words.
+data DurationStyle
+  = ShortNames   -- ^ everyday: @day@\/@days@, and @deci@, @centi@, @milli@, @micro@ with no plural
+  | FormalNames  -- ^ @day@\/@days@, @deciday@\/@decidays@, ... @microday@\/@microdays@
+  deriving (Eq, Show, Enum, Bounded)
+
+-- (singular, plural) names of a unit in a style.
+unitNames :: DurationStyle -> DurationUnit -> (String, String)
+unitNames _ Days = ("day", "days")
+unitNames ShortNames u = (n, n) where n = take (length (formalSingular u) - 3) (formalSingular u)
+unitNames FormalNames u = (formalSingular u, formalSingular u ++ "s")
+
+formalSingular :: DurationUnit -> String
+formalSingular u = case u of
+  Days -> "day"
+  Decidays -> "deciday"
+  Centidays -> "centiday"
+  Millidays -> "milliday"
+  Microdays -> "microday"
+
+-- | The largest unit of which a duration holds at least one whole (microdays below that).
+autoUnit :: Integer -> DurationUnit
+autoUnit ns = case [u | u <- [minBound .. maxBound], abs ns >= unitNanos u] of
+  (u : _) -> u
+  [] -> Microdays
+
+-- | A duration in words (SPEC section 3b): the number exactly as 'formatDuration' writes
+-- it (truncated toward zero, the given number of decimals), a space, and the unit's
+-- name, singular only when the number is exactly @1@ or @-1@. 'Nothing' as the unit
+-- picks the largest unit holding one whole: 30 minutes is "2 centi", 3 hours "1 deci".
+--
+-- >>> durationInWords ShortNames Nothing 0 1800000000000
+-- Right "2 centi"
+-- >>> durationInWords FormalNames (Just Centidays) 0 1800000000000
+-- Right "2 centidays"
+-- >>> durationInWords FormalNames (Just Days) 1 43200000000000
+-- Right "0.5 days"
+durationInWords :: DurationStyle -> Maybe DurationUnit -> Int -> Integer -> Either EmtError String
+durationInWords style unit p ns = do
+  let u = maybe (autoUnit ns) id unit
+      (one, many) = unitNames style u
+  text <- formatDuration u p ns
+  let num = take (length text - length (unitSymbol u)) text
+  Right (num ++ " " ++ (if dropWhile (== '-') num == "1" then one else many))
+
+-- | The strict inverse of 'durationInWords', for both styles: exact spacing and lower
+-- case, a singular name only with the number @1@ or @-1@ and a plural never with it.
+-- The result follows the same earliest-instant rule as 'parseDuration'.
+--
+-- >>> parseDurationWords "2 centi"
+-- Right 1728000000000
+-- >>> parseDurationWords "1 days"
+-- Left SyntaxError
+parseDurationWords :: String -> Either EmtError Integer
+parseDurationWords s = case break (== ' ') s of
+  (num, ' ' : word)
+    | not (null word) && all (\c -> c >= 'a' && c <= 'z') word
+    , numberShape num
+    , ((u, needs) : _) <- [(u, needs) | (w, u, needs) <- wordTable, w == word] ->
+        let one = dropWhile (== '-') num == "1"
+         in case needs of
+              Just True | not one -> Left SyntaxError
+              Just False | one -> Left SyntaxError
+              _ -> parseDuration (num ++ unitSymbol u)
+  _ -> Left SyntaxError
+  where
+    -- -?[0-9]+(\.[0-9]{1,18})?
+    numberShape n =
+      let (ds, rest) = span isDigit (snd (splitSign n))
+       in not (null ds) && optionalFraction maxPrecision rest /= Nothing
+    -- (word, unit, Just True = singular only, Just False = plural only, Nothing = either)
+    wordTable =
+      [ (w, u, needs)
+      | u <- [minBound .. maxBound]
+      , (w, needs) <-
+          if u == Days
+            then [("day", Just True), ("days", Just False)]
+            else
+              let (f1, fn) = unitNames FormalNames u
+                  (sh, _) = unitNames ShortNames u
+               in [(f1, Just True), (fn, Just False), (sh, Nothing)]
+      ]
 
 -- ---------- adapters: everything goes through the instant ----------
 

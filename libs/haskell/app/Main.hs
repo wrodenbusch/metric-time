@@ -54,7 +54,7 @@ request ["fields", ns] = do
   let b x = if x then "1" else "0"
   Just (unwords [show (weekYear f), show (day f), show (nsOfDay f), show (weekday f), show (week f), show (quarter f), b (leapWeek f), b (longYear f), show (mjdDay f)])
 request ["duration", unit, p, ns] = do
-  u <- lookup unit [("d", Days), ("md", Millidays), ("ud", Microdays)]
+  u <- lookup unit [(unitSymbol x, x) | x <- [minBound .. maxBound]]
   n <- integer p
   d <- integer ns
   if abs n > 1000 then Nothing else hush (formatDuration u (fromInteger n) d)
@@ -91,6 +91,13 @@ request ["nextquarterly", ns, n, w] = do
   k <- integer n
   wd <- integer w
   if abs k > 13 || abs wd > 7 then Nothing else show . unixNanos <$> hush (nextQuarterly (fromInteger k) (fromInteger wd) t)
+request ["durationwords", style, unit, p, ns] = do
+  st <- lookup style [("short", ShortNames), ("formal", FormalNames)]
+  u <- if unit == "auto" then Just Nothing else Just <$> lookup unit [(unitSymbol x, x) | x <- [minBound .. maxBound]]
+  n <- integer p
+  d <- integer ns
+  if abs n > 1000 then Nothing else hush (durationInWords st u (fromInteger n) d)
+request ["parsedurationwords", s] = show <$> hush (parseDurationWords s)
 request _ = Nothing
 
 data Options = Options {optP :: Maybe Int, optForm :: String, optStyle :: String, optRest :: [String]}

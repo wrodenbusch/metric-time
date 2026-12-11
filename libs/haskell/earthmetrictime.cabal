@@ -6,7 +6,7 @@ description:
   Converts between ordinary UTC instants and Earth Metric Time, which writes an instant
   as a week-year, a day number and the decimal fraction of the day elapsed
   (@2026\@346.534@). Formats and strictly parses every written form of the
-  specification, writes and reads dates in words (\"the 11th Thursday of Q4 2026\"),
+  specification, writes and reads dates and durations in words (\"the 11th Thursday of Q4 2026\", \"2 centi\"),
   computes quarterly recurrences, and has adapters for the @time@ package.
 homepage:           https://earthmetrictime.org
 bug-reports:        https://github.com/wrodenbusch/metric-time/issues
@@ -20,6 +20,7 @@ category:           Time
 build-type:         Simple
 tested-with:        GHC == 8.10.7 || == 9.14.1
 extra-doc-files:    README.md
+                    CHANGELOG.md
 extra-source-files: test/vectors.json
 
 source-repository head

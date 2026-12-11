@@ -35,13 +35,15 @@ main = do
   getCurrentTime >>= print . fmap (Emt.stamp 5) . Emt.fromUTCTime   -- or Emt.getCurrentInstant
 ```
 
-## Weeks, quarters and dates in words
+## Weeks, quarters, moons and dates in words
 
 Day numbers count from 0, because a day number is a measurement (days elapsed). Weeks, weekdays and
 quarters are labels and count from 1, as in every calendar: `labels 2026 346` gives ISO week 50,
 weekday 4 (Thursday), `Just 4` for the quarter and `Just 11` for the week of the quarter. The leap week
 (days 364–370 of a long year) belongs to no quarter, so those two are `Nothing` there. The `Fields`
-record keeps its 0-based `week`, `weekday` and `quarter` for arithmetic.
+record keeps its 0-based `week`, `weekday` and `quarter` for arithmetic. Optional four-week **moons**
+are labels too: `moon` 1–13 and `dayOfMoon` 1–28 (`Just 13` and `Just 11` for 2026@346; every moon
+begins on a Monday; `Nothing` in the leap week).
 
 | `WordStyle` | `dateInWords style 2026 346` |
 |---|---|
@@ -50,6 +52,7 @@ record keeps its 0-based `week`, `weekday` and `quarter` for arithmetic.
 | `Season` | `the 11th Thursday of Fall 2026` (casual; Q1 Winter … Q4 Fall) |
 | `OfYear` | `the 50th Thursday of 2026` |
 | `OfWeek` | `Thursday of week 50, 2026` |
+| `Moon` | `moon 13, day 11, 2026` (leap week: `leap Thursday 2026`) |
 | `Display` | `Thursday · week 50 · Q4` (leap week: `Thursday · leap week`) |
 
 `parseWords` reads every style but `Display` back to `(weekYear, day)`, strictly: exact casing and
@@ -57,6 +60,24 @@ spacing, the right ordinal suffix, and a day that exists (`"Autumn"` is accepted
 Recurrences: `nthWeekdayOfQuarter 2026 4 11 4` is day 346 (n may be −1…−13 to count from the end;
 every quarter has 13 weeks, so the answer is the same every year), `nthWeekdayOfYear 2026 50 4` is day
 346, and `nextQuarterly 3 1 t` is the start of the next third Monday of a quarter after `t`.
+
+## Durations
+
+A duration is `Integer` nanoseconds. The units are constants: `nanosPerDay`, `nanosPerDeciday`
+(2 h 24 min), `nanosPerCentiday` (14 min 24 s), `nanosPerMilliday` (86.4 s) and `nanosPerMicroday`
+(0.0864 s), or `unitNanos` of a `DurationUnit`. Read a clock digit by digit: `.534` is 5 deci,
+3 centi, 4 milli.
+
+```haskell
+Emt.parseDuration "2cd"                                      -- Right 1728000000000
+Emt.formatDuration Emt.Centidays 0 1800000000000             -- Right "2cd"   (30 minutes)
+Emt.durationInWords Emt.ShortNames Nothing 0 1800000000000   -- Right "2 centi"
+Emt.durationInWords Emt.FormalNames Nothing 0 1800000000000  -- Right "2 centidays"
+Emt.parseDurationWords "1 deciday"                           -- Right 8640000000000
+```
+
+`Nothing` picks the largest unit holding one whole; the short names (deci, centi, milli, micro) have no
+plural, and a name is singular only for exactly `1` or `-1`.
 
 ## `weekYear` is not the Gregorian year
 
@@ -76,7 +97,8 @@ few days around most New Years: **1 January 2027 is `2026@368`**. There is delib
 | `String` | `stamp`, `dateStamp`, `restricted`, `urlStamp`, `shortStamp`, `timeOfDay`, `clockFace`, `mjd`, `spokenInstant`, total `formatInstant` | `parseInstant`, `parseUrl`, `parseTime` | Fractions truncated, 0–18 digits; 18-digit stamps round-trip exactly. |
 | `Show` | `show t` → `2026@346.534` | `parseInstant` | The shortest stamp that parses back to exactly the same instant. It is a stamp, not Haskell syntax; there is no `Read`. |
 | dates in words | `dateInWords`, `instantInWords` | `parseWords` | See above. |
-| durations as text | `formatDuration Millidays 1 ns` → `Right "62.5md"` | `parseDuration` | `Integer` nanoseconds. |
+| durations as text | `formatDuration Millidays 1 ns` → `Right "62.5md"` (`d`, `dd`, `cd`, `md`, `ud`) | `parseDuration` | `Integer` nanoseconds. |
+| durations in words | `durationInWords` → `"2 centi"`, `"2 centidays"` | `parseDurationWords` | See above. |
 | `Eq`, `Ord` | derived | — | Sorts; usable as a `Map` key. |
 
 Errors are values: every fallible function returns `Either EmtError`. The shorthand formatters
