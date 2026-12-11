@@ -24,8 +24,8 @@ class VectorsSuite extends munit.FunSuite:
 
   private def big(n: JsonNode, field: String): BigInt = BigInt(n.get(field).asText)
 
-  test("the vectors are specification 1.0 draft 6"):
-    assertEquals(doc.get("spec_version").asText, "1.0-draft6")
+  test("the vectors are specification 1.0 draft 7"):
+    assertEquals(doc.get("spec_version").asText, "1.0-draft7")
 
   test("instants: all 6576 rows, fields, forms, conversions, extractor"):
     val rows = section("instants", 6576)
@@ -149,9 +149,9 @@ class VectorsSuite extends munit.FunSuite:
       assertEquals(d.emtFormat(EmtDuration.Unit.MILLIDAYS, 0), c.get("md0").asText)
       assertEquals(d.emtFormat(EmtDuration.Unit.MICRODAYS, 0), c.get("ud0").asText)
 
-  test("duration_ok: 17 and duration_bad: 20"):
+  test("duration_ok: 27 and duration_bad: 26"):
     var beyondFinite = 0
-    for c <- section("duration_ok", 17) do
+    for c <- section("duration_ok", 27) do
       val in = c.get("input").asText
       val ns = big(c, "ns")
       assertEquals(in.parseEmtDuration, Right(ns), in)
@@ -161,7 +161,7 @@ class VectorsSuite extends munit.FunSuite:
         assert(parseFinite(in).isLeft, in)
         assertEquals(toFinite(ns), None)
     assertEquals(beyondFinite, 1, "exactly one row is beyond FiniteDuration")
-    for c <- section("duration_bad", 20) do
+    for c <- section("duration_bad", 26) do
       assert(c.asText.parseEmtDuration.isLeft, s"accepted: ${c.asText}")
       assert(parseFinite(c.asText).isLeft, s"accepted: ${c.asText}")
 
@@ -248,6 +248,57 @@ class VectorsSuite extends munit.FunSuite:
       val after = Emt.ofUnixNanos(big(r, "after_unix_ns"))
       assertEquals(after.nextQuarterly(r.get("n").asInt, DayOfWeek.of(r.get("iso_weekday").asInt)).unixNanos,
         big(r, "next_unix_ns"), r.toString)
+
+  test("units: 5 constants"):
+    val consts = Seq(Day, Deciday, Centiday, Milliday, Microday)
+    for (r, i) <- section("units", 5).zipWithIndex do
+      assertEquals(BigInt(consts(i).toNanos), big(r, "ns"), r.toString)
+      assertEquals(EmtDuration.Unit.values()(i).suffix, r.get("symbol").asText)
+    assertEquals(2L.centidays, Centiday * 2)
+    assertEquals(1L.decidays, Deciday)
+
+  test("duration_units: 52 rows in dd and cd"):
+    val forms = Seq(("dd0", EmtDuration.Unit.DECIDAYS, 0), ("dd3", EmtDuration.Unit.DECIDAYS, 3),
+      ("dd13", EmtDuration.Unit.DECIDAYS, 13), ("cd0", EmtDuration.Unit.CENTIDAYS, 0),
+      ("cd2", EmtDuration.Unit.CENTIDAYS, 2), ("cd12", EmtDuration.Unit.CENTIDAYS, 12))
+    for r <- section("duration_units", 52) do
+      val ns = big(r, "ns")
+      for (key, unit, digits) <- forms do
+        val want = r.get(key).asText
+        toFinite(ns).foreach(d => assertEquals(d.emtFormat(unit, digits), want, s"$ns $key"))
+        assertEquals(want.parseEmtDuration, Right(big(r, s"parsed_$key")), want)
+
+  test("duration_words: 50 rows, both styles, auto and fixed units"):
+    val forms = Seq(("cd0", EmtDuration.Unit.CENTIDAYS, 0), ("cd2", EmtDuration.Unit.CENTIDAYS, 2),
+      ("dd1", EmtDuration.Unit.DECIDAYS, 1), ("d3", EmtDuration.Unit.DAYS, 3),
+      ("md0", EmtDuration.Unit.MILLIDAYS, 0), ("ud0", EmtDuration.Unit.MICRODAYS, 0))
+    for r <- section("duration_words", 50) do
+      val ns = big(r, "ns")
+      assertEquals(words(ns), r.get("auto_short").asText)
+      assertEquals(words(ns, style = EmtDuration.WordStyle.FORMAL), r.get("auto_formal").asText)
+      toFinite(ns).foreach(d => assertEquals(d.emtWords(), r.get("auto_short").asText))
+      for (key, unit, digits) <- forms; (prefix, style) <- Seq("short" -> EmtDuration.WordStyle.SHORT,
+          "formal" -> EmtDuration.WordStyle.FORMAL) do
+        assertEquals(words(ns, Some(unit), style, digits), r.get(s"${prefix}_$key").asText, s"$ns ${prefix}_$key")
+
+  test("duration_words_ok: 19 and duration_words_bad: 24"):
+    for r <- section("duration_words_ok", 19) do
+      val in = r.get("input").asText
+      assertEquals(in.parseEmtDurationWords, Right(big(r, "ns")), in)
+      assertEquals(parseWordsFinite(in).map(d => BigInt(d.toNanos)), Right(big(r, "ns")), in)
+    for r <- section("duration_words_bad", 24) do
+      assert(r.asText.parseEmtDurationWords.isLeft, s"accepted: ${r.asText}")
+
+  test("moons: 377 rows, moons_bad: 14"):
+    for r <- section("moons", 377) do
+      val e = Emt(r.get("week_year").asInt, r.get("day").asInt)
+      assertEquals(e.moon, optInt(r.get("moon")), e.date)
+      assertEquals(e.dayOfMoon, optInt(r.get("day_of_moon")), e.date)
+      assertEquals(e.words(EmtWords.Style.MOON), r.get("words").asText, e.date)
+      assertEquals(r.get("words").asText.parseEmtWords, Right(e))
+    for r <- section("moons_bad", 14) do
+      assert(r.asText.parseEmtWords.isLeft, s"accepted: ${r.asText}")
+    assertEquals(emt"2026@346".words(EmtWords.Style.MOON), "moon 13, day 11, 2026")
 
   test("syntax odds and ends"):
     val t = emt"2026@346.534"

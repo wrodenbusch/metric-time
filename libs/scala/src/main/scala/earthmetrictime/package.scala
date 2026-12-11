@@ -84,6 +84,10 @@ extension (e: EmtInstant)
   def quarterNumber: Option[Int] = toOption(e.getQuarterNumber)
   /** Week of the quarter, 1–13; `None` in the leap week. */
   def weekOfQuarter: Option[Int] = toOption(e.getWeekOfQuarter)
+  /** Moon 1–13 (the optional four-week division); `None` in the leap week. */
+  def moon: Option[Int] = toOption(e.getMoon)
+  /** Day of the moon, 1–28; `None` in the leap week. */
+  def dayOfMoon: Option[Int] = toOption(e.getDayOfMoon)
   /** This day in words: `"the 11th Thursday of Q4 2026"` by default; see [[org.earthmetrictime.EmtWords.Style]]. */
   def words(style: EmtWords.Style = EmtWords.Style.QUARTER): String = e.toWords(style)
   def leapWeek: Boolean = e.isLeapWeek
@@ -166,6 +170,9 @@ extension (s: String)
   def parseEmtWords: Either[EmtParseError, EmtInstant] = attempt(s)(EmtInstant.parseWords(_))
   /** `0.0625d`, `62.5md`, `10ud`, `-1.5d` as signed nanoseconds (a `BigInt`; at most 30 integer digits). */
   def parseEmtDuration: Either[EmtParseError, BigInt] = attempt(s)(x => BigInt(EmtDuration.parseNanos(x)))
+  /** `"2 centi"`, `"1 deciday"`, `"0.5 days"` as signed nanoseconds; strict (SPEC 3b). */
+  def parseEmtDurationWords: Either[EmtParseError, BigInt] =
+    attempt(s)(x => BigInt(EmtDuration.parseWordsNanos(x)))
 
 extension (sc: StringContext)
   /** `emt"2026@346.534"`: a stamp literal, checked when it is evaluated (it throws on an invalid stamp). */
@@ -210,6 +217,25 @@ object EmtStamp:
 object EmtDurations:
   private val Max = BigInt(Long.MaxValue)
 
+  /** The five units of SPEC 3b, exactly. */
+  val Day: FiniteDuration      = FiniteDuration(EmtCalendar.NS_PER_DAY, NANOSECONDS)
+  val Deciday: FiniteDuration  = FiniteDuration(EmtDuration.NS_PER_DECIDAY, NANOSECONDS)
+  val Centiday: FiniteDuration = FiniteDuration(EmtDuration.NS_PER_CENTIDAY, NANOSECONDS)
+  val Milliday: FiniteDuration = FiniteDuration(EmtDuration.NS_PER_MILLIDAY, NANOSECONDS)
+  val Microday: FiniteDuration = FiniteDuration(EmtDuration.NS_PER_MICRODAY, NANOSECONDS)
+
+  /** A duration in words: `"2 centi"` (short, the default) or `"2 centidays"` (formal). `unit = None`
+    * picks the largest unit holding at least one whole; the number is truncated toward zero.
+    */
+  def words(nanos: BigInt, unit: Option[EmtDuration.Unit] = None,
+            style: EmtDuration.WordStyle = EmtDuration.WordStyle.SHORT, digits: Int = 0): String =
+    EmtDuration.formatWordsNanos(nanos.bigInteger, unit.orNull, style, digits)
+
+  /** Parses a duration in words; a `Left` if malformed or beyond the range of `FiniteDuration`. */
+  def parseWordsFinite(s: String): Either[EmtParseError, FiniteDuration] =
+    s.parseEmtDurationWords.flatMap(n =>
+      toFinite(n).toRight(EmtParseError(s, "duration beyond the range of FiniteDuration (about 292 years)")))
+
   /** `None` when the nanoseconds do not fit a `FiniteDuration` (magnitude above 2^63 − 1 ns). */
   def toFinite(nanos: BigInt): Option[FiniteDuration] =
     if nanos.abs <= Max then Some(FiniteDuration(nanos.toLong, NANOSECONDS)) else None
@@ -223,10 +249,18 @@ object EmtDurations:
     /** `0.062d`, `62.5md`, `62500ud`; truncated toward zero. 14 digits of a day are exact. */
     def emtFormat(unit: EmtDuration.Unit = EmtDuration.Unit.DAYS, digits: Int = 3): String =
       EmtDuration.formatNanos(d.toNanos, unit, digits)
+    /** `"2 centi"`, or `"2 centidays"` with `style = FORMAL`; see [[EmtDurations.words]]. */
+    def emtWords(unit: Option[EmtDuration.Unit] = None,
+                 style: EmtDuration.WordStyle = EmtDuration.WordStyle.SHORT, digits: Int = 0): String =
+      words(BigInt(d.toNanos), unit, style, digits)
 
   extension (n: Long)
     /** `n` millidays (86.4 s each) exactly; throws `ArithmeticException` beyond the range of `FiniteDuration`. */
     def millidays: FiniteDuration = FiniteDuration(Math.multiplyExact(n, 86_400_000_000L), NANOSECONDS)
+    /** `n` decidays (2 h 24 min each) exactly. */
+    def decidays: FiniteDuration = FiniteDuration(Math.multiplyExact(n, EmtDuration.NS_PER_DECIDAY), NANOSECONDS)
+    /** `n` centidays (14 min 24 s each) exactly. */
+    def centidays: FiniteDuration = FiniteDuration(Math.multiplyExact(n, EmtDuration.NS_PER_CENTIDAY), NANOSECONDS)
     /** `n` microdays (86.4 ms each) exactly. */
     def microdays: FiniteDuration = FiniteDuration(Math.multiplyExact(n, 86_400_000L), NANOSECONDS)
     /** `n` days of exactly 86 400 s. */
