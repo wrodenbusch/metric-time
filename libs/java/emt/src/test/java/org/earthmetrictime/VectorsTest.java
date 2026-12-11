@@ -122,7 +122,7 @@ class VectorsTest {
     /** The draft-2 `roundtrip` section: 12, 14 and 18 digits, stamps, day counts and time alone. */
     @Test
     void roundtrip() {
-        assertEquals("1.0-draft6", Vectors.root().get("spec_version").asText());
+        assertEquals("1.0-draft7", Vectors.root().get("spec_version").asText());
         int rows = 0;
         for (JsonNode r : Vectors.root().get("roundtrip")) {
             BigInteger ns = big(r.get("unix_ns"));
@@ -290,7 +290,7 @@ class VectorsTest {
             }
             rows++;
         }
-        assertEquals(17, rows);
+        assertEquals(27, rows);
     }
 
     @Test
@@ -302,7 +302,7 @@ class VectorsTest {
             assertThrows(DateTimeParseException.class, () -> EmtDuration.parse(in), "should reject: " + in);
             rows++;
         }
-        assertEquals(20, rows);
+        assertEquals(26, rows);
         assertThrows(NullPointerException.class, () -> EmtDuration.parseNanos(null));
         assertThrows(DateTimeParseException.class, () -> EmtDuration.parseNanos("1d\n"));
         assertThrows(DateTimeParseException.class, () -> EmtDuration.parseNanos("\u0661d"), "ASCII digits only");

@@ -340,6 +340,19 @@ public final class EmtInstant implements Comparable<EmtInstant>, TemporalAccesso
         return day >= 364 ? OptionalInt.empty() : OptionalInt.of(day / 91 + 1);
     }
 
+    /**
+     * Moon, 1-13: the optional four-week division of the week-year (SPEC 3a). Empty in the leap
+     * week, which belongs to no moon.
+     */
+    public OptionalInt getMoon() {
+        return day >= 364 ? OptionalInt.empty() : OptionalInt.of(day / 28 + 1);
+    }
+
+    /** Day of the moon, 1-28 (every moon begins on a Monday); empty in the leap week. */
+    public OptionalInt getDayOfMoon() {
+        return day >= 364 ? OptionalInt.empty() : OptionalInt.of(day % 28 + 1);
+    }
+
     /** Week of the quarter, 1-13; empty in the leap week. */
     public OptionalInt getWeekOfQuarter() {
         return day >= 364 ? OptionalInt.empty() : OptionalInt.of(day % 91 / 7 + 1);

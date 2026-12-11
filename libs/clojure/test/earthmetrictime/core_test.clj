@@ -25,7 +25,7 @@
   (into {} (filter (fn [[k v]] (not= v (get want k)))) got))
 
 (deftest spec-version
-  (is (= "1.0-draft6" (get @vectors "spec_version"))))
+  (is (= "1.0-draft7" (get @vectors "spec_version"))))
 
 (deftest instants
   (let [rows (section "instants" 6576)
@@ -150,13 +150,13 @@
       (is (= (c "md1") (emt/format-duration ns :md 1)))
       (is (= (c "md0") (emt/format-duration ns :md 0)))
       (is (= (c "ud0") (emt/format-duration (Long/parseLong (c "ns")) :ud 0)))))
-  (is (thrown? IllegalArgumentException (emt/format-duration 1 :cd)))
+  (is (thrown? IllegalArgumentException (emt/format-duration 1 :xd)))
   (is (thrown? IllegalArgumentException (emt/format-duration 1.5))))
 
 (deftest duration-ok-and-bad
-  (doseq [c (section "duration_ok" 17)]
+  (doseq [c (section "duration_ok" 27)]
     (is (= (bigint (c "ns")) (emt/parse-duration (c "input"))) (c "input")))
-  (doseq [s (section "duration_bad" 20)]
+  (doseq [s (section "duration_bad" 26)]
     (is (thrown? java.time.DateTimeException (emt/parse-duration s)) (pr-str s))))
 
 (deftest duration-roundtrip
@@ -237,7 +237,7 @@
                          (= e (emt/parse-words (.replace ^String s " Fall " " Autumn ")))))]
         (swap! n inc)
         (when-not (and (empty? (mismatches got r))
-                       (= lbl {:iso-week (r "iso_week") :iso-weekday (r "iso_weekday")
+                       (= (dissoc lbl :moon :day-of-moon) {:iso-week (r "iso_week") :iso-weekday (r "iso_weekday")
                                :quarter-number (r "quarter_number") :week-of-quarter (r "week_of_quarter")
                                :weekday-name (r "weekday_name") :leap-week? (r "leap_week")})
                        (= (r "quarter") (emt/words e))
@@ -273,7 +273,8 @@
 
 (deftest labels-and-display
   (let [t (emt/parse "2026@346.534")]
-    (is (= {:iso-week 50 :iso-weekday 4 :quarter-number 4 :week-of-quarter 11 :weekday-name "Thursday" :leap-week? false}
+    (is (= {:iso-week 50 :iso-weekday 4 :quarter-number 4 :week-of-quarter 11 :moon 13 :day-of-moon 11
+            :weekday-name "Thursday" :leap-week? false}
            (emt/labels t)))
     (is (= "Thursday · week 50 · Q4" (emt/words t :display)))
     (is (= "the 11th Thursday of Q4 2026" (emt/words t)))
@@ -336,6 +337,52 @@
     (is (= (get-in deps ['org.earthmetrictime/emt :mvn/version]) (in-pom "org.earthmetrictime" "emt")))
     (is (= (get-in deps ['org.earthmetrictime/emt :mvn/version])
            (second (re-find #"<artifactId>emt-clj</artifactId>\s*<version>([^<]+)</version>" pom))))))
+
+;; ---------------------------------------------------------------------------
+;; draft 7: units of duration, durations in words, moons
+;; ---------------------------------------------------------------------------
+
+(deftest units
+  (let [consts {"DAY" emt/DAY "DECIDAY" emt/DECIDAY "CENTIDAY" emt/CENTIDAY "MILLIDAY" emt/MILLIDAY "MICRODAY" emt/MICRODAY}]
+    (doseq [r (section "units" 5)]
+      (is (= (bigint (r "ns")) (bigint (consts (r "name")))) (r "name"))
+      (is (= (bigint (r "ns")) (emt/parse-duration (str "1" (r "symbol")))) (r "symbol")))))
+
+(deftest duration-units
+  (doseq [r (section "duration_units" 52)
+          [k unit digits] [["dd0" :dd 0] ["dd3" :dd 3] ["dd13" :dd 13] ["cd0" :cd 0] ["cd2" :cd 2] ["cd12" :cd 12]]]
+    (is (= (r k) (emt/format-duration (bigint (r "ns")) unit digits)) (str (r "ns") " " k))
+    (is (= (bigint (r (str "parsed_" k))) (emt/parse-duration (r k))) (r k))))
+
+(deftest duration-words
+  (doseq [r (section "duration_words" 50)]
+    (let [ns (bigint (r "ns"))]
+      (is (= (r "auto_short") (emt/duration-words ns)) (str ns))
+      (is (= (r "auto_formal") (emt/duration-words ns {:style :formal})) (str ns))
+      (doseq [[k unit digits] [["cd0" :cd 0] ["cd2" :cd 2] ["dd1" :dd 1] ["d3" :d 3] ["md0" :md 0] ["ud0" :ud 0]]
+              style [:short :formal]]
+        (let [key (str (name style) "_" k)]
+          (is (= (r key) (emt/duration-words ns {:unit unit :style style :digits digits})) (str ns " " key))
+          (is (= (emt/parse-duration (emt/format-duration ns unit digits)) (emt/parse-duration-words (r key))) (r key))))))
+  (is (thrown? IllegalArgumentException (emt/duration-words 1 {:style :casual})))
+  (is (thrown? IllegalArgumentException (emt/duration-words 1.5))))
+
+(deftest duration-words-ok-and-bad
+  (doseq [r (section "duration_words_ok" 19)]
+    (is (= (bigint (r "ns")) (emt/parse-duration-words (r "input"))) (r "input")))
+  (doseq [s (section "duration_words_bad" 24)]
+    (is (thrown? java.time.DateTimeException (emt/parse-duration-words s)) (pr-str s))))
+
+(deftest moons
+  (doseq [r (section "moons" 377)]
+    (let [e (emt/emt (r "week_year") (r "day"))]
+      (is (= (r "moon") (emt/moon e) (:moon (emt/labels e))) (pr-str r))
+      (is (= (r "day_of_moon") (emt/day-of-moon e) (:day-of-moon (emt/labels e))) (pr-str r))
+      (is (= (r "words") (emt/words e :moon)))
+      (is (= e (emt/parse-words (r "words"))))))
+  (doseq [s (section "moons_bad" 14)]
+    (is (nil? (emt/try-parse-words s)) s))
+  (is (= "moon 13, day 11, 2026" (emt/words (emt/parse "2026@346") :moon))))
 
 (deftest odds-and-ends
   (let [t (emt/parse "2026@346.534")]

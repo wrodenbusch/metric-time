@@ -32,6 +32,9 @@ java.time.Instant.now().toEmt.stamp(3)            // "2026@346.534"
 val Emt(weekYear, day, nsOfDay) = emt"2026@346.534": @unchecked
 List(emt"2027@000", emt"2026@346").sorted         // Ordering[EmtInstant] is given
 emt"2026@346".words(EmtWords.Style.DISPLAY)        // "Thursday · week 50 · Q4"
+emt"2026@346".words(EmtWords.Style.MOON)           // "moon 13, day 11, 2026"
+"2cd".parseEmtDuration                            // Right(1728000000000): 2 centidays, in ns
+EmtDurations.words(BigInt(EmtDurations.Centiday.toNanos) * 2)   // "2 centi"
 ```
 
 ## `weekYear`, never `year`
@@ -51,8 +54,8 @@ The day number counts from 0 (it measures days elapsed), and so do the arithmeti
 |---|---|---|
 | `Instant`, `OffsetDateTime`, `ZonedDateTime`, `java.util.Date` (anything with a `ToEmt` given) | `.toEmt`, `.emtStamp(digits = 5)`, `.emtDate`, `.emtTime(digits = 3)` | `EmtInstant` / `String` |
 | `EmtInstant` | `.weekYear .day .nsOfDay .weekday .week .quarter .leapWeek .longYear .mjdDay .unixDay .unixNanos .time` | fields (`unixNanos` is a `BigInt`) |
-| `EmtInstant` | `.isoWeek .isoWeekday .dayOfWeek .weekdayName .quarterNumber .weekOfQuarter` | 1-based display labels (`quarterNumber` and `weekOfQuarter` are `Option[Int]`, `None` in the leap week) |
-| `EmtInstant` | `.words(style = QUARTER)` with `EmtWords.Style.DAY / QUARTER / SEASON / YEAR / WEEK / DISPLAY` | `"2026 day 346"`, `"the 11th Thursday of Q4 2026"`, `"the 11th Thursday of Fall 2026"`, `"the 50th Thursday of 2026"`, `"Thursday of week 50, 2026"`, `"Thursday · week 50 · Q4"` |
+| `EmtInstant` | `.isoWeek .isoWeekday .dayOfWeek .weekdayName .quarterNumber .weekOfQuarter .moon .dayOfMoon` | 1-based display labels (`quarterNumber`, `weekOfQuarter`, `moon` 1–13 and `dayOfMoon` 1–28 are `Option[Int]`, `None` in the leap week) |
+| `EmtInstant` | `.words(style = QUARTER)` with `EmtWords.Style.DAY / QUARTER / SEASON / YEAR / WEEK / DISPLAY / MOON` | `"2026 day 346"`, `"the 11th Thursday of Q4 2026"`, `"the 11th Thursday of Fall 2026"`, `"the 50th Thursday of 2026"`, `"Thursday of week 50, 2026"`, `"Thursday · week 50 · Q4"`, `"moon 13, day 11, 2026"` |
 | `String` | `.parseEmtWords`, `case EmtWordsDate(instant)` | strict reading of those forms (not `DISPLAY`) → 00:00 UTC of the day |
 | `Emt` | `Emt.nthWeekdayOfQuarter(weekYear, q, n, DayOfWeek.MONDAY)`, `Emt.nthWeekdayOfYear(weekYear, n, weekday)`; on an instant, the Java `.nextQuarterly(n, weekday)` | recurrences (n = 1…13 or −1…−13 per quarter) |
 | `EmtInstant` | `.stamp(d) .date .timeAlone(d) .mjd(d) .restricted(d) .url(d) .short(d) .clock(d) .spoken` | every written form |
@@ -60,7 +63,9 @@ The day number counts from 0 (it measures days elapsed), and so do the arithmeti
 | `String` | `.parseEmt`, `.parseEmtUrl`, `.parseEmtTime`, `.parseEmtDuration` | `Either[EmtParseError, …]` |
 | `String` | `.parseEmtOption`, `.parseEmtOrThrow`, `emt"…"` | `Option`, or throwing |
 | pattern | `case Emt(weekYear, day, nsOfDay)`, `case EmtStamp(instant)` (on a `String`) | extractors |
-| `FiniteDuration` | `import EmtDurations.*`: `.emtFormat(unit, digits)`, `500L.millidays`, `10L.microdays`, `7L.emtDays`, `parseFinite(s)`, `toFinite(nanos)` | durations |
+| `FiniteDuration` | `import EmtDurations.*`: `.emtFormat(unit, digits)` (units `DAYS DECIDAYS CENTIDAYS MILLIDAYS MICRODAYS`: `d dd cd md ud`), `2L.decidays`, `2L.centidays`, `500L.millidays`, `10L.microdays`, `7L.emtDays`, `parseFinite(s)`, `toFinite(nanos)` | durations |
+| constants | `EmtDurations.Day`, `Deciday` (2 h 24 min), `Centiday` (14 min 24 s), `Milliday` (86.4 s), `Microday` (86.4 ms) | `FiniteDuration`, exact |
+| durations in words | `EmtDurations.words(nanos, unit = None, style = SHORT, digits = 0)`, `d.emtWords(...)`; `"…".parseEmtDurationWords`, `parseWordsFinite(s)` | `"2 centi"` (short: no plural except days) or `"2 centidays"` (`EmtDuration.WordStyle.FORMAL`); `None` = the largest unit holding one whole |
 
 Everything else (`plusDays`, `plusYears`, `toInstant`, `toOffsetDateTime`, …) is the Java API, used directly.
 

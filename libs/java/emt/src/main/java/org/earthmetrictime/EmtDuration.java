@@ -10,13 +10,21 @@ import java.util.regex.Pattern;
 
 /**
  * Durations in decimal days. Earth Metric Time uses {@link java.time.Duration} as its duration
- * type; this class creates, writes and parses them in days, millidays and microdays.
+ * type; this class creates, writes and parses them in days ({@code d}), decidays ({@code dd}),
+ * centidays ({@code cd}), millidays ({@code md}) and microdays ({@code ud}), and in words
+ * ("2 centi", "2 centidays"; SPEC 3b).
  *
- * <p>A day is exactly 86 400 s, a milliday 86.4 s, a microday 86.4 ms. There is no year-length
- * unit. Deciday and centiday have no symbol and are always written as words.
+ * <p>A day is exactly 86 400 s, a deciday 2 h 24 min, a centiday 14 min 24 s, a milliday 86.4 s,
+ * a microday 86.4 ms. The five units are the constants {@link #DAY}, {@link #DECIDAY},
+ * {@link #CENTIDAY}, {@link #MILLIDAY} and {@link #MICRODAY} (as {@code Duration}s), and
+ * {@code NS_PER_*} as nanoseconds. There is no year-length unit.
  */
 public final class EmtDuration {
 
+    /** Nanoseconds in a deciday (2 h 24 min). */
+    public static final long NS_PER_DECIDAY = 8_640_000_000_000L;
+    /** Nanoseconds in a centiday (14 min 24 s). */
+    public static final long NS_PER_CENTIDAY = 864_000_000_000L;
     /** Nanoseconds in a milliday (86.4 s). */
     public static final long NS_PER_MILLIDAY = 86_400_000_000L;
     /** Nanoseconds in a microday (86.4 ms). */
@@ -24,35 +32,89 @@ public final class EmtDuration {
 
     private static final BigInteger BIG_DAY = BigInteger.valueOf(NS_PER_DAY);
 
+    /** One day, {@code d}: exactly 86 400 s. */
+    public static final Duration DAY = Duration.ofNanos(NS_PER_DAY);
+    /** One deciday, {@code dd}: 2 h 24 min. */
+    public static final Duration DECIDAY = Duration.ofNanos(NS_PER_DECIDAY);
+    /** One centiday, {@code cd}: 14 min 24 s. */
+    public static final Duration CENTIDAY = Duration.ofNanos(NS_PER_CENTIDAY);
+    /** One milliday, {@code md}: 86.4 s. */
+    public static final Duration MILLIDAY = Duration.ofNanos(NS_PER_MILLIDAY);
+    /** One microday, {@code ud} ({@code µd}): 86.4 ms. */
+    public static final Duration MICRODAY = Duration.ofNanos(NS_PER_MICRODAY);
+
     /** The most integer digits {@link #parseNanos(CharSequence)} reads. */
     public static final int MAX_INTEGER_DIGITS = 30;
     private static final BigInteger BIG_NANOS_PER_SECOND = BigInteger.valueOf(1_000_000_000L);
 
-    /** {@code -?DIGITS[.DIGITS](d|md|ud|µd)}; ASCII digits only, matched against the whole string. */
+    /** {@code -?DIGITS[.DIGITS](d|dd|cd|md|ud|µd)}; ASCII digits only, matched against the whole string. */
     private static final Pattern DURATION =
-            Pattern.compile("(-?)([0-9]+)(?:\\.([0-9]{1,18}))?(d|md|ud|\u00B5d)");
+            Pattern.compile("(-?)([0-9]+)(?:\\.([0-9]{1,18}))?(d|dd|cd|md|ud|\u00B5d)");
 
     /** The unit a duration is written in. */
     public enum Unit {
         /** Days, suffix {@code d}. */
-        DAYS("d", 1L),
+        DAYS("d", 1L, "day", "days", "day", "days"),
+        /** Decidays, suffix {@code dd}. */
+        DECIDAYS("dd", 10L, "deciday", "decidays", "deci", "deci"),
+        /** Centidays, suffix {@code cd}. */
+        CENTIDAYS("cd", 100L, "centiday", "centidays", "centi", "centi"),
         /** Millidays, suffix {@code md}. */
-        MILLIDAYS("md", 1_000L),
+        MILLIDAYS("md", 1_000L, "milliday", "millidays", "milli", "milli"),
         /** Microdays, suffix {@code ud} (the ASCII spelling of {@code µd}). */
-        MICRODAYS("ud", 1_000_000L);
+        MICRODAYS("ud", 1_000_000L, "microday", "microdays", "micro", "micro");
 
         private final String suffix;
         private final long perDay;
+        private final String formalOne;
+        private final String formalMany;
+        private final String shortOne;
+        private final String shortMany;
 
-        Unit(String suffix, long perDay) {
+        Unit(String suffix, long perDay, String formalOne, String formalMany, String shortOne, String shortMany) {
             this.suffix = suffix;
             this.perDay = perDay;
+            this.formalOne = formalOne;
+            this.formalMany = formalMany;
+            this.shortOne = shortOne;
+            this.shortMany = shortMany;
         }
 
         /** The suffix written after the number. */
         public String suffix() {
             return suffix;
         }
+
+        /** Nanoseconds in one of this unit. */
+        public long nanos() {
+            return NS_PER_DAY / perDay;
+        }
+
+        /** One of this unit as a {@code Duration}. */
+        public Duration duration() {
+            return Duration.ofNanos(nanos());
+        }
+
+        /** The unit whose suffix this is ({@code d}, {@code dd}, {@code cd}, {@code md}, {@code ud} or {@code µd}). */
+        public static Unit ofSuffix(String suffix) {
+            switch (suffix) {
+                case "d": return DAYS;
+                case "dd": return DECIDAYS;
+                case "cd": return CENTIDAYS;
+                case "md": return MILLIDAYS;
+                case "ud":
+                case "\u00B5d": return MICRODAYS;
+                default: throw new IllegalArgumentException("unknown duration unit: " + suffix);
+            }
+        }
+    }
+
+    /** The two ways of writing a duration in words (SPEC 3b). */
+    public enum WordStyle {
+        /** Everyday names, no plural except day: "1 centi", "2 centi", "2 days". */
+        SHORT,
+        /** Formal names: "1 centiday", "2 centidays", "2 days". */
+        FORMAL
     }
 
     private EmtDuration() {
@@ -61,6 +123,16 @@ public final class EmtDuration {
     /** A whole number of days. */
     public static Duration ofDays(long days) {
         return Duration.ofSeconds(Math.multiplyExact(days, 86_400L));
+    }
+
+    /** A whole number of decidays (2 h 24 min each). */
+    public static Duration ofDecidays(long decidays) {
+        return Duration.ofSeconds(Math.multiplyExact(decidays, 8_640L));
+    }
+
+    /** A whole number of centidays (14 min 24 s each). */
+    public static Duration ofCentidays(long centidays) {
+        return Duration.ofSeconds(Math.multiplyExact(centidays, 864L));
     }
 
     /** A whole number of millidays (86.4 s each). */
@@ -85,7 +157,8 @@ public final class EmtDuration {
     }
 
     /**
-     * {@code 0.062d}, {@code 62.5md}, {@code 62500ud}. Truncated toward zero, never rounded.
+     * {@code 0.062d}, {@code 0.625dd}, {@code 6.250cd}, {@code 62.500md}, {@code 62500.000ud}.
+     * Truncated toward zero, never rounded.
      *
      * @param precision decimals, 0-18
      */
@@ -121,7 +194,7 @@ public final class EmtDuration {
     }
 
     /**
-     * Parses {@code 0.0625d}, {@code 62.5md}, {@code 10ud} ({@code 10µd}), {@code -1.5d} into a
+     * Parses {@code 0.0625d}, {@code 2cd}, {@code 1.5dd}, {@code 62.5md}, {@code 10ud} ({@code 10µd}), {@code -1.5d} into a
      * signed count of nanoseconds. Strict: no whitespace, no {@code +},
      * no leading zeros beyond a single {@code 0}, at most 18 fraction digits, lower-case units.
      *
@@ -157,7 +230,7 @@ public final class EmtDuration {
             throw new DateTimeParseException("duration out of range (too many integer digits)", text, 0);
         }
         String unit = m.group(4);
-        long perDay = unit.equals("d") ? 1L : unit.equals("md") ? 1_000L : 1_000_000L;
+        long perDay = Unit.ofSuffix(unit).perDay;
         // The same rule as for instants, applied to the magnitude: the smallest whole number of
         // nanoseconds inside [units, units + 1) / scale days, else the floor of its start.
         BigInteger units = new BigInteger(whole + frac);
@@ -182,6 +255,115 @@ public final class EmtDuration {
      */
     public static Duration parse(CharSequence text) {
         BigInteger[] sn = parseNanos(text).divideAndRemainder(BIG_NANOS_PER_SECOND);
+        if (sn[0].bitLength() > 63) {
+            throw new DateTimeParseException("duration out of range", text, 0);
+        }
+        return Duration.ofSeconds(sn[0].longValue(), sn[1].longValue());
+    }
+
+    // ---------- durations in words (SPEC 3b) ----------
+
+    /**
+     * The largest unit of which the duration holds at least one whole ({@code d}, {@code dd},
+     * {@code cd}, {@code md}), else microdays: 30 minutes is centidays.
+     */
+    public static Unit autoUnit(BigInteger nanos) {
+        BigInteger abs = nanos.abs();
+        for (Unit u : Unit.values()) {
+            if (abs.compareTo(BigInteger.valueOf(u.nanos())) >= 0) {
+                return u;
+            }
+        }
+        return Unit.MICRODAYS;
+    }
+
+    /** "2 centi": the short style, the unit chosen automatically, no decimals. */
+    public static String formatWords(Duration duration) {
+        return formatWordsNanos(toNanos(duration), null, WordStyle.SHORT, 0);
+    }
+
+    /** As {@link #formatWords(Duration)} in the given style: "2 centi" or "2 centidays". */
+    public static String formatWords(Duration duration, WordStyle style) {
+        return formatWordsNanos(toNanos(duration), null, style, 0);
+    }
+
+    /**
+     * A duration in words: the number exactly as {@link #format(Duration, Unit, int)} writes it
+     * (truncated toward zero), a space, and the unit's name, singular only when the number is
+     * exactly {@code 1} or {@code -1}: "1 centi", "2 centidays", "0.5 days", "1.0 days".
+     *
+     * @param unit the unit, or {@code null} for the largest unit holding at least one whole
+     * @param precision decimals, 0-18
+     */
+    public static String formatWords(Duration duration, Unit unit, WordStyle style, int precision) {
+        return formatWordsNanos(toNanos(duration), unit, style, precision);
+    }
+
+    /** As {@link #formatWords(Duration, Unit, WordStyle, int)}, for a signed count of nanoseconds. */
+    public static String formatWordsNanos(BigInteger nanos, Unit unit, WordStyle style, int precision) {
+        if (style == null) {
+            throw new NullPointerException("style");
+        }
+        Unit u = unit == null ? autoUnit(nanos) : unit;
+        String num = formatNanos(nanos, u, precision);
+        num = num.substring(0, num.length() - u.suffix.length());
+        boolean one = num.equals("1") || num.equals("-1");
+        String name = style == WordStyle.SHORT ? (one ? u.shortOne : u.shortMany) : (one ? u.formalOne : u.formalMany);
+        return num + " " + name;
+    }
+
+    private static final Pattern WORDS = Pattern.compile("(-?[0-9]+(?:\\.[0-9]{1,18})?) ([a-z]+)");
+
+    /**
+     * Strictly reads a duration in words, either style ("2 centi", "1 deciday", "0.5 days", "-1 day"),
+     * into signed nanoseconds, by the same rule as {@link #parseNanos(CharSequence)}. Exact spacing
+     * and lower case; a singular name only with the number {@code 1} or {@code -1}, a plural never
+     * with it; the short names have one form.
+     *
+     * @throws DateTimeParseException if the text is not exactly such a duration
+     */
+    public static BigInteger parseWordsNanos(CharSequence text) {
+        if (text == null) {
+            throw new NullPointerException("text");
+        }
+        if (text.length() > MAX_INTEGER_DIGITS + 32) {
+            throw new DateTimeParseException("duration text too long (" + text.length() + " characters)", text, 0);
+        }
+        Matcher m = WORDS.matcher(text);
+        if (!m.matches()) {
+            throw new DateTimeParseException("not an Earth Metric Time duration in words", text, 0);
+        }
+        String num = m.group(1);
+        String word = m.group(2);
+        boolean one = num.equals("1") || num.equals("-1");
+        for (Unit u : Unit.values()) {
+            boolean singular = word.equals(u.formalOne) || word.equals(u.shortOne);
+            boolean plural = word.equals(u.formalMany) || word.equals(u.shortMany);
+            if (!singular && !plural) {
+                continue;
+            }
+            if (singular && !plural && !one) {
+                throw new DateTimeParseException("singular unit name needs the number 1", text, 0);
+            }
+            if (plural && !singular && one) {
+                throw new DateTimeParseException("plural unit name with the number 1", text, 0);
+            }
+            try {
+                return parseNanos(num + u.suffix);
+            } catch (DateTimeParseException e) {
+                throw new DateTimeParseException("not an Earth Metric Time duration in words", text, 0, e);
+            }
+        }
+        throw new DateTimeParseException("not an Earth Metric Time duration in words (unknown unit)", text, 0);
+    }
+
+    /**
+     * As {@link #parseWordsNanos(CharSequence)}, as a {@link Duration}.
+     *
+     * @throws DateTimeParseException if the text is not a duration in words, or too large for a {@code Duration}
+     */
+    public static Duration parseWords(CharSequence text) {
+        BigInteger[] sn = parseWordsNanos(text).divideAndRemainder(BIG_NANOS_PER_SECOND);
         if (sn[0].bitLength() > 63) {
             throw new DateTimeParseException("duration out of range", text, 0);
         }

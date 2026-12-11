@@ -1,6 +1,6 @@
 # Status — libs/clojure (org.earthmetrictime/emt-clj 0.1.0)
 
-Version 0.1.0, spec 1.0-draft6. 24 tests (15 053 assertions) pass on JDK 8, 11 and 21 with Clojure 1.11.4.
+Version 0.1.0, spec 1.0-draft7. 29 tests (18 578 assertions) pass on JDK 8, 11 and 21 with Clojure 1.11.4.
 They also pass with Clojure 1.12.0 on JDK 21. The tests read every section of the shared `vectors/vectors.json`.
 The built jar was used from a separate project. Not published anywhere.
 
@@ -12,7 +12,7 @@ first installed from `libs/java` (version 0.1.0) into a private local Maven repo
     docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp/home -v /tmp/d6-clj-home:/tmp/home -v /tmp/d6-java-m2/repository:/m2 \
       -v "$PWD":/w -w /w/libs/clojure clojure:temurin-21-tools-deps clojure -Sdeps '{:mvn/local-repo "/m2"}' -M:test
 
-Results on 2026-12-10: **24 tests, 15 053 assertions, 0 failures, 0 errors**, with no reflection warnings, in four runs:
+Results on 2026-12-11: **29 tests, 18 578 assertions, 0 failures, 0 errors**, with no reflection warnings, in four runs:
 - Clojure 1.11.4 (the version `deps.edn` declares) on JDK 8;
 - Clojure 1.11.4 on JDK 11;
 - Clojure 1.11.4 on JDK 21;
@@ -27,7 +27,7 @@ The suite reads the whole of `vectors/vectors.json` (from the repository root, o
   assertions, so the assertion count is lower than in other libraries.
 - `java.util.Date` on the rows that are whole milliseconds. `compare`, `sort` and `sorted-set` over all rows.
 - `parse_ok` 29; `parse_bad` 41 (`try-parse` gives nil, `parse` throws); `parse_url_ok` 3; `time_ok` 9; `time_bad` 17;
-  `years` 863; `plus_years` 9 (`:clamp` and `:error`); `durations` 9; `duration_ok` 17; `duration_bad` 20;
+  `years` 863; `plus_years` 9 (`:clamp` and `:error`); `durations` 9; `duration_ok` 27; `duration_bad` 26;
   `duration_roundtrip` 200 × 5 forms; `roundtrip` 407 at 12/14/18 digits; `spoken` 1000.
 - Draft 6, all of each section:
   - `words` 377: `labels` and the five label functions, all six `words` styles, `parse-words` and `try-parse-words` on every style except `:display`, and "Autumn" read as "Fall".
@@ -35,6 +35,10 @@ The suite reads the whole of `vectors/vectors.json` (from the repository root, o
   - `recur_quarter` 60, with the weekday as an integer and as a `DayOfWeek`.
   - `recur_year` 25.
   - `next_quarterly` 60.
+- Draft 7, all of each section: `units` 5 (the constants `DAY` … `MICRODAY` and `parse-duration` of each symbol);
+  `duration_units` 52 (`format-duration` in `:dd` and `:cd`, parsed back); `duration_words` 50 (`duration-words`, auto
+  and fixed units, both styles, each read back by `parse-duration-words`); `duration_words_ok` 19; `duration_words_bad` 24
+  (all throw); `moons` 377 (`moon`, `day-of-moon`, `labels`, `words :moon`, read back by `parse-words`); `moons_bad` 14.
 - Fixes from the 2026-12-10 review, each with a test:
   - Only `#emt/instant` is printed and registered; reading an unqualified `#emt` fails.
   - A non-string literal gives an `ex-info` that names the tag.

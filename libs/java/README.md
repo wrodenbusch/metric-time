@@ -32,6 +32,9 @@ String time  = t.formatTime();                         // "534emt"
 EmtInstant p = EmtInstant.parse("2026@346.534");       // start of that milliday; strict
 Instant back = p.plusDays(7).toInstant();              // plain java.time from here on
 String label = p.toWords(EmtWords.Style.DISPLAY);      // "Thursday · week 50 · Q4"
+String moon  = p.toWords(EmtWords.Style.MOON);         // "moon 13, day 11, 2026"
+Duration two = EmtDuration.parse("2cd");               // 2 centidays = 28 min 48 s
+String said  = EmtDuration.formatWords(two);           // "2 centi" ("2 centidays" with WordStyle.FORMAL)
 ```
 
 ## `getWeekYear()`, not `getYear()`
@@ -65,12 +68,17 @@ For display (counted from 1, SPEC 3a): `getIsoWeek()` (1-53, the ISO 8601 week),
 | `YEAR` | `the 50th Thursday of 2026` |
 | `WEEK` | `Thursday of week 50, 2026` |
 | `DISPLAY` | `Thursday · week 50 · Q4` |
+| `MOON` | `moon 13, day 11, 2026` |
 
 In the leap week the quarter and season styles write `leap Thursday 2026` and the display line
 `Thursday · leap week`. `EmtInstant.parseWords(text)` (or `EmtWords.parse`) reads every style except
 `DISPLAY` strictly (exact casing and spacing, the right ordinal suffix; "Autumn" as well as "Fall") and
 returns 00:00 UTC of that day. English only. Season names follow the northern hemisphere; in contracts
 and software use Q1-Q4.
+
+Moons are an optional month-sized label: 13 moons of 28 days, each starting on a Monday
+(`getMoon()` 1-13 and `getDayOfMoon()` 1-28, both `OptionalInt`, empty in the leap week). In the leap week
+the `MOON` style writes `leap Thursday 2026`, like `QUARTER`.
 
 Recurrences: `EmtCalendar.nthWeekdayOfQuarter(weekYear, quarterNumber, n, DayOfWeek.MONDAY)` gives the
 day number of the nth Monday of a quarter (n = 1…13, or -1…-13 from the end; "every third Monday of the
@@ -90,7 +98,8 @@ Monday of a quarter strictly after `t`.
 | Day count `mjd61384.534` | `formatMjd(precision)` | `EmtInstant.parse` (also `MJD 61384.534`) |
 | Restricted `2026emt346.534` | `formatRestricted(precision)` | `EmtInstant.parse` |
 | URL `2026%40346.534` | `formatUrl(precision)` | `EmtInstant.parseUrl` |
-| Duration `0.062d`, `62.500md`, `62500ud` | `EmtDuration.format(duration, unit, precision)` (`62.5md` needs precision 1) | `EmtDuration.parse` (a `Duration`), `EmtDuration.parseNanos` (`BigInteger`) |
+| Duration `0.062d`, `0.625dd`, `6.250cd`, `62.500md`, `62500ud` | `EmtDuration.format(duration, unit, precision)` (`62.5md` needs precision 1) | `EmtDuration.parse` (a `Duration`), `EmtDuration.parseNanos` (`BigInteger`) |
+| Duration in words `2 centi`, `2 centidays` | `EmtDuration.formatWords(duration[, style])`, `formatWords(duration, unit, style, precision)` | `EmtDuration.parseWords`, `parseWordsNanos` |
 
 Fractions are **truncated, never rounded**: a stamp names the interval that contains the instant, and
 parsing returns the earliest nanosecond inside that interval (the floor of its start if it holds none).
@@ -104,11 +113,19 @@ Parse failures throw `java.time.format.DateTimeParseException`.
 `plusDays`, `plusWeeks`, `plusMillidays`, `plusNanos`, `plus(Duration)`, `minus(Duration)`,
 `until(other)` are plain addition on the instant. `plusYears(n)` keeps the day number and clamps a
 leap-week day to day 363 in a short year; `plusYears(n, YearOverflow.ERROR)` throws instead.
-Durations are `java.time.Duration`; `EmtDuration.ofDays / ofMillidays / ofMicrodays` create them.
-`EmtDuration.parse("62.5md")` reads `-?DIGITS[.DIGITS](d|md|ud|µd)` strictly (no spaces, no `+`, no leading
+Durations are `java.time.Duration`. The five units (SPEC 3b) are the constants `EmtDuration.DAY`,
+`DECIDAY` (2 h 24 min), `CENTIDAY` (14 min 24 s), `MILLIDAY` (86.4 s) and `MICRODAY` (86.4 ms), also as
+nanoseconds in `NS_PER_*` and as `EmtDuration.Unit.DAYS … MICRODAYS` (`d`, `dd`, `cd`, `md`, `ud`);
+`EmtDuration.ofDays / ofDecidays / ofCentidays / ofMillidays / ofMicrodays` create them.
+`EmtDuration.parse("62.5md")` reads `-?DIGITS[.DIGITS](d|dd|cd|md|ud|µd)` strictly (no spaces, no `+`, no leading
 zeros beyond a single `0`, at most 30 integer digits and 18 decimals) and `EmtDuration.parseNanos` returns a `BigInteger` for durations
 too long for a `long`. Parsing uses the same rule as for instants, on the magnitude, so `format(parse(s))`
 gives `s` back and **14 or more decimals of a day carry a nanosecond duration exactly**.
+
+In words, `formatWords` writes the number exactly as `format` would (truncated, 0 decimals by default)
+and the unit name: short style "1 centi", "2 centi" (no plural except "days"), formal style "1 centiday",
+"2 centidays"; singular only for exactly 1 or -1. With no unit given it picks the largest unit holding at
+least one whole: 30 minutes is "2 centi", 3 hours "1 deci". `parseWords` reads both styles strictly.
 
 `EmtTime.spoken(534)`, `time.toSpoken()` and `instant.toSpoken()` give the spoken English form,
 "five thirty-four E M T".
