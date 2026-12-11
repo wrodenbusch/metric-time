@@ -6,6 +6,8 @@
 \alias{emt_quarter_number}
 \alias{emt_week_of_quarter}
 \alias{emt_weekday_name}
+\alias{emt_moon}
+\alias{emt_day_of_moon}
 \alias{emt_labels}
 \title{Week, weekday and quarter labels for display}
 \usage{
@@ -19,6 +21,10 @@ emt_week_of_quarter(x)
 
 emt_weekday_name(x)
 
+emt_moon(x)
+
+emt_day_of_moon(x)
+
 emt_labels(week_year, day)
 }
 \arguments{
@@ -29,7 +35,7 @@ emt_labels(week_year, day)
 \value{
 A numeric or character vector the length of \code{x}; \code{emt_labels()} a data
 frame with columns \code{iso_week}, \code{iso_weekday}, \code{quarter_number},
-\code{week_of_quarter}, \code{weekday_name} and \code{leap_week}.
+\code{week_of_quarter}, \code{weekday_name}, \code{leap_week}, \code{moon} and \code{day_of_moon}.
 }
 \description{
 The 1-based labels of SPEC section 3a, for showing to people:
@@ -40,6 +46,11 @@ no quarter and no week of the quarter: both are \code{NA} there, and
 \code{\link[=emt_leap_week]{emt_leap_week()}} is \code{TRUE}. \code{emt_weekday_name()} is the English weekday name.
 }
 \details{
+Moons (draft 7, optional) divide the 364 ordinary days into 13 four-week moons:
+\code{emt_moon()} is 1-13 and \code{emt_day_of_moon()} 1-28. Every moon begins on a Monday;
+the leap week belongs to no moon (both are \code{NA} there). Quarters stay the primary
+division, and moons and quarters never mix in one written date.
+
 The 0-based \code{\link[=emt_week]{emt_week()}}, \code{\link[=emt_weekday]{emt_weekday()}} and \code{\link[=emt_quarter]{emt_quarter()}} remain for
 arithmetic. \code{emt_labels()} gives every label for a week-year and day number, as
 the reference's \code{labels()} does.
@@ -47,6 +58,6 @@ the reference's \code{labels()} does.
 \examples{
 x <- emt_parse("2026@346.534")
 emt_iso_week(x); emt_iso_weekday(x); emt_quarter_number(x); emt_week_of_quarter(x)
-emt_weekday_name(x)
+emt_weekday_name(x); emt_moon(x); emt_day_of_moon(x)   # moon 13, day 11
 emt_labels(2026, c(346, 368))
 }

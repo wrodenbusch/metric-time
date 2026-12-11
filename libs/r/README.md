@@ -34,6 +34,8 @@ emt_stamp(x, 3); emt_time(x); emt_spoken(x)   # "2026@346.534" "534emt" "five th
 emt_words(x); emt_words(x, "display")        # "the 11th Thursday of Q4 2026" "Thursday · week 50 · Q4"
 emt_parse_words("the 1st Thursday of Spring 2026")   # 2026@094
 emt_nth_weekday_of_quarter(2026, 1:4, 3, 1)   # 14 105 196 287: every third Monday of the quarter
+emt_words(x, "moon"); emt_moon(x)            # "moon 13, day 11, 2026" 13
+emt_parse_duration("2cd"); emt_duration_words(30 * 60e9)   # "1728000000000" (ns)  "2 centi"
 as.POSIXct(emt_parse(c("2026@346.534", "mjd61384.534", "2026emt346")))
 ```
 
@@ -52,9 +54,13 @@ for display, count from 1: `emt_iso_week()` (1–53, the ISO week), `emt_iso_wee
 | `"year"` | the 50th Thursday of 2026 |
 | `"week"` | Thursday of week 50, 2026 |
 | `"day"` | 2026 day 346 |
+| `"moon"` | moon 13, day 11, 2026 |
 | `"display"` | Thursday · week 50 · Q4 |
 
-In the leap week the quarter and season styles say `leap Thursday 2026`. `emt_parse_words()` reads
+Moons are an optional month-sized label: 13 moons of four weeks, `emt_moon()` (1–13) and
+`emt_day_of_moon()` (1–28), each moon beginning on a Monday; the leap week belongs to no moon.
+
+In the leap week the quarter, season and moon styles say `leap Thursday 2026`. `emt_parse_words()` reads
 these forms back strictly (exact casing and spacing, correct ordinal suffix, "Autumn" as well as
 "Fall"). Seasons are names for quarters, not astronomical seasons; use Q1–Q4 in software.
 `emt_nth_weekday_of_quarter()`, `emt_nth_weekday_of_year()` and `emt_next_quarterly()` compute
@@ -62,6 +68,21 @@ recurring days such as "the last Friday of every quarter" (`n = -1`).
 
 Everything is vectorised: all functions take and return vectors, an `emt` vector subsets, sorts,
 compares and sits in a data-frame column, and `NA` is carried through.
+
+## Units of duration
+
+A day divides decimally: `EMT_DECIDAY` (`dd`, 2 h 24 min, everyday name "deci"), `EMT_CENTIDAY`
+(`cd`, 14 min 24 s, "centi"), `EMT_MILLIDAY` (`md`, 86.4 s, "milli") and `EMT_MICRODAY` (`ud`,
+0.0864 s, "micro"), alongside `EMT_DAY`. The constants are whole nanoseconds, exact as doubles;
+`emt_units()` lists them. A clock reading `.534` is 5 deci, 3 centi, 4 milli.
+
+```r
+emt_format_duration(30 * 60e9, "cd", 2)                # "2.08cd"   (30 minutes)
+emt_parse_duration(c("2cd", "1dd"))                    # nanoseconds, as exact strings
+emt_duration_words(30 * 60e9)                          # "2 centi"
+emt_duration_words(30 * 60e9, style = "formal")        # "2 centidays"
+emt_parse_duration_words(c("2 centi", "0.5 days"))
+```
 
 ## `week_year` is not the Gregorian year
 
@@ -80,7 +101,7 @@ instant (`as_emt()`, `as.POSIXct()`), never by copying the year number.
 | `bit64::integer64` Unix nanoseconds | `bit64::as.integer64(emt_unix_ns(x))` | `emt_from_unix_ns(i64)` | exact within int64 (1677–2262) |
 | `numeric` Unix nanoseconds | — | `emt_from_unix_ns(n)` | accepted only up to 2^53 (an error beyond, never a rounded value) |
 | `character` stamps | `emt_stamp()`, `format()`, `as.character()`, … | `emt_parse()`, `as_emt()` | 18-digit stamps round-trip exactly |
-| durations | `emt_format_duration(ns, "md", 1)` | `emt_parse_duration("62.5md")` | nanoseconds as exact character strings by default; `as = "numeric"` or `"integer64"` on request |
+| durations | `emt_format_duration(ns, "cd", 1)`, `emt_duration_words(ns)` | `emt_parse_duration("2cd")`, `emt_parse_duration_words("2 centi")` | nanoseconds as exact character strings by default; `as = "numeric"` or `"integer64"` on request |
 | data frames, `sort`, `order`, `min`/`max`/`range`, `==`, `<`, `match`, `unique`, `duplicated` | yes | — | exact to the nanosecond |
 
 ## Resolution: what is guaranteed

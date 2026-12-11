@@ -5,7 +5,7 @@
 \alias{emt_parse_duration}
 \title{Durations in decimal days}
 \usage{
-emt_format_duration(ns, unit = c("d", "md", "ud"), precision = 3)
+emt_format_duration(ns, unit = c("d", "dd", "cd", "md", "ud"), precision = 3)
 
 emt_parse_duration(
   x,
@@ -16,7 +16,7 @@ emt_parse_duration(
 \arguments{
 \item{ns}{Nanoseconds: character, whole numeric (up to 2^53) or \code{integer64}.}
 
-\item{unit}{\code{"d"}, \code{"md"} or \code{"ud"}.}
+\item{unit}{\code{"d"}, \code{"dd"}, \code{"cd"}, \code{"md"} or \code{"ud"} (see \link{EMT_DAY} for their sizes).}
 
 \item{precision}{Number of fraction digits, 0 to 18.}
 
@@ -31,7 +31,8 @@ A character vector (or as requested by \code{as}).
 }
 \description{
 \code{emt_format_duration()} writes a number of nanoseconds as decimal days (\verb{0.062d}),
-millidays (\verb{62.5md}) or microdays (\verb{62500ud}), truncated toward zero. The whole
+decidays (\verb{0.6dd}), centidays (\verb{6.2cd}), millidays (\verb{62.5md}) or microdays
+(\verb{62500ud}), truncated toward zero; the default output (days, 3 digits) is unchanged. The whole
 part of the result must stay below 2^53 output units (about 9 x 10^15 days in
 \code{"d"}, 9 x 10^12 in \code{"md"}, 9 x 10^9 in \code{"ud"}); longer durations are an error
 (the reference has no bound).
@@ -49,6 +50,7 @@ gives \code{NA} with a warning for any value that a double cannot hold exactly;
 }
 \examples{
 emt_format_duration(5400e9, "md", 1)
-emt_parse_duration(c("62.5md", "0.0625d", "-1.5d"))
+emt_parse_duration(c("62.5md", "0.0625d", "-1.5d", "2cd", "1dd"))
+emt_format_duration(30 * 60e9, "cd", 2)   # 30 minutes: "2.08cd"
 emt_parse_duration("62.5md", as = "numeric")
 }
