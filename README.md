@@ -58,7 +58,10 @@ combination here. `apps/apple` is not built by this workflow at all.
 | Spreadsheets (LibreOffice Calc; Excel untested) (`libs/spreadsheets`) | LibreOffice Calc | not run | not run |
 <!-- conformance:end -->
 
-Website: https://earthmetrictime.org
+Website: https://earthmetrictime.org (earthmetrictime.com redirects there). Package namespaces use the
+reverse domain `org.earthmetrictime`; Go modules live at `earthmetrictime.org/go/emt`. Registry namespace
+checks (Maven Central, Clojars, pub.dev verified publisher) need a DNS TXT record on earthmetrictime.org.
+After merging older branches, run `python3 tools/move-to-org.py` again; it is idempotent.
 
 Status: first draft, built in one pass. Each directory has a `STATUS.md` saying what has and has not been tested.
 
