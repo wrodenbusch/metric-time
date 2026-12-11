@@ -3,6 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "description": "Earth Metric Time custom functions for Google Sheets (Apps Script). This file exists only so that the tests run with node --test; it is not part of the script.",
+  "license": "MIT OR Apache-2.0",
+  "homepage": "https://earthmetrictime.org",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wrodenbusch/metric-time.git",
+    "directory": "libs/spreadsheets/google-sheets"
+  },
+  "bugs": {
+    "url": "https://github.com/wrodenbusch/metric-time/issues"
+  },
   "type": "commonjs",
   "scripts": {
     "test": "node --test test/emt.test.js"

@@ -17,9 +17,10 @@ const fdiv = (a, b) => { const q = a / b; return (a % b !== 0n && ((a < 0n) !== 
 const MAX_DATE_MS = 8640000000000000n;
 
 test('the vectors are complete (section sizes pinned)', () => {
-  assert.equal(V.spec_version, '1.0-draft5');
+  assert.equal(V.spec_version, '1.0-draft6');
   const want = { instants: 6576, parse_ok: 29, parse_bad: 41, parse_url_ok: 3, time_ok: 9, time_bad: 17, years: 863,
-    plus_years: 9, durations: 9, roundtrip: 407, duration_ok: 17, duration_bad: 20, duration_roundtrip: 200, spoken: 1000 };
+    plus_years: 9, durations: 9, roundtrip: 407, duration_ok: 17, duration_bad: 20, duration_roundtrip: 200, spoken: 1000,
+    words: 377, words_bad: 17, recur_quarter: 60, recur_year: 25, next_quarterly: 60 };
   for (const [k, n] of Object.entries(want)) assert.equal(V[k].length, n, k);
 });
 
@@ -320,7 +321,7 @@ test('SPEC section 4: stamps are recognised as stamps, and are not e-mail addres
 test('naming and help: no bare year, every public function is a documented custom function', () => {
   const src = fs.readFileSync(SOURCE, 'utf8');
   const names = Object.keys(G).filter((k) => k !== 'EMT');
-  assert.equal(names.length, 25);
+  assert.equal(names.length, 35);
   assert.ok(!names.includes('EMT_YEAR') && !/function EMT_YEAR\b/.test(src));
   assert.ok(!Object.keys(EMT).some((k) => /^year$/i.test(k)));
   const declared = [...src.matchAll(/^function (EMT_[A-Z_]+)\(/gm)].map((m) => m[1]);
@@ -334,4 +335,125 @@ test('naming and help: no bare year, every public function is a documented custo
   const helpers = [...src.matchAll(/^function (emt[A-Za-z]+_?)\(/gm)].map((m) => m[1]);
   assert.ok(helpers.length > 0 && helpers.every((h) => h.endsWith('_')));
   assert.ok(/[^\x00-\x7f]/.test(src) === false, 'the source is pure ASCII, so pasting cannot corrupt it');
+});
+
+// ---------- SPEC 3a (draft 6): labels, dates in words, recurrences ----------
+
+const STYLES = ['day', 'quarter', 'season', 'year', 'week', 'display'];
+
+test('words: labels and all six styles for every row, and reading each form back', () => {
+  let n = 0, read = 0;
+  for (const w of V.words) {
+    const y = w.week_year, d = Number(w.day.split(' ').pop());
+    const L = EMT.labels(y, d);
+    assert.deepEqual(L, { iso_week: w.iso_week, iso_weekday: w.iso_weekday, quarter_number: w.quarter_number,
+      week_of_quarter: w.week_of_quarter, weekday_name: w.weekday_name, leap_week: w.leap_week }, w.day);
+    for (const st of STYLES) assert.equal(EMT.words(y, d, st), w[st], `${w.day} ${st}`);
+    assert.equal(EMT.words(y, d), w.quarter, 'quarter is the default style');
+    for (const st of ['day', 'quarter', 'season', 'year', 'week']) {
+      assert.deepEqual(EMT.parseWords(w[st]), { week_year: y, day: d }, w[st]);
+      read++;
+    }
+    if (w.quarter_number === 4) assert.deepEqual(EMT.parseWords(w.season.replace(' Fall ', ' Autumn ')), { week_year: y, day: d });
+    // the same through the Sheets functions, for a Date at 18:00 UTC of that day
+    const ms = Number(EMT.toUnixNs(y, d) / 1000000n) + 18 * 3600000;
+    if (Math.abs(ms) <= 8.64e15) {
+      const date = new Date(ms);
+      assert.deepEqual([G.EMT_ISO_WEEK(date), G.EMT_ISO_WEEKDAY(date), G.EMT_QUARTER_NUMBER(date), G.EMT_WEEK_OF_QUARTER(date),
+        G.EMT_WEEKDAY_NAME(date), G.EMT_LEAP_WEEK(date)],
+      [w.iso_week, w.iso_weekday, w.quarter_number === null ? '' : w.quarter_number,
+        w.week_of_quarter === null ? '' : w.week_of_quarter, w.weekday_name, w.leap_week], w.day);
+      for (const st of STYLES) assert.equal(G.EMT_WORDS(date, st), w[st]);
+      assert.equal(G.EMT_PARSE_WORDS(w.year).getTime(), ms - 18 * 3600000);
+    }
+    n++;
+  }
+  assert.equal(n, 377);
+  assert.equal(read, 377 * 5);
+});
+
+test('words_bad: every string is refused by the strict reader', () => {
+  for (const s of V.words_bad) {
+    assert.throws(() => EMT.parseWords(s), /EMT:/, JSON.stringify(s));
+    assert.throws(() => G.EMT_PARSE_WORDS(s), /EMT:/, JSON.stringify(s));
+  }
+  // and a few of our own: the display line is not a reading form, nor is free text
+  for (const s of ['Thursday \u00b7 week 50 \u00b7 Q4', 'the 11th Thursday of Q4', 'the 1th Monday of 2026', 'the 21th Monday of 2026',
+    'the 112th Monday of 2026', 'leap Thursday  2026', 'Leap Thursday 2026', 'the 11th Thursday of fall 2026', '2026 day 0346',
+    '02026 day 000', 'Thursday of week 54, 2026', 'Monday of week 53, 2025', 'the 11th Thursday of Q4 2026\n']) {
+    assert.throws(() => EMT.parseWords(s), /EMT:/, JSON.stringify(s));
+  }
+  assert.equal(G.EMT_PARSE_WORDS(''), '', 'a blank cell stays blank');
+  assert.throws(() => G.EMT_PARSE_WORDS(46000), /EMT:/);
+});
+
+test('recur_quarter and recur_year: the day numbers, and the dates the Sheets functions give', () => {
+  for (const c of V.recur_quarter) {
+    assert.equal(EMT.nthWeekdayOfQuarter(c.week_year, c.quarter_number, c.n, c.iso_weekday), c.day, JSON.stringify(c));
+    assert.equal(BigInt(G.EMT_NTH_WEEKDAY_OF_QUARTER(c.week_year, c.quarter_number, c.n, c.iso_weekday).getTime()) * 1000000n,
+      EMT.toUnixNs(c.week_year, c.day));
+  }
+  for (const c of V.recur_year) {
+    assert.equal(EMT.nthWeekdayOfYear(c.week_year, c.n, c.iso_weekday), c.day, JSON.stringify(c));
+    assert.equal(BigInt(G.EMT_NTH_WEEKDAY_OF_YEAR(c.week_year, c.n, c.iso_weekday).getTime()) * 1000000n,
+      EMT.toUnixNs(c.week_year, c.day));
+  }
+  assert.equal(EMT.nthWeekdayOfYear(2026, 53, 7), 370, 'a long year has 53 of each weekday');
+  assert.equal(EMT.nthWeekdayOfYear(2026, -53, 1), 0);
+  for (const bad of [[2026, 1, 0, 1], [2026, 1, 14, 1], [2026, 1, -14, 1], [2026, 0, 1, 1], [2026, 5, 1, 1], [2026, 1, 1, 0],
+    [2026, 1, 1, 8], [2026, 1, 1.5, 1], [2026, '1', 1, 1], [2.5, 1, 1, 1]]) {
+    assert.throws(() => EMT.nthWeekdayOfQuarter(...bad), /EMT:/, JSON.stringify(bad));
+    assert.throws(() => G.EMT_NTH_WEEKDAY_OF_QUARTER(...bad), /EMT:/, JSON.stringify(bad));
+  }
+  for (const bad of [[2025, 53, 1], [2025, -53, 1], [2026, 54, 1], [2026, 0, 1], [2026, 1, 8]]) {
+    assert.throws(() => EMT.nthWeekdayOfYear(...bad), /EMT:/, JSON.stringify(bad));
+    assert.throws(() => G.EMT_NTH_WEEKDAY_OF_YEAR(...bad), /EMT:/, JSON.stringify(bad));
+  }
+  assert.throws(() => G.EMT_NTH_WEEKDAY_OF_QUARTER([[2026]], 1, 1, 1), /not a range/);
+});
+
+test('next_quarterly: every row at nanosecond resolution, and through the Sheets function on Dates', () => {
+  let viaDate = 0, skipped = 0;
+  for (const c of V.next_quarterly) {
+    const after = BigInt(c.after_unix_ns);
+    assert.equal(String(EMT.nextQuarterly(after, c.n, c.iso_weekday)), c.next_unix_ns, c.after_unix_ns);
+    // a Date holds the instant floored to the millisecond; that matters only if it moves the answer
+    const ms = fdiv(after, 1000000n);
+    if (String(EMT.nextQuarterly(ms * 1000000n, c.n, c.iso_weekday)) !== c.next_unix_ns) { skipped++; continue; }
+    assert.equal(BigInt(G.EMT_NEXT_QUARTERLY(new Date(Number(ms)), c.n, c.iso_weekday).getTime()) * 1000000n, BigInt(c.next_unix_ns));
+    viaDate++;
+  }
+  assert.equal(viaDate + skipped, 60);
+  assert.equal(skipped, 0);
+  // strictly after: on the day itself, the next one
+  const day = (y, m, d) => new Date(Date.UTC(y, m - 1, d));
+  assert.equal(G.EMT_NEXT_QUARTERLY(day(2027, 1, 18), 3, 1).getTime(), day(2027, 4, 19).getTime());
+  assert.equal(G.EMT_NEXT_QUARTERLY(new Date(day(2027, 1, 18).getTime() - 1), 3, 1).getTime(), day(2027, 1, 18).getTime());
+  assert.equal(G.EMT_DATE(G.EMT_NEXT_QUARTERLY(day(2026, 12, 10), 3, 1)), '2027@014');
+  assert.equal(G.EMT_DATE(G.EMT_NEXT_QUARTERLY(day(2026, 12, 28), -1, 7)), '2027@090', 'from the leap week into Q1 of the next year');
+  assert.deepEqual(G.EMT_NEXT_QUARTERLY([[day(2026, 12, 10), '']], 3, 1).map((r) => r.map((v) => (v === '' ? '' : G.EMT_DATE(v)))),
+    [['2027@014', '']]);
+  assert.throws(() => G.EMT_NEXT_QUARTERLY(day(2026, 1, 1), 0, 1), /EMT:/);
+  assert.throws(() => G.EMT_NEXT_QUARTERLY(day(2026, 1, 1), 1, [[1]]), /not a range/);
+});
+
+test('labels and words in the sheet: the example in the specification, styles and errors', () => {
+  const noon = new Date(Date.UTC(2026, 11, 10, 12, 48, 57, 600));
+  assert.equal(G.EMT_WORDS(noon), 'the 11th Thursday of Q4 2026');
+  assert.equal(G.EMT_WORDS(noon, 'display'), 'Thursday \u00b7 week 50 \u00b7 Q4');
+  assert.equal(G.EMT_WORDS('2026@346.534', 'season'), 'the 11th Thursday of Fall 2026', 'a stamp works as input too');
+  assert.equal(G.EMT_ISO_WEEK(noon), 50);
+  assert.equal(G.EMT_WEEK(noon), 49);
+  assert.equal(G.EMT_QUARTER_NUMBER(noon), 4);
+  assert.equal(G.EMT_QUARTER(noon), 3);
+  assert.equal(G.EMT_QUARTER_NUMBER(new Date(Date.UTC(2026, 11, 28))), '', 'the leap week has no quarter');
+  assert.equal(G.EMT_WORDS(new Date(Date.UTC(2026, 11, 28)), 'quarter'), 'leap Monday 2026');
+  assert.deepEqual(G.EMT_WORDS([[noon, '']], 'week'), [['Thursday of week 50, 2026', '']]);
+  assert.equal(G.EMT_PARSE_WORDS('the first Thursday of Spring 2026'.replace('first', '1st')).getTime(), Date.UTC(2026, 3, 2),
+    'SPEC 3a: the first Thursday of Spring 2026 is 2026@094');
+  assert.equal(G.EMT_DATE(G.EMT_PARSE_WORDS('the 1st Thursday of Spring 2026')), '2026@094');
+  assert.throws(() => G.EMT_WORDS(noon, 'Quarter'), /unknown style/);
+  assert.throws(() => G.EMT_WORDS(noon, [['day']]), /not a range/);
+  assert.throws(() => EMT.labels(2025, 364), /out of range/);
+  assert.throws(() => EMT.labels(2026, 1.5), /whole number/);
 });

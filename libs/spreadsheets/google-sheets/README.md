@@ -22,6 +22,8 @@ A2: 2026-12-10 12:48:57.600        (a date-time cell)
 =EMT_STAMP(A2; 3)                  2026@346.534
 =EMT_TIME(A2)                      534emt
 =EMT_WEEK_YEAR(A2) & " / " & EMT_DAY(A2)      2026 / 346
+=EMT_WORDS(A2)                     the 11th Thursday of Q4 2026
+=EMT_WORDS(A2; "display")          Thursday · week 50 · Q4
 =EMT_PARSE("2026@346.534")         2026-12-10 12:48:57.600   (format the cell as date-time)
 ```
 
@@ -32,8 +34,12 @@ returns a range of the same shape: `=EMT_STAMP(A2:A100; 3)`. Blank cells stay bl
 
 The year number is the ISO 8601 week-numbering year. It differs from the calendar year on a few days
 around most New Years: 1 January 2027 is `2026@368`. There is deliberately **no `EMT_YEAR`**, and
-`EMT_WEEK_YEAR(A2)` is not `YEAR(A2)`; the matching built-in is `ISOWEEKNUM`'s year, in UTC. Days,
-weeks, weekdays and quarters all count from 0, and weekday 0 is Monday.
+`EMT_WEEK_YEAR(A2)` is not `YEAR(A2)`; the matching built-in is `ISOWEEKNUM`'s year, in UTC. Day
+numbers count from 0 (the stamp says how many days have passed). Weeks, weekdays and quarters exist
+twice: counted from 0 for arithmetic (`EMT_WEEK`, `EMT_WEEKDAY` with 0 = Monday, `EMT_QUARTER`) and
+counted from 1 for display, the way people say them (`EMT_ISO_WEEK` = the ISO week number,
+`EMT_ISO_WEEKDAY` with 1 = Monday, `EMT_QUARTER_NUMBER` 1–4, `EMT_WEEK_OF_QUARTER` 1–13). The leap week
+(days 364–370 of a long year) belongs to no quarter.
 
 ## Functions
 
@@ -51,6 +57,16 @@ weeks, weekdays and quarters all count from 0, and weekday 0 is Monday.
 | `EMT_WEEKDAY(datetime)` | number, 0 = Monday | `3` |
 | `EMT_WEEK(datetime)` | number, from 0 | `49` |
 | `EMT_QUARTER(datetime)` | number 0–3; 4 = the leap week | `3` |
+| `EMT_ISO_WEEK(datetime)` | number, from 1 (the ISO week) | `50` |
+| `EMT_ISO_WEEKDAY(datetime)` | number, 1 = Monday | `4` |
+| `EMT_QUARTER_NUMBER(datetime)` | number 1–4; empty in the leap week | `4` |
+| `EMT_WEEK_OF_QUARTER(datetime)` | number 1–13; empty in the leap week | `11` |
+| `EMT_WEEKDAY_NAME(datetime)` | English name | `Thursday` |
+| `EMT_WORDS(datetime, [style="quarter"])` | the date in words; styles `quarter`, `season`, `year`, `week`, `day`, `display` | `the 11th Thursday of Q4 2026`, `the 11th Thursday of Fall 2026`, `the 50th Thursday of 2026`, `Thursday of week 50, 2026`, `2026 day 346`, `Thursday · week 50 · Q4` |
+| `EMT_PARSE_WORDS(text)` | date (00:00 UTC) from any of those forms except `display`; strict, `Autumn` accepted for `Fall` | |
+| `EMT_NTH_WEEKDAY_OF_QUARTER(week_year, quarter, n, weekday)` | date of e.g. the 3rd Monday of Q1 (n 1–13, or −1…−13 from the end; weekday 1 = Monday) | `2026, 1, 3, 1` → 2026-01-12 = `2026@014` |
+| `EMT_NTH_WEEKDAY_OF_YEAR(week_year, n, weekday)` | date of the nth weekday of a week-year (n 1–52/53, or negative) | `2026, 50, 4` → `2026@346` |
+| `EMT_NEXT_QUARTERLY(datetime, n, weekday)` | date of the next nth weekday of a quarter strictly after the instant | `A2, 3, 1` → `2027@014` |
 | `EMT_LEAP_WEEK(datetime)`, `EMT_LONG_YEAR(datetime)` | TRUE/FALSE | |
 | `EMT_MJD_DAY(datetime)` | number | `61384` |
 | `EMT_UNIX_MS(datetime)` | Unix milliseconds, number | `1796906937600` |
@@ -108,3 +124,9 @@ Whether Sheets itself decorates a typed stamp as a link or a people-chip has not
 (see `STATUS.md`). Where `@` is not allowed use `EMT_RESTRICTED`; inside URLs use `EMT_URL`.
 
 See [`STATUS.md`](STATUS.md) for exactly what has and has not been tested.
+
+## Licence
+
+Licensed under either of [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option
+(`SPDX-License-Identifier: MIT OR Apache-2.0`). The same notice is at the top of `Code.gs`, so it travels
+with the pasted script. Source: https://github.com/wrodenbusch/metric-time (`libs/spreadsheets/google-sheets`).

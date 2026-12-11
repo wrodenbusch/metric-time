@@ -7,7 +7,7 @@ date-time into EMT and back, for LibreOffice Calc, Excel and (in `google-sheets/
 | You have | Use | File |
 |---|---|---|
 | LibreOffice Calc, or any Excel from 2013 | plain formulas, pasted into a cell | [`formulas.md`](formulas.md) |
-| Excel 365 | named functions `EMT_STAMP(A2, 3)` … (LAMBDA) | [`excel-lambdas.txt`](excel-lambdas.txt) |
+| Excel 365 | named functions `EMT_STAMP(A2, 3)` … (LAMBDA): paste into the **Workbook** module of the Advanced Formula Environment | [`excel-lambdas.txt`](excel-lambdas.txt) |
 | Either, and you want to look first | a ready-made workbook | [`workbook/emt-demo.ods`](workbook/emt-demo.ods), [`workbook/emt-demo.xlsx`](workbook/emt-demo.xlsx) |
 | Google Sheets | custom functions (Apps Script) | [`google-sheets/`](google-sheets/) — see its own README and STATUS |
 
@@ -18,13 +18,20 @@ With a **UTC** date-time in `A2` (say 2026-12-10 12:48:57.6) and the LAMBDA name
 ```
 =EMT_STAMP(A2, 3)      2026@346.534        the stamp, as text
 =EMT_TIME(A2)          534emt              the time alone
-=EMT_WEEK_YEAR(A2)     2026                =EMT_DAY(A2) gives 346, =EMT_WEEKDAY(A2) gives 3 (Thursday; 0 = Monday)
-=EMT_MJD(A2, 3)        mjd61384.534        the Modified Julian Date
+=EMT_WEEK_YEAR(A2)     2026                =EMT_DAY(A2) gives 346 (days elapsed, from 0)
+=EMT_WORDS(A2)         the 11th Thursday of Q4 2026      =EMT_WORDS(A2, "display") gives Thursday · week 50 · Q4
 =EMT_PARSE("2026@346.534")                 back to a date-time serial (format the cell as a date-time)
 ```
 
-Without LAMBDA, copy the formula of the same name from `formulas.md` (they are long but self-contained),
-or the shorter `LET` form at the end of that file (Excel 365, LibreOffice 24.8 or later).
+Without LAMBDA, copy the formula of the same name from `formulas.md`: paste it into row 2 of an empty
+column, with your date-times in column A, and copy it down. They are long but self-contained; the `LET`
+forms at the end of that file are shorter (Excel 365, LibreOffice 24.8 or later).
+
+In a non-English Excel or LibreOffice, pasted formulas need the localised function names (`WENN` for `IF`,
+…) and often `;` between arguments. The easiest route is to open `workbook/emt-demo.xlsx` or `.ods` and copy
+the cells from there, because files store language-neutral names; LibreOffice users can instead switch on
+*Tools ▸ Options ▸ LibreOffice Calc ▸ Formula ▸ Use English function names*. (Expected behaviour from the
+documentation; not tested in Excel.)
 
 ## The functions
 
@@ -39,26 +46,48 @@ or the shorter `LET` form at the end of that file (Excel 365, LibreOffice 24.8 o
 | `EMT_RESTRICTED(serial, digits = 5)` | the form for places where `@` is forbidden | `2026emt346.53412` |
 | `EMT_WEEK_YEAR(serial)` | the week-year | `2026` |
 | `EMT_DAY(serial)` | day of the week-year, from 0 | `346` |
-| `EMT_WEEKDAY(serial)` | 0 = Monday … 6 = Sunday | `3` |
-| `EMT_WEEK(serial)` | week of the week-year, from 0 | `49` |
-| `EMT_QUARTER(serial)` | 0–3; 4 = the leap week | `3` |
+| `EMT_WEEKDAY(serial)` | 0 = Monday … 6 = Sunday (for arithmetic) | `3` |
+| `EMT_WEEK(serial)` | week of the week-year, from 0 (for arithmetic) | `49` |
+| `EMT_QUARTER(serial)` | 0–3; 4 = the leap week (for arithmetic) | `3` |
+| `EMT_ISO_WEEK(serial)` | week from 1, the ISO week number (for display) | `50` |
+| `EMT_ISO_WEEKDAY(serial)` | 1 = Monday … 7 = Sunday | `4` |
+| `EMT_QUARTER_NUMBER(serial)` | 1–4; empty text in the leap week | `4` |
+| `EMT_WEEK_OF_QUARTER(serial)` | 1–13; empty text in the leap week | `11` |
+| `EMT_WEEKDAY_NAME(serial)` | English weekday name | `Thursday` |
+| `EMT_WORDS(serial, style = "quarter")` | the date in words; style `"quarter"`, `"season"`, `"year"`, `"week"`, `"day"` or `"display"` | `the 11th Thursday of Q4 2026`, `the 11th Thursday of Fall 2026`, `the 50th Thursday of 2026`, `Thursday of week 50, 2026`, `2026 day 346`, `Thursday · week 50 · Q4` |
+| `EMT_NTH_WEEKDAY_OF_QUARTER(week_year, quarter, n, weekday)` | date of the nth weekday (1 = Monday) of a quarter (1–4); n 1–13, or −1…−13 from the end | `(2026, 1, 3, 1)` → 2026-01-12, `2026@014` |
+| `EMT_NTH_WEEKDAY_OF_YEAR(week_year, n, weekday)` | date of the nth weekday of a week-year; n 1–52/53 or negative | `(2026, 50, 4)` → `2026@346` |
+| `EMT_NEXT_QUARTERLY(serial, n, weekday)` | date of the next nth weekday of a quarter strictly after the instant | `(A2, 3, 1)` → `2027@014` |
 | `EMT_LEAP_WEEK(serial)`, `EMT_LONG_YEAR(serial)` | TRUE / FALSE | |
 | `EMT_MJD_DAY(serial)`, `EMT_MILLIDAYS(serial)` | whole numbers | `61384`, `534` |
 | `EMT_PARSE(text)` | stamp or restricted form → serial | |
 
-Every function returns `#N/A` for a date outside **1900-03-01 … 9999-12-31**, for a digit count it does not
+Every function returns `#N/A` for a date outside **1900-03-01 … 9999-12-31**, for an argument it does not
 support, and (`EMT_PARSE`) for anything that is not exactly a stamp: other separators, spaces, a day that
-does not exist in that year (`2025@364`), more than 8 fraction digits.
+does not exist in that year (`2025@364`), more than 8 fraction digits. `EMT_PARSE` therefore also refuses
+the valid stamps that name days outside that range: `1900@000` … `1900@058` (January and February 1900)
+and `9999@362`, `9999@363` (1 and 2 January 10000). The recurrence functions return a date serial at 00:00
+UTC; wrap them in `EMT_DATE` to see the stamp. Reading dates written in words back is offered only by the
+Google Sheets functions (`EMT_PARSE_WORDS`), not by these formulas.
+
+Style names are matched exactly, in lower case (`"Quarter"` gives `#N/A`). In Excel 365 an optional
+argument given as an empty cell counts as omitted (it means the default).
 
 ## The year is the week-year, not the calendar year
 
 The year in a stamp is the ISO 8601 week-numbering year. It differs from the calendar year on a few days
 around most New Years: **1 January 2027 is `2026@368`**, and 30 December 2024 is already `2025@000`.
 That is why the function is called `EMT_WEEK_YEAR` and there is no `EMT_YEAR`: never combine it with
-`YEAR(A2)`, and never build a stamp from `YEAR()` yourself. Days, weeks, weekdays and quarters count from 0.
+`YEAR(A2)`, and never build a stamp from `YEAR()` yourself.
+
+Day numbers count from 0: a day number is a measurement, days elapsed. Weeks, weekdays and quarters are
+labels, so for display they count from 1 like every calendar's labels ("week 50", "Q4"): use
+`EMT_ISO_WEEK`, `EMT_ISO_WEEKDAY`, `EMT_QUARTER_NUMBER`, `EMT_WEEK_OF_QUARTER` and `EMT_WORDS`. The 0-based
+`EMT_WEEK`, `EMT_WEEKDAY` and `EMT_QUARTER` remain for arithmetic.
 
 The spreadsheet's own functions agree with these as follows: `EMT_WEEK = ISOWEEKNUM(A2) - 1`,
-`EMT_WEEKDAY = WEEKDAY(A2, 3)`, `EMT_DAY = (ISOWEEKNUM(A2) - 1) * 7 + WEEKDAY(A2, 3)`. `WEEKNUM` and
+`EMT_ISO_WEEK = ISOWEEKNUM(A2)`, `EMT_WEEKDAY = WEEKDAY(A2, 3)`, `EMT_ISO_WEEKDAY = WEEKDAY(A2, 2)`,
+`EMT_DAY = (ISOWEEKNUM(A2) - 1) * 7 + WEEKDAY(A2, 3)`. `WEEKNUM` and
 `YEAR` do **not** agree.
 
 ## Your date-times must be UTC
@@ -76,8 +105,10 @@ millisecond** (`ROUND(serial * 86400000, 0)`) and then works in exact integer ar
 never rounding — to the digits you ask for. What that guarantees, and no more:
 
 - An instant that is a whole number of milliseconds gives exactly the right fields and the right stamp at
-  0 to 8 digits, however the serial was arrived at (`date + h/24 + m/1440 + s/86400`, `DATE() + TIME()`,
-  typed in, imported).
+  0 to 8 digits for serials built by typing, by `DATE() + TIME()` with whole seconds, by
+  `date + h/24 + m/1440 + s/86400`, or by importing. `TIME()` ignores fractions of a second: add
+  `ms/86400000` separately. Long chains of your own floating-point arithmetic can drift further than
+  half a millisecond and are not covered.
 - Any other instant is treated as the nearest millisecond. Sub-millisecond time does not exist here.
 - One millisecond is about 1.16 × 10⁻⁸ day, so **8 digits** distinguish every millisecond and more digits
   would be invention; the formulas refuse more than 8.
@@ -112,11 +143,22 @@ Calc with its default settings:
 
 So: let formulas produce stamps (`EMT_STAMP`), import them, or paste them; if you must type them, turn
 URL recognition and AutoInput off for that sheet. Keep the real date-time in its own column and treat the
-stamp as a derived column. Excel has the same kinds of features; see `STATUS.md` for what is expected
-there and has not been tested.
+stamp as a derived column.
+
+Excel has the same kinds of features (not tested here; see `STATUS.md`). Expected: a typed stamp may become
+a `mailto:` link through AutoCorrect. To prevent it, untick *File ▸ Options ▸ Proofing ▸ AutoCorrect Options
+▸ AutoFormat As You Type ▸ Internet and network paths with hyperlinks*. Stamps produced by a formula are not
+turned into links.
 
 ## Regenerating and testing
 
 `python3 gen/emt_formulas.py` rewrites `formulas.md` and `excel-lambdas.txt` from the single definition in
 `gen/emt_formulas.py`. `test/run.sh` checks everything against `vectors/vectors.json` in a real LibreOffice
 (docker); `test/run.sh --workbook` also rebuilds the two workbooks. `STATUS.md` says exactly what that covers.
+
+## Licence
+
+Licensed under either of [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option
+(`SPDX-License-Identifier: MIT OR Apache-2.0`). The notice and the project URL are also in the header of
+`formulas.md` and `excel-lambdas.txt`, and in the workbooks (row 2 of sheet *Demo* and the file properties),
+so they travel with what you copy. Source: https://github.com/wrodenbusch/metric-time (`libs/spreadsheets`).
