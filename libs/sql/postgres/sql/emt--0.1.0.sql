@@ -1,7 +1,7 @@
 -- GENERATED from emt.sql by gen-extension.sh; do not edit. Extension script for emt 0.1.0.
 \echo Use "CREATE EXTENSION emt" to load this file. \quit
 -- SPDX-License-Identifier: MIT OR Apache-2.0
--- emt-sql 0.1.0: Earth Metric Time for PostgreSQL (14 or later); implements specification 1.0 draft 6.
+-- emt-sql 0.1.0: Earth Metric Time for PostgreSQL (14 or later); implements specification 1.0 draft 7.
 -- https://earthmetrictime.org   https://github.com/wrodenbusch/metric-time
 --
 --   psql -v ON_ERROR_STOP=1 -f emt.sql          (plain script, this file)
@@ -309,7 +309,8 @@ BEGIN
 END
 $$;
 
--- Decimal days ('0.062d'), millidays ('62.500md') or microdays ('ud'); truncated toward zero.
+-- Decimal days ('0.062d'), decidays ('dd'), centidays ('cd'), millidays ('62.500md') or microdays
+-- ('ud'); truncated toward zero. The default output (days, 3 digits) is unchanged.
 CREATE OR REPLACE FUNCTION emt.duration_ns(ns numeric, unit text DEFAULT 'd', digits integer DEFAULT 3) RETURNS text
 LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
 DECLARE
@@ -322,9 +323,9 @@ BEGIN
     IF ns IN ('NaN', 'Infinity', '-Infinity') OR ns <> trunc(ns) THEN
         RAISE EXCEPTION 'emt: a duration is an integer count of nanoseconds' USING ERRCODE = 'invalid_parameter_value';
     END IF;
-    scale := CASE unit WHEN 'd' THEN 1 WHEN 'md' THEN 1000 WHEN 'ud' THEN 1000000 WHEN U&'\00B5d' THEN 1000000 END;
+    scale := CASE unit WHEN 'd' THEN 1 WHEN 'dd' THEN 10 WHEN 'cd' THEN 100 WHEN 'md' THEN 1000 WHEN 'ud' THEN 1000000 WHEN U&'\00B5d' THEN 1000000 END;
     IF scale IS NULL THEN
-        RAISE EXCEPTION 'emt: unknown duration unit "%" (use d, md or ud)', unit USING ERRCODE = 'invalid_parameter_value';
+        RAISE EXCEPTION 'emt: unknown duration unit "%" (use d, dd, cd, md or ud)', unit USING ERRCODE = 'invalid_parameter_value';
     END IF;
     pw    := emt._pow10(digits);
     units := div(abs(ns) * scale * pw, 86400000000000);
@@ -587,18 +588,18 @@ DECLARE
     f text;
     r numeric;
 BEGIN
-    m := regexp_match(s, U&'^(-?)([0-9]+)(?:\\.([0-9]{1,18}))?(d|md|ud|\00B5d)$');
+    m := regexp_match(s, U&'^(-?)([0-9]+)(?:\\.([0-9]{1,18}))?(d|dd|cd|md|ud|\00B5d)$');
     IF m IS NULL OR (length(m[2]) > 1 AND left(m[2], 1) = '0') THEN
         RETURN NULL;
     END IF;
     f := coalesce(m[3], '');
     r := emt._earliest((m[2] || f)::numeric,
-                       emt._pow10(length(f) + CASE m[4] WHEN 'd' THEN 0 WHEN 'md' THEN 3 ELSE 6 END), per_day);
+                       emt._pow10(length(f) + CASE m[4] WHEN 'd' THEN 0 WHEN 'dd' THEN 1 WHEN 'cd' THEN 2 WHEN 'md' THEN 3 ELSE 6 END), per_day);
     RETURN CASE WHEN m[1] = '-' THEN -r ELSE r END;
 END
 $$;
 
--- '0.0625d', '62.5md', '10ud', '-1.5d' -> signed integer nanoseconds. Strict: no whitespace, no
+-- '0.0625d', '2cd', '62.5md', '10ud', '-1.5d' -> signed integer nanoseconds. Strict: no whitespace, no
 -- leading zeros beyond a single 0, at most 18 fraction digits. emt.duration_ns(emt.parse_duration_ns(s))
 -- gives s back, and 14 fraction digits of a day carry a nanosecond duration exactly.
 CREATE OR REPLACE FUNCTION emt.parse_duration_ns(s text) RETURNS numeric
@@ -634,6 +635,139 @@ BEGIN
     RETURN make_interval(hours => h::integer)
          + make_interval(secs => (trunc((us - h * 3600000000) / 1000000))::double precision)
          + make_interval(secs => ((us - h * 3600000000) % 1000000)::double precision / 1000000);
+END
+$$;
+
+-- ---------------------------------------------------------------------------
+-- units of duration and durations in words (specification section 3b, draft 7)
+-- ---------------------------------------------------------------------------
+
+-- The five named units, in integer nanoseconds: SELECT * FROM emt.units().
+CREATE OR REPLACE FUNCTION emt.units() RETURNS TABLE (name text, symbol text, ns numeric)
+LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE ROWS 5 AS $$
+    VALUES ('DAY', 'd', 86400000000000::numeric), ('DECIDAY', 'dd', 8640000000000),
+           ('CENTIDAY', 'cd', 864000000000), ('MILLIDAY', 'md', 86400000000), ('MICRODAY', 'ud', 86400000)
+$$;
+
+-- One unit in nanoseconds, by symbol ('cd', also 'µd') or constant name ('CENTIDAY').
+-- Use it to build intervals and durations: emt.unit_ns('cd') * 2 is two centidays.
+CREATE OR REPLACE FUNCTION emt.unit_ns(unit text) RETURNS numeric
+LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
+BEGIN
+    CASE unit
+        WHEN 'd', 'DAY' THEN RETURN 86400000000000;
+        WHEN 'dd', 'DECIDAY' THEN RETURN 8640000000000;
+        WHEN 'cd', 'CENTIDAY' THEN RETURN 864000000000;
+        WHEN 'md', 'MILLIDAY' THEN RETURN 86400000000;
+        WHEN 'ud', U&'\00B5d', 'MICRODAY' THEN RETURN 86400000;
+        ELSE
+            RAISE EXCEPTION 'emt: unknown unit "%" (use d, dd, cd, md, ud or DAY, DECIDAY, CENTIDAY, MILLIDAY, MICRODAY)', unit
+                USING ERRCODE = 'invalid_parameter_value';
+    END CASE;
+END
+$$;
+
+-- '2 centi' (style 'short', the everyday names) or '2 centidays' (style 'formal'). The number is exactly
+-- emt.duration_ns's number (truncated toward zero, digits decimals); the name is singular only when that
+-- number is exactly '1' or '-1'. unit 'auto' picks the largest unit holding at least one whole
+-- (30 minutes -> '2 centi'), microdays below that.
+CREATE OR REPLACE FUNCTION emt.duration_words_ns(ns numeric, unit text DEFAULT 'auto', style text DEFAULT 'short',
+                                                 digits integer DEFAULT 0) RETURNS text
+LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
+DECLARE
+    u   text := unit;
+    num text;
+    k   integer;
+BEGIN
+    IF style NOT IN ('short', 'formal') THEN
+        RAISE EXCEPTION 'emt: unknown duration words style "%" (use short or formal)', style USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    IF ns IN ('NaN', 'Infinity', '-Infinity') OR ns <> trunc(ns) THEN
+        RAISE EXCEPTION 'emt: a duration is an integer count of nanoseconds' USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    IF u = 'auto' THEN
+        u := CASE WHEN abs(ns) >= 86400000000000 THEN 'd' WHEN abs(ns) >= 8640000000000 THEN 'dd'
+                  WHEN abs(ns) >= 864000000000 THEN 'cd' WHEN abs(ns) >= 86400000000 THEN 'md' ELSE 'ud' END;
+    ELSIF u = U&'\00B5d' THEN
+        u := 'ud';
+    END IF;
+    num := emt.duration_ns(ns, u, digits);          -- raises on an unknown unit
+    num := left(num, length(num) - length(u));
+    k := CASE WHEN ltrim(num, '-') = '1' THEN 1 ELSE 2 END;
+    RETURN num || ' ' || CASE
+        WHEN u = 'd' THEN (ARRAY['day', 'days'])[k]
+        WHEN style = 'short' THEN CASE u WHEN 'dd' THEN 'deci' WHEN 'cd' THEN 'centi' WHEN 'md' THEN 'milli' ELSE 'micro' END
+        ELSE CASE u WHEN 'dd' THEN 'deciday' WHEN 'cd' THEN 'centiday' WHEN 'md' THEN 'milliday' ELSE 'microday' END
+             || CASE WHEN k = 1 THEN '' ELSE 's' END
+    END;
+END
+$$;
+
+-- An interval in words (days count as exactly 86 400 s; months and years are refused).
+CREATE OR REPLACE FUNCTION emt.duration_words(d interval, unit text DEFAULT 'auto', style text DEFAULT 'short',
+                                              digits integer DEFAULT 0) RETURNS text
+LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
+BEGIN
+    IF NOT isfinite(d) OR extract(year FROM d) <> 0 OR extract(month FROM d) <> 0 THEN
+        RAISE EXCEPTION 'emt: an interval with months or years has no fixed length' USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    RETURN emt.duration_words_ns(trunc(extract(epoch FROM d) * 1000000) * 1000, unit, style, digits);
+END
+$$;
+
+-- A duration in words -> the same duration written with its symbol ('2 centi' -> '2cd'), or NULL when the
+-- string is not exactly a form emt.duration_words writes. Never raises.
+CREATE OR REPLACE FUNCTION emt._duration_words_symbolic(s text) RETURNS text
+LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
+DECLARE
+    m   text[];
+    one boolean;
+    sym text;
+    num text;    -- 'one': singular name, needs the number 1; 'many': plural, must not be 1; 'any': both
+BEGIN
+    m := regexp_match(s, '^(-?[0-9]+(?:[.][0-9]{1,18})?) ([a-z]+)$');
+    IF m IS NULL THEN
+        RETURN NULL;
+    END IF;
+    one := ltrim(m[1], '-') = '1';
+    sym := CASE m[2] WHEN 'day' THEN 'd' WHEN 'days' THEN 'd'
+                     WHEN 'deciday' THEN 'dd' WHEN 'decidays' THEN 'dd' WHEN 'deci' THEN 'dd'
+                     WHEN 'centiday' THEN 'cd' WHEN 'centidays' THEN 'cd' WHEN 'centi' THEN 'cd'
+                     WHEN 'milliday' THEN 'md' WHEN 'millidays' THEN 'md' WHEN 'milli' THEN 'md'
+                     WHEN 'microday' THEN 'ud' WHEN 'microdays' THEN 'ud' WHEN 'micro' THEN 'ud' END;
+    num := CASE WHEN m[2] IN ('deci', 'centi', 'milli', 'micro') THEN 'any'
+                WHEN right(m[2], 1) = 's' THEN 'many' ELSE 'one' END;
+    IF sym IS NULL OR (num = 'one' AND NOT one) OR (num = 'many' AND one) THEN
+        RETURN NULL;
+    END IF;
+    RETURN m[1] || sym;
+END
+$$;
+
+-- '2 centi', '1 deciday', '0.5 days' -> signed integer nanoseconds (the same rule as emt.parse_duration_ns).
+-- Strict: exact lower-case names, one space, singular only with the number 1 or -1.
+CREATE OR REPLACE FUNCTION emt.parse_duration_words_ns(s text) RETURNS numeric
+LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
+DECLARE
+    r numeric := emt._try_parse_duration(emt._duration_words_symbolic(s), 86400000000000);
+BEGIN
+    IF r IS NULL THEN
+        RAISE EXCEPTION 'emt: not an Earth Metric Time duration in words: "%"', s USING ERRCODE = 'invalid_datetime_format';
+    END IF;
+    RETURN r;
+END
+$$;
+
+-- As parse_duration_words_ns, as an interval at microsecond resolution (like emt.parse_duration).
+CREATE OR REPLACE FUNCTION emt.parse_duration_words(s text) RETURNS interval
+LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
+DECLARE
+    sym text := emt._duration_words_symbolic(s);
+BEGIN
+    IF sym IS NULL THEN
+        RAISE EXCEPTION 'emt: not an Earth Metric Time duration in words: "%"', s USING ERRCODE = 'invalid_datetime_format';
+    END IF;
+    RETURN emt.parse_duration(sym);
 END
 $$;
 
@@ -694,7 +828,7 @@ $$;
 CREATE OR REPLACE FUNCTION emt.labels(
     week_year integer, day integer,
     OUT iso_week integer, OUT iso_weekday integer, OUT quarter_number integer, OUT week_of_quarter integer,
-    OUT weekday_name text, OUT leap_week boolean)
+    OUT weekday_name text, OUT leap_week boolean, OUT moon integer, OUT day_of_moon integer)
 LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
 BEGIN
     IF day < 0 OR day >= emt.year_length(week_year) THEN
@@ -707,13 +841,15 @@ BEGIN
     quarter_number  := CASE WHEN leap_week THEN NULL ELSE day / 91 + 1 END;
     week_of_quarter := CASE WHEN leap_week THEN NULL ELSE (day % 91) / 7 + 1 END;
     weekday_name    := emt._weekday_name(day % 7);
+    moon            := CASE WHEN leap_week THEN NULL ELSE day / 28 + 1 END;    -- draft 7: 13 moons of 28 days
+    day_of_moon     := CASE WHEN leap_week THEN NULL ELSE day % 28 + 1 END;
 END
 $$;
 
 CREATE OR REPLACE FUNCTION emt.labels_ns(
     unix_ns numeric,
     OUT iso_week integer, OUT iso_weekday integer, OUT quarter_number integer, OUT week_of_quarter integer,
-    OUT weekday_name text, OUT leap_week boolean)
+    OUT weekday_name text, OUT leap_week boolean, OUT moon integer, OUT day_of_moon integer)
 LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
     SELECT l.* FROM emt.fields_ns(unix_ns) f, LATERAL emt.labels(f.week_year, f.day) l
 $$;
@@ -721,7 +857,7 @@ $$;
 CREATE OR REPLACE FUNCTION emt.labels(
     ts timestamptz,
     OUT iso_week integer, OUT iso_weekday integer, OUT quarter_number integer, OUT week_of_quarter integer,
-    OUT weekday_name text, OUT leap_week boolean)
+    OUT weekday_name text, OUT leap_week boolean, OUT moon integer, OUT day_of_moon integer)
 LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
     SELECT * FROM emt.labels_ns(emt.unix_ns(ts))
 $$;
@@ -736,11 +872,16 @@ CREATE OR REPLACE FUNCTION emt.week_of_quarter(ts timestamptz) RETURNS integer
 LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$ SELECT (emt.labels_ns(emt.unix_ns(ts))).week_of_quarter $$;
 CREATE OR REPLACE FUNCTION emt.weekday_name(ts timestamptz) RETURNS text
 LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$ SELECT (emt.labels_ns(emt.unix_ns(ts))).weekday_name $$;
+CREATE OR REPLACE FUNCTION emt.moon(ts timestamptz) RETURNS integer
+LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$ SELECT (emt.labels_ns(emt.unix_ns(ts))).moon $$;
+CREATE OR REPLACE FUNCTION emt.day_of_moon(ts timestamptz) RETURNS integer
+LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$ SELECT (emt.labels_ns(emt.unix_ns(ts))).day_of_moon $$;
 
 -- English written-out forms. style: 'day' (2026 day 346), 'quarter' (the 11th Thursday of Q4 2026),
 -- 'season' (the 11th Thursday of Fall 2026), 'year' (the 50th Thursday of 2026),
 -- 'week' (Thursday of week 50, 2026), 'display' (Thursday · week 50 · Q4).
--- In the leap week 'quarter' and 'season' give 'leap Thursday 2026', 'display' 'Thursday · leap week'.
+-- 'moon' (moon 13, day 11, 2026).
+-- In the leap week 'quarter', 'season' and 'moon' give 'leap Thursday 2026', 'display' 'Thursday · leap week'.
 CREATE OR REPLACE FUNCTION emt.words(week_year integer, day integer, style text DEFAULT 'quarter') RETURNS text
 LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
 DECLARE
@@ -753,7 +894,7 @@ BEGIN
     ELSIF style = 'display' THEN
         RETURN CASE WHEN l.leap_week THEN wd || U&' \00B7 leap week'
                     ELSE wd || U&' \00B7 week ' || l.iso_week || U&' \00B7 Q' || l.quarter_number END;
-    ELSIF style IN ('quarter', 'season') AND l.leap_week THEN
+    ELSIF style IN ('quarter', 'season', 'moon') AND l.leap_week THEN
         RETURN 'leap ' || wd || ' ' || y;
     ELSIF style = 'quarter' THEN
         RETURN 'the ' || emt.ordinal(l.week_of_quarter) || ' ' || wd || ' of Q' || l.quarter_number || ' ' || y;
@@ -764,8 +905,10 @@ BEGIN
         RETURN 'the ' || emt.ordinal(l.iso_week) || ' ' || wd || ' of ' || y;
     ELSIF style = 'week' THEN
         RETURN wd || ' of week ' || l.iso_week || ', ' || y;
+    ELSIF style = 'moon' THEN
+        RETURN 'moon ' || l.moon || ', day ' || l.day_of_moon || ', ' || y;
     END IF;
-    RAISE EXCEPTION 'emt: unknown words style "%" (use day, quarter, season, year, week or display)', style
+    RAISE EXCEPTION 'emt: unknown words style "%" (use day, quarter, season, year, week, moon or display)', style
         USING ERRCODE = 'invalid_parameter_value';
 END
 $$;
@@ -840,6 +983,16 @@ BEGIN
         IF m IS NOT NULL THEN
             y := emt._words_year(m[2], m[3]);
             d := 364 + array_position(wds, m[1]) - 1;
+        END IF;
+    END IF;
+    IF m IS NULL THEN
+        m := regexp_match(s, '^moon ([1-9][0-9]?), day ([1-9][0-9]?), ' || yre || '$');
+        IF m IS NOT NULL THEN
+            IF m[1]::integer > 13 OR m[2]::integer > 28 THEN
+                RETURN;                                  -- a year has 13 moons of 28 days
+            END IF;
+            y := emt._words_year(m[3], m[4]);
+            d := (m[1]::integer - 1) * 28 + m[2]::integer - 1;
         END IF;
     END IF;
     IF m IS NULL OR y IS NULL OR d >= emt._year_start(y + 1) - emt._year_start(y) THEN
@@ -920,5 +1073,5 @@ LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
     SELECT emt.to_timestamptz(emt.next_quarterly_ns(emt.unix_ns(ts), n, iso_weekday))
 $$;
 
-COMMENT ON SCHEMA emt IS 'Earth Metric Time (emt-sql 0.1.0, specification 1.0 draft 6): https://earthmetrictime.org';
+COMMENT ON SCHEMA emt IS 'Earth Metric Time (emt-sql 0.1.0, specification 1.0 draft 7): https://earthmetrictime.org';
 
