@@ -25,7 +25,7 @@ SAMPLES = [  # (y, m, d, h, mi, s, ms, note)
     (2026, 12, 10, 18, 0, 0, 0, "18:00 UTC is 750emt"),
     (2027, 1, 1, 0, 0, 0, 0, "1 January 2027 is still week-year 2026"),
     (2027, 1, 4, 0, 0, 0, 0, "day 0 of week-year 2027 (a Monday)"),
-    (2026, 12, 28, 9, 30, 0, 0, "first day of the leap week of 2026 (quarter 4)"),
+    (2026, 12, 28, 9, 30, 0, 0, "first day of the leap week of 2026, which belongs to no quarter"),
     (2024, 12, 30, 0, 0, 0, 0, "30 December 2024 already belongs to week-year 2025"),
     (2000, 2, 29, 6, 0, 0, 0, "a leap day"),
     (1970, 1, 1, 0, 0, 0, 0, "the Unix epoch"),
@@ -41,11 +41,22 @@ COLUMNS = [  # header, function, extra args, reference
     ("MJD", "EMT_MJD", (5,), lambda ns, f: ref.format_mjd(ns, 5)),
     ("Week-year", "EMT_WEEK_YEAR", (), lambda ns, f: str(f["week_year"])),
     ("Day (from 0)", "EMT_DAY", (), lambda ns, f: str(f["day"])),
-    ("Weekday (0 = Mon)", "EMT_WEEKDAY", (), lambda ns, f: str(f["weekday"])),
-    ("Week (from 0)", "EMT_WEEK", (), lambda ns, f: str(f["week"])),
-    ("Quarter (0-3, 4 = leap week)", "EMT_QUARTER", (), lambda ns, f: str(f["quarter"])),
+    ("Weekday", "EMT_WEEKDAY_NAME", (), lambda ns, f: lab(f)["weekday_name"]),
+    ("Week (1-53)", "EMT_ISO_WEEK", (), lambda ns, f: str(lab(f)["iso_week"])),
+    ("Quarter (1-4)", "EMT_QUARTER_NUMBER", (), lambda ns, f: "" if lab(f)["quarter_number"] is None else str(lab(f)["quarter_number"])),
     ("Long year", "EMT_LONG_YEAR", (), lambda ns, f: "TRUE" if f["long_year"] else "FALSE"),
+    ("In words", "EMT_WORDS", ('"quarter"',), lambda ns, f: ref.words(f["week_year"], f["day"], "quarter")),
+    ("Display", "EMT_WORDS", ('"display"',), lambda ns, f: ref.words(f["week_year"], f["day"], "display")),
 ]
+TITLE = "Earth Metric Time demo, spec 1.0 draft 6, v0.1"
+NOTICE = ("Licensed under MIT OR Apache-2.0. Source, licence texts and documentation: "
+          "https://github.com/wrodenbusch/metric-time (libs/spreadsheets); https://earthmetrictime.com")
+
+
+def lab(f):
+    return ref.labels(f["week_year"], f["day"])
+
+
 PARSE_SAMPLES = ["2026@346.534", "2026@346", "2026@346.53412", "2026@368", "2027@000.000", "2026emt346.534",
                  "2025@364", "2026@346.5341234567", "someone@example.com"]
 
@@ -79,9 +90,16 @@ def build(desktop):
     demo.Name = "Demo"
     stamp_fmt = number_format(doc, "@")
     dt_fmt = number_format(doc, "YYYY-MM-DD HH:MM:SS.000")
+    date_fmt = number_format(doc, "YYYY-MM-DD")
 
+    props = doc.DocumentProperties
+    props.Title = TITLE
+    props.Subject = "Formulas that write a spreadsheet date-time as an Earth Metric Time stamp, and read it back"
+    props.Description = NOTICE
+    props.Keywords = ("Earth Metric Time", "EMT", "decimal time", "ISO week date", "spreadsheet formulas")
     demo.getCellByPosition(0, 0).setString("Earth Metric Time in a spreadsheet. Column A is a date-time in UTC; every other column is a formula. "
                                            "The year in a stamp is the ISO week-year, not the calendar year: see row 7.")
+    demo.getCellByPosition(0, 1).setString(NOTICE)
     headers = ["Date-time (UTC)"] + [c[0] for c in COLUMNS] + ["Note"]
     for j, h in enumerate(headers):
         cell = demo.getCellByPosition(j, 2)
@@ -100,7 +118,7 @@ def build(desktop):
         for j, (_, func, extra, want) in enumerate(COLUMNS):
             cell = demo.getCellByPosition(1 + j, row)
             cell.setFormula(lo(F.plain(func, f"A{row + 1}", *extra)))
-            if func in ("EMT_STAMP", "EMT_DATE", "EMT_TIME", "EMT_MJD"):
+            if func in ("EMT_STAMP", "EMT_DATE", "EMT_TIME", "EMT_MJD", "EMT_WORDS"):
                 cell.NumberFormat = stamp_fmt
             exp_row.append(want(ns, f))
         expected.append(exp_row)
@@ -112,8 +130,47 @@ def build(desktop):
     for j in range(1, 1 + len(COLUMNS)):
         cols.getByIndex(j).Width = 3300
     cols.getByIndex(1 + len(COLUMNS)).Width = 11000
+    for j, (_, func, extra, _) in enumerate(COLUMNS):
+        if func == "EMT_WORDS":
+            cols.getByIndex(1 + j).Width = 7000
 
-    sheets.insertNewByName("Parse", 1)
+    # ---- recurrences: the 3rd Monday and the last Friday of each quarter
+    sheets.insertNewByName("Recurrences", 1)
+    rec = sheets.getByName("Recurrences")
+    rec.getCellByPosition(0, 0).setString("Recurrences: the same day numbers every year. Change the week-year in B2.")
+    rec.getCellByPosition(0, 1).setString("Week-year")
+    rec.getCellByPosition(1, 1).setValue(2027)
+    for j, h in enumerate(["Quarter", "3rd Monday (date)", "As a stamp", "Last Friday (date)", "As a stamp", "In words"]):
+        cell = rec.getCellByPosition(j, 3)
+        cell.setString(h)
+        cell.CharWeight = 150.0
+    rec_expected = []
+    for q in range(1, 5):
+        row = 3 + q
+        rec.getCellByPosition(0, row).setValue(q)
+        b = rec.getCellByPosition(1, row)
+        b.setFormula(lo(F.plain("EMT_NTH_WEEKDAY_OF_QUARTER", "$B$2", f"A{row + 1}", 3, 1)))
+        b.NumberFormat = date_fmt
+        rec.getCellByPosition(2, row).setFormula(lo(F.plain("EMT_DATE", f"B{row + 1}")))
+        d = rec.getCellByPosition(3, row)
+        d.setFormula(lo(F.plain("EMT_NTH_WEEKDAY_OF_QUARTER", "$B$2", f"A{row + 1}", -1, 5)))
+        d.NumberFormat = date_fmt
+        rec.getCellByPosition(4, row).setFormula(lo(F.plain("EMT_DATE", f"D{row + 1}")))
+        rec.getCellByPosition(5, row).setFormula(lo(F.plain("EMT_WORDS", f"D{row + 1}", '"quarter"')))
+        d3 = ref.nth_weekday_of_quarter(2027, q, 3, 1)
+        dl = ref.nth_weekday_of_quarter(2027, q, -1, 5)
+        rec_expected.append([f"2027@{d3:03d}", f"2027@{dl:03d}", ref.words(2027, dl, "quarter")])
+    rec.getCellByPosition(0, 9).setString("Next 3rd Monday of a quarter after column A of row 4 on Demo:")
+    nd = rec.getCellByPosition(3, 9)
+    nd.setFormula(lo(F.plain("EMT_NEXT_QUARTERLY", "$Demo.A4", 3, 1)))
+    nd.NumberFormat = date_fmt
+    n = rec.getCellByPosition(4, 9)
+    n.setFormula(lo(F.plain("EMT_DATE", "D10")))
+    rec_expected.append(["2027@014"])
+    for j, w in enumerate((3000, 5200, 3300, 5200, 3300, 9000)):
+        rec.Columns.getByIndex(j).Width = w
+
+    sheets.insertNewByName("Parse", 2)
     parse = sheets.getByName("Parse")
     for j, h in enumerate(["Stamp (text cell)", "Serial (date-time, UTC)", "Formatted back (3 digits)", "Note"]):
         cell = parse.getCellByPosition(j, 0)
@@ -142,30 +199,28 @@ def build(desktop):
     for j, w in enumerate((5200, 6200, 5200, 9000)):
         parse.Columns.getByIndex(j).Width = w
 
-    sheets.insertNewByName("Formulas", 2)
+    sheets.insertNewByName("Formulas", 3)
     fs = sheets.getByName("Formulas")
     for j, h in enumerate(["Function", "What it gives", "Plain formula (A2 = the UTC date-time, or the stamp text for EMT_PARSE)"]):
         cell = fs.getCellByPosition(j, 0)
         cell.setString(h)
         cell.CharWeight = 150.0
-    listing = [("EMT_STAMP", (3,)), ("EMT_STAMP", (5,)), ("EMT_STAMP", (8,)), ("EMT_DATE", ()), ("EMT_TIME", (3,)), ("EMT_TIME", (5,)),
-               ("EMT_MJD", (5,)), ("EMT_RESTRICTED", (3,)), ("EMT_WEEK_YEAR", ()), ("EMT_DAY", ()), ("EMT_WEEKDAY", ()),
-               ("EMT_WEEK", ()), ("EMT_QUARTER", ()), ("EMT_LEAP_WEEK", ()), ("EMT_LONG_YEAR", ()), ("EMT_MJD_DAY", ()),
-               ("EMT_MILLIDAYS", ()), ("EMT_PARSE", ())]
-    for i, (name, extra) in enumerate(listing):
-        label = name + "(A2" + "".join(f", {e}" for e in extra) + ")"
+    for i, (name, extra, _) in enumerate(F.LISTING):
+        label = name + "(" + ", ".join(str(e) for e in extra) + ")"
         fs.getCellByPosition(0, 1 + i).setString(label)
         fs.getCellByPosition(1, 1 + i).setString(F.spec(name)[4])
         c = fs.getCellByPosition(2, 1 + i)
         c.NumberFormat = stamp_fmt
-        c.setString(F.plain(name, "A2", *extra))      # stored as text: copy it into a formula cell
+        c.setString(F.plain(name, *extra))      # stored as text: copy it into a formula cell
+    fs.getCellByPosition(0, 2 + len(F.LISTING)).setString(NOTICE)
     for j, w in enumerate((5200, 14000, 30000)):
         fs.Columns.getByIndex(j).Width = w
     doc.calculateAll()
-    return doc, expected, parse_expected
+    return doc, (expected, parse_expected, rec_expected)
 
 
-def check(doc, expected, parse_expected, label):
+def check(doc, exp, label):
+    expected, parse_expected, rec_expected = exp
     doc.calculateAll()
     demo = doc.Sheets.getByName("Demo")
     bad = 0
@@ -181,7 +236,20 @@ def check(doc, expected, parse_expected, label):
         if got != want:
             bad += 1
             print(f"     MISMATCH {label} Parse row {2 + i}: got {got!r}, expected {want!r}")
-    cells = sum(len(r) for r in expected) + len(parse_expected)
+    rec = doc.Sheets.getByName("Recurrences")
+    for i, want_row in enumerate(rec_expected[:4]):
+        got_row = [rec.getCellByPosition(c, 4 + i).getString() for c in (2, 4, 5)]
+        if got_row != want_row:
+            bad += 1
+            print(f"     MISMATCH {label} Recurrences row {5 + i}: got {got_row!r}, expected {want_row!r}")
+    if rec.getCellByPosition(4, 9).getString() != rec_expected[4][0]:
+        bad += 1
+        print(f"     MISMATCH {label} Recurrences E10: got {rec.getCellByPosition(4, 9).getString()!r}")
+    props = doc.DocumentProperties
+    if props.Title != TITLE or props.Description != NOTICE:
+        bad += 1
+        print(f"     MISMATCH {label} document properties: {props.Title!r}, {props.Description!r}")
+    cells = sum(len(r) for r in expected) + len(parse_expected) + sum(len(r) for r in rec_expected)
     print(("ok   " if bad == 0 else "FAIL ") + f"{label}: {cells} demonstration cells agree with the reference ({bad} mismatches)")
     return bad
 
@@ -205,13 +273,13 @@ def main():
     desktop = ctx.ServiceManager.createInstanceWithContext("com.sun.star.frame.Desktop", ctx)
     bad = 0
     try:
-        doc, expected, parse_expected = build(desktop)
-        bad += check(doc, expected, parse_expected, "as built")
+        doc, exp = build(desktop)
+        bad += check(doc, exp, "as built")
         for ext, flt in (("ods", "calc8"), ("xlsx", "Calc MS Excel 2007 XML")):
             path = os.path.join(OUT, f"emt-demo.{ext}")
             doc.storeToURL(uno.systemPathToFileUrl(path), (pv("FilterName", flt),))
             again = desktop.loadComponentFromURL(uno.systemPathToFileUrl(path), "_blank", 0, (pv("Hidden", True),))
-            bad += check(again, expected, parse_expected, f"emt-demo.{ext} re-opened")
+            bad += check(again, exp, f"emt-demo.{ext} re-opened")
             again.close(True)
         doc.close(True)
     finally:
