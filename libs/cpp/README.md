@@ -69,6 +69,8 @@ Days count from 0 (day 346 is the 347th day). For arithmetic, `week()`, `weekday
 | `t.quarter_number()` | 4 | `std::optional<int>`, 1–4; empty in the leap week (days 364–370) |
 | `t.week_of_quarter()` | 11 | `std::optional<int>`, 1–13; empty in the leap week |
 | `t.weekday_name()` | `"Thursday"` | |
+| `t.moon()` | 13 | `std::optional<int>`, 1–13, four-week moons (optional labels); empty in the leap week |
+| `t.day_of_moon()` | 11 | `std::optional<int>`, 1–28; every moon begins on a Monday |
 | `t.labels()` / `emt::labels_of(week_year, day)` | all of the above | |
 
 `t.words(style)` or `emt::words(week_year, day, style)` writes the day out in English:
@@ -81,16 +83,46 @@ Days count from 0 (day 346 is the 347th day). For arithmetic, `week()`, `weekday
 | `year` | `the 50th Thursday of 2026` | `the 53rd Friday of 2026` |
 | `week` | `Thursday of week 50, 2026` | `Friday of week 53, 2026` |
 | `display` | `Thursday · week 50 · Q4` | `Friday · leap week` |
+| `moon` | `moon 13, day 11, 2026` | `leap Friday 2026` |
 
 `emt::parse_words(s)` (or `try_parse_words`, which returns `std::optional`) reads every form but
 `display` back into an `emt::calendar_day{week_year, day}`, strictly: exact casing and spacing, the
 right ordinal suffix, "Autumn" accepted for "Fall". Seasons are names for quarters (Q2 begins near
 1 April), not astronomical seasons; use Q1–Q4 in schedules and software.
 
+Moons are an optional month-sized label ("rent is due on day 1 of each moon"); quarters stay the
+primary division, and the two never mix in one written date.
+
 Recurrences: `emt::nth_weekday_of_quarter(week_year, quarter_number, n, iso_weekday)` (n = 1…13, or
 −1…−13 from the end) and `emt::nth_weekday_of_year(week_year, n, iso_weekday)` return a day number;
 `emt::next_quarterly(t, n, iso_weekday)` is the start of the next such day strictly after `t`
 ("every third Monday of the quarter" is days 014, 105, 196, 287 in every year).
+
+## Units of duration
+
+| Constant (`std::chrono::nanoseconds`) | `<chrono>` type | Symbol | Formal name | Everyday name | Size |
+|---|---|---|---|---|---|
+| `emt::DAY` | `emt::days` | `d` | day | day | 24 h |
+| `emt::DECIDAY` | `emt::decidays` | `dd` | deciday | deci | 2 h 24 min |
+| `emt::CENTIDAY` | `emt::centidays` | `cd` | centiday | centi | 14 min 24 s |
+| `emt::MILLIDAY` | `emt::millidays` | `md` | milliday | milli | 86.4 s |
+| `emt::MICRODAY` | `emt::microdays` | `ud` (`µd` read too) | microday | micro | 0.0864 s |
+
+```cpp
+emt::parse_duration("2cd") == 2 * emt::CENTIDAY;                          // true
+emt::format_duration(std::chrono::minutes(30), emt::unit::cd, 2);         // "2.08cd"
+emt::duration_words(std::chrono::minutes(30));                            // "2 centi"
+emt::duration_words(std::chrono::minutes(30), emt::unit::cd,
+                    emt::duration_style::formal);                         // "2 centidays"
+emt::parse_duration_words("1 deci") == emt::DECIDAY;                      // true
+```
+
+`duration_words` writes the number exactly as `format_duration` would (truncated, `precision` decimals,
+default 0); with no unit it picks the largest one the duration holds at least once (3 hours is
+"1 deci", 36 hours "1 day"). The everyday style (the spec's "short") says deci, centi, milli, micro with
+no plural; the formal style says decidays, centidays, …; the singular is used only for exactly 1 or −1.
+`emt::units` lists all five with their symbols and names. A clock reads digit by digit: `.534` is
+5 deci, 3 centi, 4 milli.
 
 ## Adapters
 
@@ -102,7 +134,7 @@ Recurrences: `emt::nth_weekday_of_quarter(week_year, quarter_number, n, iso_week
 | `std::timespec` | `t.to_timespec()` (exact) | `instant::from_timespec(ts)` | |
 | `std::int64_t` Unix nanoseconds | `t.unix_ns()` → `optional` | `instant::from_unix_ns(ns)` | `nullopt` outside 1677–2262. |
 | decimal string of Unix nanoseconds | `t.unix_ns_string()` | `instant::from_unix_ns_string(s)` | Any instant in range. |
-| `<chrono>` durations | `a - b` → `nanoseconds` | `t + d`, `t - d` | Any integer duration: `emt::days`, `weeks`, `millidays`, `microdays`, `std::chrono::hours`, … Exact for any count (`t + emt::days(200000)` does not pass through int64 nanoseconds). `emt::format_duration` writes `62.5md` for any duration; `emt::parse_duration` reads it (up to ±292 years). |
+| `<chrono>` durations | `a - b` → `nanoseconds` | `t + d`, `t - d` | Any integer duration: `emt::days`, `weeks`, `decidays`, `centidays`, `millidays`, `microdays`, `std::chrono::hours`, … Exact for any count (`t + emt::days(200000)` does not pass through int64 nanoseconds). `emt::format_duration` writes `62.5md` or `2.08cd` for any duration; `emt::parse_duration` reads it (up to ±292 years). |
 | `std::ostream` | `os << t` | — | The stamp with 5 fraction digits. |
 | `std::format` (C++20) | `{}`, `{:.3}`, `{:t}`, `{:m}`, … | — | `[.precision][s d r u h t c m]`, see the header. |
 | `std::hash` | yes | — | Usable in unordered containers. |
