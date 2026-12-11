@@ -1,8 +1,8 @@
 # Status — Julia package (`libs/julia`)
 
-The Julia package passes every section of the shared test vectors (SPEC draft 6, including dates in
-words, strict reading of them, and quarterly and yearly recurrences) on Julia 1.9, 1.10 and 1.13 on
-Linux x86-64: 530 test assertions, all passing. It is not yet registered in Julia's General registry;
+The Julia package passes every section of the shared test vectors (SPEC draft 7, including decidays
+and centidays, durations in words, moons, dates in words and recurrences) on Julia 1.9, 1.10 and 1.13
+on Linux x86-64: 695 test assertions, all passing. It is not yet registered in Julia's General registry;
 it has never been run on Windows or macOS.
 
 Runs used the official `julia:1.9`, `julia:1.10` and `julia:1` (1.13.4) Docker images. Test-only
@@ -13,7 +13,9 @@ committed).
 
 | What | How | Result |
 |---|---|---|
-| Shared vectors (`spec_version` 1.0-draft6), read from `../../vectors/vectors.json` | `julia --project=. -e 'using Pkg; Pkg.test()'` on 1.9, 1.10 and 1.13.4 | **6576 of 6576 instants pass field-for-field, 0 skipped**; all 29 `parse_ok`, 41 `parse_bad`, 3 `parse_url_ok`, 9 `time_ok`, 17 `time_bad`, 863 `years`, 9 `plus_years`, 9 `durations`, 407 `roundtrip`, 17 `duration_ok`, 20 `duration_bad`, 200 `duration_roundtrip`, 1000 `spoken`, 377 `words`, 17 `words_bad`, 60 `recur_quarter`, 25 `recur_year`, 60 `next_quarterly` pass. 530 test assertions, all passing on each version (the big sections are one assertion over all rows). |
+| Shared vectors (`spec_version` 1.0-draft7), read from `../../vectors/vectors.json` | `julia --project=. -e 'using Pkg; Pkg.test()'` on 1.9, 1.10 and 1.13.4 | **6576 of 6576 instants pass field-for-field, 0 skipped**; all 29 `parse_ok`, 41 `parse_bad`, 3 `parse_url_ok`, 9 `time_ok`, 17 `time_bad`, 863 `years`, 9 `plus_years`, 9 `durations`, 407 `roundtrip`, 27 `duration_ok`, 26 `duration_bad`, 200 `duration_roundtrip`, 1000 `spoken`, 377 `words`, 17 `words_bad`, 60 `recur_quarter`, 25 `recur_year`, 60 `next_quarterly`, and the draft 7 sections 5 `units`, 52 `duration_units`, 50 `duration_words`, 19 `duration_words_ok`, 24 `duration_words_bad`, 377 `moons`, 14 `moons_bad` pass. 695 test assertions, all passing on each version (the big sections are one assertion over all rows). |
+| Units and durations in words (SPEC §3b) | same run | the five constants equal the `units` rows; every `duration_units` row formats and parses in `dd` and `cd` at each precision; every `duration_words` row in both styles and all seven unit choices, and each reads back to `parseduration` of the same digits; every `duration_words_ok` value and every `duration_words_bad` rejection; the SPEC examples ("2 centi", "1 deci", "1 day", "1.0 days"). |
+| Moons (SPEC §3a) | same run | every `moons` row: `moon` and `day_of_moon` from `labels` and from the instant's properties, the `:moon` words style, read back by `parsewords`; all 14 `moons_bad` rejected. |
 | Dates in words (SPEC §3a) | same run | every `words` row: the six labels from `labels(week_year, day)` and from the instant's properties, all six styles written exactly, and every style but `display` read back by `parsewords` to the same day; "Autumn" read as Q4; all 17 `words_bad` rejected, plus non-canonical and out-of-range years and invalid UTF-8. |
 | Recurrences | same run | `nthweekdayofquarter`, `nthweekdayofyear` and `nextquarterly` match every vector row; argument range errors checked. |
 | `Dates.DateTime`, `Dates.Date` | same run | all 6576 instants convert and come back within a millisecond; `Dates.dayofweek` and the Gregorian year of the week's Thursday agree with `weekday` and `week_year` on every row. |
@@ -28,8 +30,9 @@ committed).
 ## Not verified
 
 - Julia versions other than 1.9, 1.10 and 1.13.4 (1.11 and 1.12 were not run).
-- The cross-language check above predates draft 6; the new functions are not in the shared
-  command-line protocol and were checked against the vectors only.
+- The cross-language check above predates drafts 6 and 7; dates in words, recurrences, moons and
+  durations in words are not in the shared command-line protocol and were checked against the
+  vectors only.
 - Windows and macOS. `emtnow()` uses `Libc.TimeVal` and was only checked to be a plausible time.
 - Registration itself. The package is not in the General registry; nothing has been published.
 - No performance measurements. Formatting allocates strings; duration formatting and MJD parsing use
