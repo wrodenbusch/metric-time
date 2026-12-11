@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 /**
  * Dates written out in English words (SPEC section 3a): "2026 day 346", "the 11th Thursday of Q4
  * 2026", "the 11th Thursday of Fall 2026", "the 50th Thursday of 2026", "Thursday of week 50, 2026",
- * "leap Thursday 2026", and the display line "Thursday · week 50 · Q4".
+ * "leap Thursday 2026", "moon 13, day 11, 2026", and the display line "Thursday · week 50 · Q4".
  *
  * <p>Weeks, weekdays and quarters are written counted from 1, as labels; the day number stays
  * counted from 0. The wording is exactly the reference implementation's. Reading is strict: exact
@@ -34,7 +34,12 @@ public final class EmtWords {
         /** {@code Thursday of week 50, 2026}. */
         WEEK,
         /** {@code Thursday · week 50 · Q4}, or {@code Thursday · leap week}: for displays, not for parsing. */
-        DISPLAY
+        DISPLAY,
+        /**
+         * {@code moon 13, day 11, 2026}: the optional four-week moons (13 of 28 days). In the leap
+         * week, which belongs to no moon, {@code leap Thursday 2026}.
+         */
+        MOON
     }
 
     private static final String[] WEEKDAYS =
@@ -101,6 +106,11 @@ public final class EmtWords {
             case DISPLAY:
                 return leap ? weekday + " · leap week"
                         : weekday + " · week " + isoWeek + " · Q" + (day / 91 + 1);
+            case MOON:
+                if (leap) {
+                    return "leap " + weekday + " " + y;
+                }
+                return "moon " + (day / 28 + 1) + ", day " + (day % 28 + 1) + ", " + y;
             case QUARTER:
             case SEASON:
                 if (leap) {
@@ -129,6 +139,7 @@ public final class EmtWords {
     private static final Pattern P_YEAR = Pattern.compile("the " + ORD + " " + WD + " of " + YEAR);
     private static final Pattern P_WEEK = Pattern.compile(WD + " of week ([1-9][0-9]?), " + YEAR);
     private static final Pattern P_LEAP = Pattern.compile("leap " + WD + " " + YEAR);
+    private static final Pattern P_MOON = Pattern.compile("moon ([1-9][0-9]?), day ([1-9][0-9]?), " + YEAR);
 
     /** The longest text any written-out form can have; longer input is refused before matching. */
     private static final int MAX_LENGTH = 64;
@@ -166,6 +177,14 @@ public final class EmtWords {
         } else if ((m = P_LEAP.matcher(text)).matches()) {
             y = year(m.group(2), text);
             d = 364 + weekdayIndex(m.group(1));
+        } else if ((m = P_MOON.matcher(text)).matches()) {
+            int moon = Integer.parseInt(m.group(1));
+            int dayOfMoon = Integer.parseInt(m.group(2));
+            if (moon > 13 || dayOfMoon > 28) {
+                throw bad("a year has 13 moons of 28 days", text);
+            }
+            y = year(m.group(3), text);
+            d = (moon - 1) * 28 + dayOfMoon - 1;
         } else if ((m = P_WEEK.matcher(text)).matches()) {
             y = year(m.group(3), text);
             d = (Integer.parseInt(m.group(2)) - 1) * 7 + weekdayIndex(m.group(1));
