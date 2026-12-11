@@ -23,9 +23,9 @@ namespace EarthMetricTime.Tests
         }
 
         [Fact]
-        public void Spec_version_is_draft_6()
+        public void Spec_version_is_draft_7()
         {
-            Assert.Equal("1.0-draft6", Vectors.Root.GetProperty("spec_version").GetString());
+            Assert.Equal("1.0-draft7", Vectors.Root.GetProperty("spec_version").GetString());
         }
 
         [Fact]
