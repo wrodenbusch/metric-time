@@ -8,10 +8,12 @@
 #include <cinttypes>
 #include <cstdio>
 #include <fstream>
+#include <functional>
 #include <limits>
 #include <random>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <unordered_set>
 
 namespace {
@@ -260,7 +262,7 @@ void test_durations(const json_min::value& v) {
 }
 
 void test_duration_parsing(const json_min::value& v) {
-    CHECK_EQ(v["duration_ok"].array().size(), std::size_t{17});
+    CHECK_EQ(v["duration_ok"].array().size(), std::size_t{27});
     long passed = 0, beyond = 0;
     for (const auto& c : v["duration_ok"].array()) {
         const std::string& want = c["ns"].str();
@@ -278,7 +280,7 @@ void test_duration_parsing(const json_min::value& v) {
         CHECK_NOTE(d && d->count() == i64(want), input);
         CHECK(emt::parse_duration(input).count() == i64(want));
     }
-    CHECK_EQ(v["duration_bad"].array().size(), std::size_t{20});
+    CHECK_EQ(v["duration_bad"].array().size(), std::size_t{26});
     for (const auto& c : v["duration_bad"].array()) {
         CHECK_NOTE(!emt::try_parse_duration(c.str()), c.str());
         CHECK_NOTE(throws(emt::errc::syntax, [&] { (void)emt::parse_duration(c.str()); }), c.str());
@@ -294,7 +296,7 @@ void test_duration_parsing(const json_min::value& v) {
     CHECK(throws(emt::errc::range, [] { (void)emt::parse_duration("106751.991167300645929d"); }));
     CHECK(throws(emt::errc::range, [] { (void)emt::parse_duration("99999999999999999999999999999999ud"); }));
     static_assert(emt::parse_duration("62.5md") == std::chrono::minutes(90));
-    std::printf("duration_ok: %ld of 17 rows pass; %ld SKIPPED as unrepresentable in int64 nanoseconds "
+    std::printf("duration_ok: %ld of 27 rows pass; %ld SKIPPED as unrepresentable in int64 nanoseconds "
                 "(checked to be a range error)\n", passed, beyond);
 }
 
@@ -542,7 +544,7 @@ void test_properties() {
             emt::unit u;
             u128 scale;
             const char* suffix;
-        } units[] = {{emt::unit::d, 1, "d"}, {emt::unit::md, 1'000, "md"}, {emt::unit::ud, 1'000'000, "ud"}};
+        } units[] = {{emt::unit::d, 1, "d"}, {emt::unit::dd, 10, "dd"}, {emt::unit::cd, 100, "cd"}, {emt::unit::md, 1'000, "md"}, {emt::unit::ud, 1'000'000, "ud"}};
         for (const auto& u : units) {
             const u128 value = a * u.scale * pow10(q) / day;
             std::string dw = (dur < 0 && value != 0 ? "-" : "") + digits(value / pow10(q), 1);
@@ -602,7 +604,10 @@ void test_words(const json_min::value& v) {
         if (!cd) continue;
         const emt::labels want{static_cast<int>(r["iso_week"].integer()), static_cast<int>(r["iso_weekday"].integer()),
                                optional_int(r["quarter_number"]), optional_int(r["week_of_quarter"]),
-                               r["weekday_name"].str(), r["leap_week"].flag()};
+                               r["weekday_name"].str(), r["leap_week"].flag(),
+                               // the words rows carry no moon fields; the moons section checks them
+                               emt::labels_of(cd->week_year, cd->day).moon,
+                               emt::labels_of(cd->week_year, cd->day).day_of_moon};
         CHECK_NOTE(emt::labels_of(cd->week_year, cd->day) == want, day_text);
         const instant i = instant::from_week_year_day(cd->week_year, cd->day, 12'345);
         CHECK_NOTE(i.labels() == want, day_text);
@@ -633,11 +638,14 @@ void test_words(const json_min::value& v) {
     // Every day of a short and a long year, and of the far ends, round-trips in every style.
     for (std::int64_t y : {std::int64_t{2025}, std::int64_t{2026}, std::int64_t{-1}, std::int64_t{0},
                            std::int64_t{12345}, emt::min_week_year, emt::max_week_year}) {
-        for (int d = 0; d < emt::year_length(y); ++d)
+        for (int d = 0; d < emt::year_length(y); ++d) {
             for (int k = 0; k < 5; ++k) {
                 const std::string text = emt::words(y, d, all_styles[k]);
                 CHECK_NOTE((emt::try_parse_words(text) == emt::calendar_day{y, d}), text);
             }
+            const std::string moon_text = emt::words(y, d, emt::words_style::moon);
+            CHECK_NOTE((emt::try_parse_words(moon_text) == emt::calendar_day{y, d}), moon_text);
+        }
     }
     CHECK_EQ(emt::words(-1, 0, emt::words_style::day), std::string("-0001 day 000"));
     CHECK_EQ(emt::words(2026, 368), std::string("leap Friday 2026"));
@@ -727,6 +735,159 @@ void test_recurrences(const json_min::value& v) {
     CHECK(throws(emt::errc::range, [] { (void)emt::next_quarterly(instant::max(), 1, 1); }));
     std::printf("recurrences: %zu recur_quarter, %zu recur_year, %zu next_quarterly rows\n", quarter.size(), year.size(),
                 next.size());
+}
+
+
+// ---------- draft 7: units, durations in words, moons (SPEC sections 3a, 3b) ----------
+
+static_assert(emt::CENTIDAY == std::chrono::nanoseconds(864'000'000'000) && emt::CENTIDAY == emt::centidays(1));
+static_assert(emt::DECIDAY == emt::decidays(1) && emt::DAY == emt::days(1) && emt::MILLIDAY == emt::millidays(1) &&
+              emt::MICRODAY == emt::microdays(1));
+static_assert(emt::parse_duration("2cd") == 2 * emt::CENTIDAY && emt::parse_duration_words("2 centi") == 2 * emt::CENTIDAY);
+static_assert(*sample.moon() == 13 && *sample.day_of_moon() == 11);
+static_assert(emt::parse_words("moon 13, day 11, 2026") == emt::calendar_day{2026, 346});
+
+emt::unit unit_of(std::string_view sym) {
+    for (const auto& u : emt::units)
+        if (u.symbol == sym) return u.unit;
+    throw std::runtime_error("unknown unit " + std::string(sym));
+}
+
+void test_units(const json_min::value& v) {
+    const auto& rows = v["units"].array();
+    CHECK_EQ(rows.size(), std::size_t{5});
+    for (std::size_t k = 0; k < rows.size() && k < 5; ++k) {
+        CHECK_EQ(std::string(emt::units[k].name), rows[k]["name"].str());
+        CHECK_EQ(std::string(emt::units[k].symbol), rows[k]["symbol"].str());
+        CHECK_EQ(std::to_string(emt::units[k].size.count()), rows[k]["ns"].str());
+        CHECK(emt::info(emt::units[k].unit).size == emt::units[k].size);
+    }
+    CHECK_EQ(emt::DAY.count(), i64(rows[0]["ns"].str()));
+    CHECK_EQ(emt::DECIDAY.count(), i64(rows[1]["ns"].str()));
+    CHECK_EQ(emt::CENTIDAY.count(), i64(rows[2]["ns"].str()));
+    CHECK_EQ(emt::MILLIDAY.count(), i64(rows[3]["ns"].str()));
+    CHECK_EQ(emt::MICRODAY.count(), i64(rows[4]["ns"].str()));
+
+    // duration_units: formatting in dd and cd at three precisions, and reading back.
+    const auto& du = v["duration_units"].array();
+    CHECK_EQ(du.size(), std::size_t{52});
+    long cells = 0;
+    for (const auto& r : du) {
+        const ns d(i64(r["ns"].str()));
+        CHECK_EQ(std::to_string(d.count()), r["ns"].str());
+        for (const auto& [key, u, p] : {std::tuple<const char*, emt::unit, int>{"dd0", emt::unit::dd, 0},
+                                        {"dd3", emt::unit::dd, 3}, {"dd13", emt::unit::dd, 13},
+                                        {"cd0", emt::unit::cd, 0}, {"cd2", emt::unit::cd, 2}, {"cd12", emt::unit::cd, 12}}) {
+            const std::string& text = r[key].str();
+            CHECK_EQ(emt::format_duration(d, u, p), text);
+            CHECK_NOTE(emt::parse_duration(text).count() == i64(r[std::string("parsed_") + key].str()), text);
+            ++cells;
+        }
+    }
+    std::printf("units: 5 constants; duration_units: %zu rows x 6 formats written and read back (%ld)\n", du.size(), cells);
+}
+
+void test_duration_words(const json_min::value& v) {
+    const auto& rows = v["duration_words"].array();
+    CHECK_EQ(rows.size(), std::size_t{50});
+    long cells = 0;
+    for (const auto& r : rows) {
+        const ns d(i64(r["ns"].str()));
+        CHECK_EQ(std::to_string(d.count()), r["ns"].str());
+        for (const auto& [key, cell] : r.members) {
+            if (key == "ns") continue;
+            // Keys: auto_short, auto_formal, or <style>_<unit><precision> (short_cd2, formal_d3, ...).
+            const std::size_t us = key.find('_');
+            const std::string style_name = key.substr(0, us), rest = key.substr(us + 1);
+            std::function<std::string(ns)> write;
+            if (style_name == "auto") {
+                const emt::duration_style style = rest == "short" ? emt::duration_style::everyday : emt::duration_style::formal;
+                write = [style](ns x) { return emt::duration_words(x, style); };
+            } else {
+                const std::size_t digit = rest.find_first_of("0123456789");
+                const emt::duration_style style =
+                    style_name == "short" ? emt::duration_style::everyday : emt::duration_style::formal;
+                const emt::unit u = unit_of(rest.substr(0, digit));
+                const int precision = std::stoi(rest.substr(digit));
+                write = [=](ns x) { return emt::duration_words(x, u, style, precision); };
+            }
+            CHECK_EQ(write(d), cell.str());
+            // Everything written reads back to a value that writes the same text.
+            const auto back = emt::try_parse_duration_words(cell.str());
+            CHECK_NOTE(back && write(*back) == cell.str(), cell.str());
+            ++cells;
+        }
+    }
+    const auto& ok = v["duration_words_ok"].array();
+    CHECK_EQ(ok.size(), std::size_t{19});
+    for (const auto& r : ok) {
+        const auto d = emt::try_parse_duration_words(r["input"].str());
+        CHECK_NOTE(d && d->count() == i64(r["ns"].str()), r["input"].str());
+    }
+    const auto& bad = v["duration_words_bad"].array();
+    CHECK_EQ(bad.size(), std::size_t{24});
+    for (const auto& b : bad) {
+        CHECK_NOTE(!emt::try_parse_duration_words(b.str()), b.str());
+        CHECK_NOTE(throws(emt::errc::syntax, [&] { (void)emt::parse_duration_words(b.str()); }), b.str());
+    }
+    // The examples of SPEC section 3b.
+    CHECK_EQ(emt::duration_words(std::chrono::minutes(30)), std::string("2 centi"));
+    CHECK_EQ(emt::duration_words(std::chrono::hours(3)), std::string("1 deci"));
+    CHECK_EQ(emt::duration_words(std::chrono::hours(36)), std::string("1 day"));
+    CHECK_EQ(emt::duration_words(std::chrono::hours(36), emt::unit::d, emt::duration_style::everyday, 1),
+             std::string("1.5 days"));
+    CHECK_EQ(emt::duration_words(emt::days(1), emt::unit::d, emt::duration_style::formal, 1), std::string("1.0 days"));
+    CHECK_EQ(emt::duration_words(-emt::DECIDAY, emt::unit::dd, emt::duration_style::formal), std::string("-1 deciday"));
+    CHECK_EQ(emt::duration_words(emt::days(200'000)), std::string("200000 days"));  // beyond int64 ns: still exact
+    CHECK_EQ(emt::format_duration(std::chrono::minutes(30), emt::unit::cd, 2), std::string("2.08cd"));
+    CHECK(emt::parse_duration_words("-1 day") == -emt::DAY && emt::parse_duration_words("1 micro") == emt::MICRODAY);
+    CHECK(throws(emt::errc::range, [] { (void)emt::parse_duration_words("106752 days"); }));
+    for (const char* s : {"1 Day", "1 microday ", "1  micro", "1\tmicro", "1 microdays", "2 microday", "1 µd", "1 ud"})
+        CHECK_NOTE(!emt::try_parse_duration_words(s), s);
+    std::printf("duration_words: %zu rows (%ld cells) written and read back; %zu duration_words_ok, %zu duration_words_bad\n",
+                rows.size(), cells, ok.size(), bad.size());
+}
+
+void test_moons(const json_min::value& v) {
+    const auto& rows = v["moons"].array();
+    CHECK_EQ(rows.size(), std::size_t{377});
+    for (const auto& r : rows) {
+        const std::int64_t y = r["week_year"].integer();
+        const int d = static_cast<int>(r["day"].integer());
+        const std::string& text = r["words"].str();
+        const emt::labels l = emt::labels_of(y, d);
+        CHECK_NOTE(l.moon == optional_int(r["moon"]) && l.day_of_moon == optional_int(r["day_of_moon"]), text);
+        const instant i = instant::from_week_year_day(y, d, 1);
+        CHECK_NOTE(i.moon() == l.moon && i.day_of_moon() == l.day_of_moon && i.labels() == l, text);
+        CHECK_EQ(emt::words(y, d, emt::words_style::moon), text);
+        CHECK_EQ(i.words(emt::words_style::moon), text);
+        CHECK_NOTE((emt::try_parse_words(text) == emt::calendar_day{y, d}), text);
+    }
+    const auto& bad = v["moons_bad"].array();
+    CHECK_EQ(bad.size(), std::size_t{14});
+    for (const auto& b : bad) {
+        CHECK_NOTE(!emt::try_parse_words(b.str()), b.str());
+        bool threw = false;
+        try {
+            (void)emt::parse_words(b.str());
+        } catch (const emt::error&) {
+            threw = true;
+        }
+        CHECK_NOTE(threw, b.str());
+    }
+    CHECK_EQ(emt::words(2026, 94, emt::words_style::moon), std::string("moon 4, day 11, 2026"));
+    CHECK_EQ(emt::words(2026, 368, emt::words_style::moon), std::string("leap Friday 2026"));
+    // Every moon begins on a Monday, so the 13th of every moon is a Saturday.
+    for (int m = 1; m <= 13; ++m) CHECK_EQ(emt::labels_of(2026, (m - 1) * 28 + 12).weekday_name, std::string_view("Saturday"));
+    CHECK(throws(emt::errc::range, [] { (void)emt::parse_words("moon 14, day 1, 2026"); }));
+    CHECK(throws(emt::errc::range, [] { (void)emt::parse_words("moon 1, day 29, 2026"); }));
+    CHECK(throws(emt::errc::syntax, [] { (void)emt::parse_words("moon 0, day 1, 2026"); }));
+    CHECK(throws(emt::errc::syntax, [] { (void)emt::parse_words("moon 100, day 1, 2026"); }));
+    std::printf("moons: %zu rows labelled, written and read back; %zu moons_bad rejected\n", rows.size(), bad.size());
+}
+
+void test_spec_version(const json_min::value& v) {
+    CHECK_EQ(std::string(EMT_SPEC_VERSION), v["spec_version"].str());
 }
 
 // ---------- everything else ----------
@@ -1006,6 +1167,10 @@ int main(int argc, char** argv) {
         test_spoken(v);
         test_words(v);
         test_recurrences(v);
+        test_units(v);
+        test_duration_words(v);
+        test_moons(v);
+        test_spec_version(v);
         test_properties();
         test_shift_properties();
         test_arithmetic();

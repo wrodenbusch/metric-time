@@ -15,7 +15,9 @@
 // 1 January 2027 is 2026@368. The accessor is therefore week_year(); nothing here is
 // called plain "year". Days count from 0; so do the week(), weekday() and quarter() fields
 // used for arithmetic. For display use the 1-based labels (iso_week, iso_weekday,
-// quarter_number, week_of_quarter) and words(): "Thursday · week 50 · Q4".
+// quarter_number, week_of_quarter, and the optional moon, day_of_moon) and words():
+// "Thursday · week 50 · Q4". Durations use the units of SPEC section 3b: emt::DAY,
+// DECIDAY, CENTIDAY, MILLIDAY, MICRODAY; duration_words writes "2 centi".
 //
 // With C++20 the header additionally provides instant::from_sys_time / to_sys_time and a
 // std::formatter<emt::instant> specialisation.
@@ -55,6 +57,8 @@
 #define EMT_VERSION_MINOR 1
 #define EMT_VERSION_PATCH 0
 #define EMT_VERSION "0.1.0"
+/// The specification draft this header implements (vectors/vectors.json "spec_version").
+#define EMT_SPEC_VERSION "1.0-draft7"
 
 namespace emt {
 
@@ -71,8 +75,18 @@ inline constexpr std::int64_t max_week_year = 999'999'999;
 /// Durations in EMT units, usable with all of <chrono>.
 using days = std::chrono::duration<std::int64_t, std::ratio<86'400>>;
 using weeks = std::chrono::duration<std::int64_t, std::ratio<604'800>>;
+using decidays = std::chrono::duration<std::int64_t, std::ratio<8'640>>;      // 2 h 24 min
+using centidays = std::chrono::duration<std::int64_t, std::ratio<864>>;       // 14 min 24 s
 using millidays = std::chrono::duration<std::int64_t, std::ratio<432, 5>>;    // 86.4 s
 using microdays = std::chrono::duration<std::int64_t, std::ratio<54, 625>>;   // 86.4 ms
+
+/// The five units of duration of SPEC section 3b, as nanoseconds. (The duration types
+/// above are the same sizes for use as <chrono> types.)
+inline constexpr std::chrono::nanoseconds DAY{86'400'000'000'000};    ///< d   24 h
+inline constexpr std::chrono::nanoseconds DECIDAY{8'640'000'000'000}; ///< dd  2 h 24 min, everyday name "deci"
+inline constexpr std::chrono::nanoseconds CENTIDAY{864'000'000'000};  ///< cd  14 min 24 s, "centi"
+inline constexpr std::chrono::nanoseconds MILLIDAY{86'400'000'000};   ///< md  86.4 s, "milli"
+inline constexpr std::chrono::nanoseconds MICRODAY{86'400'000};       ///< ud  0.0864 s, "micro"
 
 /// What went wrong.
 enum class errc {
@@ -423,11 +437,14 @@ struct labels {
     std::optional<int> week_of_quarter;   ///< 1-13; none in the leap week
     std::string_view weekday_name;        ///< "Monday" ... "Sunday"
     bool leap_week;                       ///< days 364-370, "the leap week"
+    std::optional<int> moon;              ///< 1-13, the four-week moon (draft 7); none in the leap week
+    std::optional<int> day_of_moon;       ///< 1-28; none in the leap week
 };
 
 constexpr bool operator==(const labels& a, const labels& b) noexcept {
     return a.iso_week == b.iso_week && a.iso_weekday == b.iso_weekday && a.quarter_number == b.quarter_number &&
-           a.week_of_quarter == b.week_of_quarter && a.weekday_name == b.weekday_name && a.leap_week == b.leap_week;
+           a.week_of_quarter == b.week_of_quarter && a.weekday_name == b.weekday_name && a.leap_week == b.leap_week &&
+           a.moon == b.moon && a.day_of_moon == b.day_of_moon;
 }
 constexpr bool operator!=(const labels& a, const labels& b) noexcept { return !(a == b); }
 
@@ -442,7 +459,9 @@ constexpr labels labels_of(std::int64_t week_year, int day) {
             leap ? std::nullopt : std::optional<int>(day / 91 + 1),
             leap ? std::nullopt : std::optional<int>(day % 91 / 7 + 1),
             weekday_names[day % 7],
-            leap};
+            leap,
+            leap ? std::nullopt : std::optional<int>(day / 28 + 1),
+            leap ? std::nullopt : std::optional<int>(day % 28 + 1)};
 }
 
 /// "1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", ... Throws errc::range if n < 0.
@@ -461,6 +480,7 @@ enum class words_style {
     year,     ///< "the 50th Thursday of 2026"
     week,     ///< "Thursday of week 50, 2026"
     display,  ///< "Thursday · week 50 · Q4" (U+00B7 middle dots, UTF-8); "Thursday · leap week"
+    moon,     ///< "moon 13, day 11, 2026" (draft 7); in the leap week "leap Thursday 2026"
 };
 
 namespace detail {
@@ -501,6 +521,17 @@ inline std::string words(std::int64_t week_year, int day, words_style style = wo
             out += std::to_string(*l.quarter_number);
         }
         return out;
+    case words_style::moon:
+        if (!l.leap_week) {
+            out += "moon ";
+            out += std::to_string(*l.moon);
+            out += ", day ";
+            out += std::to_string(*l.day_of_moon);
+            out += ", ";
+            detail::append_week_year(out, week_year);
+            return out;
+        }
+        [[fallthrough]];
     case words_style::quarter:
     case words_style::season:
         if (l.leap_week) {
@@ -849,6 +880,16 @@ public:
     }
     /// "Monday" ... "Sunday".
     constexpr std::string_view weekday_name() const noexcept { return weekday_names[weekday()]; }
+    /// The four-week moon for display, 1-13 (draft 7); nullopt in the leap week.
+    constexpr std::optional<int> moon() const noexcept {
+        const int d = day();
+        return d >= 364 ? std::nullopt : std::optional<int>(d / 28 + 1);
+    }
+    /// The day of the moon, 1-28; nullopt in the leap week. Every moon begins on a Monday.
+    constexpr std::optional<int> day_of_moon() const noexcept {
+        const int d = day();
+        return d >= 364 ? std::nullopt : std::optional<int>(d % 28 + 1);
+    }
     /// Every 1-based display label at once (SPEC section 3a).
     constexpr emt::labels labels() const {
         const emt::fields f = fields();
@@ -1313,6 +1354,16 @@ constexpr words_parsed parse_words(std::string_view s) noexcept {
             if (n > 13) return words_failed(errc::range);  // a quarter has 13 weeks
             day = q * 91 + (n - 1) * 7 + w;
         }
+    } else if (eat(s, "moon ")) {
+        // moon N, day M, YEAR
+        const int mo = eat_small(s);
+        if (mo < 0 || !eat(s, ", day ")) return words_failed(errc::syntax);
+        const int dm = eat_small(s);
+        if (dm < 0 || !eat(s, ", ")) return words_failed(errc::syntax);
+        year = eat_year(s);
+        if (year.empty() || !s.empty()) return words_failed(errc::syntax);
+        if (mo > 13 || dm > 28) return words_failed(errc::range);  // 13 moons of 28 days
+        day = (mo - 1) * 28 + dm - 1;
     } else if (eat(s, "leap ")) {
         // leap Weekday YEAR
         const int w = eat_weekday(s);
@@ -1405,34 +1456,112 @@ constexpr instant next_quarterly(const instant& after, int n, int iso_weekday) {
 /// Units for writing durations. Decidays and centidays are always written as words.
 enum class unit {
     d,   ///< days, "d"
+    dd,  ///< decidays, "dd" (draft 7)
+    cd,  ///< centidays, "cd" (draft 7)
     md,  ///< millidays, "md"
     ud,  ///< microdays, "ud" (the micro sign is never emitted)
 };
 
-/// Writes a duration as decimal days ("0.062d"), millidays ("62.5md") or microdays
-/// ("62500ud") with `precision` fraction digits (0-18), truncated toward zero. Takes any
-/// integer <chrono> duration and is exact for all of them (emt::days(200000) is
-/// "200000.000d"; nothing is first squeezed into int64 nanoseconds). Throws
-/// error(errc::precision), or error(errc::range) for a magnitude beyond 2^62 days.
+/// One row of the unit table of SPEC section 3b.
+struct unit_info {
+    std::string_view name;            ///< "DAY", "DECIDAY", ...
+    std::string_view symbol;          ///< "d", "dd", "cd", "md", "ud"
+    std::chrono::nanoseconds size;    ///< DAY, DECIDAY, ...
+    emt::unit unit;
+    std::string_view formal_one;      ///< "day", "deciday", ...
+    std::string_view formal_many;     ///< "days", "decidays", ...
+    std::string_view everyday;        ///< "day"/"days", "deci", "centi", "milli", "micro" (no plural)
+};
+
+/// The five units, largest first.
+inline constexpr unit_info units[5] = {
+    {"DAY", "d", DAY, unit::d, "day", "days", "day"},
+    {"DECIDAY", "dd", DECIDAY, unit::dd, "deciday", "decidays", "deci"},
+    {"CENTIDAY", "cd", CENTIDAY, unit::cd, "centiday", "centidays", "centi"},
+    {"MILLIDAY", "md", MILLIDAY, unit::md, "milliday", "millidays", "milli"},
+    {"MICRODAY", "ud", MICRODAY, unit::ud, "microday", "microdays", "micro"},
+};
+
+/// The row of `units` for a unit.
+constexpr const unit_info& info(unit u) noexcept { return units[static_cast<int>(u)]; }
+
+namespace detail {
+
+/// The number part of format_duration: truncated toward zero, `precision` decimals.
 template <class Rep, class Period>
-std::string format_duration(std::chrono::duration<Rep, Period> d, unit u = unit::d, int precision = 3) {
-    detail::check_precision(precision, 0);
-    const detail::split_t s = detail::split(d);
-    const std::uint64_t k = u == unit::d ? 1 : u == unit::md ? 1'000 : 1'000'000;
+std::string duration_number(std::chrono::duration<Rep, Period> d, unit u, int precision) {
+    check_precision(precision, 0);
+    const split_t s = split(d);
+    const std::uint64_t k = static_cast<std::uint64_t>(nanos_per_day / info(u).size.count());
     if (!s.ok || s.days > (UINT64_MAX - k) / k) throw error(errc::range);
-    const std::int64_t per = nanos_per_day / static_cast<std::int64_t>(k);
+    const std::int64_t per = info(u).size.count();
     const std::uint64_t whole = s.days * k + static_cast<std::uint64_t>(s.ns / per);
     std::string frac;
-    const bool nonzero = detail::append_frac(frac, s.ns % per, per, precision) || whole != 0;
+    const bool nonzero = append_frac(frac, s.ns % per, per, precision) || whole != 0;
     std::string out;
     if (s.neg && nonzero) out.push_back('-');
-    detail::append_uint(out, whole, 1);
+    append_uint(out, whole, 1);
     if (precision > 0) {
         out.push_back('.');
         out += frac;
     }
-    out += u == unit::d ? "d" : u == unit::md ? "md" : "ud";
     return out;
+}
+
+}  // namespace detail
+
+/// Writes a duration in decimal days ("0.062d"), decidays ("0.6dd"), centidays ("6.25cd"),
+/// millidays ("62.5md") or microdays ("62500ud") with `precision` fraction digits (0-18),
+/// truncated toward zero. Takes any integer <chrono> duration and is exact for all of them
+/// (emt::days(200000) is "200000.000d"; nothing is first squeezed into int64 nanoseconds).
+/// Throws error(errc::precision), or error(errc::range) for a magnitude beyond 2^62 days.
+template <class Rep, class Period>
+std::string format_duration(std::chrono::duration<Rep, Period> d, unit u = unit::d, int precision = 3) {
+    std::string out = detail::duration_number(d, u, precision);
+    out += info(u).symbol;
+    return out;
+}
+
+/// The two styles of SPEC section 3b's durations in words.
+enum class duration_style {
+    everyday,  ///< the spec's "short" style: "2 centi", "1 deci", "3 days" (deci/centi/milli/micro have no plural)
+    formal,    ///< "2 centidays", "1 deciday", "3 days"
+};
+
+/// The unit duration_words picks for `auto`: the largest one of which the duration holds at
+/// least one whole (d, dd, cd, md), else microdays.
+template <class Rep, class Period>
+constexpr unit auto_unit(std::chrono::duration<Rep, Period> d) {
+    const detail::split_t s = detail::split(d);
+    if (!s.ok || s.days > 0) return unit::d;
+    for (const unit_info& i : units)
+        if (s.ns >= i.size.count()) return i.unit;
+    return unit::ud;
+}
+
+/// A duration in words: the number exactly as format_duration writes it, a space, then the
+/// unit's name, singular only when the number is exactly "1" or "-1": "2 centi",
+/// "1 deciday", "0.5 days", "1.0 days". Throws as format_duration does.
+template <class Rep, class Period>
+std::string duration_words(std::chrono::duration<Rep, Period> d, unit u, duration_style style = duration_style::everyday,
+                           int precision = 0) {
+    std::string out = detail::duration_number(d, u, precision);
+    const unit_info& i = info(u);
+    const bool one = out == "1" || out == "-1";
+    out.push_back(' ');
+    if (style == duration_style::formal || u == unit::d)
+        out += one ? i.formal_one : i.formal_many;
+    else
+        out += i.everyday;
+    return out;
+}
+
+/// duration_words with the unit chosen automatically (auto_unit): 30 minutes is "2 centi",
+/// 3 hours "1 deci", 36 hours "1 day".
+template <class Rep, class Period>
+std::string duration_words(std::chrono::duration<Rep, Period> d, duration_style style = duration_style::everyday,
+                           int precision = 0) {
+    return duration_words(d, auto_unit(d), style, precision);
 }
 
 namespace detail {
@@ -1443,10 +1572,22 @@ struct parsed_duration {
     std::int64_t ns;
 };
 
+/// Nanoseconds per unit as 864 x 10^e, so that everything stays inside 64 bits.
+constexpr int unit_exponent(unit u) noexcept {
+    return u == unit::d ? 11 : u == unit::dd ? 10 : u == unit::cd ? 9 : u == unit::md ? 8 : 5;
+}
+
+constexpr parsed_duration parse_duration_number(std::string_view s, int e) noexcept;
+
 constexpr parsed_duration parse_duration(std::string_view s) noexcept {
-    // Nanoseconds per unit as 864 x 10^e, so that everything stays inside 64 bits.
     int e = 0;
-    if (ends_with(s, "md")) {
+    if (ends_with(s, "dd")) {
+        s.remove_suffix(2);
+        e = 10;
+    } else if (ends_with(s, "cd")) {
+        s.remove_suffix(2);
+        e = 9;
+    } else if (ends_with(s, "md")) {
         s.remove_suffix(2);
         e = 8;
     } else if (ends_with(s, "ud")) {
@@ -1461,6 +1602,11 @@ constexpr parsed_duration parse_duration(std::string_view s) noexcept {
     } else {
         return {false, errc::syntax, 0};
     }
+    return parse_duration_number(s, e);
+}
+
+/// The number of a duration (everything but the unit), in a unit of 864 x 10^e ns.
+constexpr parsed_duration parse_duration_number(std::string_view s, int e) noexcept {
     const bool neg = starts_with(s, "-");
     if (neg) s.remove_prefix(1);
     const std::size_t n = digit_run(s);
@@ -1503,7 +1649,8 @@ constexpr parsed_duration parse_duration(std::string_view s) noexcept {
 
 }  // namespace detail
 
-/// Parses a duration written in decimal days ("0.0625d"), millidays ("62.5md") or
+/// Parses a duration written in decimal days ("0.0625d"), decidays ("1.5dd"), centidays
+/// ("2cd"), millidays ("62.5md") or
 /// microdays ("10ud"; the UTF-8 spelling with the micro sign is accepted too) into
 /// nanoseconds. The magnitude is the smallest one inside the interval the digits name
 /// (else it is truncated toward zero), so a formatted duration parses back to a value
@@ -1521,6 +1668,41 @@ constexpr std::optional<std::chrono::nanoseconds> try_parse_duration(std::string
 /// As try_parse_duration, but throws error(errc::syntax) or error(errc::range).
 constexpr std::chrono::nanoseconds parse_duration(std::string_view s) {
     const detail::parsed_duration p = detail::parse_duration(s);
+    if (!p.ok) throw error(p.code);
+    return std::chrono::nanoseconds(p.ns);
+}
+
+namespace detail {
+
+constexpr parsed_duration parse_duration_words(std::string_view s) noexcept {
+    const std::size_t space = s.find(' ');
+    if (space == std::string_view::npos) return {false, errc::syntax, 0};
+    const std::string_view num = s.substr(0, space), word = s.substr(space + 1);
+    const bool one = num == "1" || num == "-1";
+    for (const unit_info& i : units) {
+        // formal_one needs exactly 1; formal_many never 1; the everyday name (deci, centi,
+        // milli, micro: one form) takes any number. For days the two styles coincide.
+        const bool match = (word == i.formal_one && one) || (word == i.formal_many && !one) ||
+                           (i.unit != unit::d && word == i.everyday);
+        if (match) return parse_duration_number(num, unit_exponent(i.unit));
+    }
+    return {false, errc::syntax, 0};
+}
+
+}  // namespace detail
+
+/// Reads a duration in words strictly, in either style: "2 centi", "1 deciday", "0.5 days",
+/// "2 centidays". Exact spacing and lower case; a singular name only with the number 1 or
+/// -1 and a plural one never with it; the number follows parse_duration's rules and the
+/// result is its earliest nanosecond. Returns nullopt on any error.
+constexpr std::optional<std::chrono::nanoseconds> try_parse_duration_words(std::string_view s) noexcept {
+    const detail::parsed_duration p = detail::parse_duration_words(s);
+    return p.ok ? std::optional<std::chrono::nanoseconds>(std::chrono::nanoseconds(p.ns)) : std::nullopt;
+}
+
+/// As try_parse_duration_words, but throws error(errc::syntax) or error(errc::range).
+constexpr std::chrono::nanoseconds parse_duration_words(std::string_view s) {
+    const detail::parsed_duration p = detail::parse_duration_words(s);
     if (!p.ok) throw error(p.code);
     return std::chrono::nanoseconds(p.ns);
 }
