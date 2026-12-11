@@ -140,8 +140,8 @@ records only the runs above, made on this machine.
 Dual-licensed MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`); `composer.json` says
 `["MIT", "Apache-2.0"]`, which Composer reads as a choice. Both files are in the package and are not
 export-ignored, so they ship in the dist archive. Checked with `git archive` of the split commit
-(what GitHub serves Packagist as the dist zip): it holds `composer.json`, `README.md`, both licence
-files and `src/` only.
+(what GitHub serves Packagist as the dist zip): it holds `composer.json`, `README.md`, `CHANGELOG.md`,
+both licence files and `src/` only.
 
 ## Publishing (not done; owner steps)
 
@@ -153,8 +153,8 @@ published from a read-only split repository, not from the monorepo.
   prefers the monorepo's `vectors/vectors.json` when present). Later releases pass the split
   repository's previous `main` so each release is a fast-forward. It pushes nothing. Tested in a
   throwaway clone under `/tmp`: the split commit pushed to a local bare repository, cloned, and
-  `composer validate --strict` (valid) and `composer install && vendor/bin/phpunit` there (PHP 8.5.13:
-  64 tests, 881 263 assertions, OK, reading `tests/vectors.json`); a second release built with the
+  `composer validate --strict` (valid) and `composer install && vendor/bin/phpunit` there (PHP 8.5.13,
+  re-run 2026-12-11: 72 tests, 886 367 assertions, OK, reading `tests/vectors.json`); a second release built with the
   first as its parent is a fast-forward of it.
 - **TODO(owner):** create the split repository (proposed name `wrodenbusch/emt-php`), push the commit
   the script prints with tag `v0.1.0`, submit the repository on packagist.org (this claims the
