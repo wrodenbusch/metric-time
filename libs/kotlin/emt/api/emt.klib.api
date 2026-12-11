@@ -6,13 +6,34 @@
 // - Show declarations: true
 
 // Library unique name: <org.earthmetrictime:emt>
+final enum class org.earthmetrictime/DurationWordsStyle : kotlin/Enum<org.earthmetrictime/DurationWordsStyle> { // org.earthmetrictime/DurationWordsStyle|null[0]
+    enum entry FORMAL // org.earthmetrictime/DurationWordsStyle.FORMAL|null[0]
+    enum entry SHORT // org.earthmetrictime/DurationWordsStyle.SHORT|null[0]
+
+    final val entries // org.earthmetrictime/DurationWordsStyle.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<org.earthmetrictime/DurationWordsStyle> // org.earthmetrictime/DurationWordsStyle.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): org.earthmetrictime/DurationWordsStyle // org.earthmetrictime/DurationWordsStyle.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<org.earthmetrictime/DurationWordsStyle> // org.earthmetrictime/DurationWordsStyle.values|values#static(){}[0]
+}
+
 final enum class org.earthmetrictime/EmtUnit : kotlin/Enum<org.earthmetrictime/EmtUnit> { // org.earthmetrictime/EmtUnit|null[0]
+    enum entry CENTIDAY // org.earthmetrictime/EmtUnit.CENTIDAY|null[0]
     enum entry DAY // org.earthmetrictime/EmtUnit.DAY|null[0]
+    enum entry DECIDAY // org.earthmetrictime/EmtUnit.DECIDAY|null[0]
     enum entry MICRODAY // org.earthmetrictime/EmtUnit.MICRODAY|null[0]
     enum entry MILLIDAY // org.earthmetrictime/EmtUnit.MILLIDAY|null[0]
 
+    final val duration // org.earthmetrictime/EmtUnit.duration|{}duration[0]
+        final fun <get-duration>(): kotlin.time/Duration // org.earthmetrictime/EmtUnit.duration.<get-duration>|<get-duration>(){}[0]
     final val entries // org.earthmetrictime/EmtUnit.entries|#static{}entries[0]
         final fun <get-entries>(): kotlin.enums/EnumEntries<org.earthmetrictime/EmtUnit> // org.earthmetrictime/EmtUnit.entries.<get-entries>|<get-entries>#static(){}[0]
+    final val formalName // org.earthmetrictime/EmtUnit.formalName|{}formalName[0]
+        final fun <get-formalName>(): kotlin/String // org.earthmetrictime/EmtUnit.formalName.<get-formalName>|<get-formalName>(){}[0]
+    final val nanos // org.earthmetrictime/EmtUnit.nanos|{}nanos[0]
+        final fun <get-nanos>(): kotlin/Long // org.earthmetrictime/EmtUnit.nanos.<get-nanos>|<get-nanos>(){}[0]
+    final val shortName // org.earthmetrictime/EmtUnit.shortName|{}shortName[0]
+        final fun <get-shortName>(): kotlin/String // org.earthmetrictime/EmtUnit.shortName.<get-shortName>|<get-shortName>(){}[0]
     final val suffix // org.earthmetrictime/EmtUnit.suffix|{}suffix[0]
         final fun <get-suffix>(): kotlin/String // org.earthmetrictime/EmtUnit.suffix.<get-suffix>|<get-suffix>(){}[0]
 
@@ -23,6 +44,7 @@ final enum class org.earthmetrictime/EmtUnit : kotlin/Enum<org.earthmetrictime/E
 final enum class org.earthmetrictime/WordsStyle : kotlin/Enum<org.earthmetrictime/WordsStyle> { // org.earthmetrictime/WordsStyle|null[0]
     enum entry DAY // org.earthmetrictime/WordsStyle.DAY|null[0]
     enum entry DISPLAY // org.earthmetrictime/WordsStyle.DISPLAY|null[0]
+    enum entry MOON // org.earthmetrictime/WordsStyle.MOON|null[0]
     enum entry QUARTER // org.earthmetrictime/WordsStyle.QUARTER|null[0]
     enum entry SEASON // org.earthmetrictime/WordsStyle.SEASON|null[0]
     enum entry WEEK // org.earthmetrictime/WordsStyle.WEEK|null[0]
@@ -53,6 +75,8 @@ final class org.earthmetrictime/EmtFormatException : kotlin/IllegalArgumentExcep
 final class org.earthmetrictime/EmtInstant : kotlin/Comparable<org.earthmetrictime/EmtInstant> { // org.earthmetrictime/EmtInstant|null[0]
     final val day // org.earthmetrictime/EmtInstant.day|{}day[0]
         final fun <get-day>(): kotlin/Int // org.earthmetrictime/EmtInstant.day.<get-day>|<get-day>(){}[0]
+    final val dayOfMoon // org.earthmetrictime/EmtInstant.dayOfMoon|{}dayOfMoon[0]
+        final fun <get-dayOfMoon>(): kotlin/Int? // org.earthmetrictime/EmtInstant.dayOfMoon.<get-dayOfMoon>|<get-dayOfMoon>(){}[0]
     final val epochSeconds // org.earthmetrictime/EmtInstant.epochSeconds|{}epochSeconds[0]
         final fun <get-epochSeconds>(): kotlin/Long // org.earthmetrictime/EmtInstant.epochSeconds.<get-epochSeconds>|<get-epochSeconds>(){}[0]
     final val isLeapWeek // org.earthmetrictime/EmtInstant.isLeapWeek|{}isLeapWeek[0]
@@ -67,6 +91,8 @@ final class org.earthmetrictime/EmtInstant : kotlin/Comparable<org.earthmetricti
         final fun <get-millidays>(): kotlin/Int // org.earthmetrictime/EmtInstant.millidays.<get-millidays>|<get-millidays>(){}[0]
     final val mjdDay // org.earthmetrictime/EmtInstant.mjdDay|{}mjdDay[0]
         final fun <get-mjdDay>(): kotlin/Long // org.earthmetrictime/EmtInstant.mjdDay.<get-mjdDay>|<get-mjdDay>(){}[0]
+    final val moon // org.earthmetrictime/EmtInstant.moon|{}moon[0]
+        final fun <get-moon>(): kotlin/Int? // org.earthmetrictime/EmtInstant.moon.<get-moon>|<get-moon>(){}[0]
     final val nanoOfSecond // org.earthmetrictime/EmtInstant.nanoOfSecond|{}nanoOfSecond[0]
         final fun <get-nanoOfSecond>(): kotlin/Int // org.earthmetrictime/EmtInstant.nanoOfSecond.<get-nanoOfSecond>|<get-nanoOfSecond>(){}[0]
     final val nsOfDay // org.earthmetrictime/EmtInstant.nsOfDay|{}nsOfDay[0]
@@ -150,14 +176,18 @@ final class org.earthmetrictime/EmtInstant : kotlin/Comparable<org.earthmetricti
 }
 
 final class org.earthmetrictime/EmtLabels { // org.earthmetrictime/EmtLabels|null[0]
-    constructor <init>(kotlin/Int, kotlin/Int, kotlin/Int?, kotlin/Int?, kotlin/String, kotlin/Boolean) // org.earthmetrictime/EmtLabels.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int?;kotlin.Int?;kotlin.String;kotlin.Boolean){}[0]
+    constructor <init>(kotlin/Int, kotlin/Int, kotlin/Int?, kotlin/Int?, kotlin/String, kotlin/Boolean, kotlin/Int?, kotlin/Int?) // org.earthmetrictime/EmtLabels.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int?;kotlin.Int?;kotlin.String;kotlin.Boolean;kotlin.Int?;kotlin.Int?){}[0]
 
+    final val dayOfMoon // org.earthmetrictime/EmtLabels.dayOfMoon|{}dayOfMoon[0]
+        final fun <get-dayOfMoon>(): kotlin/Int? // org.earthmetrictime/EmtLabels.dayOfMoon.<get-dayOfMoon>|<get-dayOfMoon>(){}[0]
     final val isLeapWeek // org.earthmetrictime/EmtLabels.isLeapWeek|{}isLeapWeek[0]
         final fun <get-isLeapWeek>(): kotlin/Boolean // org.earthmetrictime/EmtLabels.isLeapWeek.<get-isLeapWeek>|<get-isLeapWeek>(){}[0]
     final val isoWeek // org.earthmetrictime/EmtLabels.isoWeek|{}isoWeek[0]
         final fun <get-isoWeek>(): kotlin/Int // org.earthmetrictime/EmtLabels.isoWeek.<get-isoWeek>|<get-isoWeek>(){}[0]
     final val isoWeekday // org.earthmetrictime/EmtLabels.isoWeekday|{}isoWeekday[0]
         final fun <get-isoWeekday>(): kotlin/Int // org.earthmetrictime/EmtLabels.isoWeekday.<get-isoWeekday>|<get-isoWeekday>(){}[0]
+    final val moon // org.earthmetrictime/EmtLabels.moon|{}moon[0]
+        final fun <get-moon>(): kotlin/Int? // org.earthmetrictime/EmtLabels.moon.<get-moon>|<get-moon>(){}[0]
     final val quarterNumber // org.earthmetrictime/EmtLabels.quarterNumber|{}quarterNumber[0]
         final fun <get-quarterNumber>(): kotlin/Int? // org.earthmetrictime/EmtLabels.quarterNumber.<get-quarterNumber>|<get-quarterNumber>(){}[0]
     final val weekOfQuarter // org.earthmetrictime/EmtLabels.weekOfQuarter|{}weekOfQuarter[0]
@@ -171,7 +201,9 @@ final class org.earthmetrictime/EmtLabels { // org.earthmetrictime/EmtLabels|nul
     final fun component4(): kotlin/Int? // org.earthmetrictime/EmtLabels.component4|component4(){}[0]
     final fun component5(): kotlin/String // org.earthmetrictime/EmtLabels.component5|component5(){}[0]
     final fun component6(): kotlin/Boolean // org.earthmetrictime/EmtLabels.component6|component6(){}[0]
-    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int? = ..., kotlin/Int? = ..., kotlin/String = ..., kotlin/Boolean = ...): org.earthmetrictime/EmtLabels // org.earthmetrictime/EmtLabels.copy|copy(kotlin.Int;kotlin.Int;kotlin.Int?;kotlin.Int?;kotlin.String;kotlin.Boolean){}[0]
+    final fun component7(): kotlin/Int? // org.earthmetrictime/EmtLabels.component7|component7(){}[0]
+    final fun component8(): kotlin/Int? // org.earthmetrictime/EmtLabels.component8|component8(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int? = ..., kotlin/Int? = ..., kotlin/String = ..., kotlin/Boolean = ..., kotlin/Int? = ..., kotlin/Int? = ...): org.earthmetrictime/EmtLabels // org.earthmetrictime/EmtLabels.copy|copy(kotlin.Int;kotlin.Int;kotlin.Int?;kotlin.Int?;kotlin.String;kotlin.Boolean;kotlin.Int?;kotlin.Int?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // org.earthmetrictime/EmtLabels.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // org.earthmetrictime/EmtLabels.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // org.earthmetrictime/EmtLabels.toString|toString(){}[0]
@@ -198,6 +230,7 @@ final class org.earthmetrictime/EmtSpan : kotlin/Comparable<org.earthmetrictime/
     final fun toNanosOrNull(): kotlin/Long? // org.earthmetrictime/EmtSpan.toNanosOrNull|toNanosOrNull(){}[0]
     final fun toNanosString(): kotlin/String // org.earthmetrictime/EmtSpan.toNanosString|toNanosString(){}[0]
     final fun toString(): kotlin/String // org.earthmetrictime/EmtSpan.toString|toString(){}[0]
+    final fun words(org.earthmetrictime/EmtUnit? = ..., org.earthmetrictime/DurationWordsStyle = ..., kotlin/Int = ...): kotlin/String // org.earthmetrictime/EmtSpan.words|words(org.earthmetrictime.EmtUnit?;org.earthmetrictime.DurationWordsStyle;kotlin.Int){}[0]
 
     final object Companion { // org.earthmetrictime/EmtSpan.Companion|null[0]
         final fun of(kotlin/Boolean, kotlin/Long, kotlin/Long): org.earthmetrictime/EmtSpan // org.earthmetrictime/EmtSpan.Companion.of|of(kotlin.Boolean;kotlin.Long;kotlin.Long){}[0]
@@ -221,10 +254,24 @@ final object org.earthmetrictime/EmtCalendar { // org.earthmetrictime/EmtCalenda
 }
 
 final object org.earthmetrictime/EmtDuration { // org.earthmetrictime/EmtDuration|null[0]
+    final const val CENTIDAY // org.earthmetrictime/EmtDuration.CENTIDAY|{}CENTIDAY[0]
+        final fun <get-CENTIDAY>(): kotlin/Long // org.earthmetrictime/EmtDuration.CENTIDAY.<get-CENTIDAY>|<get-CENTIDAY>(){}[0]
+    final const val DAY // org.earthmetrictime/EmtDuration.DAY|{}DAY[0]
+        final fun <get-DAY>(): kotlin/Long // org.earthmetrictime/EmtDuration.DAY.<get-DAY>|<get-DAY>(){}[0]
+    final const val DECIDAY // org.earthmetrictime/EmtDuration.DECIDAY|{}DECIDAY[0]
+        final fun <get-DECIDAY>(): kotlin/Long // org.earthmetrictime/EmtDuration.DECIDAY.<get-DECIDAY>|<get-DECIDAY>(){}[0]
+    final const val MICRODAY // org.earthmetrictime/EmtDuration.MICRODAY|{}MICRODAY[0]
+        final fun <get-MICRODAY>(): kotlin/Long // org.earthmetrictime/EmtDuration.MICRODAY.<get-MICRODAY>|<get-MICRODAY>(){}[0]
+    final const val MILLIDAY // org.earthmetrictime/EmtDuration.MILLIDAY|{}MILLIDAY[0]
+        final fun <get-MILLIDAY>(): kotlin/Long // org.earthmetrictime/EmtDuration.MILLIDAY.<get-MILLIDAY>|<get-MILLIDAY>(){}[0]
+
     final fun format(kotlin/Long, org.earthmetrictime/EmtUnit = ..., kotlin/Int = ...): kotlin/String // org.earthmetrictime/EmtDuration.format|format(kotlin.Long;org.earthmetrictime.EmtUnit;kotlin.Int){}[0]
     final fun millidaysToNanos(kotlin/Long): kotlin/Long // org.earthmetrictime/EmtDuration.millidaysToNanos|millidaysToNanos(kotlin.Long){}[0]
     final fun parse(kotlin/String): org.earthmetrictime/EmtSpan // org.earthmetrictime/EmtDuration.parse|parse(kotlin.String){}[0]
     final fun parseOrNull(kotlin/String): org.earthmetrictime/EmtSpan? // org.earthmetrictime/EmtDuration.parseOrNull|parseOrNull(kotlin.String){}[0]
+    final fun parseWords(kotlin/String): org.earthmetrictime/EmtSpan // org.earthmetrictime/EmtDuration.parseWords|parseWords(kotlin.String){}[0]
+    final fun parseWordsOrNull(kotlin/String): org.earthmetrictime/EmtSpan? // org.earthmetrictime/EmtDuration.parseWordsOrNull|parseWordsOrNull(kotlin.String){}[0]
+    final fun words(kotlin/Long, org.earthmetrictime/EmtUnit? = ..., org.earthmetrictime/DurationWordsStyle = ..., kotlin/Int = ...): kotlin/String // org.earthmetrictime/EmtDuration.words|words(kotlin.Long;org.earthmetrictime.EmtUnit?;org.earthmetrictime.DurationWordsStyle;kotlin.Int){}[0]
 }
 
 final object org.earthmetrictime/EmtWords { // org.earthmetrictime/EmtWords|null[0]
@@ -246,6 +293,8 @@ final const val org.earthmetrictime/MJD_UNIX_EPOCH // org.earthmetrictime/MJD_UN
     final fun <get-MJD_UNIX_EPOCH>(): kotlin/Long // org.earthmetrictime/MJD_UNIX_EPOCH.<get-MJD_UNIX_EPOCH>|<get-MJD_UNIX_EPOCH>(){}[0]
 final const val org.earthmetrictime/NS_PER_DAY // org.earthmetrictime/NS_PER_DAY|{}NS_PER_DAY[0]
     final fun <get-NS_PER_DAY>(): kotlin/Long // org.earthmetrictime/NS_PER_DAY.<get-NS_PER_DAY>|<get-NS_PER_DAY>(){}[0]
+final const val org.earthmetrictime/SPEC_VERSION // org.earthmetrictime/SPEC_VERSION|{}SPEC_VERSION[0]
+    final fun <get-SPEC_VERSION>(): kotlin/String // org.earthmetrictime/SPEC_VERSION.<get-SPEC_VERSION>|<get-SPEC_VERSION>(){}[0]
 
 final fun (kotlin.time/Duration).org.earthmetrictime/toEmtString(org.earthmetrictime/EmtUnit = ..., kotlin/Int = ...): kotlin/String // org.earthmetrictime/toEmtString|toEmtString@kotlin.time.Duration(org.earthmetrictime.EmtUnit;kotlin.Int){}[0]
 final fun (kotlin.time/Instant).org.earthmetrictime/toEmtInstant(): org.earthmetrictime/EmtInstant // org.earthmetrictime/toEmtInstant|toEmtInstant@kotlin.time.Instant(){}[0]

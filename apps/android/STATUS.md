@@ -8,7 +8,10 @@ the watch app, the tile and the watch face were also run on real system images. 
 touched; the only device settings changed were the emulators' own time zone and battery state. Every
 surface shows weeks and quarters counted from 1 (spec draft 6): `Thursday · week 50 · Q4` on the phone,
 `Thu · W50 · Q4` on the watch, and the clock and converter screens also write the day out as
-"the 11th Thursday of Q4 2026".
+"the 11th Thursday of Q4 2026". Spec draft 7 (2026-12-11): the explainer and the "my day" note use the
+everyday unit names (".534 is 5 deci, 3 centi, 4 milli"; "each reading is 41 milli earlier") and mention
+the optional four-week moons; unit tests (46), lint and the JVM screenshots were re-run, the emulator
+checks were not.
 
 ## Verified — what was run and what passed
 

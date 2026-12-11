@@ -18,6 +18,10 @@ public data class EmtLabels(
     val weekdayName: String,
     /** True on days 364–370 of a long year. */
     val isLeapWeek: Boolean,
+    /** Four-week moon 1–13 (draft 7, optional label), or null in the leap week. */
+    val moon: Int?,
+    /** Day of the moon 1–28, or null in the leap week. Every moon begins on a Monday. */
+    val dayOfMoon: Int?,
 )
 
 /** The written-out forms of a date (SPEC §3a), with the reference's exact English wording. */
@@ -39,6 +43,9 @@ public enum class WordsStyle {
 
     /** `Thursday · week 50 · Q4` (`Thursday · leap week`) — the calendar line on a display. */
     DISPLAY,
+
+    /** `moon 13, day 11, 2026` (`leap Thursday 2026` in the leap week) — four-week moons, draft 7. */
+    MOON,
 }
 
 /** Dates in words: writing, strict reading, and English ordinals (SPEC §3a). */
@@ -74,6 +81,8 @@ public object EmtWords {
             weekOfQuarter = if (leap) null else (day % 91) / 7 + 1,
             weekdayName = WEEKDAYS[day % 7],
             isLeapWeek = leap,
+            moon = if (leap) null else day / 28 + 1,
+            dayOfMoon = if (leap) null else day % 28 + 1,
         )
     }
 
@@ -93,12 +102,14 @@ public object EmtWords {
                 else "the ${ordinal(l.weekOfQuarter!!)} $wd of ${SEASONS[l.quarterNumber!! - 1]} $y"
             WordsStyle.YEAR -> "the ${ordinal(l.isoWeek)} $wd of $y"
             WordsStyle.WEEK -> "$wd of week ${l.isoWeek}, $y"
+            WordsStyle.MOON ->
+                if (l.isLeapWeek) "leap $wd $y" else "moon ${l.moon}, day ${l.dayOfMoon}, $y"
         }
     }
 
     /**
      * Strict inverse of [format] for the styles `DAY`, `QUARTER`, `SEASON` (also "Autumn"), `YEAR`,
-     * `WEEK` and the leap-week form. Exact casing and single spaces; the ordinal suffix must be the
+     * `WEEK`, `MOON` and the leap-week form. Exact casing and single spaces; the ordinal suffix must be the
      * correct one for its number; years are written canonically as in a stamp. Returns the start
      * (`.000`) of the day named. Throws [EmtFormatException] or [EmtRangeException]. The `DISPLAY`
      * line carries no year and is not read.
@@ -123,6 +134,7 @@ public object EmtWords {
     private val RX_YEAR = Regex("the $ORD $WD of $YEAR")
     private val RX_WEEK = Regex("$WD of week ([1-9][0-9]?), $YEAR")
     private val RX_LEAP = Regex("leap $WD $YEAR")
+    private val RX_MOON = Regex("moon ([1-9][0-9]?), day ([1-9][0-9]?), $YEAR")
 
     private fun fail(s: String): Nothing = throw EmtFormatException("not an Earth Metric Time date in words: \"$s\"")
 
@@ -172,6 +184,13 @@ public object EmtWords {
             RX_LEAP.matchEntire(text)?.let { m ->
                 val g = m.groupValues
                 return@run yearOf(g[2], text) to 364 + WEEKDAYS.indexOf(g[1])
+            }
+            RX_MOON.matchEntire(text)?.let { m ->
+                val g = m.groupValues
+                val moon = g[1].toInt()
+                val dayOfMoon = g[2].toInt()
+                if (moon > 13 || dayOfMoon > 28) throw EmtRangeException("a year has 13 moons of 28 days: \"$text\"")
+                return@run yearOf(g[3], text) to (moon - 1) * 28 + dayOfMoon - 1
             }
             fail(text)
         }
