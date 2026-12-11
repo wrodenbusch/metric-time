@@ -61,13 +61,16 @@ COMMON = [
     ("qnum", "INT(dnum/91)+1"),
     ("woq", "INT(MOD(dnum,91)/7)+1"),
     ("ytx", 'TEXT(wyr,"0000")'),
+    # draft 7: optional four-week moons, 1-13, and the day of the moon, 1-28 (none in the leap week)
+    ("moonx", "INT(dnum/28)+1"),
+    ("dom", "MOD(dnum,28)+1"),
     # English ordinals for 1..53: 1st 2nd 3rd 4th ... 11th 12th 13th ... 21st 22nd 23rd ...
     # (CHOOSE fails for 0 and for 4..9, and IFERROR turns that into "th")
     ("ordq", 'woq&IF(AND(woq>=10,woq<=20),"th",IFERROR(CHOOSE(MOD(woq,10),"st","nd","rd"),"th"))'),
     ("ordw", 'isowk&IF(AND(isowk>=10,isowk<=20),"th",IFERROR(CHOOSE(MOD(isowk,10),"st","nd","rd"),"th"))'),
     # style names are matched exactly (lower case), the same in Excel and LibreOffice
     ("okstyle", 'OR(EXACT(style,"day"),EXACT(style,"quarter"),EXACT(style,"season"),EXACT(style,"year"),'
-                'EXACT(style,"week"),EXACT(style,"display"))'),
+                'EXACT(style,"week"),EXACT(style,"display"),EXACT(style,"moon"))'),
     # recurrences: the next nth weekday of a quarter after the instant
     ("okwd", "AND(isowd>=1,isowd<=7,isowd=INT(isowd))"),
     ("oknq", "AND(nth<>0,nth>=-13,nth<=13,nth=INT(nth))"),
@@ -131,6 +134,40 @@ PARSE_STEPS = [
             "AND(pday<=nwk*7-1,puday>=-25508,puday<=2932896),FALSE),FALSE)"),
 ]
 
+# Durations (SPEC 3b). A spreadsheet duration is a number of days; like an instant it is snapped to
+# the nearest millisecond, then truncated toward zero in exact integer arithmetic. With E = digits +
+# the unit's power of ten, the count of units is |ms| * 10^E / 86 400 000, computed as
+# |ms| * 10^max(E-5,0) / (864 * 10^max(5-E,0)) with the numerator kept below 10^15 (#N/A beyond).
+DIX_AUTO = "IF(dabs>=86400000,1,IF(dabs>=8640000,2,IF(dabs>=864000,3,IF(dabs>=86400,4,5))))"
+DNAME_SHORT = 'IF(dix=1,IF(done,"day","days"),CHOOSE(dix,"","deci","centi","milli","micro"))'
+DNAME_FORMAL = 'CHOOSE(dix,"day","deciday","centiday","milliday","microday")&IF(done,"","s")'
+DUR_SYMBOLS = {"d": 1, "dd": 2, "cd": 3, "md": 4, "ud": 5, "µd": 5}
+
+DUR_STEPS = [
+    ("dms", "ROUND(dur*86400000,0)"),
+    ("dabs", "ABS(dms)"),
+    ("okdu", 'OR(EXACT(unit,"d"),EXACT(unit,"dd"),EXACT(unit,"cd"),EXACT(unit,"md"),EXACT(unit,"ud"),EXACT(unit,"µd"))'),
+    ("okwu", 'OR(EXACT(unit,"auto"),okdu)'),
+    ("okws", 'OR(EXACT(style,"short"),EXACT(style,"formal"))'),
+    ("okdd", "AND(digits>=0,digits<=15,digits=INT(digits))"),
+    # the unit as 1..5 (d, dd, cd, md, ud); "auto" picks the largest unit holding one whole
+    ("dix", 'IF(EXACT(unit,"auto"),' + DIX_AUTO + ',IF(EXACT(unit,"d"),1,IF(EXACT(unit,"dd"),2,IF(EXACT(unit,"cd"),3,'
+            'IF(EXACT(unit,"md"),4,5)))))'),
+    ("dunit", 'CHOOSE(dix,"d","dd","cd","md","ud")'),
+    ("dee", "digits+CHOOSE(dix,0,1,2,3,6)"),
+    ("dval", "dabs*10^MAX(dee-5,0)"),
+    ("okbig", "dval<10^15"),
+    ("dcnt", "INT(dval/(864*10^MAX(5-dee,0)))"),
+    ("dwhole", "INT(dcnt/10^digits)"),
+    ("dtxt", 'IF(AND(dms<0,dcnt>0),"-","")&TEXT(dwhole,"0")'
+             '&IF(digits>0,"."&TEXT(dcnt-dwhole*10^digits,REPT("0",digits)),"")'),
+    # the written number is exactly 1 or -1
+    ("done", "AND(digits=0,dcnt=1)"),
+    ("dname", 'IF(EXACT(style,"short"),' + DNAME_SHORT + ',' + DNAME_FORMAL + ')'),
+    ("okus", 'OR(EXACT(symbol,"d"),EXACT(symbol,"dd"),EXACT(symbol,"cd"),EXACT(symbol,"md"),EXACT(symbol,"ud"),'
+             'EXACT(symbol,"µd"))'),
+]
+
 # The written-out forms of SPEC 3a, one expression per style. EMT_WORDS chooses among them; a
 # plain formula for one fixed style contains only that style's expression.
 WORDS_STYLES = [
@@ -141,6 +178,7 @@ WORDS_STYLES = [
                '&CHOOSE(qnum,"Winter","Spring","Summer","Fall")&" "&ytx)'),
     ("year", '"the "&ordw&" "&wdn&" of "&ytx'),
     ("week", 'wdn&" of week "&isowk&", "&ytx'),
+    ("moon", 'IF(lwk,"leap "&wdn&" "&ytx,"moon "&moonx&", day "&dom&", "&ytx)'),
 ]
 
 
@@ -153,7 +191,7 @@ def _words_chain():
 
 # Step names must never look like cell references (letters followed by digits): LET would
 # reject them. They are checked when this module is loaded.
-for _name, _ in COMMON + PARSE_STEPS + YEAR_STEPS:
+for _name, _ in COMMON + PARSE_STEPS + YEAR_STEPS + DUR_STEPS:
     assert re.fullmatch(r"[a-z]+", _name), _name
 
 # name, parameters [(name, default or None)], steps used as guards, result expression, summary
@@ -207,6 +245,22 @@ FUNCTIONS = [
     ("EMT_WORDS", [("serial", None), ("style", '"quarter"')], ["okser", "okstyle"], "WORDS_RESULT",
      'The date in words, e.g. the 11th Thursday of Q4 2026; style "quarter" (default), "season", "year", '
      '"week", "day" or "display"'),
+    # ---- draft 7: moons, units of duration, durations in words (SPEC 3a, 3b) ----
+    ("EMT_MOON", [("serial", None)], ["okser"], 'IF(lwk,"",moonx)',
+     "Moon counted from 1 (1 to 13), four weeks each; empty text in the leap week, which has no moon"),
+    ("EMT_DAY_OF_MOON", [("serial", None)], ["okser"], 'IF(lwk,"",dom)',
+     "Day of the moon counted from 1 (1 to 28); empty text in the leap week"),
+    ("EMT_DURATION", [("dur", None), ("unit", '"d"'), ("digits", 3)], ["AND(okdu,okdd)", "okbig"],
+     "dtxt&dunit",
+     'A duration in days written in units: "d" (default), "dd", "cd", "md" or "ud", e.g. 0.062d or 2cd; '
+     "truncated toward zero"),
+    ("EMT_DURATION_WORDS", [("dur", None), ("unit", '"auto"'), ("style", '"short"'), ("digits", 0)],
+     ["AND(okwu,okws,okdd)", "okbig"], 'dtxt&" "&dname',
+     'A duration in days in words, e.g. 2 centi (style "short", default) or 2 centidays ("formal"); unit "auto" '
+     "(default: the largest unit holding one whole) or a symbol"),
+    ("EMT_UNIT", [("symbol", None)], ["okus"],
+     'IF(EXACT(symbol,"d"),1,IF(EXACT(symbol,"dd"),1/10,IF(EXACT(symbol,"cd"),1/100,IF(EXACT(symbol,"md"),1/1000,1/1000000))))',
+     'The size of a unit of duration as a spreadsheet duration in days: "d", "dd", "cd", "md" or "ud"'),
     ("EMT_NTH_WEEKDAY_OF_QUARTER", [("weekyear", None), ("quarter", None), ("nth", None), ("isowd", None)],
      ["okyr", "AND(okq,oknq,okwd)", "okrq"], "rq",
      "Date (a serial, at 00:00) of the nth (1 to 13, or -1 to -13 from the end) weekday (1 = Monday) of a quarter (1 to 4)"),
@@ -233,6 +287,8 @@ def _steps_for(name):
         return dict(PARSE_STEPS)
     if name in ("EMT_NTH_WEEKDAY_OF_QUARTER", "EMT_NTH_WEEKDAY_OF_YEAR"):
         return dict(YEAR_STEPS)
+    if name in ("EMT_DURATION", "EMT_DURATION_WORDS", "EMT_UNIT"):
+        return dict(DUR_STEPS)
     return dict(COMMON)
 
 
@@ -284,6 +340,21 @@ def plain(name, *args):
         if expr is None:
             raise ValueError(f"unknown style {style}")
         return "=" + expand(f"IF(okser,{expr},NA())", _steps_for(name), {"serial": str(args[0])})
+    steps = _steps_for(name)
+    if name in ("EMT_DURATION", "EMT_DURATION_WORDS"):
+        # a literal unit or style is decided here, so that the plain formula holds only that branch
+        lit = dict(zip([p for p, _ in params], [str(a) for a in args]))
+        unit = lit.get("unit", params[1][1]).strip('"') if re.fullmatch(r'"[^"]*"', lit.get("unit", params[1][1])) else None
+        if unit == "auto":
+            steps["dix"] = DIX_AUTO
+        elif unit in DUR_SYMBOLS:
+            steps["dix"] = str(DUR_SYMBOLS[unit])
+        if name == "EMT_DURATION_WORDS":
+            style = lit.get("style", params[2][1])
+            if style == '"short"':
+                steps["dname"] = DNAME_SHORT
+            elif style == '"formal"':
+                steps["dname"] = DNAME_FORMAL
     values = {}
     for i, (pname, default) in enumerate(params):
         if i < len(args):
@@ -294,7 +365,7 @@ def plain(name, *args):
             values[pname] = default
         else:
             raise TypeError(f"{name} needs {pname}")
-    return "=" + expand(guarded(name), _steps_for(name), values)
+    return "=" + expand(guarded(name), steps, values)
 
 
 def let_body(name):
@@ -355,10 +426,17 @@ LISTING = [
     ("EMT_WORDS", ("A2", '"week"'), "Thursday of week 50, 2026"),
     ("EMT_WORDS", ("A2", '"day"'), "2026 day 346"),
     ("EMT_WORDS", ("A2", '"display"'), "Thursday · week 50 · Q4"),
+    ("EMT_WORDS", ("A2", '"moon"'), "moon 13, day 11, 2026"),
+    ("EMT_MOON", ("A2",), "13"), ("EMT_DAY_OF_MOON", ("A2",), "11"),
     ("EMT_NEXT_QUARTERLY", ("A2", 3, 1), "the serial of 2027-01-18, which EMT_DATE shows as 2027@014"),
     ("EMT_NTH_WEEKDAY_OF_QUARTER", (2026, 1, 3, 1), "the serial of 2026-01-12, which EMT_DATE shows as 2026@014"),
     ("EMT_NTH_WEEKDAY_OF_YEAR", (2026, 50, 4), "the serial of 2026-12-10, which EMT_DATE shows as 2026@346"),
     ("EMT_PARSE", ("A2",), "the serial of 2026-12-10 12:48:57.600 for the text 2026@346.534"),
+    ("EMT_DURATION", ("B2", '"cd"', 2), "2.08cd, when B2 holds the duration 30 minutes"),
+    ("EMT_DURATION", ("B2", '"d"', 3), "0.020d, when B2 holds 30 minutes"),
+    ("EMT_DURATION_WORDS", ("B2", '"auto"', '"short"', 0), "2 centi, when B2 holds 30 minutes"),
+    ("EMT_DURATION_WORDS", ("B2", '"auto"', '"formal"', 0), "2 centidays, when B2 holds 30 minutes"),
+    ("EMT_UNIT", ('"cd"',), "0.01 (one centiday, 14 min 24 s, as a duration in days)"),
 ]
 
 
@@ -385,6 +463,9 @@ def write_files(directory):
         "Weeks, weekdays and quarters exist twice: counted from 0 for arithmetic (`EMT_WEEK`, `EMT_WEEKDAY`,",
         "`EMT_QUARTER`) and counted from 1 for display (`EMT_ISO_WEEK`, `EMT_ISO_WEEKDAY`,",
         "`EMT_QUARTER_NUMBER`, `EMT_WEEK_OF_QUARTER`). The examples are for 2026-12-10 12:48:57.6 UTC.",
+        "Durations are numbers of days (a duration cell, or a difference of two date-times) and are",
+        "taken to the nearest millisecond. Reading durations or dates written as text back is offered",
+        "by the Google Sheets functions only.",
         "",
     ]
     for name, args, example in LISTING:
