@@ -407,7 +407,7 @@ emt_fields <- function(x) {
   data.frame(
     week_year = emt_week_year(x), day = day, ns_of_day = emt_ns_of_day(x), weekday = emt_weekday(x),
     week = day %/% 7, quarter = day %/% 91, leap_week = day >= 364, long_year = emt_long_year(x),
-    mjd_day = emt_mjd_day(x), .labels(day)[c("iso_week", "iso_weekday", "quarter_number", "week_of_quarter", "weekday_name")]
+    mjd_day = emt_mjd_day(x), .labels(day)[c("iso_week", "iso_weekday", "quarter_number", "week_of_quarter", "weekday_name", "moon", "day_of_moon")]
   )
 }
 
@@ -788,7 +788,7 @@ emt_diff_days <- function(a, b) .pair(a)$day - .pair(b)$day
 .STAMP_RE <- "\\A(-?)([0-9]{4,})(@|emt)([0-9]{3})(?:\\.([0-9]{1,18}))?\\z"
 .MJD_RE <- "\\A(?:mjd|MJD ?)(-?)([0-9]+)(?:\\.([0-9]{1,18}))?\\z"
 .TIME_RE <- "\\A([0-9]{3})(?:\\.([0-9]{1,15}))?(?:emt| EMT)\\z"
-.DURATION_RE <- "\\A(-?)([0-9]+)(?:\\.([0-9]{1,18}))?(d|md|ud|\u00b5d)\\z"
+.DURATION_RE <- "\\A(-?)([0-9]+)(?:\\.([0-9]{1,18}))?(d|dd|cd|md|ud|\u00b5d)\\z"
 
 # Capture groups of a whole-string match as a character matrix; rows of NA where the
 # string does not match. Unmatched optional groups are "".
@@ -981,12 +981,13 @@ emt_is_stamp <- function(x) {
   sub("^0+(?=.)", "", paste(rev(da), collapse = ""), perl = TRUE)
 }
 
-.UNIT_E <- c(d = 11, md = 8, ud = 5) # nanoseconds per unit are 864 * 10^e
+.UNIT_E <- c(d = 11, dd = 10, cd = 9, md = 8, ud = 5) # nanoseconds per unit are 864 * 10^e
 
 #' Durations in decimal days
 #'
 #' `emt_format_duration()` writes a number of nanoseconds as decimal days (`0.062d`),
-#' millidays (`62.5md`) or microdays (`62500ud`), truncated toward zero. The whole
+#' decidays (`0.6dd`), centidays (`6.2cd`), millidays (`62.5md`) or microdays
+#' (`62500ud`), truncated toward zero; the default output (days, 3 digits) is unchanged. The whole
 #' part of the result must stay below 2^53 output units (about 9 x 10^15 days in
 #' `"d"`, 9 x 10^12 in `"md"`, 9 x 10^9 in `"ud"`); longer durations are an error
 #' (the reference has no bound).
@@ -1002,7 +1003,7 @@ emt_is_stamp <- function(x) {
 #' `as = "integer64"` needs the bit64 package.
 #'
 #' @param ns Nanoseconds: character, whole numeric (up to 2^53) or `integer64`.
-#' @param unit `"d"`, `"md"` or `"ud"`.
+#' @param unit `"d"`, `"dd"`, `"cd"`, `"md"` or `"ud"` (see [EMT_DAY] for their sizes).
 #' @param precision Number of fraction digits, 0 to 18.
 #' @param x Character vector of durations.
 #' @param strict If `TRUE` (default) an invalid string is an error; if `FALSE` it gives `NA`.
@@ -1010,10 +1011,11 @@ emt_is_stamp <- function(x) {
 #' @return A character vector (or as requested by `as`).
 #' @examples
 #' emt_format_duration(5400e9, "md", 1)
-#' emt_parse_duration(c("62.5md", "0.0625d", "-1.5d"))
+#' emt_parse_duration(c("62.5md", "0.0625d", "-1.5d", "2cd", "1dd"))
+#' emt_format_duration(30 * 60e9, "cd", 2)   # 30 minutes: "2.08cd"
 #' emt_parse_duration("62.5md", as = "numeric")
 #' @export
-emt_format_duration <- function(ns, unit = c("d", "md", "ud"), precision = 3) {
+emt_format_duration <- function(ns, unit = c("d", "dd", "cd", "md", "ud"), precision = 3) {
   unit <- match.arg(unit)
   precision <- .precision(precision, 0)
   if (inherits(ns, "integer64")) ns <- as.character(ns)
