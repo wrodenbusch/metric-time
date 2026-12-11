@@ -1,6 +1,6 @@
 # Status — `libs/go/emtpgx`
 
-Last run 2026-12-10 on Linux x86-64 with Go 1.25.14 (official `golang:1.25` image), pgx v5.13.0,
+Last run 2026-12-11 (also 2026-12-10) on Linux x86-64 with Go 1.25.14 (official `golang:1.25` image), pgx v5.13.0,
 against **PostgreSQL 17** in a throwaway container (official `postgres:17` image, private Docker
 network, no published port, removed afterwards). The core is resolved through the committed
 `go.work` (development workspace); `go.mod` requires the not-yet-tagged core `v0.1.0` and has no

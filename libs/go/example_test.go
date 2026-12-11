@@ -150,3 +150,20 @@ func ExampleParseTimeOfDay() {
 	fmt.Println(time.Duration(ns))
 	// Output: 12h48m57.6s
 }
+
+func ExampleDurationWords() {
+	short, _ := emt.DurationWords(30*time.Minute, emt.AutoUnit, emt.DurationShort, 0)
+	formal, _ := emt.DurationWords(30*time.Minute, emt.Centidays, emt.DurationFormal, 2)
+	cd, _ := emt.FormatDuration(2*emt.Centiday, emt.Centidays, 0)
+	d, _ := emt.ParseDuration("2cd")
+	back, _ := emt.ParseDurationWords("1 deciday")
+	fmt.Println(short, "|", formal, "|", cd, d, "|", back)
+	// Output: 2 centi | 2.08 centidays | 2cd 28m48s | 2h24m0s
+}
+
+func ExampleInstant_Labels_moon() {
+	i, _ := emt.Parse("2026@346")
+	l := i.Labels()
+	fmt.Println(l.Moon, l.DayOfMoon, i.Words(emt.StyleMoon))
+	// Output: 13 11 moon 13, day 11, 2026
+}
