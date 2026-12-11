@@ -192,32 +192,46 @@ func (i Instant) String() string { return i.mustFormat(FormStamp, 5) }
 
 // ---------- durations ----------
 
-// Unit is a duration unit. Decidays and centidays are always written as words, so they
-// have no unit here.
+// Unit is a unit of duration for formatting (SPEC section 3b).
 type Unit int
 
 const (
 	Days      Unit = iota // "d"
 	Millidays             // "md"
 	Microdays             // "ud" (the micro sign is never emitted)
+	Decidays              // "dd"
+	Centidays             // "cd"
+	// AutoUnit, for DurationWords only, picks the largest unit of which the duration
+	// holds at least one whole: d, dd, cd, md, else ud.
+	AutoUnit Unit = -1
 )
 
-// FormatDuration writes d as decimal days ("0.062d"), millidays ("62.5md") or microdays
-// ("62500ud") with prec fraction digits (0-18), truncated toward zero.
+// unitInfo returns the nanoseconds per unit and the symbol.
+func unitInfo(u Unit) (per int64, symbol string, ok bool) {
+	switch u {
+	case Days:
+		return NanosPerDay, "d", true
+	case Decidays:
+		return NanosPerDay / 10, "dd", true
+	case Centidays:
+		return NanosPerDay / 100, "cd", true
+	case Millidays:
+		return NanosPerDay / 1_000, "md", true
+	case Microdays:
+		return NanosPerDay / 1_000_000, "ud", true
+	}
+	return 0, "", false
+}
+
+// FormatDuration writes d as decimal days ("0.062d"), decidays ("dd"), centidays ("2cd"),
+// millidays ("62.5md") or microdays ("62500ud") with prec fraction digits (0-18),
+// truncated toward zero.
 func FormatDuration(d time.Duration, unit Unit, prec int) (string, error) {
 	if prec < 0 || prec > MaxPrecision {
 		return "", ErrPrecision
 	}
-	var per int64 // nanoseconds per unit
-	var suffix string
-	switch unit {
-	case Days:
-		per, suffix = NanosPerDay, "d"
-	case Millidays:
-		per, suffix = NanosPerDay/1_000, "md"
-	case Microdays:
-		per, suffix = NanosPerDay/1_000_000, "ud"
-	default:
+	per, suffix, ok := unitInfo(unit)
+	if !ok {
 		return "", ErrStyle
 	}
 	a := uint64(d)

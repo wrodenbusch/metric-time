@@ -593,7 +593,7 @@ func FuzzParseTimeOfDay(f *testing.F) {
 	})
 }
 
-var reDuration = regexp.MustCompile(`\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|\x{b5}d)\z`)
+var reDuration = regexp.MustCompile(`\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|dd|cd|md|ud|\x{b5}d)\z`)
 
 func FuzzParseDuration(f *testing.F) {
 	v := loadVectors(f)

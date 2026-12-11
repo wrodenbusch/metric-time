@@ -27,6 +27,8 @@ import (
 
 // Limits and constants.
 const (
+	// SpecVersion is the version of the specification and vectors this package implements.
+	SpecVersion = "1.0-draft7"
 	// NanosPerDay is the length of every EMT day: exactly 86 400 SI seconds.
 	NanosPerDay int64 = 86_400_000_000_000
 	// MJDUnixEpoch is the Modified Julian Date of 1970-01-01.
@@ -38,11 +40,15 @@ const (
 	MaxWeekYear = 999_999_999
 )
 
-// Durations of the EMT units, for use with [time.Duration] arithmetic.
+// The five EMT units of duration (SPEC section 3b) as time.Duration values, for
+// arithmetic such as i.Add(2 * emt.Centiday). Read a clock digit by digit: .534 is
+// 5 deci, 3 centi, 4 milli.
 const (
-	Day      = 86_400 * time.Second
-	Milliday = 86_400 * time.Millisecond // 86.4 s
-	Microday = 86_400 * time.Microsecond // 86.4 ms
+	Day      = 86_400 * time.Second      // d: 24 h
+	Deciday  = 8_640 * time.Second       // dd: 2 h 24 min
+	Centiday = 864 * time.Second         // cd: 14 min 24 s
+	Milliday = 86_400 * time.Millisecond // md: 86.4 s
+	Microday = 86_400 * time.Microsecond // ud: 86.4 ms
 )
 
 // Errors returned by this package. Test with [errors.Is].
