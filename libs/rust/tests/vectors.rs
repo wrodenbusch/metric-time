@@ -6,10 +6,15 @@
 
 use earthmetrictime::{
     is_long_year, labels, nth_weekday_of_quarter, nth_weekday_of_year, parse_time_of_day,
-    parse_words, plus_years, spoken, words, year_length, year_start, Duration, Emt, Error, Fields,
-    Overflow, Unit, WordStyle, NANOS_PER_DAY,
+    parse_words, plus_years, spoken, words, year_length, year_start, Duration, DurationStyle, Emt,
+    Error, Fields, Overflow, Unit, WordStyle, NANOS_PER_DAY,
 };
 use serde_json::Value;
+
+#[test]
+fn spec_version() {
+    assert_eq!(vectors()["spec_version"], earthmetrictime::SPEC_VERSION);
+}
 
 fn vectors() -> Value {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/vectors.json");
@@ -300,7 +305,7 @@ fn roundtrip() {
 #[test]
 fn duration_parsing() {
     let v = vectors();
-    for c in list(&v, "duration_ok", 17) {
+    for c in list(&v, "duration_ok", 27) {
         assert_eq!(
             Duration::parse(s(c, "input")).map(Duration::as_nanos),
             Ok(big(c, "ns")),
@@ -312,7 +317,7 @@ fn duration_parsing() {
             "{c}"
         );
     }
-    for c in list(&v, "duration_bad", 20) {
+    for c in list(&v, "duration_bad", 26) {
         let input = c.as_str().unwrap();
         assert_eq!(
             Duration::parse(input),
@@ -468,5 +473,159 @@ fn recurrences() {
             Ok(big(c, "next_unix_ns")),
             "{c}"
         );
+    }
+}
+
+/// SPEC §3b: the five unit constants.
+#[test]
+fn units() {
+    let v = vectors();
+    for c in list(&v, "units", 5) {
+        let (konst, dur, unit) = match s(c, "name") {
+            "DAY" => (earthmetrictime::DAY, Duration::DAY, Unit::Days),
+            "DECIDAY" => (earthmetrictime::DECIDAY, Duration::DECIDAY, Unit::Decidays),
+            "CENTIDAY" => (
+                earthmetrictime::CENTIDAY,
+                Duration::CENTIDAY,
+                Unit::Centidays,
+            ),
+            "MILLIDAY" => (
+                earthmetrictime::MILLIDAY,
+                Duration::MILLIDAY,
+                Unit::Millidays,
+            ),
+            "MICRODAY" => (
+                earthmetrictime::MICRODAY,
+                Duration::MICRODAY,
+                Unit::Microdays,
+            ),
+            other => panic!("unknown unit {other}"),
+        };
+        assert_eq!(i128::from(konst), big(c, "ns"), "{c}");
+        assert_eq!(dur.as_nanos(), big(c, "ns"), "{c}");
+        assert_eq!(unit.duration(), dur, "{c}");
+        assert_eq!(unit.symbol(), s(c, "symbol"), "{c}");
+    }
+}
+
+/// Formatting and parsing in decidays and centidays.
+#[test]
+fn duration_units() {
+    let v = vectors();
+    for c in list(&v, "duration_units", 52) {
+        let d = Duration::from_nanos(big(c, "ns"));
+        for (key, unit, p) in [
+            ("dd0", Unit::Decidays, 0u8),
+            ("dd3", Unit::Decidays, 3),
+            ("dd13", Unit::Decidays, 13),
+            ("cd0", Unit::Centidays, 0),
+            ("cd2", Unit::Centidays, 2),
+            ("cd12", Unit::Centidays, 12),
+        ] {
+            let text = s(c, key);
+            assert_eq!(d.format(unit, p).unwrap(), text, "{key} {c}");
+            assert_eq!(
+                Duration::parse(text).map(Duration::as_nanos),
+                Ok(big(c, &format!("parsed_{key}"))),
+                "{text}"
+            );
+        }
+    }
+}
+
+/// SPEC §3b: durations in words, both styles, auto and explicit units.
+#[test]
+fn duration_words() {
+    let v = vectors();
+    let rows = list(&v, "duration_words", 50);
+    for c in rows {
+        let d = Duration::from_nanos(big(c, "ns"));
+        for (key, unit, style, p) in [
+            ("auto_short", None, DurationStyle::Short, 0u8),
+            ("auto_formal", None, DurationStyle::Formal, 0),
+            ("short_cd0", Some(Unit::Centidays), DurationStyle::Short, 0),
+            (
+                "formal_cd0",
+                Some(Unit::Centidays),
+                DurationStyle::Formal,
+                0,
+            ),
+            ("short_cd2", Some(Unit::Centidays), DurationStyle::Short, 2),
+            (
+                "formal_cd2",
+                Some(Unit::Centidays),
+                DurationStyle::Formal,
+                2,
+            ),
+            ("short_dd1", Some(Unit::Decidays), DurationStyle::Short, 1),
+            ("formal_dd1", Some(Unit::Decidays), DurationStyle::Formal, 1),
+            ("short_d3", Some(Unit::Days), DurationStyle::Short, 3),
+            ("formal_d3", Some(Unit::Days), DurationStyle::Formal, 3),
+            ("short_md0", Some(Unit::Millidays), DurationStyle::Short, 0),
+            (
+                "formal_md0",
+                Some(Unit::Millidays),
+                DurationStyle::Formal,
+                0,
+            ),
+            ("short_ud0", Some(Unit::Microdays), DurationStyle::Short, 0),
+            (
+                "formal_ud0",
+                Some(Unit::Microdays),
+                DurationStyle::Formal,
+                0,
+            ),
+        ] {
+            let text = s(c, key);
+            assert_eq!(d.words(unit, style, p).unwrap(), text, "{key} {c}");
+            // Every written form reads back to the earliest duration of its interval.
+            let back = Duration::parse_words(text).unwrap_or_else(|e| panic!("{text}: {e}"));
+            assert_eq!(
+                back.words(unit.or(Some(d.auto_unit())), style, p).unwrap(),
+                text
+            );
+        }
+    }
+    assert_eq!(
+        Duration::ZERO.words(None, DurationStyle::Short, 19),
+        Err(Error::Precision)
+    );
+}
+
+#[test]
+fn duration_words_parsing() {
+    let v = vectors();
+    for c in list(&v, "duration_words_ok", 19) {
+        assert_eq!(
+            Duration::parse_words(s(c, "input")).map(Duration::as_nanos),
+            Ok(big(c, "ns")),
+            "{c}"
+        );
+    }
+    for c in list(&v, "duration_words_bad", 24) {
+        let input = c.as_str().unwrap();
+        assert!(Duration::parse_words(input).is_err(), "accepted {input:?}");
+    }
+}
+
+/// SPEC §3a (draft 7): four-week moons.
+#[test]
+fn moons() {
+    let v = vectors();
+    for c in list(&v, "moons", 377) {
+        let (y, day) = (int(c, "week_year") as i32, int(c, "day") as u16);
+        let l = labels(y, day).unwrap();
+        assert_eq!(l.moon, opt_u8(c, "moon"), "{c}");
+        assert_eq!(l.day_of_moon, opt_u8(c, "day_of_moon"), "{c}");
+        assert_eq!(
+            words(y, day, WordStyle::Moon).unwrap(),
+            s(c, "words"),
+            "{c}"
+        );
+        assert_eq!(parse_words(s(c, "words")), Ok((y, day)), "{c}");
+    }
+    for c in list(&v, "moons_bad", 14) {
+        let input = c.as_str().unwrap();
+        assert!(parse_words(input).is_err(), "accepted {input:?}");
     }
 }

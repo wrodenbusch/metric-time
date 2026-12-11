@@ -7,7 +7,7 @@
 //! emt time STRING                      a time alone ("534emt") -> nanoseconds of the day
 //! emt fields UNIX_NS                   every field, one per line
 //! emt words [-style S] UNIX_NS         the day in words (S: day, quarter, season, year,
-//!                                      week, display; default: all six, one per line)
+//!                                      week, display, moon; default: all, one per line)
 //! emt parsewords TEXT                  a date in words -> the date stamp (2026@346)
 //! emt batch                            one tab-separated request per line on stdin
 //! ```
@@ -15,7 +15,7 @@
 
 use earthmetrictime::{
     nth_weekday_of_quarter, nth_weekday_of_year, parse_time_of_day, parse_words, words, Duration,
-    Emt, Form, Overflow, Unit, WordStyle,
+    DurationStyle, Emt, Form, Overflow, Unit, WordStyle,
 };
 use std::io::{BufRead, Write};
 use std::process::ExitCode;
@@ -34,14 +34,27 @@ fn form(name: &str) -> Option<Form> {
     })
 }
 
-const STYLES: [(&str, WordStyle); 6] = [
+const STYLES: [(&str, WordStyle); 7] = [
     ("day", WordStyle::Day),
     ("quarter", WordStyle::Quarter),
     ("season", WordStyle::Season),
     ("year", WordStyle::Year),
     ("week", WordStyle::Week),
     ("display", WordStyle::Display),
+    ("moon", WordStyle::Moon),
 ];
+
+fn unit(name: &str) -> Option<Option<Unit>> {
+    Some(match name {
+        "auto" => None,
+        "d" => Some(Unit::Days),
+        "dd" => Some(Unit::Decidays),
+        "cd" => Some(Unit::Centidays),
+        "md" => Some(Unit::Millidays),
+        "ud" | "µd" => Some(Unit::Microdays),
+        _ => return None,
+    })
+}
 
 fn style(name: &str) -> Option<WordStyle> {
     STYLES.iter().find(|(n, _)| *n == name).map(|&(_, s)| s)
@@ -90,6 +103,8 @@ fn request(line: &str) -> Option<String> {
         ["duration", unit, prec, ns] => {
             let unit = match *unit {
                 "d" => Unit::Days,
+                "dd" => Unit::Decidays,
+                "cd" => Unit::Centidays,
                 "md" => Unit::Millidays,
                 "ud" => Unit::Microdays,
                 _ => return None,
@@ -126,6 +141,19 @@ fn request(line: &str) -> Option<String> {
         )
         .ok()?
         .to_string(),
+        ["durationwords", u, st, prec, ns] => Duration::from_nanos(integer(ns)?)
+            .words(
+                unit(u)?,
+                match *st {
+                    "short" => DurationStyle::Short,
+                    "formal" => DurationStyle::Formal,
+                    _ => return None,
+                },
+                prec.parse().ok()?,
+            )
+            .ok()?
+            .to_string(),
+        ["parsedurationwords", s] => Duration::parse_words(s).ok()?.as_nanos().to_string(),
         ["parsewords", s] => {
             let (y, d) = parse_words(s).ok()?;
             format!("{y} {d}")

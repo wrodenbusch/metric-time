@@ -4,8 +4,8 @@ use crate::format::{pad_without_truncating, Formatted};
 use crate::{Error, MAX_PRECISION, NS128};
 use core::fmt;
 
-/// A unit for writing durations. Decidays and centidays are always written as words, so
-/// they have no unit here.
+/// A unit of duration (SPEC §3b): day `d`, deciday `dd`, centiday `cd`, milliday `md`,
+/// microday `ud`.
 ///
 /// Non-exhaustive: units may be added in a minor release, so a `match` needs a `_` arm.
 ///
@@ -14,6 +14,8 @@ use core::fmt;
 /// fn suffix(u: Unit) -> &'static str {
 ///     match u {
 ///         Unit::Days => "d",
+///         Unit::Decidays => "dd",
+///         Unit::Centidays => "cd",
 ///         Unit::Millidays => "md",
 ///         Unit::Microdays => "ud",
 ///     }
@@ -24,10 +26,79 @@ use core::fmt;
 pub enum Unit {
     /// Days, suffix `d`.
     Days,
+    /// Decidays (2 h 24 min), suffix `dd`.
+    Decidays,
+    /// Centidays (14 min 24 s), suffix `cd`.
+    Centidays,
     /// Millidays (86.4 s), suffix `md`.
     Millidays,
     /// Microdays (86.4 ms), suffix `ud`. The micro sign is never emitted.
     Microdays,
+}
+
+impl Unit {
+    /// Every unit, largest first.
+    pub const ALL: [Unit; 5] = [
+        Unit::Days,
+        Unit::Decidays,
+        Unit::Centidays,
+        Unit::Millidays,
+        Unit::Microdays,
+    ];
+
+    /// The symbol written after a number: `d`, `dd`, `cd`, `md` or `ud`.
+    pub const fn symbol(self) -> &'static str {
+        match self {
+            Unit::Days => "d",
+            Unit::Decidays => "dd",
+            Unit::Centidays => "cd",
+            Unit::Millidays => "md",
+            Unit::Microdays => "ud",
+        }
+    }
+
+    /// One of this unit, e.g. `Unit::Centidays.duration() == Duration::CENTIDAY`.
+    pub const fn duration(self) -> Duration {
+        Duration(self.per() as i128)
+    }
+
+    const fn per(self) -> u128 {
+        NS128 as u128
+            / match self {
+                Unit::Days => 1,
+                Unit::Decidays => 10,
+                Unit::Centidays => 100,
+                Unit::Millidays => 1_000,
+                Unit::Microdays => 1_000_000,
+            }
+    }
+
+    /// (singular, plural) names in a style.
+    const fn names(self, style: DurationStyle) -> (&'static str, &'static str) {
+        match (style, self) {
+            (_, Unit::Days) => ("day", "days"),
+            (DurationStyle::Short, Unit::Decidays) => ("deci", "deci"),
+            (DurationStyle::Short, Unit::Centidays) => ("centi", "centi"),
+            (DurationStyle::Short, Unit::Millidays) => ("milli", "milli"),
+            (DurationStyle::Short, Unit::Microdays) => ("micro", "micro"),
+            (DurationStyle::Formal, Unit::Decidays) => ("deciday", "decidays"),
+            (DurationStyle::Formal, Unit::Centidays) => ("centiday", "centidays"),
+            (DurationStyle::Formal, Unit::Millidays) => ("milliday", "millidays"),
+            (DurationStyle::Formal, Unit::Microdays) => ("microday", "microdays"),
+        }
+    }
+}
+
+/// How [`Duration::words`] names the unit (SPEC §3b).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum DurationStyle {
+    /// The everyday form: `day`/`days`, and `deci`, `centi`, `milli`, `micro` with no
+    /// plural — "2 centi". The default.
+    #[default]
+    Short,
+    /// The formal form: `day`/`days`, `deciday`/`decidays`, `centiday`/`centidays`, …
+    Formal,
 }
 
 /// A signed span of time with nanosecond resolution. There is no year-length unit:
@@ -53,6 +124,10 @@ impl Duration {
     pub const ZERO: Duration = Duration(0);
     /// One day: 86 400 s.
     pub const DAY: Duration = Duration(NS128);
+    /// One deciday: 2 h 24 min.
+    pub const DECIDAY: Duration = Duration(NS128 / 10);
+    /// One centiday: 14 min 24 s.
+    pub const CENTIDAY: Duration = Duration(NS128 / 100);
     /// One milliday: 86.4 s.
     pub const MILLIDAY: Duration = Duration(NS128 / 1_000);
     /// One microday: 86.4 ms.
@@ -71,6 +146,16 @@ impl Duration {
     /// From whole weeks.
     pub const fn from_weeks(n: i64) -> Duration {
         Duration(n as i128 * 7 * NS128)
+    }
+
+    /// From whole decidays.
+    pub const fn from_decidays(n: i64) -> Duration {
+        Duration(n as i128 * (NS128 / 10))
+    }
+
+    /// From whole centidays.
+    pub const fn from_centidays(n: i64) -> Duration {
+        Duration(n as i128 * (NS128 / 100))
     }
 
     /// From whole millidays.
@@ -119,8 +204,9 @@ impl Duration {
         }
     }
 
-    /// Parses a duration written in decimal days (`0.0625d`), millidays (`62.5md`) or
-    /// microdays (`10ud`; the spelling `10µd` is accepted too). The magnitude is the
+    /// Parses a duration written in decimal days (`0.0625d`), decidays (`1.5dd`),
+    /// centidays (`2cd`), millidays (`62.5md`) or microdays (`10ud`; the spelling `10µd`
+    /// is accepted too). The magnitude is the
     /// smallest one inside the interval the digits name (else it is truncated toward
     /// zero), so `Duration::parse(&d.format(unit, p)?)` formats back identically, and 14
     /// fraction digits of a day carry a nanosecond duration exactly.
@@ -132,23 +218,34 @@ impl Duration {
     /// ```
     /// use earthmetrictime::{Duration, Error};
     /// assert_eq!(Duration::parse("62.5md"), Ok(Duration::from_nanos(5_400_000_000_000)));
+    /// assert_eq!(Duration::parse("2cd"), Ok(Duration::CENTIDAY * 2));
     /// assert_eq!("-1.5d".parse::<Duration>()?.as_nanos(), -129_600_000_000_000);
     /// assert_eq!(Duration::parse("1 d"), Err(Error::Syntax));
     /// # Ok::<(), Error>(())
     /// ```
     pub fn parse(s: &str) -> Result<Duration, Error> {
         let b = s.as_bytes();
-        let (b, per) = if let Some(rest) = b.strip_suffix(b"md") {
-            (rest, NS128 as u128 / 1_000)
+        let (b, unit) = if let Some(rest) = b.strip_suffix(b"md") {
+            (rest, Unit::Millidays)
         } else if let Some(rest) = b.strip_suffix(b"ud") {
-            (rest, NS128 as u128 / 1_000_000)
+            (rest, Unit::Microdays)
         } else if let Some(rest) = b.strip_suffix("µd".as_bytes()) {
-            (rest, NS128 as u128 / 1_000_000)
+            (rest, Unit::Microdays)
+        } else if let Some(rest) = b.strip_suffix(b"dd") {
+            (rest, Unit::Decidays)
+        } else if let Some(rest) = b.strip_suffix(b"cd") {
+            (rest, Unit::Centidays)
         } else if let Some(rest) = b.strip_suffix(b"d") {
-            (rest, NS128 as u128)
+            (rest, Unit::Days)
         } else {
             return Err(Error::Syntax);
         };
+        Duration::parse_number(b, unit)
+    }
+
+    /// `-?[0-9]+(\.[0-9]{1,18})?` (canonical integer part) as a count of `unit`.
+    fn parse_number(b: &[u8], unit: Unit) -> Result<Duration, Error> {
+        let per = unit.per();
         let (neg, b) = match b.split_first() {
             Some((b'-', rest)) => (true, rest),
             _ => (false, b),
@@ -194,17 +291,21 @@ impl Duration {
         Ok(Duration(if neg { -ns } else { ns }))
     }
 
-    /// Writes the duration in decimal days (`0.062d`), millidays (`62.5md`) or microdays
-    /// (`62500ud`) with `precision` fraction digits (0–18), truncated toward zero.
+    /// Writes the duration in decimal days (`0.062d`), decidays (`0.6dd`), centidays
+    /// (`6.25cd`), millidays (`62.5md`) or microdays (`62500ud`) with `precision` fraction
+    /// digits (0–18), truncated toward zero.
     pub fn format(self, unit: Unit, precision: u8) -> Result<Formatted, Error> {
+        let mut out = self.number(unit, precision)?;
+        out.push_str(unit.symbol());
+        Ok(out)
+    }
+
+    /// The number `format` writes, without the unit symbol.
+    fn number(self, unit: Unit, precision: u8) -> Result<Formatted, Error> {
         if precision > MAX_PRECISION {
             return Err(Error::Precision);
         }
-        let (per, suffix) = match unit {
-            Unit::Days => (NS128 as u128, "d"),
-            Unit::Millidays => (NS128 as u128 / 1_000, "md"),
-            Unit::Microdays => (NS128 as u128 / 1_000_000, "ud"),
-        };
+        let per = unit.per();
         let a = self.0.unsigned_abs();
         let whole = a / per;
         let mut frac = Formatted::new();
@@ -218,8 +319,97 @@ impl Duration {
             out.push(b'.');
             out.push_str(frac.as_str());
         }
-        out.push_str(suffix);
         Ok(out)
+    }
+
+    /// The largest unit of which the duration holds at least one whole; microdays below
+    /// that (SPEC §3b `auto`).
+    pub const fn auto_unit(self) -> Unit {
+        let a = self.0.unsigned_abs();
+        let mut k = 0;
+        while k < 5 {
+            if a >= Unit::ALL[k].per() {
+                return Unit::ALL[k];
+            }
+            k += 1;
+        }
+        Unit::Microdays
+    }
+
+    /// The duration in words (SPEC §3b): the number exactly as [`Duration::format`] writes
+    /// it (truncated toward zero, `precision` decimals), a space, and the unit's name. The
+    /// singular is used only when the number is exactly `1` or `-1`. `unit: None` is `auto`:
+    /// the largest unit holding at least one whole.
+    ///
+    /// ```
+    /// use earthmetrictime::{Duration, DurationStyle, Unit};
+    /// let half_hour = Duration::from_nanos(1_800_000_000_000);
+    /// assert_eq!(half_hour.words(None, DurationStyle::Short, 0)?, "2 centi");
+    /// assert_eq!(half_hour.words(None, DurationStyle::Formal, 0)?, "2 centidays");
+    /// assert_eq!(Duration::DECIDAY.words(None, DurationStyle::Formal, 0)?, "1 deciday");
+    /// assert_eq!(Duration::from_nanos(43_200_000_000_000).words(Some(Unit::Days), DurationStyle::Short, 1)?, "0.5 days");
+    /// # Ok::<(), earthmetrictime::Error>(())
+    /// ```
+    pub fn words(
+        self,
+        unit: Option<Unit>,
+        style: DurationStyle,
+        precision: u8,
+    ) -> Result<Formatted, Error> {
+        let unit = match unit {
+            Some(u) => u,
+            None => self.auto_unit(),
+        };
+        let mut out = self.number(unit, precision)?;
+        let one = matches!(out.as_str(), "1" | "-1");
+        let (singular, plural) = unit.names(style);
+        out.push(b' ');
+        out.push_str(if one { singular } else { plural });
+        Ok(out)
+    }
+
+    /// Strictly reads a duration in words in either style ("2 centi", "1 deciday",
+    /// "0.5 days"): exact spacing and lower case, the singular only with `1`/`-1` and the
+    /// plural never with them. Returns the earliest duration of the interval, as
+    /// [`Duration::parse`] does.
+    ///
+    /// ```
+    /// use earthmetrictime::{Duration, Error};
+    /// assert_eq!(Duration::parse_words("2 centi"), Ok(Duration::CENTIDAY * 2));
+    /// assert_eq!(Duration::parse_words("1 days"), Err(Error::Syntax));
+    /// ```
+    pub fn parse_words(s: &str) -> Result<Duration, Error> {
+        let (num, word) = s.split_once(' ').ok_or(Error::Syntax)?;
+        let n = num.strip_prefix('-').unwrap_or(num);
+        // The number: `-?[0-9]+(\.[0-9]{1,18})?`, checked in full by parse_number.
+        if n.is_empty() || !n.as_bytes()[0].is_ascii_digit() {
+            return Err(Error::Syntax);
+        }
+        let is_one = n == "1";
+        for unit in Unit::ALL {
+            for style in [DurationStyle::Short, DurationStyle::Formal] {
+                let (singular, plural) = unit.names(style);
+                let ok = if singular == plural {
+                    word == singular
+                } else if word == singular {
+                    if !is_one {
+                        return Err(Error::Syntax);
+                    }
+                    true
+                } else if word == plural {
+                    if is_one {
+                        return Err(Error::Syntax);
+                    }
+                    true
+                } else {
+                    false
+                };
+                if ok {
+                    return Duration::parse_number(num.as_bytes(), unit);
+                }
+            }
+        }
+        Err(Error::Syntax)
     }
 }
 
