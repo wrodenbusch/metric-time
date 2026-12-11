@@ -47,8 +47,13 @@ ISO 8601 and everyday usage (SPEC §3a):
 ```go
 l := i.Labels()   // or emt.DayLabels(2026, 346)
 // l.ISOWeek 50, l.ISOWeekday 4 (1 = Monday), l.WeekdayName "Thursday",
-// l.QuarterNumber 4 and l.WeekOfQuarter 11 (both 0 in the leap week, days 364-370), l.LeapWeek
+// l.QuarterNumber 4 and l.WeekOfQuarter 11 (both 0 in the leap week, days 364-370), l.LeapWeek,
+// l.Moon 13 and l.DayOfMoon 11 (optional four-week moons; also 0 in the leap week)
 ```
+
+Moons are an optional month-sized label: 13 moons of 28 days, each beginning on a Monday, so
+`emt.Words(2026, 346, emt.StyleMoon)` is "moon 13, day 11, 2026". Quarters stay the primary division,
+and the two are never mixed in one date.
 
 `Words` writes a date out in English, in the spec's exact wording; `ParseWords` reads those forms
 back strictly (exact casing, spacing and ordinal suffix; "Autumn" is accepted for "Fall"):
@@ -60,6 +65,7 @@ back strictly (exact casing, spacing and ordinal suffix; "Autumn" is accepted fo
 | `StyleSeason` | the 11th Thursday of Fall 2026 | leap Thursday 2026 |
 | `StyleYear` | the 50th Thursday of 2026 | the 53rd Thursday of 2026 |
 | `StyleWeek` | Thursday of week 50, 2026 | Thursday of week 53, 2026 |
+| `StyleMoon` | moon 13, day 11, 2026 | leap Thursday 2026 |
 | `StyleDisplay` | Thursday · week 50 · Q4 | Thursday · leap week |
 
 Every quarter is exactly 13 weeks, so "every third Monday of the quarter" falls on days 014, 105,
@@ -67,12 +73,30 @@ Every quarter is exactly 13 weeks, so "every third Monday of the quarter" falls 
 −1…−13 from the end), `NthWeekdayOfYear(weekYear, n, isoWeekday)` and
 `NextQuarterly(after, n, isoWeekday)` compute such recurrences.
 
+## Durations
+
+The five units of SPEC §3b are `time.Duration` constants, so ordinary Go arithmetic works:
+`emt.Day` (24 h), `emt.Deciday` (2 h 24 min), `emt.Centiday` (14 min 24 s), `emt.Milliday` (86.4 s)
+and `emt.Microday` (86.4 ms). Read a clock digit by digit: `.534` is 5 deci, 3 centi, 4 milli.
+
+```go
+d, _ := emt.ParseDuration("2cd")                                    // 28m48s; also d, dd, md, ud
+s, _ := emt.FormatDuration(2*emt.Centiday, emt.Centidays, 0)        // "2cd"
+w, _ := emt.DurationWords(30*time.Minute, emt.AutoUnit, emt.DurationShort, 0)   // "2 centi"
+f, _ := emt.DurationWords(30*time.Minute, emt.Centidays, emt.DurationFormal, 2) // "2.08 centidays"
+back, _ := emt.ParseDurationWords("1 deciday")                      // 2h24m0s
+```
+
+The short style is the everyday one (deci, centi, milli, micro, with no plural); the formal style
+says decidays, centidays and so on. Numbers are truncated, never rounded, and the singular is used
+only for exactly 1 or −1.
+
 ## Adapters
 
 | Go type / interface | From EMT | To EMT | Notes |
 |---|---|---|---|
 | `time.Time` | `i.Time()` (UTC) | `emt.FromTime(t)` | Exact. The location is irrelevant. |
-| `time.Duration` | `i.Sub(j)` | `i.Add(d)` | `emt.Day`, `emt.Milliday`, `emt.Microday` constants; `FormatDuration` writes `62.5md`, `ParseDuration` reads it (`ParseBigDuration` beyond 292 years). |
+| `time.Duration` | `i.Sub(j)` | `i.Add(d)` | `emt.Day`, `emt.Deciday`, `emt.Centiday`, `emt.Milliday`, `emt.Microday` constants; `FormatDuration` writes `2cd` or `62.5md`, `ParseDuration` reads it (`ParseBigDuration` beyond 292 years); `DurationWords` / `ParseDurationWords` for "2 centi". |
 | `int64` Unix nanoseconds | `i.UnixNano()` → `(ns, ok)` | `emt.FromUnixNano(ns)` | `ok` is false outside 1677–2262. |
 | `*big.Int` Unix nanoseconds | `i.BigUnixNano()` | `emt.FromBigUnixNano(n)` | Any instant in range. |
 | `fmt.Stringer` | `i.String()` | — | The stamp with 5 fraction digits. |

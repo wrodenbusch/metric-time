@@ -1,6 +1,6 @@
 # Status — `libs/go/emtgorm`
 
-Last run 2026-12-10 on Linux x86-64 with Go 1.25.14, GORM v1.31.2 and its PostgreSQL driver v1.6.3
+Last run 2026-12-11 (also 2026-12-10) on Linux x86-64 with Go 1.25.14, GORM v1.31.2 and its PostgreSQL driver v1.6.3
 (pgx v5.13.0), against **PostgreSQL 17** in a throwaway container (private network, no published
 port, removed afterwards). The core is resolved through the committed `go.work`; `go.mod` requires
 the not-yet-tagged core `v0.1.0` with no `replace` (see `../RELEASING.md`). Earlier runs used Go

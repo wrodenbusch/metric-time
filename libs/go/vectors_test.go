@@ -112,6 +112,27 @@ type vectorFile struct {
 		ISOWeekday int `json:"iso_weekday"`
 		Day        int `json:"day"`
 	} `json:"recur_year"`
+	Units []struct {
+		Name   string `json:"name"`
+		Symbol string `json:"symbol"`
+		Ns     string `json:"ns"`
+	} `json:"units"`
+	DurationUnits   []map[string]string `json:"duration_units"`
+	DurationWords   []map[string]string `json:"duration_words"`
+	DurationWordsOK []struct {
+		Input string `json:"input"`
+		Ns    string `json:"ns"`
+	} `json:"duration_words_ok"`
+	DurationWordsBad []string `json:"duration_words_bad"`
+	Moons            []struct {
+		WeekYear  int    `json:"week_year"`
+		Day       int    `json:"day"`
+		Moon      *int   `json:"moon"`
+		DayOfMoon *int   `json:"day_of_moon"`
+		Words     string `json:"words"`
+	} `json:"moons"`
+	MoonsBad      []string `json:"moons_bad"`
+	SpecVersion   string   `json:"spec_version"`
 	NextQuarterly []struct {
 		AfterUnixNs string `json:"after_unix_ns"`
 		N           int    `json:"n"`
@@ -397,7 +418,7 @@ func TestVectorsRoundtrip(t *testing.T) {
 
 func TestVectorsDurationParsing(t *testing.T) {
 	v := loadVectors(t)
-	if len(v.DurationOK) != 17 || len(v.DurationBad) != 20 {
+	if len(v.DurationOK) != 27 || len(v.DurationBad) != 26 {
 		t.Fatalf("unexpected case counts: %d ok, %d bad", len(v.DurationOK), len(v.DurationBad))
 	}
 	fit := 0
@@ -425,7 +446,7 @@ func TestVectorsDurationParsing(t *testing.T) {
 			t.Errorf("ParseDuration(%q) = %v, %v; want ErrSyntax", s, got, err)
 		}
 	}
-	t.Logf("duration_ok: 17 of 17 pass through ParseBigDuration; %d fit time.Duration and pass through ParseDuration, the other %d return ErrRange there", fit, 17-fit)
+	t.Logf("duration_ok: %d of %d pass through ParseBigDuration; %d fit time.Duration and pass through ParseDuration, the other %d return ErrRange there", len(v.DurationOK), len(v.DurationOK), fit, len(v.DurationOK)-fit)
 }
 
 func TestVectorsSpoken(t *testing.T) {
@@ -501,7 +522,11 @@ func TestVectorsWords(t *testing.T) {
 		if c.WeekOfQuarter != nil {
 			wantWoQ = *c.WeekOfQuarter
 		}
-		want := Labels{c.ISOWeek, c.ISOWeekday, wantQ, wantWoQ, c.WeekdayName, c.LeapWeek}
+		want := Labels{ISOWeek: c.ISOWeek, ISOWeekday: c.ISOWeekday, QuarterNumber: wantQ, WeekOfQuarter: wantWoQ,
+			WeekdayName: c.WeekdayName, LeapWeek: c.LeapWeek}
+		if !c.LeapWeek { // the words rows do not carry the moon fields; the moons section checks them
+			want.Moon, want.DayOfMoon = day/28+1, day%28+1
+		}
 		if l != want || (c.QuarterNumber == nil) != c.LeapWeek || (c.WeekOfQuarter == nil) != c.LeapWeek {
 			t.Errorf("DayLabels(%d, %d) = %+v; want %+v", c.WeekYear, day, l, want)
 		}
@@ -590,6 +615,153 @@ func TestVectorsNextQuarterly(t *testing.T) {
 		after, want := mustBig(t, c.AfterUnixNs), mustBig(t, c.NextUnixNs)
 		if got, err := NextQuarterly(after, c.N, c.ISOWeekday); err != nil || got != want {
 			t.Errorf("NextQuarterly(%s, %d, %d) = %v, %v; want %v", c.AfterUnixNs, c.N, c.ISOWeekday, got, err, want)
+		}
+	}
+}
+
+// Draft 7 (SPEC section 3b and the moons of section 3a).
+func TestVectorsDraft7Version(t *testing.T) {
+	if v := loadVectors(t); v.SpecVersion != SpecVersion {
+		t.Fatalf("vectors are %q, the library implements %q", v.SpecVersion, SpecVersion)
+	}
+}
+
+func TestVectorsUnits(t *testing.T) {
+	v := loadVectors(t)
+	if len(v.Units) != 5 {
+		t.Fatalf("unexpected case count: %d", len(v.Units))
+	}
+	consts := map[string]time.Duration{"DAY": Day, "DECIDAY": Deciday, "CENTIDAY": Centiday, "MILLIDAY": Milliday, "MICRODAY": Microday}
+	units := map[string]Unit{"d": Days, "dd": Decidays, "cd": Centidays, "md": Millidays, "ud": Microdays}
+	for _, c := range v.Units {
+		want := bigInt(t, c.Ns).Int64()
+		if int64(consts[c.Name]) != want {
+			t.Errorf("%s = %d; want %d", c.Name, consts[c.Name], want)
+		}
+		per, sym, ok := unitInfo(units[c.Symbol])
+		if !ok || per != want || sym != c.Symbol {
+			t.Errorf("unit %s: %d %q", c.Symbol, per, sym)
+		}
+		if d, err := ParseDuration("1" + c.Symbol); err != nil || int64(d) != want {
+			t.Errorf("ParseDuration(1%s) = %d, %v", c.Symbol, d, err)
+		}
+	}
+}
+
+func TestVectorsDurationUnits(t *testing.T) {
+	v := loadVectors(t)
+	if len(v.DurationUnits) != 52 {
+		t.Fatalf("unexpected case count: %d", len(v.DurationUnits))
+	}
+	n := 0
+	for _, c := range v.DurationUnits {
+		ns := time.Duration(bigInt(t, c["ns"]).Int64())
+		for _, f := range []struct {
+			key  string
+			unit Unit
+			prec int
+		}{{"dd0", Decidays, 0}, {"dd3", Decidays, 3}, {"dd13", Decidays, 13}, {"cd0", Centidays, 0}, {"cd2", Centidays, 2}, {"cd12", Centidays, 12}} {
+			if got, err := FormatDuration(ns, f.unit, f.prec); err != nil || got != c[f.key] {
+				t.Errorf("FormatDuration(%d, %s) = %q, %v; want %q", ns, f.key, got, err, c[f.key])
+			}
+			want := bigInt(t, c["parsed_"+f.key])
+			if got, err := ParseBigDuration(c[f.key]); err != nil || got.Cmp(want) != 0 {
+				t.Errorf("ParseBigDuration(%q) = %v, %v; want %s", c[f.key], got, err, want)
+			}
+			n++
+		}
+	}
+	t.Logf("duration_units: %d rows, %d formatted and parsed", len(v.DurationUnits), n)
+}
+
+func TestVectorsDurationWords(t *testing.T) {
+	v := loadVectors(t)
+	if len(v.DurationWords) != 50 {
+		t.Fatalf("unexpected case count: %d", len(v.DurationWords))
+	}
+	units := map[string]Unit{"d": Days, "dd": Decidays, "cd": Centidays, "md": Millidays, "ud": Microdays}
+	n := 0
+	for _, c := range v.DurationWords {
+		ns := time.Duration(bigInt(t, c["ns"]).Int64())
+		for key, want := range c {
+			if key == "ns" {
+				continue
+			}
+			// Keys are auto_short / auto_formal, or style_unitPRECISION (short_cd2).
+			parts := strings.SplitN(key, "_", 2)
+			unit, prec, styleName := AutoUnit, 0, parts[1]
+			if parts[0] != "auto" {
+				styleName = parts[0]
+				k := strings.IndexAny(parts[1], "0123456789")
+				unit, prec = units[parts[1][:k]], int(smallInt(parts[1][k:]))
+			}
+			style := DurationShort
+			if styleName == "formal" {
+				style = DurationFormal
+			}
+			got, err := DurationWords(ns, unit, style, prec)
+			if err != nil || got != want {
+				t.Errorf("DurationWords(%d, %s) = %q, %v; want %q", ns, key, got, err, want)
+			}
+			// What is written reads back to the value that formats identically.
+			back, err := ParseDurationWords(want)
+			if err != nil {
+				t.Errorf("ParseDurationWords(%q): %v", want, err)
+			} else if again, _ := DurationWords(back, unit, style, prec); again != want && unit != AutoUnit {
+				t.Errorf("DurationWords(ParseDurationWords(%q)) = %q", want, again)
+			}
+			n++
+		}
+	}
+	t.Logf("duration_words: %d rows, %d forms written and read back", len(v.DurationWords), n)
+}
+
+func TestVectorsDurationWordsParsing(t *testing.T) {
+	v := loadVectors(t)
+	if len(v.DurationWordsOK) != 19 || len(v.DurationWordsBad) != 24 {
+		t.Fatalf("unexpected case counts: %d ok, %d bad", len(v.DurationWordsOK), len(v.DurationWordsBad))
+	}
+	for _, c := range v.DurationWordsOK {
+		want := bigInt(t, c.Ns)
+		if got, err := ParseBigDurationWords(c.Input); err != nil || got.Cmp(want) != 0 {
+			t.Errorf("ParseBigDurationWords(%q) = %v, %v; want %s", c.Input, got, err, want)
+		}
+		if got, err := ParseDurationWords(c.Input); err != nil || int64(got) != want.Int64() {
+			t.Errorf("ParseDurationWords(%q) = %d, %v; want %s", c.Input, got, err, want)
+		}
+	}
+	for _, s := range v.DurationWordsBad {
+		var pe *ParseError
+		if got, err := ParseDurationWords(s); !errors.Is(err, ErrSyntax) || !errors.As(err, &pe) || pe.Input != s {
+			t.Errorf("ParseDurationWords(%q) = %d, %v; want a *ParseError wrapping ErrSyntax", s, got, err)
+		}
+	}
+}
+
+func TestVectorsMoons(t *testing.T) {
+	v := loadVectors(t)
+	if len(v.Moons) != 377 || len(v.MoonsBad) != 14 {
+		t.Fatalf("unexpected case counts: %d moons, %d bad", len(v.Moons), len(v.MoonsBad))
+	}
+	for _, c := range v.Moons {
+		l, err := DayLabels(c.WeekYear, c.Day)
+		wantMoon, wantDay := 0, 0
+		if c.Moon != nil {
+			wantMoon, wantDay = *c.Moon, *c.DayOfMoon
+		}
+		if err != nil || l.Moon != wantMoon || l.DayOfMoon != wantDay || (c.Moon == nil) != l.LeapWeek {
+			t.Errorf("DayLabels(%d, %d) moon = %d, %d, %v; want %v, %v", c.WeekYear, c.Day, l.Moon, l.DayOfMoon, err, c.Moon, c.DayOfMoon)
+		}
+		if got, err := Words(c.WeekYear, c.Day, StyleMoon); err != nil || got != c.Words {
+			t.Errorf("Words(%d, %d, StyleMoon) = %q, %v; want %q", c.WeekYear, c.Day, got, err, c.Words)
+		}
+		if y, d, err := ParseWords(c.Words); err != nil || y != c.WeekYear || d != c.Day {
+			t.Errorf("ParseWords(%q) = %d, %d, %v", c.Words, y, d, err)
+		}
+	}
+	for _, s := range v.MoonsBad {
+		if y, d, err := ParseWords(s); err == nil {
+			t.Errorf("ParseWords(%q) = %d, %d; want an error", s, y, d)
 		}
 	}
 }

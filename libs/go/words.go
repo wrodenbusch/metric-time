@@ -27,6 +27,8 @@ type Labels struct {
 	WeekOfQuarter int    // 1-13; 0 in the leap week
 	WeekdayName   string // "Monday" ... "Sunday"
 	LeapWeek      bool   // days 364-370
+	Moon          int    // 1-13, the optional four-week moon; 0 in the leap week
+	DayOfMoon     int    // 1-28; 0 in the leap week. Every moon begins on a Monday.
 }
 
 func labelsOf(day int) Labels {
@@ -37,6 +39,8 @@ func labelsOf(day int) Labels {
 	if !l.LeapWeek {
 		l.QuarterNumber = day/91 + 1
 		l.WeekOfQuarter = day%91/7 + 1
+		l.Moon = day/28 + 1
+		l.DayOfMoon = day%28 + 1
 	}
 	return l
 }
@@ -105,6 +109,9 @@ const (
 	StyleWeek
 	// StyleDisplay: the display line, "Thursday · week 50 · Q4" or "Thursday · leap week".
 	StyleDisplay
+	// StyleMoon: "moon 13, day 11, 2026" (optional four-week moons); "leap Thursday 2026"
+	// in the leap week.
+	StyleMoon
 )
 
 func formatYear(y int) string {
@@ -140,6 +147,11 @@ func Words(weekYear, day int, style Style) (string, error) {
 			return wd + " · leap week", nil
 		}
 		return wd + " · week " + strconv.Itoa(l.ISOWeek) + " · Q" + strconv.Itoa(l.QuarterNumber), nil
+	case StyleMoon:
+		if l.LeapWeek {
+			return "leap " + wd + " " + y, nil
+		}
+		return "moon " + strconv.Itoa(l.Moon) + ", day " + strconv.Itoa(l.DayOfMoon) + ", " + y, nil
 	case StyleQuarter, StyleSeason:
 		if l.LeapWeek {
 			return "leap " + wd + " " + y, nil
@@ -186,6 +198,7 @@ var (
 	reWordsYear    = regexp.MustCompile(`\Athe ` + wOrd + ` ` + wWD + ` of ` + wYear + `\z`)
 	reWordsWeek    = regexp.MustCompile(`\A` + wWD + ` of week ([1-9][0-9]?), ` + wYear + `\z`)
 	reWordsLeap    = regexp.MustCompile(`\Aleap ` + wWD + ` ` + wYear + `\z`)
+	reWordsMoon    = regexp.MustCompile(`\Amoon ([1-9][0-9]?), day ([1-9][0-9]?), ` + wYear + `\z`)
 )
 
 func weekdayIndex(name string) int {
@@ -217,7 +230,7 @@ func wordsYear(s string) (int, error) {
 // ParseWords strictly reads a date written by Words in any style except StyleDisplay
 // ("2026 day 346", "the 11th Thursday of Q4 2026", "the 11th Thursday of Fall 2026" or
 // "of Autumn 2026", "the 50th Thursday of 2026", "Thursday of week 50, 2026",
-// "leap Thursday 2026") and returns the week-year and the 0-based day. Casing and
+// "leap Thursday 2026", "moon 13, day 11, 2026") and returns the week-year and the 0-based day. Casing and
 // spacing must be exact and the ordinal suffix must be the right one for the number.
 //
 // The error wraps ErrSyntax for text that is not one of these forms and ErrRange for a
@@ -242,6 +255,14 @@ func parseWords(s string) (y, d int, err error) {
 		g = reWordsLeap.FindStringSubmatch(s)
 		y, err = wordsYear(g[2])
 		d = 364 + weekdayIndex(g[1])
+	case reWordsMoon.MatchString(s):
+		g = reWordsMoon.FindStringSubmatch(s)
+		mo, dm := int(smallInt(g[1])), int(smallInt(g[2]))
+		y, err = wordsYear(g[3])
+		if err == nil && (mo > 13 || dm > 28) {
+			err = ErrRange // 13 moons of 28 days
+		}
+		d = (mo-1)*28 + dm - 1
 	case reWordsWeek.MatchString(s):
 		g = reWordsWeek.FindStringSubmatch(s)
 		y, err = wordsYear(g[3])
