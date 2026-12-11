@@ -126,7 +126,7 @@ final class ArithmeticTests: XCTestCase {
         XCTAssertEqual(EMTDuration.days(1).formatted(.days, precision: 18), "1.000000000000000000d")
         XCTAssertEqual(EMTDuration.days(4_000_000_000_000).formatted(.microdays, precision: 12), "4000000000000000000.000000000000ud")
         // 18 fraction digits in every unit, like the reference (regression: md stopped at 15, ud at 12).
-        XCTAssertEqual(EMTDuration.Unit.allCases.map(\.maxPrecision), [18, 18, 18])
+        XCTAssertEqual(EMTDuration.Unit.allCases.map(\.maxPrecision), [18, 18, 18, 18, 18])
         XCTAssertEqual(EMTDuration(nanoseconds: 1).formatted(.millidays, precision: 16), "0.0000000000115740md")
         XCTAssertEqual(EMTDuration(nanoseconds: 1).formatted(.microdays, precision: 18), "0.000000011574074074ud")
         XCTAssertEqual(EMTDuration(nanoseconds: -1).formatted(.millidays, precision: 18), "-0.000000000011574074md")
@@ -149,12 +149,13 @@ final class ArithmeticTests: XCTestCase {
         XCTAssertEqual(EMTDuration.days(200_000).nanosecondsString, "17280000000000000000")
         XCTAssertTrue(EMTDuration.microdays(-1) < .zero && .zero < EMTDuration.microdays(1))
         XCTAssertEqual([EMTDuration.days(1), .millidays(1), .zero].sorted(), [.zero, .millidays(1), .days(1)])
-        XCTAssertEqual(EMTDuration.Unit.allCases.map(\.rawValue), ["d", "md", "ud"])
+        XCTAssertEqual(EMTDuration.Unit.allCases.map(\.rawValue), ["d", "dd", "cd", "md", "ud"])
         // "µd" is accepted as a name for microdays and always written back as "ud".
         XCTAssertEqual(EMTDuration.Unit(symbol: "\u{00B5}d"), .microdays)
         XCTAssertNil(EMTDuration.Unit(symbol: "\u{03BC}d"), "Greek mu is not the micro sign")
         XCTAssertEqual(EMTDuration.Unit(symbol: "md"), .millidays)
-        XCTAssertNil(EMTDuration.Unit(symbol: "cd"))
+        XCTAssertEqual(EMTDuration.Unit(symbol: "cd"), .centidays)
+        XCTAssertNil(EMTDuration.Unit(symbol: "kd"))
         XCTAssertEqual(EMTDuration.microdays(10).formatted(EMTDuration.Unit(symbol: "\u{00B5}d")!, precision: 0), "10ud")
     }
 

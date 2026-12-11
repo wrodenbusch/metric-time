@@ -25,11 +25,11 @@ public enum EMTExplainer {
             example: ".534", spokenExample: "point five three four"),
         Section(
             id: "say", title: "Saying and writing it",
-            body: "On its own, a time is written with the suffix emt and said \u{201C}five thirty-four E M T\u{201D}. A hundred millidays is a deciday (2 hours 24 minutes); ten is a centiday (about a quarter of an hour).",
+            body: "On its own, a time is written with the suffix emt and said \u{201C}five thirty-four E M T\u{201D}. A hundred millidays is a deciday (2 hours 24 minutes); ten is a centiday (about a quarter of an hour). Read the clock digit by digit: .534 is 5 deci, 3 centi, 4 milli, and \u{201C}back in two centi\u{201D} means about half an hour.",
             example: "534emt", spokenExample: "five thirty-four E M T"),
         Section(
             id: "date", title: "The date is a year and a day number",
-            body: "Days are counted from 0 through the year. There are no months. Every year starts on a Monday, so the day number alone tells you the weekday, the week and the quarter. Weeks and quarters are labels and count from 1, like any calendar\u{2019}s: day 346 of 2026 is a Thursday in week 50, the 11th Thursday of Q4.",
+            body: "Days are counted from 0 through the year, with no Gregorian months. Every year starts on a Monday, so the day number alone tells you the weekday, the week and the quarter. Weeks and quarters are labels and count from 1, like any calendar\u{2019}s: day 346 of 2026 is a Thursday in week 50, the 11th Thursday of Q4.",
             example: "2026@346.534", spokenExample: "2026 at day 346, five thirty-four E M T"),
         Section(
             id: "weekyear", title: "The year number can differ for a few days",

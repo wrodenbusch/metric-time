@@ -19,8 +19,8 @@ final class VectorTests: XCTestCase {
         XCTAssertEqual(v.plus_years.count, 9)
         XCTAssertEqual(v.durations.count, 9)
         XCTAssertEqual(v.roundtrip.count, 407)
-        XCTAssertEqual(v.duration_ok.count, 17)
-        XCTAssertEqual(v.duration_bad.count, 20)
+        XCTAssertEqual(v.duration_ok.count, 27)
+        XCTAssertEqual(v.duration_bad.count, 26)
         XCTAssertEqual(v.duration_roundtrip.count, 200)
     }
 

@@ -3,7 +3,7 @@ import EarthMetricTime
 
 /// An ordinary (proleptic Gregorian, UTC) date and time of day, derived from an instant.
 ///
-/// Earth Metric Time has no months; this exists only for talking to the old world — the ISO
+/// Earth Metric Time has no Gregorian months (only optional four-week moons); this exists only for talking to the old world — the ISO
 /// 8601 line in the converter and the argument of the `date` command. It always goes through
 /// the instant: the Gregorian year here is **not** the week-year (1 January 2027 is `2026@368`).
 public struct UTCCivilTime: Sendable, Hashable {

@@ -51,6 +51,33 @@ public struct EMTDuration: Sendable, Hashable {
         return .days(d)
     }
 
+    /// Decidays: tenths of a day, 2 h 24 min each.
+    public static func decidays(_ count: Int64) -> EMTDuration {
+        EMTDuration(
+            checkedWholeDays: EMT.floorDiv(count, 10),
+            nanos: EMT.floorMod(count, 10) * EMT.nanosecondsPerDeciday)
+    }
+
+    /// Centidays: hundredths of a day, 14 min 24 s each.
+    public static func centidays(_ count: Int64) -> EMTDuration {
+        EMTDuration(
+            checkedWholeDays: EMT.floorDiv(count, 100),
+            nanos: EMT.floorMod(count, 100) * EMT.nanosecondsPerCentiday)
+    }
+
+    // MARK: The five units (SPEC §3b)
+
+    /// One day, `1d` (24 h).
+    public static let day = EMTDuration(nanoseconds: EMT.nanosecondsPerDay)
+    /// One deciday, `1dd` (2 h 24 min).
+    public static let deciday = EMTDuration(nanoseconds: EMT.nanosecondsPerDeciday)
+    /// One centiday, `1cd` (14 min 24 s).
+    public static let centiday = EMTDuration(nanoseconds: EMT.nanosecondsPerCentiday)
+    /// One milliday, `1md` (86.4 s).
+    public static let milliday = EMTDuration(nanoseconds: EMT.nanosecondsPerMilliday)
+    /// One microday, `1ud` (86.4 ms).
+    public static let microday = EMTDuration(nanoseconds: EMT.nanosecondsPerMicroday)
+
     /// Millidays: thousandths of a day, 86.4 s each.
     public static func millidays(_ count: Int64) -> EMTDuration {
         EMTDuration(
@@ -102,25 +129,54 @@ public struct EMTDuration: Sendable, Hashable {
     public enum Unit: String, Sendable, Hashable, Codable, CaseIterable {
         /// Decimal days, `0.0625d`.
         case days = "d"
-        /// Millidays, `62.5md`.
+        /// Decidays, `1dd` (a tenth of a day, 2 h 24 min). Said "deci".
+        case decidays = "dd"
+        /// Centidays, `2cd` (a hundredth of a day, 14 min 24 s). Said "centi".
+        case centidays = "cd"
+        /// Millidays, `62.5md` (86.4 s). Said "milli".
         case millidays = "md"
-        /// Microdays, `10ud`. (`µd` is the same unit; it is always written `ud` on output.)
+        /// Microdays, `10ud` (86.4 ms). Said "micro". (`µd` is the same unit; it is always
+        /// written `ud` on output.)
         case microdays = "ud"
 
-        /// The unit for a written suffix: `d`, `md`, `ud`, or `µd` (with the micro sign U+00B5,
-        /// as in the specification), which is the same unit as `ud`.
+        /// The unit for a written suffix: `d`, `dd`, `cd`, `md`, `ud`, or `µd` (with the micro
+        /// sign U+00B5, as in the specification), which is the same unit as `ud`.
         public init?(symbol: String) {
             switch symbol {
             case "d": self = .days
+            case "dd": self = .decidays
+            case "cd": self = .centidays
             case "md": self = .millidays
             case "ud", "\u{00B5}d": self = .microdays
             default: return nil
             }
         }
 
+        /// The written symbol: `d`, `dd`, `cd`, `md`, `ud`.
+        public var symbol: String { rawValue }
+
+        /// The constant name in the specification (SPEC §3b): `DAY`, `DECIDAY`, …
+        public var specName: String {
+            switch self {
+            case .days: return "DAY"
+            case .decidays: return "DECIDAY"
+            case .centidays: return "CENTIDAY"
+            case .millidays: return "MILLIDAY"
+            case .microdays: return "MICRODAY"
+            }
+        }
+
+        /// One of this unit, in nanoseconds (exact).
+        public var nanoseconds: Int64 { EMT.nanosecondsPerDay / Int64(perDay) }
+
+        /// One of this unit as a duration: `EMTDuration.Unit.centidays.duration` is `EMTDuration.centiday`.
+        public var duration: EMTDuration { EMTDuration(nanoseconds: nanoseconds) }
+
         var perDay: UInt64 {
             switch self {
             case .days: return 1
+            case .decidays: return 10
+            case .centidays: return 100
             case .millidays: return 1_000
             case .microdays: return 1_000_000
             }
@@ -130,17 +186,19 @@ public struct EMTDuration: Sendable, Hashable {
         /// most the parser accepts.
         public var maxPrecision: Int { 18 }
 
-        /// Decimal places the unit moves the point: 0, 3 and 6.
+        /// Decimal places the unit moves the point: 0, 1, 2, 3 and 6.
         var shift: Int {
             switch self {
             case .days: return 0
+            case .decidays: return 1
+            case .centidays: return 2
             case .millidays: return 3
             case .microdays: return 6
             }
         }
     }
 
-    /// `0.062d`, `62.500md`, `62500ud`. The value is **truncated toward zero**, never rounded
+    /// `0.062d`, `0.625dd`, `6.250cd`, `62.500md`, `62500ud`. The value is **truncated toward zero**, never rounded
     /// (and `EMTDuration(parsing:)` reads the result back as the same text);
     /// a negative duration that truncates to zero is written without a sign.
     /// - Precondition: `0 ≤ precision ≤ unit.maxPrecision`.

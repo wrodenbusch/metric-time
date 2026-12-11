@@ -107,6 +107,8 @@ public enum EMTSpoken {
         let name: String
         switch unit {
         case .days: name = "day"
+        case .decidays: name = "deciday"
+        case .centidays: name = "centiday"
         case .millidays: name = "milliday"
         case .microdays: name = "microday"
         }
