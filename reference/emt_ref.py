@@ -204,11 +204,21 @@ def parse_time(s):
 
 # ---------- durations ----------
 
-_UNITS = {"d": 1, "md": 1000, "ud": 1_000_000, "µd": 1_000_000}
+# Named units (SPEC §3b), in nanoseconds. Every library exposes these five constants.
+DAY = NS_PER_DAY                  # d
+DECIDAY = NS_PER_DAY // 10        # dd   8 640 000 000 000 ns = 2 h 24 min
+CENTIDAY = NS_PER_DAY // 100      # cd     864 000 000 000 ns = 14 min 24 s
+MILLIDAY = NS_PER_DAY // 1000     # md      86 400 000 000 ns = 86.4 s
+MICRODAY = NS_PER_DAY // 1000000  # ud          86 400 000 ns = 0.0864 s
+UNITS = [("DAY", "d", DAY), ("DECIDAY", "dd", DECIDAY), ("CENTIDAY", "cd", CENTIDAY),
+         ("MILLIDAY", "md", MILLIDAY), ("MICRODAY", "ud", MICRODAY)]
+
+_UNITS = {"d": 1, "dd": 10, "cd": 100, "md": 1000, "ud": 1_000_000, "µd": 1_000_000}
 
 
 def format_duration(ns, unit="d", precision=3):
-    """Decimal days ('0.062d'), millidays ('62.500md') or microdays ('ud'). Truncated toward zero."""
+    """Decimal days ('0.062d'), decidays ('dd'), centidays ('cd'), millidays ('62.500md') or
+    microdays ('ud'). Truncated toward zero. The default output (days, 3 digits) is unchanged."""
     scale = _UNITS[unit] * 10**precision
     units = abs(ns) * scale // NS_PER_DAY
     whole, frac = divmod(units, 10**precision)
@@ -216,11 +226,11 @@ def format_duration(ns, unit="d", precision=3):
     return f"{sign}{whole}" + (f".{str(frac).zfill(precision)}" if precision else "") + ("ud" if unit == "µd" else unit)
 
 
-_DUR = re.compile(r"\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|µd)\Z")
+_DUR = re.compile(r"\A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|dd|cd|md|ud|µd)\Z")
 
 
 def parse_duration(s):
-    """'0.0625d', '62.5md', '10ud', '-1.5d' -> signed nanoseconds: the smallest magnitude that formats
+    """'0.0625d', '2cd', '62.5md', '10ud', '-1.5d' -> signed nanoseconds: the smallest magnitude that formats
     back to the same digits (else truncated toward zero). No whitespace; canonical integer part (no leading zeros except a single 0)."""
     m = _DUR.match(s)
     if not m:
@@ -231,6 +241,57 @@ def parse_duration(s):
         raise ValueError("non-canonical duration")
     ns = _earliest(int(n + f), _UNITS[unit] * 10 ** len(f))  # same rule as instants, on the magnitude
     return -ns if sign else ns
+
+
+# Durations in words (SPEC §3b). Formal names, and the everyday short names (plural unchanged).
+_DW_FORMAL = {"d": ("day", "days"), "dd": ("deciday", "decidays"), "cd": ("centiday", "centidays"),
+              "md": ("milliday", "millidays"), "ud": ("microday", "microdays")}
+_DW_SHORT = {"d": ("day", "days"), "dd": ("deci", "deci"), "cd": ("centi", "centi"),
+             "md": ("milli", "milli"), "ud": ("micro", "micro")}
+
+
+def _auto_unit(ns):
+    """The largest unit of which the duration holds at least one whole; microdays below that."""
+    for _, sym, size in UNITS:
+        if abs(ns) >= size:
+            return sym
+    return "ud"
+
+
+def duration_words(ns, unit="auto", style="short", precision=0):
+    """'2 centi' / '2 centidays'. The number is exactly format_duration's number (truncated toward
+    zero, `precision` decimals); the name is singular only when that number is exactly '1'.
+    unit='auto' picks the largest unit with a whole count of at least 1 (30 minutes -> '2 centi')."""
+    if unit == "auto":
+        unit = _auto_unit(ns)
+    if unit == "µd":
+        unit = "ud"
+    names = {"short": _DW_SHORT, "formal": _DW_FORMAL}[style][unit]
+    num = format_duration(ns, unit, precision)[: -len(unit)]
+    return f"{num} {names[0] if num.lstrip('-') == '1' else names[1]}"
+
+
+_DW_RX = re.compile(r"\A(-?[0-9]+(?:\.[0-9]{1,18})?) ([a-z]+)\Z")
+_DW_WORDS = {}
+for _sym in _DW_FORMAL:
+    for _style in (_DW_FORMAL, _DW_SHORT):
+        _DW_WORDS.setdefault(_style[_sym][0], (_sym, "one"))
+        _DW_WORDS[_style[_sym][1]] = (_sym, "many") if _style[_sym][1] != _style[_sym][0] else (_sym, "any")
+
+
+def parse_duration_words(s):
+    """Strict inverse of duration_words: '2 centi', '1 deciday', '0.5 days' -> signed ns (same
+    earliest-instant rule as parse_duration). Singular name only with the number exactly '1' or '-1'."""
+    m = _DW_RX.match(s)
+    if not m or m.group(2) not in _DW_WORDS:
+        raise ValueError(f"not an Earth Metric Time duration in words: {s!r}")
+    num, word = m.groups()
+    sym, number = _DW_WORDS[word]
+    if number == "one" and num.lstrip("-") != "1":
+        raise ValueError("singular unit name needs the number 1")
+    if number == "many" and num.lstrip("-") == "1":
+        raise ValueError("plural unit name with the number 1")
+    return parse_duration(num + sym)
 
 
 _ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
@@ -278,18 +339,21 @@ def labels(week_year, day):
         "quarter_number": None if leap else day // 91 + 1,
         "week_of_quarter": None if leap else (day % 91) // 7 + 1,
         "weekday_name": WEEKDAYS[day % 7], "leap_week": leap,
+        # draft 7: optional four-week moons (1-13), day of moon 1-28; none in the leap week
+        "moon": None if leap else day // 28 + 1,
+        "day_of_moon": None if leap else day % 28 + 1,
     }
 
 
 def words(week_year, day, style="quarter"):
-    """English written-out form. style: day | quarter | year | week | season | display."""
+    """English written-out form. style: day | quarter | year | week | season | display | moon."""
     L = labels(week_year, day)
     wd, y = L["weekday_name"], fmt_year(week_year)
     if style == "day":
         return f"{y} day {day:03d}"
     if style == "display":
         return f"{wd} · leap week" if L["leap_week"] else f"{wd} · week {L['iso_week']} · Q{L['quarter_number']}"
-    if L["leap_week"] and style in ("quarter", "season"):
+    if L["leap_week"] and style in ("quarter", "season", "moon"):
         return f"leap {wd} {y}"
     if style == "quarter":
         return f"the {ordinal(L['week_of_quarter'])} {wd} of Q{L['quarter_number']} {y}"
@@ -299,6 +363,8 @@ def words(week_year, day, style="quarter"):
         return f"the {ordinal(L['iso_week'])} {wd} of {y}"
     if style == "week":
         return f"{wd} of week {L['iso_week']}, {y}"
+    if style == "moon":
+        return f"moon {L['moon']}, day {L['day_of_moon']}, {y}"
     raise ValueError("unknown style")
 
 
@@ -312,6 +378,7 @@ _W_PATTERNS = [
     ("year", re.compile(rf"\Athe {_W_ORD} {_W_WD} of {_W_YEAR}\Z")),
     ("week", re.compile(rf"\A{_W_WD} of week ([1-9][0-9]?), {_W_YEAR}\Z")),
     ("leap", re.compile(rf"\Aleap {_W_WD} {_W_YEAR}\Z")),
+    ("moon", re.compile(rf"\Amoon ([1-9][0-9]?), day ([1-9][0-9]?), {_W_YEAR}\Z")),
 ]
 
 
@@ -333,6 +400,11 @@ def parse_words(s):
             y, d = _year_of(g[0]), int(g[1])
         elif kind == "leap":
             y = _year_of(g[1]); d = 364 + WEEKDAYS.index(g[0])
+        elif kind == "moon":
+            mo, dm = int(g[0]), int(g[1])
+            if not (1 <= mo <= 13 and 1 <= dm <= 28):
+                raise ValueError("a year has 13 moons of 28 days")
+            y = _year_of(g[2]); d = (mo - 1) * 28 + dm - 1
         elif kind == "week":
             y = _year_of(g[2]); d = (int(g[1]) - 1) * 7 + WEEKDAYS.index(g[0])
         else:

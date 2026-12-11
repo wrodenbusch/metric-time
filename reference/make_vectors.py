@@ -63,8 +63,9 @@ for (y, d, n) in [(2026, 346, 1), (2026, 364, 1), (2026, 370, 1), (2026, 370, 6)
     ty, td = e.plus_years(y, d, n)
     plus.append({"week_year": y, "day": d, "years": n, "result_week_year": ty, "result_day": td, "clamped": td != d})
 dur_ok = ["0d", "1d", "0.0625d", "62.5md", "10ud", "10µd", "-1.5d", "-0d", "0.000000000000000001d", "1000md", "86400000ud",
-          "0.001md", "123456789.123456789d", "-62.5md", "1ud", "0.5ud", "7d"]
-dur_bad = ["", "1", "d", "1 d", "1.d", ".5d", "01d", "1D", "1Md", "+1d", "1dd", "1cd", "1.5", "1,5d", "1d ", " 1d", "1e3d", "1.1234567890123456789d", "--1d", "1µ"]
+          "0.001md", "123456789.123456789d", "-62.5md", "1ud", "0.5ud", "7d",
+          "1dd", "1cd", "2cd", "10dd", "0.5cd", "-3dd", "100cd", "0.000000000000000001cd", "2.08cd", "1.234dd"]
+dur_bad = ["", "1", "d", "1 d", "1.d", ".5d", "01d", "1D", "1Md", "+1d", "1DD", "1Cd", "1dc", "1 cd", "1ddd", "1cdd", "01cd", ".5dd", "1.5", "1,5d", "1d ", " 1d", "1e3d", "1.1234567890123456789d", "--1d", "1µ"]
 for s_ in dur_bad:
     try: e.parse_duration(s_)
     except ValueError: continue
@@ -80,7 +81,7 @@ for ns in [1, -1, 2, 999, 86_399_999, 123_456_789_012_345, -5_400_000_000_001, 7
     dur_rt.append(row)
 words_rows = []
 for (y_, d_) in [(2026, dd) for dd in range(371)] + [(2025, 0), (2025, 363), (-1, 0), (0, 363), (9999, 100), (2020, 370)]:
-    row = {"week_year": y_, "day": d_, **e.labels(y_, d_)}
+    row = {"week_year": y_, "day": d_, **{k: v for k, v in e.labels(y_, d_).items() if k not in ("moon", "day_of_moon")}}
     for st in ("day", "quarter", "season", "year", "week", "display"):
         row[st] = e.words(y_, d_, st)
     words_rows.append(row)
@@ -100,6 +101,52 @@ nextq = []
 for k in range(60):
     t_ = e.to_unix_ns(2026, (k * 37) % 371) + (k * 7919) % D
     nextq.append({"after_unix_ns": str(t_), "n": 3, "iso_weekday": 1, "next_unix_ns": str(e.next_quarterly(t_, 3, 1))})
+# ---- draft 7 (own random stream, so earlier sections stay byte-identical) ----
+rng7 = random.Random(20261211)
+units = [{"name": n, "symbol": sym, "ns": str(v)} for n, sym, v in e.UNITS]
+dur_units = []
+for ns in [0, 1, -1, e.CENTIDAY, 2 * e.CENTIDAY, 30 * 60 * 10**9, 3 * 3600 * 10**9, e.DECIDAY - 1, -e.DECIDAY, D, 123_456_789_012_345,
+           10**18 + 1] + [rng7.randrange(-10**16, 10**16) for _ in range(40)]:
+    row = {"ns": str(ns)}
+    for unit, p in (("dd", 0), ("dd", 3), ("dd", 13), ("cd", 0), ("cd", 2), ("cd", 12)):
+        t = e.format_duration(ns, unit, p); back = e.parse_duration(t)
+        assert e.format_duration(back, unit, p) == t and abs(back) <= abs(ns)
+        if p >= 12 and unit == "cd" or p >= 13: assert back == ns, (ns, unit, p)
+        row[f"{unit}{p}"] = t; row[f"parsed_{unit}{p}"] = str(back)
+    dur_units.append(row)
+dw = []
+for ns in [0, 1, 50_000_000, e.MICRODAY, e.MILLIDAY, e.MILLIDAY * 2, e.CENTIDAY, 30 * 60 * 10**9, e.CENTIDAY * 2, e.DECIDAY - 1, e.DECIDAY,
+           3 * 3600 * 10**9, D - 1, D, 3 * D // 2, 2 * D, 7 * D, -30 * 60 * 10**9, -e.DECIDAY, -D] + [rng7.randrange(-10**15, 10**15) for _ in range(30)]:
+    row = {"ns": str(ns), "auto_short": e.duration_words(ns), "auto_formal": e.duration_words(ns, style="formal")}
+    for unit, p in (("cd", 0), ("cd", 2), ("dd", 1), ("d", 3), ("md", 0), ("ud", 0)):
+        row[f"short_{unit}{p}"] = e.duration_words(ns, unit, "short", p)
+        row[f"formal_{unit}{p}"] = e.duration_words(ns, unit, "formal", p)
+    for k, v in row.items():
+        if k != "ns":
+            back = e.parse_duration_words(v); assert abs(back) <= abs(ns), (k, v)
+    dw.append(row)
+dw_ok = [{"input": t, "ns": str(e.parse_duration_words(t))} for t in
+         ["2 centi", "1 centi", "1 deci", "1 milli", "1 micro", "1 day", "2 days", "1 deciday", "2 decidays", "2 centidays",
+          "1 centiday", "0.5 days", "1.5 deci", "-1 day", "-2 centi", "0 micro", "0 microdays", "86.4 milli", "1000 millidays"]]
+dw_bad = ["", "2", "centi", "2centi", "2 Centi", "2 centis", "2 decis", "1 days", "2 day", "1 decidays", "2 deciday", "-1 days",
+          "2  centi", " 2 centi", "2 centi ", "02 centi", "2. centi", ".5 centi", "+2 centi", "2 cd", "2 centidays.", "two centi",
+          "1 hour", "2 c"]
+for b in dw_bad:
+    try: e.parse_duration_words(b)
+    except ValueError: continue
+    raise SystemExit(f"duration_words_bad accepted: {b!r}")
+moons = []
+for (y_, d_) in [(2026, dd) for dd in range(371)] + [(2025, 0), (2025, 363), (-1, 0), (0, 363), (9999, 100), (2020, 370)]:
+    L = e.labels(y_, d_)
+    moons.append({"week_year": y_, "day": d_, "moon": L["moon"], "day_of_moon": L["day_of_moon"], "words": e.words(y_, d_, "moon")})
+    assert e.parse_words(moons[-1]["words"]) == (y_, d_)
+moons_bad = ["moon 14, day 1, 2026", "moon 0, day 1, 2026", "moon 1, day 29, 2026", "moon 1, day 0, 2026", "moon 01, day 1, 2026",
+             "moon 1, day 01, 2026", "Moon 1, day 1, 2026", "moon 1 day 1, 2026", "moon 1, day 1 2026", "moon 1,  day 1, 2026",
+             "moon 13, day 11, 02026", "moon 13, day 11, 2026 ", "moon 13 day 11 2026", "2026 moon 13 day 11"]
+for b in moons_bad:
+    try: e.parse_words(b)
+    except ValueError: continue
+    raise SystemExit(f"moons_bad accepted: {b!r}")
 rt = []
 for ns in sorted(rng.sample(sorted(instants), 400)) + [1796906937000000000, 0, -1, 1, unix(1858, 11, 16, 6) + 1, unix(2026, 12, 10) + D - 1, unix(1858, 11, 15, 23, 59, 59, 999_999_999)]:
     row = {"unix_ns": str(ns)}
@@ -117,7 +164,7 @@ for ns in [0, 1, 86_400_000_000, 5_400_000_000_000, D, D * 7, -5_400_000_000_000
                  "md1": e.format_duration(ns, "md", 1), "md0": e.format_duration(ns, "md", 0), "ud0": e.format_duration(ns, "ud", 0)})
 
 out = {
-    "spec_version": "1.0-draft6",
+    "spec_version": "1.0-draft7",
     "notes": "All big integers are decimal strings. Fractions are truncated. See SPEC.md.",
     "instants": rows,
     "parse_ok": [{"input": s, "unix_ns": str(e.parse(s))} for s in parse_ok],
@@ -138,6 +185,13 @@ out = {
     "recur_year": recur_year,
     "next_quarterly": nextq,
     "spoken": [{"millidays": k, "text": e.spoken(k)} for k in range(1000)],
+    "units": units,
+    "duration_units": dur_units,
+    "duration_words": dw,
+    "duration_words_ok": dw_ok,
+    "duration_words_bad": dw_bad,
+    "moons": moons,
+    "moons_bad": moons_bad,
 }
 for s in parse_bad:
     try: e.parse(s)
