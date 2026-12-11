@@ -24,6 +24,8 @@ A2: 2026-12-10 12:48:57.600        (a date-time cell)
 =EMT_WEEK_YEAR(A2) & " / " & EMT_DAY(A2)      2026 / 346
 =EMT_WORDS(A2)                     the 11th Thursday of Q4 2026
 =EMT_WORDS(A2; "display")          Thursday · week 50 · Q4
+=EMT_WORDS(A2; "moon")             moon 13, day 11, 2026
+=EMT_DURATION_WORDS(30/1440)       2 centi                   (30 minutes; =EMT_DURATION(30/1440; "cd"; 2) gives 2.08cd)
 =EMT_PARSE("2026@346.534")         2026-12-10 12:48:57.600   (format the cell as date-time)
 ```
 
@@ -62,7 +64,7 @@ counted from 1 for display, the way people say them (`EMT_ISO_WEEK` = the ISO we
 | `EMT_QUARTER_NUMBER(datetime)` | number 1–4; empty in the leap week | `4` |
 | `EMT_WEEK_OF_QUARTER(datetime)` | number 1–13; empty in the leap week | `11` |
 | `EMT_WEEKDAY_NAME(datetime)` | English name | `Thursday` |
-| `EMT_WORDS(datetime, [style="quarter"])` | the date in words; styles `quarter`, `season`, `year`, `week`, `day`, `display` | `the 11th Thursday of Q4 2026`, `the 11th Thursday of Fall 2026`, `the 50th Thursday of 2026`, `Thursday of week 50, 2026`, `2026 day 346`, `Thursday · week 50 · Q4` |
+| `EMT_WORDS(datetime, [style="quarter"])` | the date in words; styles `quarter`, `season`, `year`, `week`, `day`, `moon` (`moon 13, day 11, 2026`), `display` | `the 11th Thursday of Q4 2026`, `the 11th Thursday of Fall 2026`, `the 50th Thursday of 2026`, `Thursday of week 50, 2026`, `2026 day 346`, `Thursday · week 50 · Q4` |
 | `EMT_PARSE_WORDS(text)` | date (00:00 UTC) from any of those forms except `display`; strict, `Autumn` accepted for `Fall` | |
 | `EMT_NTH_WEEKDAY_OF_QUARTER(week_year, quarter, n, weekday)` | date of e.g. the 3rd Monday of Q1 (n 1–13, or −1…−13 from the end; weekday 1 = Monday) | `2026, 1, 3, 1` → 2026-01-12 = `2026@014` |
 | `EMT_NTH_WEEKDAY_OF_YEAR(week_year, n, weekday)` | date of the nth weekday of a week-year (n 1–52/53, or negative) | `2026, 50, 4` → `2026@346` |
@@ -73,8 +75,12 @@ counted from 1 for display, the way people say them (`EMT_ISO_WEEK` = the ISO we
 | `EMT_PARSE(text)` | date-time (stamp, restricted, `%40` or `mjd…` text; strict) | |
 | `EMT_PARSE_TIME(text, ["days"\|"ns"])` | fraction of a day (number), or exact ns as text | `0.534` |
 | `EMT_IS_VALID(text)`, `EMT_IS_STAMP(text)` | TRUE/FALSE | |
-| `EMT_DURATION(days, ["d"\|"md"\|"ud"], [digits=3])` | duration, text | `0.062d`, `62.5md` |
-| `EMT_PARSE_DURATION(text, ["days"\|"ns"])` | days (number), or exact ns as text | `0.0625` |
+| `EMT_DURATION(days, ["d"\|"dd"\|"cd"\|"md"\|"ud"], [digits=3])` | duration, text | `0.062d`, `2.08cd`, `62.5md` |
+| `EMT_PARSE_DURATION(text, ["days"\|"ns"])` | days (number), or exact ns as text; accepts d, dd, cd, md, ud | `0.0625` |
+| `EMT_DURATION_WORDS(days, [unit="auto"], [style="short"], [digits=0])` | duration in words: `short` (deci, centi, milli, micro, no plural) or `formal` (decidays, centidays, …); `auto` = the largest unit holding one whole | `2 centi`, `2 centidays`, `0.5 days` |
+| `EMT_PARSE_DURATION_WORDS(text, ["days"\|"ns"])` | strict reading of those forms | `"2 centi"` → `0.02` |
+| `EMT_UNIT(symbol, ["days"\|"ns"])` | size of `d`, `dd`, `cd`, `md`, `ud` in days, or exact ns as text | `"cd"` → `0.01` |
+| `EMT_MOON(datetime)`, `EMT_DAY_OF_MOON(datetime)` | optional four-week moon 1–13 and its day 1–28; empty in the leap week | `13`, `11` |
 | `EMT_SPOKEN(datetime or millidays)` | English words | `five thirty-four E M T` |
 | `EMT_NOW([digits=5])` | stamp of the current instant | |
 | `EMT_RESTRICTED`, `EMT_URL`, `EMT_SHORT`, `EMT_CLOCK` | the other written forms | `2026emt346.534`, `2026%40346.534`, `@346.534`, `.534` |
@@ -112,6 +118,8 @@ spreadsheet's, **File → Settings**; the script project has its own, which shou
   gives `x` back exactly; with fewer digits you get the start of the named interval.
 - `EMT_PARSE_TIME` and `EMT_PARSE_DURATION` return ordinary spreadsheet numbers (binary floating point,
   about 15 significant digits); pass `"ns"` for the exact integer as text.
+- The units of duration are in the script as BigInt nanoseconds: `EMT.DAY`, `EMT.DECIDAY` (2 h 24 min),
+  `EMT.CENTIDAY` (14 min 24 s), `EMT.MILLIDAY` (86.4 s), `EMT.MICRODAY` (0.0864 s), and `EMT.UNITS`.
 - Inside the script everything is integer arithmetic (`BigInt` nanoseconds); only the hand-over to and
   from cells uses the sheet's own number and date types.
 
