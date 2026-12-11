@@ -65,6 +65,37 @@ casing and spacing, the right ordinal suffix; "Autumn" is accepted for "Fall"). 
 `emtNthWeekdayOfYear(2026, 50, 4)` the 50th Thursday, and `t.nextQuarterly(3, 1)` the start of the
 next "third Monday of the quarter" after `t`. English only in this version.
 
+A week-year also divides into 13 optional four-week **moons** (display labels, like quarters):
+`t.moon` (1–13) and `t.dayOfMoon` (1–28), `null` in the leap week, and the `moon` style writes
+`2026@346` as `moon 13, day 11, 2026` (the leap form in the leap week) and reads it back.
+
+## Units of duration
+
+| Constant | Symbol | Formal name | Everyday name | Length |
+|---|---|---|---|---|
+| `emtDay` | `d` | day | day | 24 h |
+| `emtDeciday` | `dd` | deciday | deci | 2 h 24 min |
+| `emtCentiday` | `cd` | centiday | centi | 14 min 24 s |
+| `emtMilliday` | `md` | milliday | milli | 86.4 s |
+| `emtMicroday` | `ud` | microday | micro | 0.0864 s |
+
+The constants are `int` nanoseconds (exact on the web too); `EmtDurationUnit` carries the same units
+with `.nanoseconds` and `.duration` (a Dart `Duration`, exact). A clock reading is read digit by
+digit: `.534` is 5 deci, 3 centi, 4 milli.
+
+```dart
+final half = BigInt.from(30 * 60) * BigInt.from(1000000000);   // 30 minutes in ns
+emtFormatDuration(half, unit: EmtDurationUnit.centidays, precision: 2);  // 2.08cd
+emtParseDuration('2cd');                                       // 1728000000000 ns
+emtDurationWords(half);                                        // 2 centi
+emtDurationWords(half, style: EmtDurationStyle.formal);        // 2 centidays
+emtParseDurationWords('1 deciday');                            // 8640000000000 ns
+```
+
+`emtDurationWords` writes the number exactly as `emtFormatDuration` does (truncated, `precision`
+decimals, default 0), singular only for exactly `1` or `-1`; with no `unit` it picks the largest unit
+that holds one whole. `emtParseDurationWords` reads both styles back strictly.
+
 ## Adapters
 
 | Dart type | From EMT | To EMT | Notes |
@@ -72,7 +103,7 @@ next "third Monday of the quarter" after `t`. English only in this version.
 | `DateTime` | `t.toDateTime()` (UTC) | `EmtInstant.fromDateTime(dt)`, `EmtInstant.now()` | To EMT is exact. From EMT truncates to DateTime's resolution: microseconds on the VM, milliseconds on the web. Local or UTC makes no difference. |
 | `Duration` | — | `t.add(duration)`, `emtDurationToNanoseconds(d)` | One way only: Duration to nanoseconds, exact. |
 | `BigInt` Unix nanoseconds | `t.unixNanoseconds` | `EmtInstant.fromUnixNanoseconds(ns)` | The exact form on every platform. |
-| `BigInt` nanosecond durations | `a.difference(b)` | `t.addNanoseconds(ns)` | `emtFormatDuration` writes `62.5md`, `emtParseDuration` reads it. |
+| `BigInt` nanosecond durations | `a.difference(b)` | `t.addNanoseconds(ns)` | `emtFormatDuration` writes `62.5md` or `2cd`, `emtParseDuration` reads `d`, `dd`, `cd`, `md`, `ud`; `emtDurationWords` / `emtParseDurationWords` for "2 centi". |
 | JSON (`dart:convert`) | `jsonEncode(t)` via `toJson()` | `EmtInstant.fromJson(string)` | The 18-digit stamp, which round-trips exactly. |
 | `String` | `toString()`, `stamp(p)`, `date()`, `restricted(p)`, `url(p)`, `short(p)`, `time(p)`, `clock(p)`, `mjd(p)`, `spoken()`, `words(style)` | `parse`, `tryParse`, `parseUrl`, `parseWords`, `emtParseTime` | Fractions are truncated, never rounded; 0–18 digits. |
 | `Comparable`, `==`, `hashCode` | yes | — | Sorts; works in sets and as a map key. |
