@@ -21,6 +21,8 @@ namespace EarthMetricTime
         Week = 4,
         /// <summary>The display line "Thursday · week 50 · Q4", or "Thursday · leap week". It names no year and is never parsed.</summary>
         Display = 5,
+        /// <summary>"moon 13, day 11, 2026" (draft 7: thirteen four-week moons); in the leap week "leap Thursday 2026".</summary>
+        Moon = 6,
     }
 
     /// <summary>
@@ -37,7 +39,15 @@ namespace EarthMetricTime
             IsLeapWeek = day >= 364;
             QuarterNumber = IsLeapWeek ? (int?)null : day / 91 + 1;
             WeekOfQuarter = IsLeapWeek ? (int?)null : day % 91 / 7 + 1;
+            Moon = IsLeapWeek ? (int?)null : day / 28 + 1;
+            DayOfMoon = IsLeapWeek ? (int?)null : day % 28 + 1;
         }
+
+        /// <summary>Moon 1–13 (draft 7: an optional four-week label; every moon begins on a Monday); <c>null</c> in the leap week.</summary>
+        public int? Moon { get; }
+
+        /// <summary>Day of the moon, 1–28; <c>null</c> in the leap week.</summary>
+        public int? DayOfMoon { get; }
 
         /// <summary>ISO 8601 week number, 1–53.</summary>
         public int IsoWeek { get; }
@@ -128,6 +138,9 @@ namespace EarthMetricTime
                         : "the " + Ordinal(l.WeekOfQuarter!.Value) + " " + wd + " of " + Seasons[l.QuarterNumber!.Value - 1] + " " + y;
                 case EmtWordsStyle.NthOfWeekYear: return "the " + Ordinal(l.IsoWeek) + " " + wd + " of " + y;
                 case EmtWordsStyle.Week: return wd + " of week " + l.IsoWeek.ToString(Inv) + ", " + y;
+                case EmtWordsStyle.Moon:
+                    return l.IsLeapWeek ? "leap " + wd + " " + y
+                        : "moon " + l.Moon!.Value.ToString(Inv) + ", day " + l.DayOfMoon!.Value.ToString(Inv) + ", " + y;
                 default: throw new ArgumentOutOfRangeException(nameof(style), style, "Unknown words style.");
             }
         }
@@ -143,6 +156,7 @@ namespace EarthMetricTime
         private static readonly Regex SeasonRx = Rx(@"\Athe " + OrdinalPat + " " + WeekdayPat + " of (Winter|Spring|Summer|Fall|Autumn) " + YearPat + @"\z");
         private static readonly Regex YearRx = Rx(@"\Athe " + OrdinalPat + " " + WeekdayPat + " of " + YearPat + @"\z");
         private static readonly Regex WeekRx = Rx(@"\A" + WeekdayPat + @" of week ([1-9][0-9]?), " + YearPat + @"\z");
+        private static readonly Regex MoonRx = Rx(@"\Amoon ([1-9][0-9]?), day ([1-9][0-9]?), " + YearPat + @"\z");
         private static readonly Regex LeapRx = Rx(@"\Aleap " + WeekdayPat + " " + YearPat + @"\z");
 
         /// <summary>
@@ -184,6 +198,12 @@ namespace EarthMetricTime
             {
                 if (!TryYear(m.Groups[2].Value, out y)) return false;
                 d = 364 + WeekdayIndex(m.Groups[1].Value);
+            }
+            else if ((m = MoonRx.Match(s)).Success)
+            {
+                int moon = int.Parse(m.Groups[1].Value, NumberStyles.None, Inv), dom = int.Parse(m.Groups[2].Value, NumberStyles.None, Inv);
+                if (moon > 13 || dom > 28 || !TryYear(m.Groups[3].Value, out y)) return false;   // 13 moons of 28 days
+                d = (moon - 1) * 28 + dom - 1;
             }
             else return false;
             if (d >= EmtCalendar.YearLengthUnchecked(y)) return false;          // no such day in that week-year
