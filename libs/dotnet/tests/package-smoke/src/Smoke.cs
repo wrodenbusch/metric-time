@@ -36,6 +36,8 @@ public static class Smoke
             "next_quarterly=" + t.NextQuarterly(3, 1).ToStamp(0),
             "duration_json=" + JsonSerializer.Serialize(EmtDuration.Parse("62.5md")) + " "
                 + (JsonSerializer.Deserialize<EmtDuration>(JsonSerializer.Serialize(EmtDuration.Parse("62.5md"))) == EmtDuration.Parse("62.5md")),
+            "draft7=" + EmtDuration.Parse("2cd").ToWords() + " | " + EmtDuration.Parse("2cd").ToWords(EmtDurationWordsStyle.Formal)
+                + " | " + EmtDuration.ParseWords("1 deci").Nanoseconds + " | " + EmtUnits.Centiday + " | " + t.ToWords(EmtWordsStyle.Moon),
             "core_asset=" + Tfm(typeof(EmtInstant).Assembly),
             "noda_asset=" + Tfm(typeof(EmtNodaTimeExtensions).Assembly),
         });

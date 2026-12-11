@@ -32,7 +32,7 @@ fail=0
 check() {  # name, expected core asset framework, expected noda asset framework
     out="$work/$1.out"
     dotnet run -c Release --project "$1/$1.csproj" > "$out" 2>"$work/$1.err" || { echo "FAIL $1: did not build or run"; cat "$work/$1.err" "$out"; fail=1; return; }
-    if head -n 14 "$out" | diff -u expected.txt - >/dev/null; then echo "ok   $1: 14 API result lines match"; else echo "FAIL $1: output differs"; head -n 14 "$out" | diff -u expected.txt - || true; fail=1; fi
+    if head -n 15 "$out" | diff -u expected.txt - >/dev/null; then echo "ok   $1: 15 API result lines match"; else echo "FAIL $1: output differs"; head -n 15 "$out" | diff -u expected.txt - || true; fail=1; fi
     for want in "core_asset=$2" "noda_asset=$3"; do
         if grep -qxF "$want" "$out"; then echo "ok   $1: $want"; else echo "FAIL $1: expected $want, got:"; grep asset "$out"; fail=1; fi
     done

@@ -12,3 +12,4 @@ words=the 11th Thursday of Q4 2026 | Thursday · week 50 · Q4
 parse_words=2026@094
 next_quarterly=2027@014
 duration_json="0.062500000000000000d" True
+draft7=2 centi | 2 centidays | 8640000000000 | 864000000000 | moon 13, day 11, 2026

@@ -5,7 +5,7 @@
     <RootNamespace>EarthMetricTime</RootNamespace>
     <AssemblyName>EarthMetricTime</AssemblyName>
     <PackageId>EarthMetricTime</PackageId>
-    <Description>Earth Metric Time: one decimal clock and calendar for the whole Earth (2026@346.534). Converts between .NET instants and EMT fields, formats and strictly parses every written form, writes and reads dates in words. Implements SPEC 1.0 draft 6.</Description>
+    <Description>Earth Metric Time: one decimal clock and calendar for the whole Earth (2026@346.534). Converts between .NET instants and EMT fields, formats and strictly parses every written form, writes and reads dates in words. Durations in deci, centi, milli and micro days, dates and durations in words, moons. Implements SPEC 1.0 draft 7.</Description>
     <PackageTags>time;date;calendar;decimal;emt;iso-week</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
