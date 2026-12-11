@@ -7,16 +7,19 @@ use File::Spec;
 require(File::Spec->rel2abs('lib.pl', dirname(__FILE__)));
 
 use Time::EarthMetric qw(parse_time format_duration parse_duration year_start year_length is_long_year
-                         labels words parse_words nth_weekday_of_quarter nth_weekday_of_year);
+                         labels words parse_words nth_weekday_of_quarter nth_weekday_of_year
+                         duration_words parse_duration_words :units);
 
 my $v = load_vectors();
 
 # Section sizes are pinned so that a truncated or partly loaded file cannot pass.
 my %expect = (instants => 6576, parse_ok => 29, parse_bad => 41, parse_url_ok => 3, time_ok => 9,
               time_bad => 17, years => 863, plus_years => 9, durations => 9, roundtrip => 407,
-              duration_ok => 17, duration_bad => 20, duration_roundtrip => 200, spoken => 1000,
-              words => 377, words_bad => 17, recur_quarter => 60, recur_year => 25, next_quarterly => 60);
-is($v->{spec_version}, '1.0-draft6', 'the vectors are specification 1.0 draft 6');
+              duration_ok => 27, duration_bad => 26, duration_roundtrip => 200, spoken => 1000,
+              words => 377, words_bad => 17, recur_quarter => 60, recur_year => 25, next_quarterly => 60,
+              units => 5, duration_units => 52, duration_words => 50, duration_words_ok => 19,
+              duration_words_bad => 24, moons => 377, moons_bad => 14);
+is($v->{spec_version}, '1.0-draft7', 'the vectors are specification 1.0 draft 7');
 is(scalar @{ $v->{$_} }, $expect{$_}, "$_ has $expect{$_} cases") for sort keys %expect;
 
 subtest 'instants: every row, field for field' => sub {
@@ -343,6 +346,114 @@ subtest 'next_quarterly' => sub {
         diag("next_quarterly after $c->{after_unix_ns} (n $c->{n}, weekday $c->{iso_weekday}) is $got, expected $c->{next_unix_ns}");
     }
     is($bad, 0, 'all 60 cases');
+};
+
+subtest 'units (draft 7): the five constants' => sub {
+    my %const = (DAY => DAY, DECIDAY => DECIDAY, CENTIDAY => CENTIDAY, MILLIDAY => MILLIDAY, MICRODAY => MICRODAY);
+    my @units = UNITS;
+    is(scalar @units, 5, 'UNITS has five entries');
+    for my $i (0 .. $#{ $v->{units} }) {
+        my $u = $v->{units}[$i];
+        is($const{ $u->{name} }, $u->{ns}, "$u->{name} is $u->{ns} ns");
+        ok(!ref $const{ $u->{name} }, '... a native integer');
+        is_deeply($units[$i], [$u->{name}, $u->{symbol}, $u->{ns}], "UNITS entry $i is $u->{name} ($u->{symbol})");
+        is(parse_duration("1$u->{symbol}"), $u->{ns}, "1$u->{symbol} parses to $u->{name}");
+    }
+};
+
+subtest 'duration_units (draft 7): formatting and parsing in dd and cd' => sub {
+    my ($bad, $n, $checks) = (0, 0, 0);
+    for my $r (@{ $v->{duration_units} }) {
+        $n++;
+        for my $k (grep { /\A(?:dd|cd)[0-9]+\z/ } sort keys %$r) {
+            my ($unit, $p) = $k =~ /\A([a-z]+)([0-9]+)\z/;
+            my $f = format_duration($r->{ns}, $unit, $p);
+            my $g = eval { '' . parse_duration($r->{$k}) } // "died: $@";
+            $checks += 2;
+            $bad++, diag("format_duration($r->{ns}, $unit, $p) is '$f', expected '$r->{$k}'") unless $f eq $r->{$k};
+            $bad++, diag("parse_duration('$r->{$k}') is '$g', expected '$r->{\"parsed_$k\"}'") unless $g eq $r->{"parsed_$k"};
+            if (length $r->{ns} > 18) {
+                $checks++;
+                my $fb = format_duration(Math::BigInt->new($r->{ns}), $unit, $p);
+                $bad++, diag("format_duration(BigInt $r->{ns}, $unit, $p) is '$fb'") unless $fb eq $r->{$k};
+            }
+        }
+    }
+    is($n, 52, 'all 52 rows visited');
+    ok($checks >= 52 * 12, "$checks checks");
+    is($bad, 0, 'no mismatches');
+    is(format_duration(1_800_000_000_000), '0.020d', 'the default output is still days to 3 digits');
+};
+
+subtest 'duration_words (draft 7): short and formal, auto and fixed units' => sub {
+    my ($bad, $n) = (0, 0);
+    for my $r (@{ $v->{duration_words} }) {
+        $n++;
+        for my $k (grep { $_ ne 'ns' } sort keys %$r) {
+            my ($style, $unit, $p) = $k =~ /\A(short|formal)_([a-z]+?)([0-9]+)\z/;
+            my $got = defined $style ? duration_words($r->{ns}, $unit, $style, $p)
+                    : duration_words($r->{ns}, 'auto', $k eq 'auto_short' ? 'short' : 'formal');
+            $bad++, diag("$k of $r->{ns} is '$got', expected '$r->{$k}'") unless $got eq $r->{$k};
+            # what is written reads back to the same digits
+            my $back = eval { parse_duration_words($r->{$k}) };
+            $bad++, diag("parse_duration_words('$r->{$k}') died: $@") unless defined $back;
+        }
+    }
+    is($n, 50, 'all 50 rows visited');
+    is($bad, 0, 'no mismatches');
+    is(duration_words(1_800_000_000_000), '2 centi', 'defaults: auto unit, short style, 0 decimals');
+    is(duration_words(1_800_000_000_000, 'auto', 'formal'), '2 centidays', 'formal');
+    is(duration_words(Math::BigInt->new('1000000000000000000000'), 'auto', 'short'), '11574074 days', 'beyond 64 bits');
+    is(duration_words(864_000_000, "\x{b5}d"), '10 micro', 'the micro sign as a unit');
+    ok(!defined eval { duration_words(1, 'auto', 'casual') }, 'an unknown style dies');
+    ok(!defined eval { duration_words(1, 'h') }, 'an unknown unit dies');
+};
+
+subtest 'duration_words_ok' => sub {
+    for my $c (@{ $v->{duration_words_ok} }) {
+        my $got = eval { parse_duration_words($c->{input}) };
+        is(defined $got ? "$got" : "died: $@", $c->{ns}, "parse_duration_words('$c->{input}')");
+    }
+    is(Time::EarthMetric->parse_duration_words('2 centi'), 1_728_000_000_000, 'as a class method');
+};
+
+subtest 'duration_words_bad: every one rejected' => sub {
+    for my $s (@{ $v->{duration_words_bad} }) {
+        my $r = eval { parse_duration_words($s) };
+        ok(!defined $r && $@, "parse_duration_words refuses '$s'");
+    }
+};
+
+subtest 'moons (draft 7)' => sub {
+    my ($bad, $n, $leap) = (0, 0, 0);
+    for my $r (@{ $v->{moons} }) {
+        $n++;
+        my ($y, $d) = @$r{qw(week_year day)};
+        $leap++ unless defined $r->{moon};
+        my $t = Time::EarthMetric->from_fields($y, $d);
+        my $L = labels($y, $d);
+        for my $k (qw(moon day_of_moon)) {
+            for my $g ($L->{$k}, $t->$k, $t->labels->{$k}) {
+                next if (!defined $g && !defined $r->{$k}) || (defined $g && defined $r->{$k} && $g == $r->{$k});
+                $bad++, diag("$y day $d: $k is " . ($g // 'undef') . ', expected ' . ($r->{$k} // 'undef'));
+            }
+        }
+        $bad++, diag("words($y, $d, 'moon') is '" . words($y, $d, 'moon') . "'") unless words($y, $d, 'moon') eq $r->{words};
+        $bad++, diag("method words('moon') differs") unless $t->words('moon') eq $r->{words};
+        my ($gy, $gd) = eval { parse_words($r->{words}) };
+        $bad++, diag("parse_words('$r->{words}') gave " . ($@ || "($gy, $gd)")) unless defined $gd && $gy == $y && $gd == $d;
+    }
+    is($n, 377, 'all 377 rows visited');
+    ok($leap > 0, "$leap rows in the leap week have no moon");
+    is($bad, 0, 'no mismatches');
+    is(Time::EarthMetric->from_words('moon 4, day 11, 2026')->date, '2026@094', 'moon 4, day 11 is 2026@094');
+};
+
+subtest 'moons_bad: every one rejected' => sub {
+    for my $s (@{ $v->{moons_bad} }) {
+        my @r = eval { parse_words($s) };
+        ok(!@r && $@, "parse_words refuses '$s'");
+    }
 };
 
 done_testing;

@@ -112,7 +112,7 @@ is(format_duration('1000000000000000000000', 'd', 3), '11574074.074d', 'a durati
 is(format_duration('9223372036854775807', 'ud', 2), format_duration(Math::BigInt->new('9223372036854775807'), 'ud', 2),
    'the largest 64-bit value takes the Math::BigInt path');
 is(Time::EarthMetric->format_duration(5_400_000_000_000, 'md', 1), '62.5md', 'format_duration as a class method');
-ok(!defined eval { format_duration(1, 'cd') }, 'unknown unit dies');
+ok(!defined eval { format_duration(1, 'hd') }, 'unknown unit dies');
 ok(!defined eval { format_duration(1.5) }, 'a fractional duration dies');
 
 # now() only reads the clock
