@@ -1,4 +1,4 @@
-# Earth Metric Time — Specification 1.0 (draft 6)
+# Earth Metric Time — Specification 1.0 (draft 7)
 
 Earth Metric Time (EMT) writes any instant as plain decimal numbers that every person on
 Earth reads the same way: a year, a day number, and the fraction of the day elapsed.
@@ -33,7 +33,8 @@ truncate toward zero must use their floor forms; this is the most likely porting
 6. Derived fields: `week = floor(day / 7)` (0–51, or 0–52 in a long year);
    `quarter = floor(day / 91)` (0–3; the value 4 means the **leap week**, days 364–370, which
    belongs to no quarter). ISO week number = `week + 1`; ISO weekday = `weekday + 1`.
-7. There are no months.
+7. There are no Gregorian months in EMT. Optional four-week **moons** are display labels (§3a);
+   an application may also show the Gregorian date alongside, always converted through the instant.
 8. `MJD day = unix_day + 40587`. Weekday is also `(MJD day + 2) mod 7`.
 
 ### The year number is not the Gregorian year
@@ -64,7 +65,7 @@ Fractions are **truncated, never rounded**: a reading names the interval that co
 | Day count | `mjd61384.534`; prose `MJD 61384.534` | The Modified Julian Date, a real number, always labelled. |
 | Restricted | `2026emt346.534` | The **only** fallback where `@` is not allowed (container tags, DNS labels, …). |
 | URL | `2026%40346.534` | Inside a URL path or query, via the library's URL helper. |
-| Duration | `0.0625d`, `62.5md`, `10ud` (`µd`) | Decimal days, millidays, microdays. Deciday and centiday are always written as words. |
+| Duration | `0.0625d`, `2cd`, `1dd`, `62.5md`, `10ud` (`µd`) | Decimal days, decidays, centidays, millidays, microdays (§3b). |
 
 Rules:
 
@@ -92,12 +93,13 @@ Rules:
 - A stamp of fewer than 14 digits is a *reading*, not a lossless encoding. Serialisers that must
   not lose precision either write 14+ digits (18 is the maximum) or store the native instant and
   carry the stamp beside it (§4.3).
-- Durations parse as `-?DIGITS[.DIGITS](d|md|ud|µd)`: no whitespace, no leading zeros beyond a
+- Durations parse as `-?DIGITS[.DIGITS](d|dd|cd|md|ud|µd)`: no whitespace, no leading zeros beyond a
   single `0`, at most 18 fraction digits. The result is signed nanoseconds found by the same rule as for
   instants, applied to the magnitude: the smallest magnitude inside the written interval, else
   truncated toward zero — so `format(parse(s)) = s`, and 14 fraction digits of a day carry a
   nanosecond duration exactly.
-  Formatting writes `ud`, never `µd`.
+  Formatting writes `ud`, never `µd`. A formatter writes the unit it is asked for; the default
+  (days, 3 digits) is unchanged from draft 6.
 - Spoken English (optional for libraries; applications that speak a time must match the `spoken`
   vectors): the first digit as a word, then the last two digits as a number, then the letters
   E, M, T — `534emt` is "five thirty-four E M T". A final `00` is "hundred" (`500` "five hundred",
@@ -115,6 +117,12 @@ number and no week-of-quarter; it is "the leap week".
 
 Displays show weekdays by name and weeks and quarters counted from 1, e.g. `Thursday · week 50 · Q4`.
 
+**Moons (draft 7, optional).** A week-year also divides into 13 **moons** of four weeks: `moon = floor(day / 28) + 1`
+(1–13) and `day_of_moon = day mod 28 + 1` (1–28). Every moon begins on a Monday, so the 13th of every moon is a
+Saturday. The leap week (days 364–370) belongs to no moon, just as it belongs to no quarter. Quarters stay the primary
+division; moons are an alternative label for people who want a month-sized unit ("rent is due on the 1st of each
+moon"). Moons and quarters never mix in one written date: moon 4 begins on day 84, quarter 2 on day 91.
+
 Official written-out forms (English), for 2026@346:
 
 | Form | Example |
@@ -124,6 +132,7 @@ Official written-out forms (English), for 2026@346:
 | Nth weekday of the year | "the 50th Thursday of 2026" (N equals the ISO week) |
 | Week and weekday | "Thursday of week 50, 2026" |
 | Leap week | "leap Thursday 2026" — "the Thursday of the leap week" |
+| Moon and day (draft 7) | "moon 13, day 11, 2026" (2026@094 is "moon 4, day 11, 2026") |
 
 Quarters are "Q1"–"Q4" or "the first"–"fourth quarter" in formal use. For casual use the quarters
 may be called by season: Q1 Winter, Q2 Spring, Q3 Summer, Q4 Fall (or Autumn) — "the first Thursday
@@ -137,15 +146,49 @@ Libraries provide (reference: `labels`, `words`, `parse_words`, `nth_weekday_of_
 `nth_weekday_of_year`, `next_quarterly` in `reference/emt_ref.py`):
 
 - **Writing** every form above with exactly the reference's wording (styles `day`, `quarter`, `season`,
-  `year`, `week`, and the `display` line). English only in this version; other languages are a later
+  `year`, `week`, `moon`, and the `display` line). In the leap week the `moon` style writes the leap form
+  ("leap Thursday 2026"), as `quarter` and `season` do. English only in this version; other languages are a later
   addition through each platform's translation system and must not change the English forms.
-- **Strict reading** of exactly those forms (casing, spacing and the correct ordinal suffix required;
+- **Strict reading** of exactly those forms, including the moon form (casing, spacing and the correct ordinal suffix required;
   "Autumn" accepted as well as "Fall"). Free-form natural language is out of scope.
 - **Recurrences:** the nth weekday of a quarter (n = 1…13, or −1…−13 counting from the end) and of a
   week-year (n = 1…52/53, or negative), and the next nth-weekday-of-the-quarter after an instant.
-- Vector sections `words`, `words_bad`, `recur_quarter`, `recur_year`, `next_quarterly`.
+- Vector sections `words`, `words_bad`, `recur_quarter`, `recur_year`, `next_quarterly`, and (draft 7)
+  `moons`, `moons_bad`. The `words` rows do not carry the moon fields; `moons` does.
 
-Pending (not yet decided): a compact written form for week and quarter (candidate `2026@W50-4`).
+Pending (not yet decided): a compact written form for week and quarter (candidate `2026@W50-4`), and
+casual names for the individual moons.
+
+## 3b. Units of duration (draft 7)
+
+| Constant | Symbol | Formal name | Everyday name | Nanoseconds | In old units |
+|---|---|---|---|---|---|
+| `DAY` | `d` | day | day | 86 400 000 000 000 | 24 h |
+| `DECIDAY` | `dd` | deciday | deci | 8 640 000 000 000 | 2 h 24 min |
+| `CENTIDAY` | `cd` | centiday | centi | 864 000 000 000 | 14 min 24 s |
+| `MILLIDAY` | `md` | milliday | milli | 86 400 000 000 | 86.4 s |
+| `MICRODAY` | `ud` (`µd`) | microday | micro | 86 400 000 | 0.0864 s |
+
+Libraries expose these five constants (in their own naming style, as integer nanoseconds or the platform's
+native duration type) and accept every symbol in durations. Read a clock digit by digit: `.534` is 5 deci,
+3 centi, 4 milli. `cd` is also the SI symbol of the candela; in EMT it appears only after a number in a duration.
+
+**Durations in words.** `duration_words(ns, unit, style, precision)` writes the number exactly as
+`format_duration` would (truncated toward zero, `precision` decimals, default 0), a space, then the unit name:
+
+- style `short` (the everyday form): `day`/`days`, and `deci`, `centi`, `milli`, `micro` with **no plural**
+  — "1 centi", "2 centi", "back in two centi";
+- style `formal`: `day`/`days`, `deciday`/`decidays`, `centiday`/`centidays`, `milliday`/`millidays`,
+  `microday`/`microdays`;
+- the singular is used only when the written number is exactly `1` or `-1` ("1.0 days", "0.5 days");
+- unit `auto` chooses the largest unit of which the duration holds at least one whole (`d`, `dd`, `cd`, `md`,
+  else `ud`): 30 minutes is "2 centi" (2.08 truncated), 3 hours "1 deci", 36 hours "1 day".
+
+Numbers are written in digits; prose may spell small numbers out ("two centi"), but libraries do not.
+`parse_duration_words` strictly reads both styles back (exact spacing and lower case; singular only with
+1/−1, plural never with 1/−1; short names have one form) and returns the earliest instant of the interval,
+as `parse_duration` does. Vector sections: `units`, `duration_units` (formatting in `dd` and `cd`),
+`duration_words`, `duration_words_ok`, `duration_words_bad`.
 
 ## 4. Interoperability hazards (normative guards)
 
@@ -175,10 +218,19 @@ A conforming library:
    platform's instant resolution — a platform with microsecond instants tests the vectors it can
    represent and states so), all `parse_ok`, `parse_url_ok`, `time_ok`, `years`, `plus_years`,
    `durations`, `roundtrip`, `duration_ok`, `duration_roundtrip`, and rejects every string in `parse_bad`, `time_bad`
-   and `duration_bad`.
+   and `duration_bad`; and the §3a and §3b sections (`words`, `recur_*`, `next_quarterly`, `units`,
+   `duration_units`, `duration_words*`, `moons*`), rejecting every `*_bad` string.
 4. Obeys the naming rule (no bare `year`) and the no-float rule.
 5. Provides adapters to the platform's major date/time libraries that go through the instant.
 
 `vectors.json` stores 64-bit-overflowing integers as decimal strings. Its instants span years
 −5000 to 20000; a platform whose native type cannot represent some of them skips those rows
 explicitly and reports how many.
+
+## Changes
+
+- **Draft 7:** `dd` (deciday) and `cd` (centiday) in durations (`1dd` and `1cd` were errors in draft 6);
+  unit constants and durations in words (§3b), with the everyday names deci, centi, milli, micro; optional
+  four-week moons and the `moon` words style (§3a). No earlier vector changed except `duration_ok`
+  (cases added) and `duration_bad` (`1dd`, `1cd` removed, new bad strings added).
+- **Draft 6:** 1-based labels, dates in words, strict reading and recurrences (§3a).

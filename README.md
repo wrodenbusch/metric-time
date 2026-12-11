@@ -7,7 +7,8 @@ One clock and one calendar for the whole Earth, written in plain decimal numbers
 
 - The **time** is the fraction of the UTC day that has elapsed. No hours, minutes, AM/PM, time zones or daylight saving.
 - The **date** is a year and a day number. The year is the ISO 8601 week-numbering year (364 or 371 days, always
-  starting on a Monday), so the day number alone gives the weekday, the week and the quarter. No months.
+  starting on a Monday), so the day number alone gives the weekday, the week, the quarter and the
+  optional four-week moon. Durations are written in days and decimal parts of a day: `2cd` is "2 centi", about half an hour.
 - It is an exact conversion of ordinary UTC time, built only from existing international standards.
 
 `SPEC.md` is the specification, `reference/` the reference implementation, `vectors/` the shared test suite,
