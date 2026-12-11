@@ -10,7 +10,7 @@ module EarthMetricTime
   module Words
     WEEKDAYS = %w[Monday Tuesday Wednesday Thursday Friday Saturday Sunday].freeze
     SEASONS = %w[Winter Spring Summer Fall].freeze
-    STYLES = %i[day quarter season year week display].freeze
+    STYLES = %i[day quarter season year week moon display].freeze
 
     W_YEAR = "(-?[0-9]{4,})"
     W_WD = "(#{WEEKDAYS.join('|')})"
@@ -21,7 +21,8 @@ module EarthMetricTime
       [:season, /\Athe #{W_ORD} #{W_WD} of (Winter|Spring|Summer|Fall|Autumn) #{W_YEAR}\z/],
       [:year, /\Athe #{W_ORD} #{W_WD} of #{W_YEAR}\z/],
       [:week, /\A#{W_WD} of week ([1-9][0-9]?), #{W_YEAR}\z/],
-      [:leap, /\Aleap #{W_WD} #{W_YEAR}\z/]
+      [:leap, /\Aleap #{W_WD} #{W_YEAR}\z/],
+      [:moon, /\Amoon ([1-9][0-9]?), day ([1-9][0-9]?), #{W_YEAR}\z/]
     ].map { |k, rx| [k, rx.freeze] }.freeze
 
     module_function
@@ -35,8 +36,8 @@ module EarthMetricTime
       "#{n}#{suffix}"
     end
 
-    # Display labels of a day of a week-year. quarter_number and week_of_quarter are nil in the
-    # leap week.
+    # Display labels of a day of a week-year. quarter_number, week_of_quarter, moon and
+    # day_of_moon are nil in the leap week.
     def labels(week_year, day)
       Calendar.int!(week_year, "week_year")
       Calendar.int!(day, "day")
@@ -49,11 +50,15 @@ module EarthMetricTime
         iso_week: day / 7 + 1, iso_weekday: day % 7 + 1,
         quarter_number: leap ? nil : day / 91 + 1,
         week_of_quarter: leap ? nil : (day % 91) / 7 + 1,
-        weekday_name: WEEKDAYS[day % 7], leap_week: leap
+        weekday_name: WEEKDAYS[day % 7], leap_week: leap,
+        # draft 7: optional four-week moons (1-13) and the day of the moon (1-28)
+        moon: leap ? nil : day / 28 + 1,
+        day_of_moon: leap ? nil : day % 28 + 1
       }
     end
 
-    # The English written-out form. style: :day, :quarter (default), :season, :year, :week, :display.
+    # The English written-out form. style: :day, :quarter (default), :season, :year, :week, :moon,
+    # :display. In the leap week :quarter, :season and :moon write "leap Thursday 2026".
     def words(week_year, day, style = :quarter)
       style = style.to_sym if style.is_a?(String)
       raise ArgumentError, "unknown style #{style.inspect}; one of #{STYLES.inspect}" unless STYLES.include?(style)
@@ -67,6 +72,8 @@ module EarthMetricTime
         l[:leap_week] ? "#{wd} · leap week" : "#{wd} · week #{l[:iso_week]} · Q#{l[:quarter_number]}"
       when :year then "the #{ordinal(l[:iso_week])} #{wd} of #{y}"
       when :week then "#{wd} of week #{l[:iso_week]}, #{y}"
+      when :moon
+        l[:leap_week] ? "leap #{wd} #{y}" : "moon #{l[:moon]}, day #{l[:day_of_moon]}, #{y}"
       else # :quarter, :season
         if l[:leap_week]
           "leap #{wd} #{y}"
@@ -99,6 +106,12 @@ module EarthMetricTime
       when :day then [year_of(g[0], s), Integer(g[1], 10)]
       when :leap then [year_of(g[1], s), 364 + WEEKDAYS.index(g[0])]
       when :week then [year_of(g[2], s), (Integer(g[1], 10) - 1) * 7 + WEEKDAYS.index(g[0])]
+      when :moon
+        mo = Integer(g[0], 10)
+        dm = Integer(g[1], 10)
+        raise ParseError, "a year has 13 moons of 28 days: #{s.inspect}" unless (1..13).cover?(mo) && (1..28).cover?(dm)
+
+        [year_of(g[2], s), (mo - 1) * 28 + dm - 1]
       else
         n = Integer(g[0], 10)
         raise ParseError, "wrong ordinal suffix in #{s.inspect}" unless ordinal(n) == "#{n}#{g[1]}"

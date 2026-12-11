@@ -2,5 +2,5 @@
 
 module EarthMetricTime
   VERSION = "0.1.0"
-  SPEC_VERSION = "1.0-draft6"
+  SPEC_VERSION = "1.0-draft7"
 end

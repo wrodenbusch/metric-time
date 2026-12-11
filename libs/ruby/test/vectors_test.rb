@@ -133,9 +133,9 @@ class VectorsTest < Minitest::Test
     end
   end
 
-  # SPEC draft 3: -?DIGITS[.DIGITS](d|md|ud|µd), strict, truncated toward zero.
+  # SPEC draft 3 (dd and cd from draft 7): -?DIGITS[.DIGITS](d|dd|cd|md|ud|µd), strict, truncated toward zero.
   def test_duration_ok
-    assert_equal 17, Vectors["duration_ok"].size
+    assert_equal 27, Vectors["duration_ok"].size # 17 from draft 3, 10 dd/cd cases from draft 7
     Vectors["duration_ok"].each do |c|
       want = Integer(c["ns"], 10)
       d = E.parse_duration(c["input"])
@@ -150,7 +150,7 @@ class VectorsTest < Minitest::Test
   end
 
   def test_duration_bad
-    assert_equal 20, Vectors["duration_bad"].size
+    assert_equal 26, Vectors["duration_bad"].size
     Vectors["duration_bad"].each do |s|
       assert_raises(E::ParseError, s.inspect) { E.parse_duration(s) }
       assert_raises(E::ParseError, s.inspect) { E::Duration.parse_ns(s) }
@@ -260,7 +260,7 @@ class VectorsTest < Minitest::Test
   end
 
   def test_spec_version
-    assert_equal "1.0-draft6", Vectors.fetch("spec_version")
+    assert_equal "1.0-draft7", Vectors.fetch("spec_version")
     assert_equal Vectors.fetch("spec_version"), E::SPEC_VERSION
   end
 
@@ -276,7 +276,8 @@ class VectorsTest < Minitest::Test
       d = (r["iso_week"] - 1) * 7 + r["iso_weekday"] - 1
       labels = E.labels(y, d).transform_keys(&:to_s)
       written = WORD_STYLES.to_h { |st| [st, E.words(y, d, st.to_sym)] }
-      assert_equal r, { "week_year" => y }.merge(labels).merge(written)
+      # the words rows do not carry the draft 7 moon fields; the moons section does
+      assert_equal r, { "week_year" => y }.merge(labels.reject { |k, _| %w[moon day_of_moon].include?(k) }).merge(written)
       # the same through an Instant anywhere inside that day
       t = E::Instant.from_fields(y, d, D - 1)
       assert_equal labels, t.labels.transform_keys(&:to_s)
@@ -329,5 +330,114 @@ class VectorsTest < Minitest::Test
       assert_equal want, E::Words.next_quarterly(after, r["n"], r["iso_weekday"]), r.inspect
       assert_equal E::Instant.from_unix_ns(want), E.next_quarterly(E::Instant.from_unix_ns(after), r["n"], r["iso_weekday"])
     end
+  end
+
+  # ---- SPEC draft 7, section 3b: units of duration, durations in words; section 3a: moons ----
+
+  def test_units_section
+    rows = Vectors["units"]
+    assert_equal 5, rows.size
+    assert_equal rows.map { |r| [r["name"], r["symbol"], Integer(r["ns"], 10)] }, E::UNITS
+    rows.each do |r|
+      assert_equal Integer(r["ns"], 10), E.const_get(r["name"])
+      assert_kind_of Integer, E.const_get(r["name"])
+      assert_equal E::Duration.new(E.const_get(r["name"])), E.parse_duration("1#{r['symbol']}")
+    end
+    assert_equal E::Duration.new(E::DECIDAY * 3), E::Duration.decidays(3)
+    assert_equal E::Duration.new(E::CENTIDAY * 2), E::Duration.centidays(2)
+  end
+
+  def test_duration_units_section
+    rows = Vectors["duration_units"]
+    assert_equal 52, rows.size
+    forms = { "dd0" => [:dd, 0], "dd3" => [:dd, 3], "dd13" => [:dd, 13],
+              "cd0" => [:cd, 0], "cd2" => [:cd, 2], "cd12" => [:cd, 12] }
+    rows.each do |r|
+      d = E::Duration.new(Integer(r["ns"], 10))
+      assert_equal (%w[ns] + forms.keys.flat_map { |k| [k, "parsed_#{k}"] }).sort, r.keys.sort
+      forms.each do |k, (unit, p)|
+        s = r.fetch(k)
+        assert_equal s, d.format(unit, p), "#{r['ns']} #{k}"
+        assert_equal s, d.format(unit.to_s, p), "#{r['ns']} #{k}"
+        back = E.parse_duration(s)
+        assert_equal Integer(r.fetch("parsed_#{k}"), 10), back.ns, s
+        assert_equal s, back.format(unit, p), s unless d.ns.negative? && back.ns.zero?
+      end
+    end
+  end
+
+  def test_duration_words_section
+    rows = Vectors["duration_words"]
+    assert_equal 50, rows.size
+    rows.each do |r|
+      ns = Integer(r["ns"], 10)
+      d = E::Duration.new(ns)
+      checked = ["ns"]
+      %w[short formal].each do |style|
+        key = "auto_#{style}"
+        assert_equal r.fetch(key), d.words(style: style.to_sym), "#{ns} #{key}"
+        assert_equal r.fetch(key), E.duration_words(ns, style: style.to_sym), "#{ns} #{key}"
+        assert_equal r.fetch(key), E.duration_words(d, :auto, style: style.to_sym), "#{ns} #{key}"
+        checked << key
+      end
+      r.each_key do |key|
+        m = /\A(short|formal)_([a-z]+)([0-9]+)\z/.match(key) or next
+        got = d.words(m[2].to_sym, style: m[1].to_sym, precision: Integer(m[3], 10))
+        assert_equal r[key], got, "#{ns} #{key}"
+        checked << key
+      end
+      assert_equal r.keys.sort, checked.sort # every column was compared
+      # each written form reads back to a duration that writes the same words
+      (r.keys - ["ns"]).each do |key|
+        back = E.parse_duration_words(r[key])
+        assert_operator back.ns.abs, :<=, ns.abs, r[key]
+      end
+    end
+    assert_equal "1 day", E.duration_words(E::DAY)
+    assert_equal "2 centi", E.duration_words(30 * 60 * 1_000_000_000) # 30 minutes
+    assert_equal "1 deci", E.duration_words(3 * 3600 * 1_000_000_000)
+  end
+
+  def test_duration_words_ok_section
+    rows = Vectors["duration_words_ok"]
+    assert_equal 19, rows.size
+    rows.each do |r|
+      want = Integer(r["ns"], 10)
+      assert_equal want, E.parse_duration_words(r["input"]).ns, r["input"]
+      assert_equal want, E::Duration.parse_words_ns(r["input"]), r["input"]
+    end
+  end
+
+  def test_duration_words_bad_section
+    rows = Vectors["duration_words_bad"]
+    assert_equal 24, rows.size
+    rows.each do |s|
+      assert_raises(E::ParseError, s.inspect) { E.parse_duration_words(s) }
+      assert_raises(E::ParseError, s.inspect) { E::Duration.parse_words_ns(s) }
+    end
+  end
+
+  def test_moons_section
+    rows = Vectors["moons"]
+    assert_equal 377, rows.size
+    rows.each do |r|
+      y = r["week_year"]
+      d = r["day"]
+      assert_equal r.keys.sort, %w[day day_of_moon moon week_year words]
+      l = E.labels(y, d)
+      assert_equal [r["moon"], r["day_of_moon"]], [l[:moon], l[:day_of_moon]], "#{y} #{d}"
+      t = E::Instant.from_fields(y, d, D / 2)
+      assert_equal [r["moon"], r["day_of_moon"]], [t.moon, t.day_of_moon], "#{y} #{d}"
+      assert_equal r["words"], E.words(y, d, :moon)
+      assert_equal r["words"], t.words(:moon)
+      assert_equal [y, d], E::Words.parse(r["words"]), r["words"]
+      assert_equal E::Instant.from_fields(y, d), E.parse_words(r["words"])
+    end
+  end
+
+  def test_moons_bad_section
+    rows = Vectors["moons_bad"]
+    assert_equal 14, rows.size
+    rows.each { |s| assert_raises(E::ParseError, s.inspect) { E.parse_words(s) } }
   end
 end

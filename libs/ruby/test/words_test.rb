@@ -24,7 +24,7 @@ class WordsTest < Minitest::Test
     assert_equal [50, 4, 4, 11, "Thursday"],
                  [T.iso_week, T.iso_weekday, T.quarter_number, T.week_of_quarter, T.weekday_name]
     assert_equal({ iso_week: 50, iso_weekday: 4, quarter_number: 4, week_of_quarter: 11,
-                   weekday_name: "Thursday", leap_week: false }, T.labels)
+                   weekday_name: "Thursday", leap_week: false, moon: 13, day_of_moon: 11 }, T.labels)
     assert_equal 4, T.to_h[:quarter_number]
     assert_equal 3, T.to_h[:quarter]
   end
@@ -39,6 +39,9 @@ class WordsTest < Minitest::Test
     assert_equal "leap Thursday 2026", t.words(:season)
     assert_equal "Thursday · leap week", t.words(:display)
     assert_equal "the 53rd Thursday of 2026", t.words(:year)
+    assert_nil t.moon
+    assert_nil t.day_of_moon
+    assert_equal "leap Thursday 2026", t.words(:moon)
     assert_equal [2026, 367], E::Words.parse("leap Thursday 2026")
     assert_raises(E::ParseError) { E.parse_words("leap Thursday 2025") } # 2025 is short
   end
@@ -116,5 +119,36 @@ class WordsTest < Minitest::Test
     # accepts a Time
     assert_equal E.parse("2026@105"), E.next_quarterly(Time.utc(2026, 1, 20), 3, 1)
     assert_raises(TypeError) { E.next_quarterly(0, 3, 1) }
+  end
+
+  def test_moons
+    assert_equal "moon 13, day 11, 2026", T.words(:moon)
+    assert_equal [13, 11], [T.moon, T.day_of_moon]
+    assert_equal "moon 4, day 11, 2026", E.parse("2026@094").words(:moon) # SPEC 3a example
+    # every moon begins on a Monday, so its 13th is a Saturday
+    (1..13).each do |m|
+      t = E.parse_words("moon #{m}, day 13, 2026")
+      assert_equal "Saturday", t.weekday_name
+    end
+    assert_equal [2026, 363], E::Words.parse("moon 13, day 28, 2026")
+    assert_equal [-1, 0], E::Words.parse("moon 1, day 1, -0001")
+    assert_raises(E::ParseError) { E.parse_words("moon 1, day 1, -0000") }
+  end
+
+  def test_duration_units_and_words
+    assert_equal "2cd", E::Duration.centidays(2).format(:cd, 0)
+    assert_equal "0.620dd", E::Duration.millidays(62).format(:dd, 3)
+    assert_equal "1.0 days", E.duration_words(E::DAY, :d, precision: 1)
+    assert_equal "1 microday", E.duration_words(E::MICRODAY, style: :formal)
+    assert_equal "-1 centiday", E.duration_words(-E::CENTIDAY, style: :formal)
+    assert_equal "-1 centi", E.duration_words(-E::CENTIDAY)
+    assert_equal "1000 micro", E.duration_words(E::MILLIDAY, "µd")
+    assert_raises(ArgumentError) { E.duration_words(E::DAY, :hours) }
+    assert_raises(ArgumentError) { E.duration_words(E::DAY, style: :casual) }
+    assert_raises(TypeError) { E.duration_words(1.5) }
+    assert_raises(E::ParseError) { E.parse_duration_words("1.0 day") }
+    assert_equal E::DAY, E.parse_duration_words("1.0 days").ns
+    assert_raises(E::ParseError) { E.parse_duration_words(nil) }
+    assert_equal 0, E.parse_duration_words("-0 days").ns # as the reference: parse_duration("-0d") is 0
   end
 end

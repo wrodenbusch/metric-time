@@ -147,12 +147,23 @@ module EarthMetricTime
       leap_week? ? nil : (@day % 91) / 7 + 1
     end
 
+    # 1-13 (four-week moons, SPEC 3a draft 7), or nil in the leap week.
+    def moon
+      leap_week? ? nil : @day / 28 + 1
+    end
+
+    # 1-28, or nil in the leap week. Every moon starts on a Monday.
+    def day_of_moon
+      leap_week? ? nil : @day % 28 + 1
+    end
+
     # "Monday" ... "Sunday".
     def weekday_name
       Words::WEEKDAYS[@weekday]
     end
 
-    # { iso_week:, iso_weekday:, quarter_number:, week_of_quarter:, weekday_name:, leap_week: }
+    # { iso_week:, iso_weekday:, quarter_number:, week_of_quarter:, weekday_name:, leap_week:,
+    #   moon:, day_of_moon: }
     def labels
       Words.labels(@week_year, @day)
     end
@@ -179,7 +190,8 @@ module EarthMetricTime
         week_year: @week_year, day: @day, ns_of_day: @ns_of_day, weekday: @weekday,
         week: week, quarter: quarter, leap_week: leap_week?, long_year: long_year?,
         mjd_day: mjd_day, iso_week: iso_week, iso_weekday: iso_weekday,
-        quarter_number: quarter_number, week_of_quarter: week_of_quarter, weekday_name: weekday_name
+        quarter_number: quarter_number, week_of_quarter: week_of_quarter, weekday_name: weekday_name,
+        moon: moon, day_of_moon: day_of_moon
       }
     end
 
@@ -240,6 +252,7 @@ module EarthMetricTime
     #   words(:year)    # => "the 50th Thursday of 2026"
     #   words(:week)    # => "Thursday of week 50, 2026"
     #   words(:day)     # => "2026 day 346"
+    #   words(:moon)    # => "moon 13, day 11, 2026"
     #   words(:display) # => "Thursday · week 50 · Q4"
     def words(style = :quarter)
       Words.words(@week_year, @day, style)

@@ -58,10 +58,22 @@ module EarthMetricTime
     Format.parse_time(string)
   end
 
-  # "0.0625d", "62.5md", "10ud", "-1.5d" -> EarthMetricTime::Duration (strict; the smallest
+  # "0.0625d", "2cd", "1dd", "62.5md", "10ud", "-1.5d" -> EarthMetricTime::Duration (strict; the smallest
   # magnitude inside the written interval, so parse_duration(s).format(unit, p) == s).
   def parse_duration(string)
     Duration.parse(string)
+  end
+
+  # "2 centi" (style: :short) or "2 centidays" (style: :formal) for a Duration or Integer ns.
+  # unit :auto (default), :d, :dd, :cd, :md, :ud; precision decimals (default 0). See Duration#words.
+  def duration_words(duration, unit = :auto, style: :short, precision: 0)
+    d = duration.is_a?(Integer) ? Duration.new(duration) : Duration.coerce!(duration)
+    d.words(unit, style: style, precision: precision)
+  end
+
+  # "2 centi", "1 deciday", "0.5 days" -> Duration (strict; see Duration.parse_words).
+  def parse_duration_words(string)
+    Duration.parse_words(string)
   end
 
   # English spoken form of whole millidays 0..999: spoken(534) -> "five thirty-four E M T".
@@ -81,13 +93,14 @@ module EarthMetricTime
   # ---- dates in words and recurrences (SPEC section 3a) ----
 
   # English written-out form of a day: words(2026, 346) -> "the 11th Thursday of Q4 2026".
-  # style: :quarter (default), :season, :year, :week, :day, :display. See Instant#words.
+  # style: :quarter (default), :season, :year, :week, :moon, :day, :display. See Instant#words.
   def words(week_year, day, style = :quarter)
     Words.words(week_year, day, style)
   end
 
   # 1-based display labels of a day: { iso_week:, iso_weekday:, quarter_number:,
-  # week_of_quarter:, weekday_name:, leap_week: } (quarter fields nil in the leap week).
+  # week_of_quarter:, weekday_name:, leap_week:, moon:, day_of_moon: } (quarter and moon fields
+  # nil in the leap week).
   def labels(week_year, day)
     Words.labels(week_year, day)
   end

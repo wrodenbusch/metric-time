@@ -5,6 +5,16 @@ module EarthMetricTime
   MJD_UNIX_EPOCH = 40_587 # MJD of 1970-01-01
   MAX_FRACTION_DIGITS = 18
 
+  # Named units of duration (SPEC section 3b), in integer nanoseconds.
+  DAY = NS_PER_DAY                      # d
+  DECIDAY = NS_PER_DAY / 10             # dd   8 640 000 000 000 ns = 2 h 24 min
+  CENTIDAY = NS_PER_DAY / 100           # cd     864 000 000 000 ns = 14 min 24 s
+  MILLIDAY = NS_PER_DAY / 1000          # md      86 400 000 000 ns = 86.4 s
+  MICRODAY = NS_PER_DAY / 1_000_000     # ud          86 400 000 ns = 0.0864 s
+  # [constant name, symbol, nanoseconds], largest first.
+  UNITS = [["DAY", "d", DAY], ["DECIDAY", "dd", DECIDAY], ["CENTIDAY", "cd", CENTIDAY],
+           ["MILLIDAY", "md", MILLIDAY], ["MICRODAY", "ud", MICRODAY]].map(&:freeze).freeze
+
   # Raised for any string that is not a valid Earth Metric Time form.
   class ParseError < ArgumentError; end
 
