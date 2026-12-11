@@ -20,7 +20,16 @@ With a **UTC** date-time in `A2` (say 2026-12-10 12:48:57.6) and the LAMBDA name
 =EMT_TIME(A2)          534emt              the time alone
 =EMT_WEEK_YEAR(A2)     2026                =EMT_DAY(A2) gives 346 (days elapsed, from 0)
 =EMT_WORDS(A2)         the 11th Thursday of Q4 2026      =EMT_WORDS(A2, "display") gives Thursday · week 50 · Q4
+=EMT_WORDS(A2, "moon") moon 13, day 11, 2026              the optional four-week moons
 =EMT_PARSE("2026@346.534")                 back to a date-time serial (format the cell as a date-time)
+```
+
+Durations, with 30 minutes (`=30/1440`, a duration in days) in `B2`:
+
+```
+=EMT_DURATION(B2, "cd", 2)     2.08cd         centidays; also "d" (default), "dd", "md", "ud"
+=EMT_DURATION_WORDS(B2)        2 centi        the everyday form; "formal" gives 2 centidays
+=EMT_UNIT("cd")                0.01           one centiday (14 min 24 s) as a duration in days
 ```
 
 Without LAMBDA, copy the formula of the same name from `formulas.md`: paste it into row 2 of an empty
@@ -54,7 +63,11 @@ documentation; not tested in Excel.)
 | `EMT_QUARTER_NUMBER(serial)` | 1–4; empty text in the leap week | `4` |
 | `EMT_WEEK_OF_QUARTER(serial)` | 1–13; empty text in the leap week | `11` |
 | `EMT_WEEKDAY_NAME(serial)` | English weekday name | `Thursday` |
-| `EMT_WORDS(serial, style = "quarter")` | the date in words; style `"quarter"`, `"season"`, `"year"`, `"week"`, `"day"` or `"display"` | `the 11th Thursday of Q4 2026`, `the 11th Thursday of Fall 2026`, `the 50th Thursday of 2026`, `Thursday of week 50, 2026`, `2026 day 346`, `Thursday · week 50 · Q4` |
+| `EMT_WORDS(serial, style = "quarter")` | the date in words; style `"quarter"`, `"season"`, `"year"`, `"week"`, `"day"`, `"moon"` or `"display"` | `the 11th Thursday of Q4 2026`, `the 11th Thursday of Fall 2026`, `the 50th Thursday of 2026`, `Thursday of week 50, 2026`, `2026 day 346`, `moon 13, day 11, 2026`, `Thursday · week 50 · Q4` |
+| `EMT_MOON(serial)`, `EMT_DAY_OF_MOON(serial)` | the optional four-week moon (1–13) and its day (1–28); empty text in the leap week | `13`, `11` |
+| `EMT_DURATION(duration, unit = "d", digits = 3)` | a duration in days written in units `d`, `dd`, `cd`, `md`, `ud`; truncated toward zero | `0.020d`, `2.08cd` |
+| `EMT_DURATION_WORDS(duration, unit = "auto", style = "short", digits = 0)` | a duration in words; `auto` is the largest unit holding one whole; `"short"` (deci, centi, milli, micro — no plural) or `"formal"` | `2 centi`, `2 centidays`, `1 deci`, `0.5 days` |
+| `EMT_UNIT(symbol)` | the size of a unit as a duration in days: `d` 1, `dd` 0.1, `cd` 0.01, `md` 0.001, `ud` 0.000001 | `0.01` |
 | `EMT_NTH_WEEKDAY_OF_QUARTER(week_year, quarter, n, weekday)` | date of the nth weekday (1 = Monday) of a quarter (1–4); n 1–13, or −1…−13 from the end | `(2026, 1, 3, 1)` → 2026-01-12, `2026@014` |
 | `EMT_NTH_WEEKDAY_OF_YEAR(week_year, n, weekday)` | date of the nth weekday of a week-year; n 1–52/53 or negative | `(2026, 50, 4)` → `2026@346` |
 | `EMT_NEXT_QUARTERLY(serial, n, weekday)` | date of the next nth weekday of a quarter strictly after the instant | `(A2, 3, 1)` → `2027@014` |
@@ -67,8 +80,21 @@ support, and (`EMT_PARSE`) for anything that is not exactly a stamp: other separ
 does not exist in that year (`2025@364`), more than 8 fraction digits. `EMT_PARSE` therefore also refuses
 the valid stamps that name days outside that range: `1900@000` … `1900@058` (January and February 1900)
 and `9999@362`, `9999@363` (1 and 2 January 10000). The recurrence functions return a date serial at 00:00
-UTC; wrap them in `EMT_DATE` to see the stamp. Reading dates written in words back is offered only by the
-Google Sheets functions (`EMT_PARSE_WORDS`), not by these formulas.
+UTC; wrap them in `EMT_DATE` to see the stamp. Reading text back — dates in words, durations such as
+`2cd` or "2 centi" — is offered only by the Google Sheets functions (`EMT_PARSE_WORDS`,
+`EMT_PARSE_DURATION`, `EMT_PARSE_DURATION_WORDS`), not by these formulas.
+
+**Durations** are numbers of days, as a spreadsheet stores them (a duration cell, or the difference of two
+date-times). Like date-times they are taken to the nearest millisecond and then truncated toward zero, never
+rounded. Units, as in SPEC §3b: 1 deciday (`dd`, "deci") = 2 h 24 min, 1 centiday (`cd`, "centi") = 14 min
+24 s, 1 milliday (`md`, "milli") = 86.4 s, 1 microday (`ud`, "micro") = 0.0864 s. A clock reading such as
+`.534` reads digit by digit as 5 deci, 3 centi, 4 milli. `EMT_UNIT` gives each unit as a duration in days,
+which is the spreadsheet's own duration type; the exact sizes in integer nanoseconds are
+`EMT.DAY` … `EMT.MICRODAY` in the Google Sheets script, or `EMT_UNIT(symbol, "ns")` there.
+
+**Moons** are an optional label for people who want a month-sized unit: 13 moons of four weeks, each
+beginning on a Monday (`moon = day / 28 + 1`). The leap week belongs to no moon. Quarters stay the
+primary division.
 
 Style names are matched exactly, in lower case (`"Quarter"` gives `#N/A`). In Excel 365 an optional
 argument given as an empty cell counts as omitted (it means the default).

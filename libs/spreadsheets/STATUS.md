@@ -2,19 +2,20 @@
 
 Google Sheets lives in `google-sheets/` and has its own STATUS; nothing below is about it.
 
-Summary: the formulas, including the draft 6 additions (1-based week, weekday and quarter labels, dates
-in words, and recurrences), are **tested in LibreOffice Calc 26.8.3.1** (Debian package, headless, in docker)
-against the shared vectors of specification 1.0 draft 6. **Excel has never been run**: everything
-Excel-specific is UNTESTED and listed with exact steps below. Reading dates written in words back is
-not offered as a formula (only in Google Sheets). As of 2026-12-10 nothing has been published.
+Summary: the formulas, including 1-based week, weekday and quarter labels, moons, dates in words,
+recurrences, and durations in deci-, centi-, milli- and microdays with their written-out words, are
+**tested in LibreOffice Calc 26.8.3.1** (Debian package, headless, in docker) against the shared vectors of
+specification 1.0 draft 7. **Excel has never been run**: everything Excel-specific is UNTESTED and listed
+with exact steps below. Reading text back (dates in words, durations) is not offered as a formula, only in
+Google Sheets. As of 2026-12-11 nothing has been published.
 
 ## What was run
 
-One command, `test/run.sh --workbook` (about 13 minutes; it builds a local `debian:trixie-slim` +
+One command, `test/run.sh --workbook` (about 15 minutes; it builds a local `debian:trixie-slim` +
 `libreoffice-calc` image on first use, runs uniquely named containers without published ports and removes
-them). Result of the last run: exit status 0, 78 checks passed, 0 failed.
+them). Result of the last run: exit status 0, 86 checks passed, 0 failed.
 
-### Vectors (specification 1.0 draft 6), LibreOffice Calc
+### Vectors (specification 1.0 draft 7), LibreOffice Calc
 
 `vectors/vectors.json` has 6576 instants. A serial is a double, and the formulas are specified to answer
 for the **nearest whole millisecond**, so:
@@ -25,13 +26,13 @@ for the **nearest whole millisecond**, so:
 | 1145 | skipped: outside 1900-03-01 … 9999-12-31, the range the formulas accept |
 | 25 | skipped: closer to a half-millisecond tie than a double can resolve at that date, so the double cannot say which millisecond is nearest |
 
-Each cell received the double nearest to the true instant. For those 5406 rows, 91 columns were calculated,
-exported to CSV and compared with `reference/emt_ref.py`: **459 510 cells, 0 mismatches**. The columns are:
+Each cell received the double nearest to the true instant. For those 5406 rows, 97 columns were calculated,
+exported to CSV and compared with `reference/emt_ref.py`: **491 946 cells, 0 mismatches**. The columns are:
 
 - every function in its plain form and again in its `LET` form: stamps at 0, 3, 5, 7 and 8 digits, date,
   time at 3, 5 and 8 digits, MJD at 0, 3, 5 and 8 digits, restricted form, week-year, day, weekday, week,
   quarter, leap week, long year, MJD day, millidays, ISO week, ISO weekday, quarter number, week of quarter,
-  weekday name, and the date in words in all six styles (plain: one formula per fixed style; `LET`: the
+  weekday name, moon, day of moon, and the date in words in all seven styles (plain: one formula per fixed style; `LET`: the
   general formula with the style as an argument);
 - `EMT_PARSE` of the vector's `date`, `stamp3`, `stamp5` and `restricted3` strings and of an 8-digit stamp,
   checked two ways: the result in whole milliseconds since 1970 equals the earliest millisecond inside the
@@ -41,7 +42,7 @@ exported to CSV and compared with `reference/emt_ref.py`: **459 510 cells, 0 mis
 Further checks, all passing:
 
 - **Save and re-open**: the same sheet saved as `.xlsx` and as `.ods`, re-opened, recalculated, exported and
-  compared again: 5316 rows, 451 860 cells, 0 mismatches each. 90 rows are left out of this comparison
+  compared again: 5316 rows, 483 756 cells, 0 mismatches each. 90 rows are left out of this comparison
   because a saved file keeps 15 significant digits of a number and for those rows that is not enough to say
   which millisecond is nearest (23 of them really did read differently after the save). All 2487
   whole-millisecond rows are in the comparison.
@@ -62,13 +63,24 @@ Further checks, all passing:
   after the millisecond snap), plus 12 edge cases (on the day itself, in the leap week, at midnight and at
   noon) and 6 refusals: 156 cells, 0 mismatches. Unknown and wrongly capitalised styles give `#N/A`.
   `words_bad` is about reading words, which the formulas do not do; it is covered by the Google Sheets tests.
-- **Documentation examples**: all 32 examples printed in `formulas.md` are calculated and compared.
+- **Draft 7 sections**. `units`: `EMT_UNIT` for all five symbols and `µd`, plain and `LET` (14 cells).
+  `duration_units`: all 52 rows, a duration in days snapped to the millisecond, in `dd` and `cd` at 0/3/13 and
+  0/2/12 digits, plain and `LET`: 624 cells, 0 mismatches (7 rows are whole milliseconds; on those, the 32
+  cells the formulas accept equal the vector strings themselves; elsewhere the reference is applied to the
+  snapped duration, and `#N/A` is expected where the exact integer arithmetic would need 10^15 or more).
+  `duration_words`: all 50 rows × 14 forms, plain and `LET`, plus the general plain form with unit and style
+  read from cells: 1450 cells, 0 mismatches (224 equal the vector strings themselves). SPEC §3b examples
+  (30 minutes is "2 centi", 3 hours "1 deci", 36 hours "1 day") and refusals of unknown units, styles and digit
+  counts: 16 cells. `moons`: 375 of 377 rows (2 are week-years −1 and 0), moon, day of moon and the moon style,
+  plain and `LET`: 2250 cells, 0 mismatches. `duration_words_ok`/`_bad`, `moons_bad` and the changed
+  `duration_ok`/`_bad` are about reading text, which the formulas do not do; the Google Sheets tests cover them.
+- **Documentation examples**: all 40 examples printed in `formulas.md` are calculated and compared.
 - **Floating-point traps**: `date + k/1000` for all 1000 millidays gives exactly `k` (the naive
   `INT(fraction*1000)` is wrong on 400 of the 1000); `date + h/24 + m/1440 + s/86400` and `DATE() + TIME()`
   give the exact stamp for 12 343 seconds of a day; nine boundary spot checks (first and last supported day,
   refusal outside the range and of unsupported digit counts, 12:48:57.6 = `.534`, 1 January 2027 = `2026@368`).
 - **Workbooks**: `workbook/emt-demo.ods` and `.xlsx` were built by `gen/build_workbook.py`, re-opened in
-  LibreOffice, and their 178 demonstration cells (sheets *Demo*, *Recurrences* and *Parse*) agree
+  LibreOffice, and their 214 demonstration cells (sheets *Demo*, *Recurrences*, *Durations* and *Parse*) agree
   with the reference in each file; the file properties carry the title and the licence notice.
 - `formulas.md` and `excel-lambdas.txt` are checked to be exactly what the generator produces.
 
@@ -129,7 +141,8 @@ Steps for someone with Excel 365:
    in LibreOffice; row 4 must show `2026@346.534`, `534emt`, `mjd61384.53400`, week-year 2026, day 346,
    weekday Thursday, week 50, quarter 4, `the 11th Thursday of Q4 2026`. On sheet *Parse* rows 8–10 must show
    `#N/A`. On sheet *Recurrences* the stamps must read `2027@014 2027@105 2027@196 2027@287` and
-   `2027@088 2027@179 2027@270 2027@361`.
+   `2027@088 2027@179 2027@270 2027@361`. On sheet *Durations* row 4 (30 minutes) must read `0.020d`,
+   `2.08cd`, `2 centi`, `2 centidays`.
 2. Install the Excel Labs add-in, open *Advanced Formula Environment ▸ Modules*, paste `excel-lambdas.txt`
    into the *Workbook* module (or use *Import from text*), save. In an empty cell enter `=EMT_STAMP(DATE(2026,12,10)+12/24+48/1440+57.6/86400,3)` → `2026@346.534` (not `TIME(12,48,57.6)`: `TIME` drops the fraction of a second);
    `=EMT_STAMP(DATE(2027,1,1),0)` → `2026@368`; `=EMT_TIME(DATE(2026,12,10)+0.75)` → `750emt`;
@@ -139,6 +152,8 @@ Steps for someone with Excel 365:
    `Monday · leap week`; `=EMT_QUARTER_NUMBER(DATE(2026,12,28))` → empty;
    `=EMT_DATE(EMT_NEXT_QUARTERLY(DATE(2026,12,10),3,1))` → `2027@014`;
    `=EMT_DATE(EMT_NTH_WEEKDAY_OF_QUARTER(2026,1,-1,5))` → `2026@088`;
+   `=EMT_DURATION_WORDS(30/1440)` → `2 centi`; `=EMT_DURATION(30/1440,"cd",2)` → `2.08cd`;
+   `=EMT_WORDS(DATE(2026,12,10),"moon")` → `moon 13, day 11, 2026`;
    `=EMT_STAMP(DATE(2026,12,10),A1)` with A1 empty → `2026@346.00000` (an empty cell means the default).
    Around Excel's phantom 29 February 1900 (the guard is reasoned about, not tested):
    `=EMT_DATE(DATE(1900,3,1))` → `1900@059`; `=EMT_DATE(DATE(1900,3,4))` → `1900@062`;
@@ -159,8 +174,11 @@ Steps for someone with Excel 365:
 - Range 1900-03-01 … 9999-12-31 only, by design, so that Excel and LibreOffice agree; `#N/A` outside. A cell
   holding only a time (a serial below 1) is therefore refused too: add a date.
 - `EMT_PARSE` accepts the stamp and the restricted form with 0–8 digits and dates 1900-03-01 … 9999-12-31. It does not
-  parse `mjd…`, a time alone or the `%40` form. There are no spreadsheet formulas for durations, the short
-  stamp, the clock face, the URL form, the spoken form or reading dates in words.
+  parse `mjd…`, a time alone or the `%40` form. There are no spreadsheet formulas for the short stamp, the clock
+  face, the URL form, the spoken form, or for reading durations or dates in words.
+- Durations are numbers of days taken to the nearest millisecond, like date-times; `EMT_DURATION` and
+  `EMT_DURATION_WORDS` give `#N/A` where |milliseconds| × 10^(digits + unit power − 5) reaches 10^15 (for
+  example a million days in microdays), rather than risk an inexact digit.
 - In LibreOffice the logical results (`EMT_LEAP_WEEK`, `EMT_LONG_YEAR`) show as `1`/`0` in the `LET` form and
   as `TRUE`/`FALSE` in the plain form.
 - The plain `EMT_PARSE` formula is about 4300 characters and the general plain `EMT_WORDS` about 5300

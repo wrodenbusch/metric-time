@@ -17,10 +17,11 @@ const fdiv = (a, b) => { const q = a / b; return (a % b !== 0n && ((a < 0n) !== 
 const MAX_DATE_MS = 8640000000000000n;
 
 test('the vectors are complete (section sizes pinned)', () => {
-  assert.equal(V.spec_version, '1.0-draft6');
+  assert.equal(V.spec_version, '1.0-draft7');
   const want = { instants: 6576, parse_ok: 29, parse_bad: 41, parse_url_ok: 3, time_ok: 9, time_bad: 17, years: 863,
-    plus_years: 9, durations: 9, roundtrip: 407, duration_ok: 17, duration_bad: 20, duration_roundtrip: 200, spoken: 1000,
-    words: 377, words_bad: 17, recur_quarter: 60, recur_year: 25, next_quarterly: 60 };
+    plus_years: 9, durations: 9, roundtrip: 407, duration_ok: 27, duration_bad: 26, duration_roundtrip: 200, spoken: 1000,
+    words: 377, words_bad: 17, recur_quarter: 60, recur_year: 25, next_quarterly: 60,
+    units: 5, duration_units: 52, duration_words: 50, duration_words_ok: 19, duration_words_bad: 24, moons: 377, moons_bad: 14 };
   for (const [k, n] of Object.entries(want)) assert.equal(V[k].length, n, k);
 });
 
@@ -282,7 +283,9 @@ test('custom functions: errors', () => {
   assert.throws(() => G.EMT_PARSE_TIME('534emt', 'seconds'), /"days" or "ns"/);
   assert.throws(() => G.EMT_DURATION('1'), /number of days/);
   assert.throws(() => G.EMT_DURATION(new Date(0)), /number of days/);
-  assert.throws(() => G.EMT_DURATION(1, 'cd'), /unknown duration unit/);
+  assert.throws(() => G.EMT_DURATION(1, 'h'), /unknown duration unit/);
+  assert.equal(G.EMT_DURATION(1, 'cd', 0), '100cd', 'draft 7: cd is a unit');
+  assert.equal(G.EMT_DURATION(0.0625, 'dd', 3), '0.625dd');
 });
 
 test('durations in the sheet are numbers of days', () => {
@@ -321,7 +324,7 @@ test('SPEC section 4: stamps are recognised as stamps, and are not e-mail addres
 test('naming and help: no bare year, every public function is a documented custom function', () => {
   const src = fs.readFileSync(SOURCE, 'utf8');
   const names = Object.keys(G).filter((k) => k !== 'EMT');
-  assert.equal(names.length, 35);
+  assert.equal(names.length, 40);
   assert.ok(!names.includes('EMT_YEAR') && !/function EMT_YEAR\b/.test(src));
   assert.ok(!Object.keys(EMT).some((k) => /^year$/i.test(k)));
   const declared = [...src.matchAll(/^function (EMT_[A-Z_]+)\(/gm)].map((m) => m[1]);
@@ -345,7 +348,7 @@ test('words: labels and all six styles for every row, and reading each form back
   let n = 0, read = 0;
   for (const w of V.words) {
     const y = w.week_year, d = Number(w.day.split(' ').pop());
-    const L = EMT.labels(y, d);
+    const { moon, day_of_moon, ...L } = EMT.labels(y, d); // moons are checked against the moons section
     assert.deepEqual(L, { iso_week: w.iso_week, iso_weekday: w.iso_weekday, quarter_number: w.quarter_number,
       week_of_quarter: w.week_of_quarter, weekday_name: w.weekday_name, leap_week: w.leap_week }, w.day);
     for (const st of STYLES) assert.equal(EMT.words(y, d, st), w[st], `${w.day} ${st}`);
@@ -456,4 +459,106 @@ test('labels and words in the sheet: the example in the specification, styles an
   assert.throws(() => G.EMT_WORDS(noon, [['day']]), /not a range/);
   assert.throws(() => EMT.labels(2025, 364), /out of range/);
   assert.throws(() => EMT.labels(2026, 1.5), /whole number/);
+});
+
+// ---------- SPEC draft 7: units of duration, durations in words, moons ----------
+
+test('units: the five constants, as BigInt nanoseconds and through EMT_UNIT', () => {
+  assert.deepEqual(EMT.UNITS.map((u) => [u[0], u[1], String(u[2])]), V.units.map((u) => [u.name, u.symbol, u.ns]));
+  for (const u of V.units) {
+    assert.equal(typeof EMT[u.name], 'bigint');
+    assert.equal(String(EMT[u.name]), u.ns, u.name);
+    assert.equal(G.EMT_UNIT(u.symbol, 'ns'), u.ns);
+    assert.equal(G.EMT_UNIT(u.symbol), Number(u.ns) / 86400e9);
+  }
+  assert.equal(G.EMT_UNIT('\u00b5d', 'ns'), '86400000');
+  assert.equal(G.EMT_UNIT('cd'), 0.01);
+  assert.throws(() => G.EMT_UNIT('h'), /unknown unit/);
+});
+
+test('duration_units: formatting in dd and cd at 0, 3/2 and 13/12 digits, and reading back', () => {
+  let n = 0;
+  for (const r of V.duration_units) {
+    for (const [unit, ps] of [['dd', [0, 3, 13]], ['cd', [0, 2, 12]]]) {
+      for (const p of ps) {
+        const k = unit + p;
+        assert.equal(EMT.formatDuration(r.ns, unit, p), r[k], `${r.ns} ${k}`);
+        assert.equal(String(EMT.parseDuration(r[k])), r['parsed_' + k], r[k]);
+        n++;
+      }
+    }
+  }
+  assert.equal(n, 52 * 6);
+});
+
+test('duration_words: every form of every row; reading each back formats to the same words', () => {
+  let n = 0, viaSheet = 0;
+  for (const r of V.duration_words) {
+    for (const [k, want] of Object.entries(r)) {
+      if (k === 'ns') continue;
+      let unit, style, p;
+      const a = /^auto_(short|formal)$/.exec(k);
+      if (a) { unit = 'auto'; style = a[1]; p = 0; } else {
+        const m = /^(short|formal)_([a-z]+)([0-9]+)$/.exec(k);
+        assert.ok(m, k);
+        [style, unit, p] = [m[1], m[2], Number(m[3])];
+      }
+      assert.equal(EMT.durationWords(r.ns, unit, style, p), want, `${r.ns} ${k}`);
+      const back = EMT.parseDurationWords(want);
+      if (unit !== 'auto') assert.equal(EMT.durationWords(back, unit, style, p), want, `${want} reads back`);
+      // the Sheets function on a number of days, where that number holds the duration exactly to the millisecond
+      const ns = BigInt(r.ns);
+      if (ns % 1000000n === 0n && BigInt(Math.round(Number(ns) / 86400e9 * 86400000)) * 1000000n === ns) {
+        assert.equal(G.EMT_DURATION_WORDS(Number(ns) / 86400e9, unit, style, p), want, `${r.ns} ${k} via the sheet`);
+        viaSheet++;
+      }
+      n++;
+    }
+  }
+  assert.equal(n, 50 * 14);
+  assert.ok(viaSheet > 0);
+  assert.equal(EMT.durationWords(30n * 60n * 1000000000n), '2 centi', 'SPEC 3b: 30 minutes is 2 centi');
+  assert.equal(EMT.durationWords(3n * 3600n * 1000000000n), '1 deci');
+  assert.equal(EMT.durationWords(36n * 3600n * 1000000000n, 'auto', 'formal'), '1 day');
+  assert.equal(G.EMT_DURATION_WORDS(30 / 1440), '2 centi');
+  assert.equal(G.EMT_DURATION_WORDS(0.5, 'd', 'formal', 1), '0.5 days');
+  assert.deepEqual(G.EMT_DURATION_WORDS([[1, 0.1, '']], 'auto', 'formal'), [['1 day', '1 deciday', '']]);
+  assert.throws(() => G.EMT_DURATION_WORDS(1, 'auto', 'casual'), /"short" or "formal"/);
+  assert.throws(() => G.EMT_DURATION_WORDS(1, 'h'), /unknown duration unit/);
+  assert.throws(() => G.EMT_DURATION_WORDS('1'), /number of days/);
+});
+
+test('duration_words_ok and duration_words_bad', () => {
+  for (const c of V.duration_words_ok) {
+    assert.equal(String(EMT.parseDurationWords(c.input)), c.ns, c.input);
+    assert.equal(G.EMT_PARSE_DURATION_WORDS(c.input, 'ns'), c.ns);
+    assert.equal(G.EMT_PARSE_DURATION_WORDS(c.input), Number(c.ns) / 86400e9);
+  }
+  for (const s of V.duration_words_bad) {
+    assert.throws(() => EMT.parseDurationWords(s), /EMT:/, JSON.stringify(s));
+    if (s !== '') assert.throws(() => G.EMT_PARSE_DURATION_WORDS(s), /EMT:/, JSON.stringify(s));
+  }
+  assert.equal(G.EMT_PARSE_DURATION_WORDS(''), '', 'a blank cell stays blank');
+});
+
+test('moons: labels, the moon style, reading it back, and the Sheets functions', () => {
+  let n = 0;
+  for (const r of V.moons) {
+    const L = EMT.labels(r.week_year, r.day);
+    assert.deepEqual([L.moon, L.day_of_moon], [r.moon, r.day_of_moon], `${r.week_year}@${r.day}`);
+    assert.equal(EMT.words(r.week_year, r.day, 'moon'), r.words);
+    assert.deepEqual(EMT.parseWords(r.words), { week_year: r.week_year, day: r.day }, r.words);
+    const ms = Number(EMT.toUnixNs(r.week_year, r.day) / 1000000n) + 6 * 3600000;
+    const date = new Date(ms);
+    assert.deepEqual([G.EMT_MOON(date), G.EMT_DAY_OF_MOON(date), G.EMT_WORDS(date, 'moon')],
+      [r.moon === null ? '' : r.moon, r.day_of_moon === null ? '' : r.day_of_moon, r.words]);
+    n++;
+  }
+  assert.equal(n, 377);
+  assert.equal(EMT.words(2026, 94, 'moon'), 'moon 4, day 11, 2026', 'SPEC 3a example');
+  for (const s of V.moons_bad) {
+    assert.throws(() => EMT.parseWords(s), /EMT:/, JSON.stringify(s));
+    assert.throws(() => G.EMT_PARSE_WORDS(s), /EMT:/, JSON.stringify(s));
+  }
+  assert.throws(() => EMT.parseWords('moon 13, day 28, 2025') && EMT.parseWords('moon 14, day 1, 2026'), /EMT:/);
 });

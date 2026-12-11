@@ -10,7 +10,7 @@
  * (this very file is loaded by the tests). The EMT_* functions after it are thin wrappers
  * for Sheets: they accept one cell or a range and convert cell values to an instant.
  *
- * Specification 1.0 draft 6. https://earthmetrictime.org
+ * Specification 1.0 draft 7. https://earthmetrictime.org
  * Source: https://github.com/wrodenbusch/metric-time (libs/spreadsheets/google-sheets)
  * SPDX-License-Identifier: MIT OR Apache-2.0 (see LICENSE-MIT and LICENSE-APACHE there)
  *
@@ -222,9 +222,18 @@ var EMT = (function () {
   var STAMP = /^(-?)([0-9]{4,})(?:@|emt)([0-9]{3})(?:\.([0-9]{1,18}))?$/;
   var MJD = /^(?:mjd|MJD ?)(-?)([0-9]+)(?:\.([0-9]{1,18}))?$/;
   var TIME = /^([0-9]{3})(?:\.([0-9]{1,15}))?(?:emt| EMT)$/;
-  var DURATION = /^(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|\u00b5d)$/;
+  var DURATION = /^(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|dd|cd|md|ud|\u00b5d)$/;
   var STAMP_SHAPE = /^-?[0-9]{4,}@[0-9]{3}(?:\.[0-9]{1,18})?$/;
-  var UNIT_SCALE = { 'd': 1n, 'md': 1000n, 'ud': 1000000n, '\u00b5d': 1000000n };
+  var UNIT_SCALE = { 'd': 1n, 'dd': 10n, 'cd': 100n, 'md': 1000n, 'ud': 1000000n, '\u00b5d': 1000000n };
+
+  // Units of duration (SPEC 3b), integer nanoseconds.
+  var DAY = NS_PER_DAY;               // d
+  var DECIDAY = NS_PER_DAY / 10n;     // dd, 2 h 24 min
+  var CENTIDAY = NS_PER_DAY / 100n;   // cd, 14 min 24 s
+  var MILLIDAY = NS_PER_DAY / 1000n;  // md, 86.4 s
+  var MICRODAY = NS_PER_DAY / 1000000n; // ud, 0.0864 s
+  var UNITS = [['DAY', 'd', DAY], ['DECIDAY', 'dd', DECIDAY], ['CENTIDAY', 'cd', CENTIDAY],
+    ['MILLIDAY', 'md', MILLIDAY], ['MICRODAY', 'ud', MICRODAY]];
 
   // The earliest whole unit inside [units/scale, (units+1)/scale) days, where a day holds
   // perDay units (nanoseconds, or milliseconds for a spreadsheet date). If the interval is
@@ -310,12 +319,13 @@ var EMT = (function () {
 
   // ---------- durations ----------
 
-  // Decimal days ('0.062d'), millidays ('62.500md') or microdays ('ud'). Truncated toward zero.
+  // Decimal days ('0.062d'), decidays ('dd'), centidays ('cd'), millidays ('62.500md') or
+  // microdays ('ud'). Truncated toward zero. The default output (days, 3 digits) is unchanged.
   function formatDuration(ns, unit, digits) {
     var n = toBig(ns, 'duration');
     unit = (unit === undefined || unit === null || unit === '') ? 'd' : unit;
     if (!Object.prototype.hasOwnProperty.call(UNIT_SCALE, unit)) {
-      throw new Error('EMT: unknown duration unit "' + unit + '" (use d, md or ud)');
+      throw new Error('EMT: unknown duration unit "' + unit + '" (use d, dd, cd, md or ud)');
     }
     var p = precision(digits, 3, 0);
     var pw = pow10(p);
@@ -333,6 +343,61 @@ var EMT = (function () {
     if (m[2].length > 1 && m[2].charAt(0) === '0') throw new Error('EMT: non-canonical duration: "' + s + '"');
     var ns = earliest(BigInt(m[2] + f), UNIT_SCALE[m[4]] * pow10(f.length), NS_PER_DAY);
     return m[1] ? -ns : ns;
+  }
+
+  // ---------- durations in words (SPEC 3b) ----------
+
+  var DW_FORMAL = { d: ['day', 'days'], dd: ['deciday', 'decidays'], cd: ['centiday', 'centidays'],
+    md: ['milliday', 'millidays'], ud: ['microday', 'microdays'] };
+  var DW_SHORT = { d: ['day', 'days'], dd: ['deci', 'deci'], cd: ['centi', 'centi'],
+    md: ['milli', 'milli'], ud: ['micro', 'micro'] };
+  var DW_RX = /^(-?[0-9]+(?:\.[0-9]{1,18})?) ([a-z]+)$/;
+  var DW_WORDS = {}; // word -> [symbol, 'one' | 'many' | 'any']
+  ['d', 'dd', 'cd', 'md', 'ud'].forEach(function (sym) {
+    [DW_FORMAL, DW_SHORT].forEach(function (names) {
+      if (!Object.prototype.hasOwnProperty.call(DW_WORDS, names[sym][0])) DW_WORDS[names[sym][0]] = [sym, 'one'];
+      DW_WORDS[names[sym][1]] = [sym, names[sym][1] !== names[sym][0] ? 'many' : 'any'];
+    });
+  });
+
+  // The largest unit of which the duration holds at least one whole; microdays below that.
+  function autoUnit(ns) {
+    var a = ns < 0n ? -ns : ns;
+    for (var i = 0; i < UNITS.length; i++) if (a >= UNITS[i][2]) return UNITS[i][1];
+    return 'ud';
+  }
+
+  // '2 centi' / '2 centidays'. The number is exactly formatDuration's number (truncated toward zero,
+  // digits decimals, default 0); the name is singular only when that number is exactly 1 or -1.
+  // unit 'auto' (default) picks the largest unit with a whole count of at least 1.
+  function durationWords(ns, unit, style, digits) {
+    var n = toBig(ns, 'duration');
+    unit = (unit === undefined || unit === null || unit === '') ? 'auto' : unit;
+    style = (style === undefined || style === null || style === '') ? 'short' : style;
+    if (style !== 'short' && style !== 'formal') throw new Error('EMT: style must be "short" or "formal"');
+    if (unit === 'auto') unit = autoUnit(n);
+    if (unit === '\u00b5d') unit = 'ud';
+    if (!Object.prototype.hasOwnProperty.call(DW_FORMAL, unit)) {
+      throw new Error('EMT: unknown duration unit "' + unit + '" (use auto, d, dd, cd, md or ud)');
+    }
+    var names = (style === 'short' ? DW_SHORT : DW_FORMAL)[unit];
+    var text = formatDuration(n, unit, digits === undefined || digits === null || digits === '' ? 0 : digits);
+    var num = text.slice(0, text.length - unit.length);
+    return num + ' ' + (num.replace(/^-/, '') === '1' ? names[0] : names[1]);
+  }
+
+  // Strict inverse of durationWords: '2 centi', '1 deciday', '0.5 days' -> signed ns (BigInt), with the
+  // earliest-instant rule of parseDuration. The singular name only with the number exactly 1 or -1.
+  function parseDurationWords(s) {
+    var m = typeof s === 'string' ? DW_RX.exec(s) : null;
+    if (!m || !Object.prototype.hasOwnProperty.call(DW_WORDS, m[2])) {
+      throw new Error('EMT: not an Earth Metric Time duration in words: "' + s + '"');
+    }
+    var w = DW_WORDS[m[2]];
+    var one = m[1].replace(/^-/, '') === '1';
+    if (w[1] === 'one' && !one) throw new Error('EMT: a singular unit name needs the number 1: "' + s + '"');
+    if (w[1] === 'many' && one) throw new Error('EMT: a plural unit name with the number 1: "' + s + '"');
+    return parseDuration(m[1] + w[0]);
   }
 
   // ---------- spoken English ----------
@@ -359,7 +424,7 @@ var EMT = (function () {
 
   var WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   var SEASONS = ['Winter', 'Spring', 'Summer', 'Fall'];
-  var STYLES = ['day', 'quarter', 'season', 'year', 'week', 'display'];
+  var STYLES = ['day', 'quarter', 'season', 'year', 'week', 'display', 'moon'];
 
   function ordinal(n) {
     var r100 = n % 100;
@@ -384,11 +449,14 @@ var EMT = (function () {
       quarter_number: leap ? null : Math.floor(day / 91) + 1,
       week_of_quarter: leap ? null : Math.floor((day % 91) / 7) + 1,
       weekday_name: WEEKDAYS[day % 7],
-      leap_week: leap
+      leap_week: leap,
+      // draft 7: optional four-week moons (1-13) and the day of the moon (1-28); none in the leap week
+      moon: leap ? null : Math.floor(day / 28) + 1,
+      day_of_moon: leap ? null : day % 28 + 1
     };
   }
 
-  // English written-out form. style: day | quarter (default) | season | year | week | display.
+  // English written-out form. style: day | quarter (default) | season | year | week | display | moon.
   function words(weekYear, day, style) {
     style = (style === undefined || style === null || style === '') ? 'quarter' : style;
     if (STYLES.indexOf(style) < 0) throw new Error('EMT: unknown style "' + style + '" (use ' + STYLES.join(', ') + ')');
@@ -399,7 +467,8 @@ var EMT = (function () {
     if (style === 'display') {
       return L.leap_week ? wd + ' \u00b7 leap week' : wd + ' \u00b7 week ' + L.iso_week + ' \u00b7 Q' + L.quarter_number;
     }
-    if (L.leap_week && (style === 'quarter' || style === 'season')) return 'leap ' + wd + ' ' + y;
+    if (L.leap_week && (style === 'quarter' || style === 'season' || style === 'moon')) return 'leap ' + wd + ' ' + y;
+    if (style === 'moon') return 'moon ' + L.moon + ', day ' + L.day_of_moon + ', ' + y;
     if (style === 'quarter') return 'the ' + ordinal(L.week_of_quarter) + ' ' + wd + ' of Q' + L.quarter_number + ' ' + y;
     if (style === 'season') return 'the ' + ordinal(L.week_of_quarter) + ' ' + wd + ' of ' + SEASONS[L.quarter_number - 1] + ' ' + y;
     if (style === 'year') return 'the ' + ordinal(L.iso_week) + ' ' + wd + ' of ' + y;
@@ -415,7 +484,8 @@ var EMT = (function () {
     ['season', new RegExp('^the ' + W_ORD + ' ' + W_WD + ' of (Winter|Spring|Summer|Fall|Autumn) ' + W_YEAR + '$')],
     ['year', new RegExp('^the ' + W_ORD + ' ' + W_WD + ' of ' + W_YEAR + '$')],
     ['week', new RegExp('^' + W_WD + ' of week ([1-9][0-9]?), ' + W_YEAR + '$')],
-    ['leap', new RegExp('^leap ' + W_WD + ' ' + W_YEAR + '$')]
+    ['leap', new RegExp('^leap ' + W_WD + ' ' + W_YEAR + '$')],
+    ['moon', new RegExp('^moon ([1-9][0-9]?), day ([1-9][0-9]?), ' + W_YEAR + '$')]
   ];
 
   function wordsYear(s) {
@@ -438,6 +508,10 @@ var EMT = (function () {
       var y, d;
       if (kind === 'day') {
         y = wordsYear(m[1]); d = Number(m[2]);
+      } else if (kind === 'moon') {
+        var mo = Number(m[1]), dm = Number(m[2]);
+        if (mo > 13 || dm > 28) throw new Error('EMT: a year has 13 moons of 28 days: "' + s + '"');
+        y = wordsYear(m[3]); d = (mo - 1) * 28 + dm - 1;
       } else if (kind === 'leap') {
         y = wordsYear(m[2]); d = 364 + WEEKDAYS.indexOf(m[1]);
       } else if (kind === 'week') {
@@ -531,6 +605,14 @@ var EMT = (function () {
     isValid: isValid,
     formatDuration: formatDuration,
     parseDuration: parseDuration,
+    DAY: DAY,
+    DECIDAY: DECIDAY,
+    CENTIDAY: CENTIDAY,
+    MILLIDAY: MILLIDAY,
+    MICRODAY: MICRODAY,
+    UNITS: UNITS,
+    durationWords: durationWords,
+    parseDurationWords: parseDurationWords,
     spoken: spoken,
     WEEKDAYS: WEEKDAYS,
     ordinal: ordinal,
@@ -861,10 +943,10 @@ function emtMode_(as) {
 }
 
 /**
- * Writes a duration given in days as decimal days (0.062d), millidays (62.5md) or microdays (62500ud). Truncated toward zero.
+ * Writes a duration given in days as decimal days (0.062d), decidays (0.625dd), centidays (6.25cd), millidays (62.5md) or microdays (62500ud). Truncated toward zero.
  *
  * @param {number} days The duration in days as a number (for a duration-formatted cell use N(A2)), or a range.
- * @param {string} unit [OPTIONAL] "d" (default), "md" or "ud".
+ * @param {string} unit [OPTIONAL] "d" (default), "dd", "cd", "md" or "ud".
  * @param {number} digits [OPTIONAL] Fraction digits, 0 to 18. Default 3.
  * @return The duration as text.
  * @customfunction
@@ -883,7 +965,7 @@ function EMT_DURATION(days, unit, digits) {
 }
 
 /**
- * Parses a written duration (0.0625d, 62.5md, 10ud, -1.5d) into days. Strict.
+ * Parses a written duration (0.0625d, 2cd, 62.5md, 10ud, -1.5d) into days. Strict.
  *
  * @param {string} text The text to parse, or a range of texts.
  * @param {string} as [OPTIONAL] "days" (default) for a number of days, "ns" for exact signed nanoseconds as text.
@@ -989,7 +1071,7 @@ function EMT_WEEKDAY_NAME(datetime) {
  * The date in words, e.g. "the 11th Thursday of Q4 2026".
  *
  * @param {Date|string|number} datetime A date-time cell or range, a serial number, or a stamp.
- * @param {string} style [OPTIONAL] "quarter" (default), "season" (the 11th Thursday of Fall 2026), "year" (the 50th Thursday of 2026), "week" (Thursday of week 50, 2026), "day" (2026 day 346) or "display" (Thursday, week 50, Q4).
+ * @param {string} style [OPTIONAL] "quarter" (default), "season" (the 11th Thursday of Fall 2026), "year" (the 50th Thursday of 2026), "week" (Thursday of week 50, 2026), "day" (2026 day 346), "moon" (moon 13, day 11, 2026) or "display" (Thursday, week 50, Q4).
  * @return The words as text.
  * @customfunction
  */
@@ -1064,6 +1146,93 @@ function EMT_NEXT_QUARTERLY(datetime, n, weekday) {
 }
 
 /**
+ * The moon, 1 to 13: an optional four-week label (moon = day / 28 + 1). Empty in the leap week, which belongs to no moon.
+ *
+ * @param {Date|string|number} datetime A date-time cell or range, a serial number, or a stamp.
+ * @return The moon, 1 to 13, or empty.
+ * @customfunction
+ */
+function EMT_MOON(datetime) {
+  return emtMap_(datetime, function (v) {
+    var m = emtLabels_(v).moon;
+    return m === null ? '' : m;
+  });
+}
+
+/**
+ * The day of the moon, 1 to 28 (every moon begins on a Monday). Empty in the leap week.
+ *
+ * @param {Date|string|number} datetime A date-time cell or range, a serial number, or a stamp.
+ * @return The day of the moon, 1 to 28, or empty.
+ * @customfunction
+ */
+function EMT_DAY_OF_MOON(datetime) {
+  return emtMap_(datetime, function (v) {
+    var d = emtLabels_(v).day_of_moon;
+    return d === null ? '' : d;
+  });
+}
+
+/**
+ * Writes a duration given in days in words, e.g. "2 centi" (short, the everyday form) or "2 centidays" (formal). Truncated toward zero.
+ *
+ * @param {number} days The duration in days as a number (for a duration-formatted cell use N(A2)), or a range.
+ * @param {string} unit [OPTIONAL] "auto" (default: the largest unit holding one whole), "d", "dd", "cd", "md" or "ud".
+ * @param {string} style [OPTIONAL] "short" (default; deci, centi, milli, micro, no plural) or "formal" (decidays, centidays, ...).
+ * @param {number} digits [OPTIONAL] Decimals, 0 to 18. Default 0.
+ * @return The duration in words.
+ * @customfunction
+ */
+function EMT_DURATION_WORDS(days, unit, style, digits) {
+  var p = emtDigits_(digits);
+  emtScalar_(unit, 'unit');
+  emtScalar_(style, 'style');
+  return emtMap_(days, function (v) {
+    if (typeof v !== 'number' || !isFinite(v)) {
+      throw new Error('EMT: EMT_DURATION_WORDS needs a number of days (for a duration cell use N(cell))');
+    }
+    var ms = Math.round(v * 86400000); // a spreadsheet duration is taken to the nearest millisecond
+    if (!Number.isSafeInteger(ms)) throw new Error('EMT: duration out of range');
+    return EMT.durationWords(BigInt(ms) * 1000000n, unit, style, p);
+  });
+}
+
+/**
+ * Reads a duration written in words ("2 centi", "1 deciday", "0.5 days") into days. Strict: lower case, one space, singular only with 1.
+ *
+ * @param {string} text The text to read, or a range of texts.
+ * @param {string} as [OPTIONAL] "days" (default) for a number of days, "ns" for exact signed nanoseconds as text.
+ * @return The duration.
+ * @customfunction
+ */
+function EMT_PARSE_DURATION_WORDS(text, as) {
+  var mode = emtMode_(as);
+  return emtMap_(text, function (v) {
+    var ns = EMT.parseDurationWords(v);
+    return mode === 'ns' ? String(ns) : Number(ns) / 86400e9;
+  });
+}
+
+/**
+ * The size of a unit of duration: "d" (day), "dd" (deciday), "cd" (centiday), "md" (milliday) or "ud" (microday).
+ *
+ * @param {string} symbol The unit symbol, or a range of them.
+ * @param {string} as [OPTIONAL] "days" (default) for the size as a number of days (0.01 for cd), "ns" for exact nanoseconds as text.
+ * @return The size of the unit.
+ * @customfunction
+ */
+function EMT_UNIT(symbol, as) {
+  var mode = emtMode_(as);
+  return emtMap_(symbol, function (v) {
+    var sym = v === '\u00b5d' ? 'ud' : v;
+    for (var i = 0; i < EMT.UNITS.length; i++) {
+      if (EMT.UNITS[i][1] === sym) return mode === 'ns' ? String(EMT.UNITS[i][2]) : Number(EMT.UNITS[i][2]) / 86400e9;
+    }
+    throw new Error('EMT: unknown unit "' + v + '" (use d, dd, cd, md or ud)');
+  });
+}
+
+/**
  * The stamp of the current instant. Sheets recalculates custom functions only when an argument changes or on its own schedule.
  *
  * @param {number} digits [OPTIONAL] Fraction digits, 0 to 18. Default 5.
@@ -1088,6 +1257,8 @@ if (typeof module !== 'undefined' && module.exports) {
     EMT_ISO_WEEK: EMT_ISO_WEEK, EMT_ISO_WEEKDAY: EMT_ISO_WEEKDAY, EMT_QUARTER_NUMBER: EMT_QUARTER_NUMBER,
     EMT_WEEK_OF_QUARTER: EMT_WEEK_OF_QUARTER, EMT_WEEKDAY_NAME: EMT_WEEKDAY_NAME, EMT_WORDS: EMT_WORDS,
     EMT_PARSE_WORDS: EMT_PARSE_WORDS, EMT_NTH_WEEKDAY_OF_QUARTER: EMT_NTH_WEEKDAY_OF_QUARTER,
-    EMT_NTH_WEEKDAY_OF_YEAR: EMT_NTH_WEEKDAY_OF_YEAR, EMT_NEXT_QUARTERLY: EMT_NEXT_QUARTERLY
+    EMT_NTH_WEEKDAY_OF_YEAR: EMT_NTH_WEEKDAY_OF_YEAR, EMT_NEXT_QUARTERLY: EMT_NEXT_QUARTERLY,
+    EMT_MOON: EMT_MOON, EMT_DAY_OF_MOON: EMT_DAY_OF_MOON, EMT_DURATION_WORDS: EMT_DURATION_WORDS,
+    EMT_PARSE_DURATION_WORDS: EMT_PARSE_DURATION_WORDS, EMT_UNIT: EMT_UNIT
   };
 }
