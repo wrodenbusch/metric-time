@@ -53,6 +53,10 @@ def test_explain(capsys):
     assert "in words    the 11th Thursday of Q4 2026  /  the 50th Thursday of 2026" in text
     leap = explain("2026@367")
     assert "week        53 · the leap week, in no quarter" in leap and "leap Thursday 2026" in leap
+    assert "moon        13, day 11  (moon 13, day 11, 2026)" in text
+    assert "moon        none: the leap week belongs to no moon" in leap
+    code, out, _ = run(capsys, "convert", "moon 13, day 11, 2026")
+    assert out.strip() == "2026-12-10T00:00:00Z"
     assert explain("the 11th Thursday of Q4 2026").splitlines()[2] == explain("2026@346").splitlines()[2]
     assert "2026-12-10T12:48:57.6Z <= t < 2026-12-10T12:50:24Z" in text and "mjd61384.534" in text
     assert "said        five thirty-four E M T" in text

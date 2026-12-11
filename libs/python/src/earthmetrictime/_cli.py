@@ -153,6 +153,8 @@ def explain(text: str) -> str:
         lines.append(f"  week        {t.iso_week} · Q{t.quarter_number}, week {t.week_of_quarter} of the quarter  "
                      f"(fields week = {f.week}, quarter = {f.quarter}, from 0)")
     lines.append(f"  in words    {t.words()}  /  {t.words('year')}")
+    lines.append("  moon        " + ("none: the leap week belongs to no moon" if f.leap_week
+                                     else f"{t.moon}, day {t.day_of_moon}  ({t.words('moon')})"))
     lines.append(f"  said        {t.spoken()}")
     lines.append(f"  time        {t.time(max(digits or 3, 3))}  ({c.format_duration(f.ns_of_day, 'd', max(digits or 5, 3))} of the UTC day elapsed)")
     if kind == "emt":

@@ -172,6 +172,10 @@ def test_template_filters(vectors):
         "Thursday · week 50 · Q4|the 11th Thursday of Fall 2026"
     assert render('{{ w|emt_words }}', w=dt.date(2027, 1, 1)) == "leap Friday 2026"
     assert render('[{{ w|emt_words:"month" }}][{{ n|emt_words }}]', w=T, n=None) == "[][]"
+    assert render('{{ w|emt_words:"moon" }}', w=T) == "moon 13, day 11, 2026"
+    assert render('{{ d|emt_duration_words }}|{{ d|emt_duration_words:"formal" }}|{{ s|emt_duration_words }}',
+                  d=dt.timedelta(minutes=30), s="1dd") == "2 centi|2 centidays|1 deci"
+    assert render('[{{ d|emt_duration_words }}][{{ d|emt_duration_words:"x" }}]', d="nonsense") == "[][]"
     assert render("{{ w|emt_html:3 }}", w=T) == '<time datetime="2026-12-10T12:48:57.600Z">2026@346.534</time>'
     assert render("{{ w|emt:0 }}", w=dt.date(2027, 1, 1)) == "2026@368"
     assert render("[{{ w|emt }}][{{ n|emt }}][{{ w|emt:'x' }}][{{ e|emt_time }}]", w="garbage", n=None, e="") == "[][][][]"

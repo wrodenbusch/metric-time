@@ -179,10 +179,12 @@ def test_display_labels_and_words(fit, vectors):
     the scalar core on every representable vector instant, and on the words vectors' days."""
     s = _series(fit)
     labels = [EMT(int(r["unix_ns"])).labels for r in fit]
-    for name in ("iso_week", "iso_weekday", "quarter_number", "week_of_quarter", "weekday_name"):
+    for name in ("iso_week", "iso_weekday", "quarter_number", "week_of_quarter", "moon", "day_of_moon",
+                 "weekday_name"):
         got = getattr(s.emt, name).tolist()
         assert [None if g is pd.NA else g for g in got] == [getattr(lab, name) for lab in labels], name
     assert s.emt.quarter_number.dtype == "Int64" and s.emt.week_of_quarter.dtype == "Int64"
+    assert s.emt.moon.dtype == "Int64" and s.emt.day_of_moon.dtype == "Int64"
     for style in emt.WORD_STYLES:
         assert s.emt.words(style).tolist() == [EMT(int(r["unix_ns"])).words(style) for r in fit], style
     days = pd.Series([pd.Timestamp(EMT.of(r["week_year"], int(r["day"][-3:])).unix_ns, tz="UTC")

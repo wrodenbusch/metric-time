@@ -96,7 +96,8 @@ class EMTAccessor:
 
     On datetime data: ``week_year``, ``day``, ``ns_of_day``, ``weekday``, ``week``, ``quarter``,
     ``leap_week``, ``long_year``, ``mjd_day``, ``fields()`` (0-based, for arithmetic);
-    ``iso_week``, ``iso_weekday``, ``quarter_number``, ``week_of_quarter``, ``weekday_name``,
+    ``iso_week``, ``iso_weekday``, ``quarter_number``, ``week_of_quarter``, ``moon``,
+    ``day_of_moon``, ``weekday_name``,
     ``words()`` (1-based labels and dates in words, for display); ``stamp()``, ``date()``,
     ``restricted()``, ``url()``, ``short()``, ``time()``, ``clock()``, ``mjd()``.
     On string data: ``parse()``. There is deliberately no ``.emt.year``.
@@ -189,6 +190,16 @@ class EMTAccessor:
     def week_of_quarter(self) -> Any:
         """1-13; ``<NA>`` in the leap week (nullable ``Int64``)."""
         return self._label(np.minimum(self._cal()[0].day % 91 // 7, 12) + 1, leap_is_missing=True)
+
+    @property
+    def moon(self) -> Any:
+        """Four-week moon, 1-13 (draft 7); ``<NA>`` in the leap week (nullable ``Int64``)."""
+        return self._label(np.minimum(self._cal()[0].day // 28, 12) + 1, leap_is_missing=True)
+
+    @property
+    def day_of_moon(self) -> Any:
+        """Day of the moon, 1-28; ``<NA>`` in the leap week (nullable ``Int64``)."""
+        return self._label(self._cal()[0].day % 28 + 1, leap_is_missing=True)
 
     @property
     def weekday_name(self) -> Any:

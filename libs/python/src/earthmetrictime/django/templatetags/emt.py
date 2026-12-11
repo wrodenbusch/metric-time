@@ -8,6 +8,8 @@
     {{ event.seen|emt_spoken }}   five thirty-four E M T
     {{ event.seen|emt_words }}    the 11th Thursday of Q4 2026
     {{ event.seen|emt_words:"display" }}   Thursday · week 50 · Q4
+    {{ event.seen|emt_words:"moon" }}      moon 13, day 11, 2026
+    {{ event.took|emt_duration_words }}    2 centi   (a Duration, timedelta or '2cd')
     {{ event.seen|emt_html:3 }}   <time datetime="2026-12-10T12:48:57.600Z">2026@346.534</time>
 
 Each accepts an EMT, a datetime (aware, or naive = UTC), a date, or EMT / ISO 8601 text.
@@ -20,7 +22,7 @@ from typing import Any, Callable
 from django import template
 from django.utils.html import format_html
 
-from ..._instant import EMT
+from ..._instant import EMT, Duration
 
 register = template.Library()
 
@@ -67,6 +69,19 @@ def emt_words(value: Any, style: Any = None) -> str:
     try:
         return EMT.from_any(value).words("quarter" if style is None else str(style))
     except (ValueError, TypeError, OverflowError):
+        return ""
+
+
+@register.filter(name="emt_duration_words")
+def emt_duration_words(value: Any, style: Any = None) -> str:
+    """A duration in words (SPEC 3b): ``2 centi``, or ``2 centidays`` with ``:"formal"``."""
+    if value is None or value == "":
+        return ""
+    try:
+        d = value if isinstance(value, Duration) else (
+            Duration.parse(value) if isinstance(value, str) else Duration.from_timedelta(value))
+        return d.words(style="short" if style is None else str(style))
+    except (ValueError, TypeError, AttributeError):
         return ""
 
 
