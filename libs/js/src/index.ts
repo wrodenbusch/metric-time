@@ -19,7 +19,9 @@ export * as ms from "./ms.js";
 export type { MsFields, MsInput } from "./ms.js";
 export {
   EMTParseError,
-  MAX_FRACTION_DIGITS, MJD_UNIX_EPOCH, MS_PER_DAY, NS_PER_DAY, NS_PER_MICRODAY, NS_PER_MILLIDAY,
+  MAX_FRACTION_DIGITS, MJD_UNIX_EPOCH, MS_PER_DAY, NS_PER_DAY, NS_PER_DECIDAY, NS_PER_CENTIDAY,
+  NS_PER_MICRODAY, NS_PER_MILLIDAY, DAY, DECIDAY, CENTIDAY, MILLIDAY, MICRODAY, DURATION_UNITS,
+  durationWords, parseDurationWords,
   SEASON_NAMES, SPEC_VERSION, WEEKDAY_NAMES, WORDS_STYLES,
   fromUnixNs, toUnixNs, yearStart, yearLength, isLongYear, plusYears,
   formatStamp, formatDate, formatRestricted, formatUrl, formatShort, formatTime, formatClock,
@@ -28,7 +30,7 @@ export {
   floorDiv, floorMod,
   labels, ordinal, words, parseWords, nthWeekdayOfQuarter, nthWeekdayOfYear, nextQuarterly,
 } from "./core.js";
-export type { CalendarFields, DurationUnit, Fields, Labels, WordsStyle, YearOverflow } from "./core.js";
+export type { CalendarFields, DurationUnit, DurationWordsStyle, Fields, Labels, WordsStyle, YearOverflow } from "./core.js";
 
 declare const __EMT_VERSION__: string;
 /** The package version, injected from package.json at build time. */

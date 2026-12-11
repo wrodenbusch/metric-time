@@ -1,6 +1,6 @@
 /** The {@link EMT} instant and {@link Duration} value types. */
 import * as c from "./core.js";
-import type { DurationUnit, Fields, Labels, WordsStyle, YearOverflow } from "./core.js";
+import type { DurationUnit, DurationWordsStyle, Fields, Labels, WordsStyle, YearOverflow } from "./core.js";
 
 const NS_PER_MS = 1_000_000n;
 // Brands instead of `instanceof`: a program can hold two copies of this package (the ESM and the
@@ -31,6 +31,10 @@ function intOf(value: number, what: string): number {
 /** Whole-number parts of a duration. Every part must be an integer (`number` or `bigint`). */
 export interface DurationParts {
   days?: number | bigint;
+  /** 1 deciday = 2 h 24 min. */
+  decidays?: number | bigint;
+  /** 1 centiday = 14 min 24 s. */
+  centidays?: number | bigint;
   /** 1 milliday = 86.4 s. */
   millidays?: number | bigint;
   /** 1 microday = 86.4 ms. */
@@ -49,22 +53,37 @@ export class Duration {
     Object.freeze(this);
   }
 
-  /** `Duration.of({ millidays: 62, microdays: 500 })`. */
+  /** `Duration.of({ centidays: 2 })`, `Duration.of({ millidays: 62, microdays: 500 })`. */
   static of(parts: DurationParts): Duration {
     return new Duration(
       bigintOf(parts.days ?? 0n, "days") * c.NS_PER_DAY +
+      bigintOf(parts.decidays ?? 0n, "decidays") * c.NS_PER_DECIDAY +
+      bigintOf(parts.centidays ?? 0n, "centidays") * c.NS_PER_CENTIDAY +
       bigintOf(parts.millidays ?? 0n, "millidays") * c.NS_PER_MILLIDAY +
       bigintOf(parts.microdays ?? 0n, "microdays") * c.NS_PER_MICRODAY +
       bigintOf(parts.ms ?? 0n, "ms") * NS_PER_MS +
       bigintOf(parts.ns ?? 0n, "ns"));
   }
 
-  /** Strictly parse `'0.0625d'`, `'62.5md'`, `'10ud'` or `'-1.5d'`; 14 digits of a day are exact. */
+  /** Strictly read a duration in words, `'2 centi'` or `'2 centidays'` (SPEC section 3b). */
+  static parseWords(text: string): Duration {
+    return new Duration(c.parseDurationWords(text));
+  }
+
+  /** Strictly parse `'0.0625d'`, `'2cd'`, `'62.5md'`, `'10ud'` or `'-1.5d'`; 14 digits of a day are exact. */
   static parse(text: string): Duration {
     return new Duration(c.parseDuration(text));
   }
 
-  /** `'0.062d'`, `'62.5md'` or `'62500ud'`. Truncated toward zero. */
+  /**
+   * In words: `'2 centi'` (style `"short"`) or `'2 centidays'` (`"formal"`); unit `"auto"` picks
+   * the largest unit holding one whole. Truncated toward zero, `precision` decimals (default 0).
+   */
+  words(unit: DurationUnit | "auto" = "auto", style: DurationWordsStyle = "short", precision = 0): string {
+    return c.durationWords(this.ns, unit, style, precision);
+  }
+
+  /** `'0.062d'`, `'2cd'`, `'62.5md'` or `'62500ud'`. Truncated toward zero. */
   format(unit: DurationUnit = "d", precision = 3): string {
     return c.formatDuration(this.ns, unit, precision);
   }
@@ -124,6 +143,8 @@ export class Duration {
 
   static readonly DAY = new Duration(c.NS_PER_DAY);
   static readonly WEEK = new Duration(7n * c.NS_PER_DAY);
+  static readonly DECIDAY = new Duration(c.NS_PER_DECIDAY);
+  static readonly CENTIDAY = new Duration(c.NS_PER_CENTIDAY);
   static readonly MILLIDAY = new Duration(c.NS_PER_MILLIDAY);
   static readonly MICRODAY = new Duration(c.NS_PER_MICRODAY);
 }
@@ -314,6 +335,16 @@ export class EMT {
   /** Week of the quarter, 1-13; `null` in the leap week. */
   get weekOfQuarter(): number | null {
     return this.fields.leapWeek ? null : Math.floor((this.fields.day % 91) / 7) + 1;
+  }
+
+  /** Four-week moon, 1-13 (an optional label, draft 7); `null` in the leap week. */
+  get moon(): number | null {
+    return this.fields.leapWeek ? null : Math.floor(this.fields.day / 28) + 1;
+  }
+
+  /** Day of the moon, 1-28; `null` in the leap week. */
+  get dayOfMoon(): number | null {
+    return this.fields.leapWeek ? null : (this.fields.day % 28) + 1;
   }
 
   /** Every 1-based display label (SPEC section 3a) as a plain object. */
