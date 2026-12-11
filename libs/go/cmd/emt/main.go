@@ -7,7 +7,7 @@
 //	emt fields UNIX_NS                   every field, one per line (0-based fields, then the
 //	                                     1-based display labels)
 //	emt words [-style S] UNIX_NS         the date in words; S is quarter (default), day,
-//	                                     season, year, week or display
+//	                                     season, year, week, moon or display
 //	emt readwords TEXT                   a date in words -> week-year and day
 //	emt batch                            one tab-separated request per line on stdin
 //
@@ -35,10 +35,11 @@ var forms = map[string]emt.Form{
 
 var styles = map[string]emt.Style{
 	"quarter": emt.StyleQuarter, "day": emt.StyleDay, "season": emt.StyleSeason,
-	"year": emt.StyleYear, "week": emt.StyleWeek, "display": emt.StyleDisplay,
+	"year": emt.StyleYear, "week": emt.StyleWeek, "display": emt.StyleDisplay, "moon": emt.StyleMoon,
 }
 
-var units = map[string]emt.Unit{"d": emt.Days, "md": emt.Millidays, "ud": emt.Microdays}
+var units = map[string]emt.Unit{"d": emt.Days, "dd": emt.Decidays, "cd": emt.Centidays, "md": emt.Millidays,
+	"ud": emt.Microdays, "auto": emt.AutoUnit}
 
 var errUsage = errors.New("usage")
 
@@ -103,10 +104,26 @@ func request(line string) (string, error) {
 		u, ok := units[p[1]]
 		prec, err := strconv.Atoi(p[2])
 		ns, err2 := strconv.ParseInt(p[3], 10, 64)
-		if !ok || err != nil || err2 != nil {
+		if !ok || u == emt.AutoUnit || err != nil || err2 != nil {
 			return "", errUsage
 		}
 		return emt.FormatDuration(time.Duration(ns), u, prec)
+	case p[0] == "durationwords" && len(p) == 5: // durationwords UNIT|auto short|formal PREC NS
+		u, ok := units[p[1]]
+		st := map[string]emt.DurationStyle{"short": emt.DurationShort, "formal": emt.DurationFormal}
+		style, ok2 := st[p[2]]
+		prec, err := strconv.Atoi(p[3])
+		ns, err2 := strconv.ParseInt(p[4], 10, 64)
+		if !ok || !ok2 || err != nil || err2 != nil {
+			return "", errUsage
+		}
+		return emt.DurationWords(time.Duration(ns), u, style, prec)
+	case p[0] == "parsedurationwords" && len(p) == 2:
+		d, err := emt.ParseBigDurationWords(p[1])
+		if err != nil {
+			return "", err
+		}
+		return d.String(), nil
 	case p[0] == "parseduration" && len(p) == 2:
 		d, err := emt.ParseDuration(p[1])
 		return strconv.FormatInt(int64(d), 10), err
@@ -220,6 +237,11 @@ func run(args []string) error {
 		}
 		fmt.Printf("iso_week=%d\niso_weekday=%d\nquarter_number=%s\nweek_of_quarter=%s\nweekday_name=%s\ndisplay=%s\n",
 			l.ISOWeek, l.ISOWeekday, q, woq, l.WeekdayName, i.Words(emt.StyleDisplay))
+		if l.LeapWeek {
+			fmt.Println("moon=none\nday_of_moon=none")
+		} else {
+			fmt.Printf("moon=%d\nday_of_moon=%d\n", l.Moon, l.DayOfMoon)
+		}
 	case args[0] == "words" && len(rest) == 1:
 		st, ok := styles[styleV]
 		if !ok {
