@@ -54,6 +54,44 @@ COMMON = [
     ("okser", "AND(uday>=-25508,uday<=2932896)"),
     ("okdig", "AND(digits>=0,digits<=8,digits=INT(digits))"),
     ("okdigt", "AND(digits>=3,digits<=8,digits=INT(digits))"),
+    # 1-based display labels (SPEC 3a); the 0-based fields above stay for arithmetic
+    ("lwk", "dnum>=364"),
+    ("isowk", "wkn+1"),
+    ("wdn", 'CHOOSE(wkd+1,"Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday")'),
+    ("qnum", "INT(dnum/91)+1"),
+    ("woq", "INT(MOD(dnum,91)/7)+1"),
+    ("ytx", 'TEXT(wyr,"0000")'),
+    # English ordinals for 1..53: 1st 2nd 3rd 4th ... 11th 12th 13th ... 21st 22nd 23rd ...
+    # (CHOOSE fails for 0 and for 4..9, and IFERROR turns that into "th")
+    ("ordq", 'woq&IF(AND(woq>=10,woq<=20),"th",IFERROR(CHOOSE(MOD(woq,10),"st","nd","rd"),"th"))'),
+    ("ordw", 'isowk&IF(AND(isowk>=10,isowk<=20),"th",IFERROR(CHOOSE(MOD(isowk,10),"st","nd","rd"),"th"))'),
+    # style names are matched exactly (lower case), the same in Excel and LibreOffice
+    ("okstyle", 'OR(EXACT(style,"day"),EXACT(style,"quarter"),EXACT(style,"season"),EXACT(style,"year"),'
+                'EXACT(style,"week"),EXACT(style,"display"))'),
+    # recurrences: the next nth weekday of a quarter after the instant
+    ("okwd", "AND(isowd>=1,isowd<=7,isowd=INT(isowd))"),
+    ("oknq", "AND(nth<>0,nth>=-13,nth<=13,nth=INT(nth))"),
+    ("nk", "IF(nth>0,nth-1,13+nth)*7+isowd-1"),
+    ("nqn", "IF(dnum<nk,1,INT((dnum-nk)/91)+2)"),
+    ("nylen", "IF(ISOWEEKNUM(DATE(wyr,12,28))=53,371,364)"),
+    ("rn", "dser-dnum+IF(nqn<=4,(nqn-1)*91+nk,nylen+nk)"),
+    ("okrn", "rn-DATE(1970,1,1)<=2932896"),
+]
+
+# Steps of the functions that start from a week-year rather than a date-time.
+YEAR_STEPS = [
+    ("okyr", "AND(weekyear>=1900,weekyear<=9999,weekyear=INT(weekyear))"),
+    ("okwd", "AND(isowd>=1,isowd<=7,isowd=INT(isowd))"),
+    ("okq", "AND(quarter>=1,quarter<=4,quarter=INT(quarter))"),
+    ("oknq", "AND(nth<>0,nth>=-13,nth<=13,nth=INT(nth))"),
+    ("ydec", "DATE(weekyear,12,28)"),
+    ("ynwk", "ISOWEEKNUM(ydec)"),
+    ("ystart", "ydec-MOD(ydec-DATE(1970,1,1)+3,7)-7*(ynwk-1)"),
+    ("okny", "AND(nth<>0,nth>=-ynwk,nth<=ynwk,nth=INT(nth))"),
+    ("rq", "ystart+(quarter-1)*91+IF(nth>0,nth-1,13+nth)*7+isowd-1"),
+    ("ry", "ystart+IF(nth>0,nth-1,ynwk+nth)*7+isowd-1"),
+    ("okrq", "AND(rq-DATE(1970,1,1)>=-25508,rq-DATE(1970,1,1)<=2932896)"),
+    ("okry", "AND(ry-DATE(1970,1,1)>=-25508,ry-DATE(1970,1,1)<=2932896)"),
 ]
 
 PARSE_STEPS = [
@@ -93,9 +131,29 @@ PARSE_STEPS = [
             "AND(pday<=nwk*7-1,puday>=-25508,puday<=2932896),FALSE),FALSE)"),
 ]
 
+# The written-out forms of SPEC 3a, one expression per style. EMT_WORDS chooses among them; a
+# plain formula for one fixed style contains only that style's expression.
+WORDS_STYLES = [
+    ("day", 'ytx&" day "&TEXT(dnum,"000")'),
+    ("display", 'wdn&IF(lwk," · leap week"," · week "&isowk&" · Q"&qnum)'),
+    ("quarter", 'IF(lwk,"leap "&wdn&" "&ytx,"the "&ordq&" "&wdn&" of Q"&qnum&" "&ytx)'),
+    ("season", 'IF(lwk,"leap "&wdn&" "&ytx,"the "&ordq&" "&wdn&" of "'
+               '&CHOOSE(qnum,"Winter","Spring","Summer","Fall")&" "&ytx)'),
+    ("year", '"the "&ordw&" "&wdn&" of "&ytx'),
+    ("week", 'wdn&" of week "&isowk&", "&ytx'),
+]
+
+
+def _words_chain():
+    out = WORDS_STYLES[-1][1]
+    for style, expr in reversed(WORDS_STYLES[:-1]):
+        out = f'IF(EXACT(style,"{style}"),{expr},{out})'
+    return out
+
+
 # Step names must never look like cell references (letters followed by digits): LET would
 # reject them. They are checked when this module is loaded.
-for _name, _ in COMMON + PARSE_STEPS:
+for _name, _ in COMMON + PARSE_STEPS + YEAR_STEPS:
     assert re.fullmatch(r"[a-z]+", _name), _name
 
 # name, parameters [(name, default or None)], steps used as guards, result expression, summary
@@ -135,9 +193,35 @@ FUNCTIONS = [
      "Millidays elapsed, 0 to 999, as a number (truncated)"),
     ("EMT_PARSE", [("stamp", None)], ["pok"], "ystart+pday+pms/86400000",
      "Stamp text (or restricted form) to a serial: the earliest millisecond the text names"),
+    # ---- draft 6: 1-based labels, dates in words, recurrences (SPEC 3a) ----
+    ("EMT_ISO_WEEK", [("serial", None)], ["okser"], "isowk",
+     "Week of the week-year counted from 1 (1 to 53): the ISO 8601 week number, for display"),
+    ("EMT_ISO_WEEKDAY", [("serial", None)], ["okser"], "wkd+1",
+     "Weekday counted from 1: 1 = Monday ... 7 = Sunday"),
+    ("EMT_QUARTER_NUMBER", [("serial", None)], ["okser"], 'IF(lwk,"",qnum)',
+     "Quarter counted from 1 (1 to 4), for display; empty text in the leap week, which has no quarter"),
+    ("EMT_WEEK_OF_QUARTER", [("serial", None)], ["okser"], 'IF(lwk,"",woq)',
+     "Week of the quarter counted from 1 (1 to 13); empty text in the leap week"),
+    ("EMT_WEEKDAY_NAME", [("serial", None)], ["okser"], "wdn",
+     "Weekday name in English, e.g. Thursday"),
+    ("EMT_WORDS", [("serial", None), ("style", '"quarter"')], ["okser", "okstyle"], "WORDS_RESULT",
+     'The date in words, e.g. the 11th Thursday of Q4 2026; style "quarter" (default), "season", "year", '
+     '"week", "day" or "display"'),
+    ("EMT_NTH_WEEKDAY_OF_QUARTER", [("weekyear", None), ("quarter", None), ("nth", None), ("isowd", None)],
+     ["okyr", "AND(okq,oknq,okwd)", "okrq"], "rq",
+     "Date (a serial, at 00:00) of the nth (1 to 13, or -1 to -13 from the end) weekday (1 = Monday) of a quarter (1 to 4)"),
+    ("EMT_NTH_WEEKDAY_OF_YEAR", [("weekyear", None), ("nth", None), ("isowd", None)],
+     ["okyr", "AND(okny,okwd)", "okry"], "ry",
+     "Date (a serial, at 00:00) of the nth (1 to 52 or 53, or negative from the end) weekday (1 = Monday) of a week-year"),
+    ("EMT_NEXT_QUARTERLY", [("serial", None), ("nth", None), ("isowd", None)],
+     ["okser", "AND(oknq,okwd)", "okrn"], "rn",
+     "Date (a serial, at 00:00) of the next nth weekday of a quarter strictly after the instant"),
 ]
 
 _TOKEN = re.compile(r'"[^"]*"|[A-Za-z_][A-Za-z0-9_.]*|.', re.S)
+
+
+FUNCTIONS = [f if f[3] != "WORDS_RESULT" else f[:3] + (_words_chain(),) + f[4:] for f in FUNCTIONS]
 
 
 def _tokens(expr):
@@ -145,7 +229,11 @@ def _tokens(expr):
 
 
 def _steps_for(name):
-    return dict(PARSE_STEPS if name == "EMT_PARSE" else COMMON)
+    if name == "EMT_PARSE":
+        return dict(PARSE_STEPS)
+    if name in ("EMT_NTH_WEEKDAY_OF_QUARTER", "EMT_NTH_WEEKDAY_OF_YEAR"):
+        return dict(YEAR_STEPS)
+    return dict(COMMON)
 
 
 def _used(expr, steps, acc):
@@ -164,10 +252,14 @@ def spec(name):
 
 
 def guarded(name):
-    """The result expression wrapped in its range/validity guard (#N/A when not satisfied)."""
+    """The result expression wrapped in its range/validity guards (#N/A when one is not satisfied).
+    The guards are nested, so that a later guard is evaluated only when the earlier ones hold
+    (DATE() of an invalid week-year would otherwise turn #N/A into another error)."""
     _, _, guards, result, _ = spec(name)
-    cond = guards[0] if len(guards) == 1 else "AND(" + ",".join(guards) + ")"
-    return f"IF({cond},{result},NA())"
+    out = result
+    for cond in reversed(guards):
+        out = f"IF({cond},{out},NA())"
+    return out
 
 
 def expand(expr, steps, args):
@@ -186,6 +278,12 @@ def expand(expr, steps, args):
 def plain(name, *args):
     """Plain formula (no LET/LAMBDA) with the given argument texts, e.g. plain('EMT_STAMP', 'A2', 3)."""
     _, params, _, _, _ = spec(name)
+    if name == "EMT_WORDS" and len(args) > 1 and re.fullmatch(r'"[a-z]+"', str(args[1])):
+        style = str(args[1]).strip('"')
+        expr = dict(WORDS_STYLES).get(style)
+        if expr is None:
+            raise ValueError(f"unknown style {style}")
+        return "=" + expand(f"IF(okser,{expr},NA())", _steps_for(name), {"serial": str(args[0])})
     values = {}
     for i, (pname, default) in enumerate(params):
         if i < len(args):
@@ -224,7 +322,8 @@ def excel_lambda(name):
             plist.append(pname)
         else:   # optional argument with a default
             plist.append(f"[{pname}_opt]")
-            pre.append(f"{pname},IF(ISOMITTED({pname}_opt),{default},{pname}_opt)")
+            # an omitted argument and an empty cell both mean the default
+            pre.append(f"{pname},IF(ISOMITTED({pname}_opt),{default},IF(ISBLANK({pname}_opt),{default},{pname}_opt))")
     body = let_body(name)
     if pre:
         body = "LET(" + ",".join(pre) + "," + body[4:]
@@ -236,48 +335,85 @@ def to_semicolons(formula):
     return "".join(";" if t == "," else t for t in _tokens(formula))
 
 
+PROJECT_URL = "https://github.com/wrodenbusch/metric-time"
+LICENCE = "SPDX-License-Identifier: MIT OR Apache-2.0"
+
+# What formulas.md lists: (function, arguments, example result for 2026-12-10 12:48:57.6 UTC)
+LISTING = [
+    ("EMT_STAMP", ("A2", 3), "2026@346.534"), ("EMT_STAMP", ("A2", 5), "2026@346.53400"),
+    ("EMT_STAMP", ("A2", 8), "2026@346.53400000"), ("EMT_DATE", ("A2",), "2026@346"),
+    ("EMT_TIME", ("A2", 3), "534emt"), ("EMT_TIME", ("A2", 5), "534.00emt"), ("EMT_MJD", ("A2", 5), "mjd61384.53400"),
+    ("EMT_RESTRICTED", ("A2", 3), "2026emt346.534"),
+    ("EMT_WEEK_YEAR", ("A2",), "2026"), ("EMT_DAY", ("A2",), "346"), ("EMT_WEEKDAY", ("A2",), "3"),
+    ("EMT_WEEK", ("A2",), "49"), ("EMT_QUARTER", ("A2",), "3"), ("EMT_LEAP_WEEK", ("A2",), "FALSE"),
+    ("EMT_LONG_YEAR", ("A2",), "TRUE"), ("EMT_MJD_DAY", ("A2",), "61384"), ("EMT_MILLIDAYS", ("A2",), "534"),
+    ("EMT_ISO_WEEK", ("A2",), "50"), ("EMT_ISO_WEEKDAY", ("A2",), "4"), ("EMT_QUARTER_NUMBER", ("A2",), "4"),
+    ("EMT_WEEK_OF_QUARTER", ("A2",), "11"), ("EMT_WEEKDAY_NAME", ("A2",), "Thursday"),
+    ("EMT_WORDS", ("A2", '"quarter"'), "the 11th Thursday of Q4 2026"),
+    ("EMT_WORDS", ("A2", '"season"'), "the 11th Thursday of Fall 2026"),
+    ("EMT_WORDS", ("A2", '"year"'), "the 50th Thursday of 2026"),
+    ("EMT_WORDS", ("A2", '"week"'), "Thursday of week 50, 2026"),
+    ("EMT_WORDS", ("A2", '"day"'), "2026 day 346"),
+    ("EMT_WORDS", ("A2", '"display"'), "Thursday · week 50 · Q4"),
+    ("EMT_NEXT_QUARTERLY", ("A2", 3, 1), "the serial of 2027-01-18, which EMT_DATE shows as 2027@014"),
+    ("EMT_NTH_WEEKDAY_OF_QUARTER", (2026, 1, 3, 1), "the serial of 2026-01-12, which EMT_DATE shows as 2026@014"),
+    ("EMT_NTH_WEEKDAY_OF_YEAR", (2026, 50, 4), "the serial of 2026-12-10, which EMT_DATE shows as 2026@346"),
+    ("EMT_PARSE", ("A2",), "the serial of 2026-12-10 12:48:57.600 for the text 2026@346.534"),
+]
+
+
 def write_files(directory):
     lines = [
         "# Earth Metric Time — plain spreadsheet formulas",
         "",
-        "Generated by `gen/emt_formulas.py`; do not edit by hand. `A2` holds a date-time serial in **UTC**",
-        "(either date system). Paste a formula as it is; change `A2` to your cell. Where your locale uses a",
-        "comma as the decimal marker, replace the `,` argument separators with `;` (LibreOffice and Excel",
-        "do this for you when a workbook is opened, not when text is pasted).",
+        f"Generated by `gen/emt_formulas.py`; do not edit by hand. {LICENCE}; {PROJECT_URL}",
         "",
-        "Every formula returns `#N/A` outside 1900-03-01 … 9999-12-31 or for an unsupported digit count.",
-        "For a different number of fraction digits use the `LET` form below or the generator.",
+        "**How to use them.** Your date-times (in **UTC**, either date system) are in column A. Paste a",
+        "formula into row 2 of an empty column and copy it down: the references follow. If your dates are in",
+        "another column, use Find & Replace on `A2` within the cell, or use a `LET` form (end of this file),",
+        "where the cell appears once. If you have Excel 365 or LibreOffice 24.8 or later, the `LET` forms are",
+        "shorter; Excel 365 users can also install the named functions in `excel-lambdas.txt`.",
+        "",
+        "**Other languages.** Where your locale uses a comma as the decimal marker, replace the `,` argument",
+        "separators with `;`. In a non-English Excel or LibreOffice, pasted formulas also need the localised",
+        "function names (`WENN` for `IF`, ...). The easiest route is to open `workbook/emt-demo.xlsx` or",
+        "`.ods` and copy the cells from there (files store language-neutral names); LibreOffice users can",
+        "switch on *Tools ▸ Options ▸ LibreOffice Calc ▸ Formula ▸ Use English function names*. (Expected",
+        "behaviour from the documentation; untested in Excel.)",
+        "",
+        "Every formula returns `#N/A` outside 1900-03-01 … 9999-12-31 or for an unsupported argument.",
+        "Weeks, weekdays and quarters exist twice: counted from 0 for arithmetic (`EMT_WEEK`, `EMT_WEEKDAY`,",
+        "`EMT_QUARTER`) and counted from 1 for display (`EMT_ISO_WEEK`, `EMT_ISO_WEEKDAY`,",
+        "`EMT_QUARTER_NUMBER`, `EMT_WEEK_OF_QUARTER`). The examples are for 2026-12-10 12:48:57.6 UTC.",
         "",
     ]
-    table = [
-        ("EMT_STAMP", ("A2", 3)), ("EMT_STAMP", ("A2", 5)), ("EMT_STAMP", ("A2", 8)), ("EMT_DATE", ("A2",)),
-        ("EMT_TIME", ("A2", 3)), ("EMT_TIME", ("A2", 5)), ("EMT_MJD", ("A2", 5)), ("EMT_RESTRICTED", ("A2", 3)),
-        ("EMT_WEEK_YEAR", ("A2",)), ("EMT_DAY", ("A2",)), ("EMT_WEEKDAY", ("A2",)), ("EMT_WEEK", ("A2",)),
-        ("EMT_QUARTER", ("A2",)), ("EMT_LEAP_WEEK", ("A2",)), ("EMT_LONG_YEAR", ("A2",)),
-        ("EMT_MJD_DAY", ("A2",)), ("EMT_MILLIDAYS", ("A2",)), ("EMT_PARSE", ("A2",)),
-    ]
-    for name, args in table:
-        summary = spec(name)[4]
+    for name, args, example in LISTING:
+        summary = re.sub(r",? e\.g\. [^;()]*?(?= \(|;|$)", "", spec(name)[4])   # the example follows
         label = name + "(" + ", ".join(str(a) for a in args) + ")"
-        lines += [f"## {label}", "", summary + ("; here `A2` holds the stamp text" if name == "EMT_PARSE" else "") + ".",
-                  "", "```", plain(name, *args), "```", ""]
+        note = "; here `A2` holds the stamp text" if name == "EMT_PARSE" else ""
+        lines += [f"## {label}", "", f"{summary}{note}. Example: {example}.", "", "```", plain(name, *args), "```", ""]
     lines += ["## The same as LET formulas (Excel 365, LibreOffice 24.8 or later)", "",
-              "Shorter and with the digit count as an ordinary argument: change the first bindings.", ""]
-    for name, args in [("EMT_STAMP", ("A2", 5)), ("EMT_TIME", ("A2", 3)), ("EMT_MJD", ("A2", 5)), ("EMT_PARSE", ("A2",))]:
+              "Shorter, with each argument bound once at the start: change the first bindings.", ""]
+    for name, args in [("EMT_STAMP", ("A2", 5)), ("EMT_TIME", ("A2", 3)), ("EMT_MJD", ("A2", 5)),
+                       ("EMT_WORDS", ("A2", '"quarter"')), ("EMT_NEXT_QUARTERLY", ("A2", 3, 1)), ("EMT_PARSE", ("A2",))]:
         lines += [f"### {name}", "", "```", let_formula(name, *args), "```", ""]
     with open(os.path.join(directory, "formulas.md"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines))
 
     out = [
         "// Earth Metric Time — named LAMBDA functions for Excel 365.",
+        f"// {LICENCE}. {PROJECT_URL}",
         "// Generated by gen/emt_formulas.py; do not edit by hand.",
         "//",
-        "// Advanced Formula Environment (Excel Labs add-in): paste this whole file into the Modules editor.",
+        "// Advanced Formula Environment (Excel Labs add-in): paste this whole file into the *Workbook*",
+        "// module (Formulas tab), or use 'Import from text'. Names defined in any other module get the",
+        "// module name as a prefix (Module1.EMT_STAMP) and the plain names would give #NAME?.",
         "// Name Manager: for each function create a name (the text before '=') and paste the text between",
         "// '=' and the final ';' into 'Refers to', preceded by '='.",
         "//",
         "// serial is a date-time in UTC, in whichever date system (1900 or 1904) the workbook uses.",
-        "// Results are #N/A outside 1900-03-01 .. 9999-12-31.",
+        "// Results are #N/A outside 1900-03-01 .. 9999-12-31. An optional argument given as an empty",
+        "// cell means the default, as if it were omitted.",
         "",
     ]
     for name, params, _, _, summary in FUNCTIONS:
