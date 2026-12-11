@@ -4,7 +4,7 @@ _emt() {
     cur=${COMP_WORDS[COMP_CWORD]}
     prev=${COMP_WORDS[COMP_CWORD-1]}
     local commands="cal watch explain next at timer cron filter is diff add"
-    local forms="stamp date time clock short mjd restricted url iso unix unix-ns fields json spoken words-day words-quarter words-season words-year words-week words-display"
+    local forms="stamp date time clock short mjd restricted url iso unix unix-ns fields json spoken words-day words-quarter words-season words-year words-week words-display words-moon"
     local cmd=${COMP_WORDS[1]}
 
     case $prev in
@@ -37,7 +37,7 @@ _emt() {
                fi ;;
         cron) COMPREPLY=($(compgen -W "every day week on at of week-year quarter --help" -- "$cur")) ;;
         filter) COMPREPLY=($(compgen -W "-p --precision --assume-utc --assume-local --help" -- "$cur")) ;;
-        is) COMPREPLY=($(compgen -W "-d iso-week= iso-weekday= quarter-number= week-of-quarter= day= weekday= week= quarter= week-year= leap-week long-year --help" -- "$cur"))
+        is) COMPREPLY=($(compgen -W "-d iso-week= iso-weekday= quarter-number= week-of-quarter= moon= day-of-moon= day= weekday= week= quarter= week-year= leap-week long-year --help" -- "$cur"))
             [[ ${COMPREPLY[0]-} == *= ]] && compopt -o nospace 2>/dev/null ;;
         add) COMPREPLY=($(compgen -W "-p --precision -f --form --help now" -- "$cur")) ;;
         diff) COMPREPLY=($(compgen -W "-u --unit -p --precision --help now" -- "$cur")) ;;

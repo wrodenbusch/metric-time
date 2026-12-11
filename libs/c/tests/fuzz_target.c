@@ -95,13 +95,16 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     emt_parse_url_wide_n(s, n, &w);
     emt_parse_time_n(s, n, &v);
     emt_parse_duration_n(s, n, &v);
+    emt_parse_duration_words_n(s, n, &v);
     {
         int64_t wy;
         if (emt_parse_words_n(s, n, &wy, &day) == EMT_OK) {
             /* it reads back: one of the five styles writes exactly this string */
             char again[EMT_BUFSIZE];
             int k, same = 0;
-            for (k = EMT_WORDS_DAY; k <= EMT_WORDS_WEEK; k++) {
+            for (k = EMT_WORDS_DAY; k <= EMT_WORDS_MOON; k++) {
+                if (k == EMT_WORDS_DISPLAY)
+                    continue;
                 rc = emt_words(again, sizeof again, wy, day, (emt_words_style)k);
                 if (rc >= 0 && (size_t)rc == n && memcmp(again, s, n) == 0)
                     same = 1;
@@ -129,10 +132,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     rc = emt_format(out, osz, (emt_form)(sel % 8), t, (sel / 8) % 21 - 1);
     check_out(rc, out, osz, "format");
     memset(out, CANARY, sizeof out);
-    rc = emt_format_words(out, osz, t, (emt_words_style)(sel % 7));
+    rc = emt_format_words(out, osz, t, (emt_words_style)(sel % 8));
     check_out(rc, out, osz, "words");
     memset(out, CANARY, sizeof out);
-    rc = emt_format_duration(out, osz, t, (emt_unit)(sel % 4), (sel / 4) % 20);
+    rc = emt_format_duration(out, osz, t, (emt_unit)(sel % 7 - 1), (sel / 4) % 20);
+    check_out(rc, out, osz, "duration");
+    memset(out, CANARY, sizeof out);
+    rc = emt_duration_words(out, osz, t, (emt_unit)(sel % 7 - 1), (emt_duration_style)(sel / 7 % 3), (sel / 3) % 20);
     check_out(rc, out, osz, "duration");
     if (n >= 8) {
         emt_wide_t ww;
@@ -142,7 +148,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         rc = emt_format_template_wide(out, osz, tmpl, ww);
         check_out(rc, out, osz, "template_wide");
         memset(out, CANARY, sizeof out);
-        rc = emt_format_words_wide(out, osz, ww, (emt_words_style)(sel % 6));
+        rc = emt_format_words_wide(out, osz, ww, (emt_words_style)(sel % 7));
         check_out(rc, out, osz, "words_wide");
     }
 
@@ -167,7 +173,8 @@ static const char *const SEEDS[] = {
     "%V %i %q %k %P", "%v", "the 11th Thursday of Q4 2026", "the 1st Monday of Winter 2026",
     "the 11th Thursday of Autumn 2026", "the 50th Thursday of 2026", "Thursday of week 50, 2026",
     "leap Thursday 2026", "2026 day 346", "-0001 day 000", "999999999 day 363", "2026@346.534",
-    "mjd61384.534", "534emt", "62.5md"};
+    "mjd61384.534", "534emt", "62.5md", "2cd", "1.5dd", "2 centi", "1 deciday", "0.5 days",
+    "moon 13, day 11, 2026", "-1 microday"};
 static const char ALPHA[] = "%%%%0123456789SERUhTCJYDmFwWQAaLGIuvntVPqki@.-theofQ dayleapWinterFallAutumn,";
 
 int main(int argc, char **argv)

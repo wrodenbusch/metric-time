@@ -32,7 +32,7 @@ static const char USAGE[] =
     "  -f, --form=FORM       stamp (default), date, time, clock, short, mjd, restricted, url,\n"
     "                        iso, unix, unix-ns, fields, json, spoken, and the written-out\n"
     "                        forms words-day, words-quarter, words-season, words-year,\n"
-    "                        words-week, words-display\n"
+    "                        words-week, words-display, words-moon (\"moon 13, day 11, 2026\")\n"
     "      --say             same as --form=spoken: \"five thirty-four E M T\"\n"
     "      --words           same as --form=words-quarter: \"the 11th Thursday of Q4 2026\"\n"
     "  -I, --iso             same as --form=iso: convert to ISO 8601 (UTC)\n"
@@ -71,7 +71,7 @@ static const char USAGE[] =
     "not the Gregorian year: 1 January 2027 is 2026@368.\n";
 
 enum out_form { OF_STAMP, OF_DATE, OF_TIME, OF_CLOCK, OF_SHORT, OF_MJD, OF_RESTRICTED, OF_URL, OF_ISO, OF_UNIX, OF_UNIX_NS, OF_FIELDS, OF_JSON, OF_SPOKEN,
-                    OF_WORDS_DAY, OF_WORDS_QUARTER, OF_WORDS_SEASON, OF_WORDS_YEAR, OF_WORDS_WEEK, OF_WORDS_DISPLAY };
+                    OF_WORDS_DAY, OF_WORDS_QUARTER, OF_WORDS_SEASON, OF_WORDS_YEAR, OF_WORDS_WEEK, OF_WORDS_DISPLAY, OF_WORDS_MOON };
 
 static const struct {
     const char *name;
@@ -81,7 +81,7 @@ static const struct {
                   {"iso", OF_ISO}, {"unix", OF_UNIX}, {"unix-ns", OF_UNIX_NS}, {"fields", OF_FIELDS},
                   {"json", OF_JSON}, {"spoken", OF_SPOKEN}, {"words-day", OF_WORDS_DAY},
                   {"words-quarter", OF_WORDS_QUARTER}, {"words-season", OF_WORDS_SEASON},
-                  {"words-year", OF_WORDS_YEAR}, {"words-week", OF_WORDS_WEEK}, {"words-display", OF_WORDS_DISPLAY},
+                  {"words-year", OF_WORDS_YEAR}, {"words-week", OF_WORDS_WEEK}, {"words-display", OF_WORDS_DISPLAY}, {"words-moon", OF_WORDS_MOON},
                   {"words", OF_WORDS_QUARTER}};
 
 static int checked(int rc)
@@ -129,6 +129,7 @@ static void print_instant(emt_wide_t t, enum out_form form, int precision, int l
     case OF_WORDS_YEAR: checked(emt_format_words_wide(b, sizeof b, t, EMT_WORDS_YEAR)); break;
     case OF_WORDS_WEEK: checked(emt_format_words_wide(b, sizeof b, t, EMT_WORDS_WEEK)); break;
     case OF_WORDS_DISPLAY: checked(emt_format_words_wide(b, sizeof b, t, EMT_WORDS_DISPLAY)); break;
+    case OF_WORDS_MOON: checked(emt_format_words_wide(b, sizeof b, t, EMT_WORDS_MOON)); break;
     case OF_UNIX:
         print_unix(t, precision < 0 ? 0 : precision);
         return;
@@ -147,6 +148,10 @@ static void print_instant(emt_wide_t t, enum out_form form, int precision, int l
             printf("quarter_number=\nweek_of_quarter=\n");
         else
             printf("quarter_number=%d\nweek_of_quarter=%d\n", f.quarter_number, f.week_of_quarter);
+        if (f.leap_week)
+            printf("moon=\nday_of_moon=\n");
+        else
+            printf("moon=%d\nday_of_moon=%d\n", f.moon, f.day_of_moon);
         return;
     case OF_JSON: {
         char stamp[EMT_BUFSIZE], iso[64];
@@ -162,6 +167,10 @@ static void print_instant(emt_wide_t t, enum out_form form, int precision, int l
             printf("\"quarter_number\":null,\"week_of_quarter\":null,");
         else
             printf("\"quarter_number\":%d,\"week_of_quarter\":%d,", f.quarter_number, f.week_of_quarter);
+        if (f.leap_week)
+            printf("\"moon\":null,\"day_of_moon\":null,");
+        else
+            printf("\"moon\":%d,\"day_of_moon\":%d,", f.moon, f.day_of_moon);
         if (has_ns)
             printf("\"unix_ns\":\"%lld\",", (long long)ns);
         else
@@ -296,9 +305,11 @@ static const char ADD_USAGE[] =
     "Usage: emt add [-p N] [-f FORM] WHEN DURATION...\n"
     "\n"
     "Add durations to an instant and print the result. A duration is decimal days (d),\n"
-    "millidays (md) or microdays (ud), and may be negative:\n"
+    "decidays (dd), centidays (cd), millidays (md) or microdays (ud), or the same in words,\n"
+    "and may be negative:\n"
     "    emt add 2026@346.534 62.5md          2026@346.596\n"
-    "    emt add now 7d -500md\n"
+    "    emt add now 7d -500md 2cd\n"
+    "    emt add now \"2 centi\" \"1 deciday\"    (one argument each, so quote them)\n"
     "There is no year-length unit; for \"the same day next week-year\" see SPEC section 2.\n"
     "\n"
     "  -p, --precision=N   fraction digits of the result (default: 3)\n"
@@ -339,7 +350,9 @@ int cmd_add(int argc, char **argv)
             continue; /* lets a negative duration follow: emt add WHEN -- -500md */
         rc = emt_parse_duration(argv[optind], &d);
         if (rc == EMT_ESYNTAX)
-            die(EXIT_USAGE, "'%s' is not a duration (expected e.g. 62.5md, -7d, 10ud)", argv[optind]);
+            rc = emt_parse_duration_words(argv[optind], &d);
+        if (rc == EMT_ESYNTAX)
+            die(EXIT_USAGE, "'%s' is not a duration (expected e.g. 62.5md, 2cd, -7d, 10ud, \"2 centi\")", argv[optind]);
         if (rc != EMT_OK || emt_wide_add_ns(w.t, d, &w.t) != EMT_OK)
             die(EXIT_FAIL, "'%s': %s", argv[optind], emt_strerror(EMT_ERANGE));
     }

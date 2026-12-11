@@ -173,6 +173,42 @@ def main():
         n_next += 1
     expect(n_next > 0, True, "next_quarterly rows exercised")
 
+    # draft 7: moons, durations in dd/cd and in words
+    for r in v["moons"]:
+        y = r["week_year"]
+        date = f"{'-' if y < 0 else ''}{abs(y):04d}@{r['day']:03d}"
+        got = dict(line.split("=", 1) for line in run("-d", date, "-f", "fields")[1].splitlines())
+        expect((got.get("moon"), got.get("day_of_moon")),
+               ("" if r["moon"] is None else str(r["moon"]), "" if r["day_of_moon"] is None else str(r["day_of_moon"])),
+               f"{date} moon fields")
+        expect(run("-d", date, "-f", "words-moon")[1], r["words"], f"{date} words-moon")
+        expect(run("-d", r["words"], "-f", "date")[1], date, f"read back {r['words']!r}")
+    for s in v["moons_bad"]:
+        rc, out, _ = run("-d", s)
+        expect((rc, out), (2, ""), f"moons_bad {s!r}")
+
+    def unix(ns):
+        return f"unix:{'-' if ns < 0 else ''}{abs(ns) // 10**9}.{abs(ns) % 10**9:09d}"
+
+    for r in v["duration_units"]:
+        ns = int(r["ns"])
+        for u, p in (("dd", 13), ("cd", 12), ("cd", 2)):
+            expect(run("diff", "-u", u, "-p", str(p), "unix:0", unix(ns))[1], r[f"{u}{p}"], f"diff -u {u} -p {p} {ns}")
+    for r in v["duration_words"]:
+        ns = int(r["ns"])
+        for args, k in ((["-w"], "auto_short"), (["--formal"], "auto_formal"), (["-w", "-u", "cd"], "short_cd0"),
+                        (["--formal", "-u", "dd", "-p", "1"], "formal_dd1"), (["-w", "-u", "d", "-p", "3"], "short_d3")):
+            expect(run("diff", *args, "unix:0", unix(ns))[1], r[k], f"diff {' '.join(args)} {ns}")
+    for r in v["duration_words_ok"]:
+        ns = int(r["ns"])
+        if not -2**62 < ns < 2**62:
+            continue
+        expect(run("add", "-f", "unix-ns", "unix:0", "--", r["input"])[1], str(ns), f"add {r['input']!r}")
+    for s in v["duration_words_bad"]:
+        if not s or s.startswith("-"):
+            continue  # an empty argument or an option-like one says nothing about the words reader
+        expect(run("add", "unix:0", s)[0], 2, f"duration_words_bad {s!r}")
+
     print(f"vector_cli: {checks} checks, {fails} failures ({len(rows[::step])} instants sampled)")
     return 1 if fails else 0
 

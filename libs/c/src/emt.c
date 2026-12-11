@@ -321,6 +321,8 @@ int emt_fields_from_wide(emt_wide_t t, emt_fields_t *out)
     out->iso_weekday = wd + 1;
     out->quarter_number = out->leap_week ? 0 : out->quarter + 1;
     out->week_of_quarter = out->leap_week ? 0 : (out->day % 91) / 7 + 1;
+    out->moon = out->leap_week ? 0 : out->day / 28 + 1;
+    out->day_of_moon = out->leap_week ? 0 : out->day % 28 + 1;
     return EMT_OK;
 }
 
@@ -1104,6 +1106,8 @@ int emt_format_duration(char *buf, size_t size, int64_t ns, emt_unit unit, int p
 
     switch (unit) {
     case EMT_UNIT_DAY: shift = 0; suffix = "d"; break;
+    case EMT_UNIT_DECIDAY: shift = 1; suffix = "dd"; break;
+    case EMT_UNIT_CENTIDAY: shift = 2; suffix = "cd"; break;
     case EMT_UNIT_MILLIDAY: shift = 3; suffix = "md"; break;
     case EMT_UNIT_MICRODAY: shift = 6; suffix = "ud"; break;
     default: return w_fail(buf, size, EMT_EINVAL);
@@ -1131,16 +1135,15 @@ int emt_format_duration(char *buf, size_t size, int64_t ns, emt_unit unit, int p
     return w_finish(&w);
 }
 
-int emt_parse_duration_n(const char *s, size_t len, int64_t *ns)
+/* The number part of a duration, s[0..len), in a unit of 864 * 10^exp10 ns. */
+static int parse_duration_number(const char *s, size_t len, int exp10, int64_t *ns)
 {
-    size_t i = 0, ws, wn, fn, k, rest;
+    size_t i = 0, ws, wn, fn, k;
     const char *fs;
-    int neg = 0, exp10;
+    int neg = 0;
     int64_t whole = 0, per, frac;
     uint64_t limit, mag;
 
-    if (!s || !ns)
-        return EMT_EINVAL;
     if (i < len && s[i] == '-') {
         neg = 1;
         i++;
@@ -1151,17 +1154,7 @@ int emt_parse_duration_n(const char *s, size_t len, int64_t *ns)
     wn = i - ws;
     if (wn < 1)
         return EMT_ESYNTAX;
-    if (scan_fraction(s, len, &i, &fs, &fn))
-        return EMT_ESYNTAX;
-    rest = len - i;
-    if (rest == 1 && s[i] == 'd')
-        exp10 = 11;
-    else if (rest == 2 && memcmp(s + i, "md", 2) == 0)
-        exp10 = 8;
-    else if ((rest == 2 && memcmp(s + i, "ud", 2) == 0) ||
-             (rest == 3 && memcmp(s + i, "\xc2\xb5" "d", 3) == 0))
-        exp10 = 5;
-    else
+    if (scan_fraction(s, len, &i, &fs, &fn) || i != len)
         return EMT_ESYNTAX;
     if (wn > 1 && s[ws] == '0')
         return EMT_ESYNTAX;
@@ -1186,6 +1179,27 @@ int emt_parse_duration_n(const char *s, size_t len, int64_t *ns)
     else
         *ns = -(int64_t)mag;
     return EMT_OK;
+}
+
+/* Unit symbols, longest first; exp10 such that the unit is 864 * 10^exp10 ns. */
+static const struct {
+    const char *sym;
+    size_t n;
+    int exp10;
+} DUR_SUFFIX[] = {{"\xc2\xb5" "d", 3, 5}, {"dd", 2, 10}, {"cd", 2, 9}, {"md", 2, 8}, {"ud", 2, 5}, {"d", 1, 11}};
+
+int emt_parse_duration_n(const char *s, size_t len, int64_t *ns)
+{
+    size_t k, nlen;
+    if (!s || !ns)
+        return EMT_EINVAL;
+    /* the number part is digits, '-' and '.' only, so the suffix is everything after it */
+    for (nlen = 0; nlen < len && (is_digit(s[nlen]) || s[nlen] == '-' || s[nlen] == '.'); nlen++)
+        ;
+    for (k = 0; k < sizeof DUR_SUFFIX / sizeof DUR_SUFFIX[0]; k++)
+        if (len - nlen == DUR_SUFFIX[k].n && memcmp(s + nlen, DUR_SUFFIX[k].sym, DUR_SUFFIX[k].n) == 0)
+            return parse_duration_number(s, nlen, DUR_SUFFIX[k].exp10, ns);
+    return EMT_ESYNTAX;
 }
 
 int emt_parse_duration(const char *s, int64_t *ns)
@@ -1288,6 +1302,8 @@ int emt_labels(int64_t week_year, int day, emt_labels_t *out)
     out->iso_weekday = day % 7 + 1;
     out->quarter_number = out->leap_week ? 0 : day / 91 + 1;
     out->week_of_quarter = out->leap_week ? 0 : (day % 91) / 7 + 1;
+    out->moon = out->leap_week ? 0 : day / 28 + 1;
+    out->day_of_moon = out->leap_week ? 0 : day % 28 + 1;
     out->weekday_name = WEEKDAY_NAMES[day % 7];
     return EMT_OK;
 }
@@ -1314,6 +1330,17 @@ static int words_fields(char *buf, size_t size, const emt_fields_t *f, emt_words
             w_u64(&w, (uint64_t)f->quarter_number, 1);
         }
         break;
+    case EMT_WORDS_MOON:
+        if (!f->leap_week) {
+            w_str(&w, "moon ");
+            w_u64(&w, (uint64_t)f->moon, 1);
+            w_str(&w, ", day ");
+            w_u64(&w, (uint64_t)f->day_of_moon, 1);
+            w_str(&w, ", ");
+            w_year(&w, f->week_year);
+            break;
+        }
+        /* fall through */
     case EMT_WORDS_QUARTER:
     case EMT_WORDS_SEASON:
         if (f->leap_week) {
@@ -1500,6 +1527,16 @@ int emt_parse_words_n(const char *s, size_t len, int64_t *week_year, int *day)
                 return EMT_ESYNTAX; /* a quarter has 13 weeks */
             d = q * 91 + (n - 1) * 7 + wd;
         }
+    } else if (c_lit(&c, "moon ")) {
+        /* moon N, day M, YEAR */
+        int mo, dm;
+        if (!c_small(&c, &mo) || !c_lit(&c, ", day ") || !c_small(&c, &dm) || !c_lit(&c, ", "))
+            return EMT_ESYNTAX;
+        if (mo > 13 || dm > 28)
+            return EMT_ESYNTAX; /* 13 moons of 28 days */
+        if ((rc = c_year_to_end(&c, &y)) != EMT_OK)
+            return rc;
+        d = (mo - 1) * 28 + dm - 1;
     } else if (c_lit(&c, "leap ")) {
         /* leap WEEKDAY YEAR */
         if ((wd = c_name(&c, WEEKDAY_NAMES, 7)) < 0 || !c_lit(&c, " "))
@@ -1609,4 +1646,96 @@ int emt_next_quarterly(int64_t after_unix_ns, int n, int iso_weekday, int64_t *o
         return EMT_EINVAL;
     rc = emt_next_quarterly_wide(emt_wide_from_unix_ns(after_unix_ns), n, iso_weekday, &t);
     return rc ? rc : emt_wide_to_unix_ns(t, out);
+}
+
+/* ---------- durations in words (SPEC section 3b) ---------- */
+
+static const struct {
+    emt_unit unit;
+    const char *sym;
+    int64_t size;
+    int exp10;
+    const char *formal1, *formal2, *short1, *short2;
+} DUR_NAMES[5] = {
+    {EMT_UNIT_DAY, "d", EMT_DAY, 11, "day", "days", "day", "days"},
+    {EMT_UNIT_DECIDAY, "dd", EMT_DECIDAY, 10, "deciday", "decidays", "deci", "deci"},
+    {EMT_UNIT_CENTIDAY, "cd", EMT_CENTIDAY, 9, "centiday", "centidays", "centi", "centi"},
+    {EMT_UNIT_MILLIDAY, "md", EMT_MILLIDAY, 8, "milliday", "millidays", "milli", "milli"},
+    {EMT_UNIT_MICRODAY, "ud", EMT_MICRODAY, 5, "microday", "microdays", "micro", "micro"}};
+
+int emt_duration_words(char *buf, size_t size, int64_t ns, emt_unit unit, emt_duration_style style, int precision)
+{
+    char num[EMT_BUFSIZE];
+    writer w;
+    int k, n, one;
+    if (style != EMT_DURATION_SHORT && style != EMT_DURATION_FORMAL)
+        return w_fail(buf, size, EMT_EINVAL);
+    if (unit == EMT_UNIT_AUTO) {
+        /* |ns| >= size, without negating INT64_MIN */
+        for (k = 0; k < 4; k++)
+            if (ns >= DUR_NAMES[k].size || ns <= -DUR_NAMES[k].size)
+                break;
+    } else {
+        for (k = 0; k < 5 && DUR_NAMES[k].unit != unit; k++)
+            ;
+        if (k == 5)
+            return w_fail(buf, size, EMT_EINVAL);
+    }
+    n = emt_format_duration(num, sizeof num, ns, DUR_NAMES[k].unit, precision);
+    if (n < 0)
+        return w_fail(buf, size, n);
+    n -= (int)strlen(DUR_NAMES[k].sym);
+    one = (n == 1 && num[0] == '1') || (n == 2 && num[0] == '-' && num[1] == '1');
+    w_init(&w, buf, size);
+    w_mem(&w, num, (size_t)n);
+    w_char(&w, ' ');
+    if (style == EMT_DURATION_FORMAL)
+        w_str(&w, one ? DUR_NAMES[k].formal1 : DUR_NAMES[k].formal2);
+    else
+        w_str(&w, one ? DUR_NAMES[k].short1 : DUR_NAMES[k].short2);
+    return w_finish(&w);
+}
+
+int emt_parse_duration_words_n(const char *s, size_t len, int64_t *ns)
+{
+    size_t sp, wl, i;
+    int k, one;
+    const char *word;
+    if (!s || !ns)
+        return EMT_EINVAL;
+    /* NUMBER SPACE [a-z]+ : the number has no space, so the first space splits */
+    for (sp = 0; sp < len && s[sp] != ' '; sp++)
+        ;
+    if (sp == len)
+        return EMT_ESYNTAX;
+    word = s + sp + 1;
+    wl = len - sp - 1;
+    if (wl == 0)
+        return EMT_ESYNTAX;
+    for (i = 0; i < wl; i++)
+        if (word[i] < 'a' || word[i] > 'z')
+            return EMT_ESYNTAX;
+    one = (sp == 1 && s[0] == '1') || (sp == 2 && s[0] == '-' && s[1] == '1');
+    for (k = 0; k < 5; k++) {
+        const char *const forms[4] = {DUR_NAMES[k].formal1, DUR_NAMES[k].formal2, DUR_NAMES[k].short1,
+                                      DUR_NAMES[k].short2};
+        int f;
+        for (f = 0; f < 4; f++) {
+            if (strlen(forms[f]) != wl || memcmp(forms[f], word, wl) != 0)
+                continue;
+            /* a short name with one form (deci, centi...) goes with any number */
+            if (strcmp(DUR_NAMES[k].short1, DUR_NAMES[k].short2) != 0 || f < 2) {
+                int singular = (f == 0 || f == 2);
+                if (singular != one)
+                    return EMT_ESYNTAX;
+            }
+            return parse_duration_number(s, sp, DUR_NAMES[k].exp10, ns);
+        }
+    }
+    return EMT_ESYNTAX;
+}
+
+int emt_parse_duration_words(const char *s, int64_t *ns)
+{
+    return s ? emt_parse_duration_words_n(s, strlen(s), ns) : EMT_EINVAL;
 }

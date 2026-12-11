@@ -228,7 +228,7 @@ int main(void)
     CHECK(emt_parse_duration("-106751991167.30064593ud", &r) == EMT_ERANGE);
     {
         static const char *const bad[] = {"", "d", "5", "5 d", "5D", "5md ", " 5md", "+5md", "5.md", ".5md",
-                                          "05md", "5kd", "5.1234567890123456789d", "5cd", "5dd", "1e3d"};
+                                          "05md", "5kd", "5.1234567890123456789d", "5Cd", "5ddd", "5dc", "1e3d"};
         size_t i;
         for (i = 0; i < sizeof bad / sizeof *bad; i++)
             CHECK(emt_parse_duration(bad[i], &r) == EMT_ESYNTAX);
@@ -482,6 +482,59 @@ int main(void)
         CHECK(emt_format_template(b, sizeof b, "%5Y", t) == EMT_EINVAL);
         CHECK(emt_format_template(b, sizeof b, "%7D", t) == EMT_EINVAL);
         CHECK(emt_format_template(b, sizeof b, "%3", t) == EMT_ESYNTAX);
+    }
+
+    /* --- draft 7: dd/cd, duration words, moons --- */
+    {
+        int64_t py;
+        int pd;
+        CHECK(emt_parse_duration("2cd", &r) == EMT_OK && r == 2 * EMT_CENTIDAY);
+        CHECK(emt_parse_duration("1dd", &r) == EMT_OK && r == EMT_DECIDAY);
+        CHECK(emt_format_duration(b, sizeof b, EMT_DAY, EMT_UNIT_CENTIDAY, 0) > 0);
+        STR_EQ(b, "100cd");
+        CHECK(emt_format_duration(b, sizeof b, 1, EMT_UNIT_AUTO, 0) == EMT_EINVAL);
+        /* 30 minutes is "2 centi"; 3 hours "1 deci"; 36 hours "1 day" */
+        emt_duration_words(b, sizeof b, INT64_C(1800000000000), EMT_UNIT_AUTO, EMT_DURATION_SHORT, 0);
+        STR_EQ(b, "2 centi");
+        emt_duration_words(b, sizeof b, INT64_C(10800000000000), EMT_UNIT_AUTO, EMT_DURATION_FORMAL, 0);
+        STR_EQ(b, "1 deciday");
+        emt_duration_words(b, sizeof b, INT64_C(-129600000000000), EMT_UNIT_AUTO, EMT_DURATION_FORMAL, 1);
+        STR_EQ(b, "-1.5 days");
+        emt_duration_words(b, sizeof b, -EMT_DAY, EMT_UNIT_DAY, EMT_DURATION_SHORT, 0);
+        STR_EQ(b, "-1 day");
+        emt_duration_words(b, sizeof b, EMT_DAY, EMT_UNIT_DAY, EMT_DURATION_SHORT, 1);
+        STR_EQ(b, "1.0 days");
+        /* the longest: INT64_MIN in microdays at 18 digits, formal; fits EMT_BUFSIZE */
+        CHECK(emt_duration_words(b, EMT_BUFSIZE, INT64_MIN, EMT_UNIT_MICRODAY, EMT_DURATION_FORMAL, 18) > 0);
+        CHECK(emt_duration_words(b, EMT_BUFSIZE, INT64_MIN, EMT_UNIT_AUTO, EMT_DURATION_FORMAL, 18) > 0);
+        STR_EQ(b, "-106751.991167300645925925 days");
+        CHECK(emt_duration_words(b, sizeof b, 1, (emt_unit)9, EMT_DURATION_SHORT, 0) == EMT_EINVAL && b[0] == '\0');
+        CHECK(emt_duration_words(b, sizeof b, 1, EMT_UNIT_DAY, (emt_duration_style)2, 0) == EMT_EINVAL);
+        CHECK(emt_duration_words(b, sizeof b, 1, EMT_UNIT_DAY, EMT_DURATION_SHORT, 19) == EMT_EINVAL);
+        CHECK(emt_duration_words(small, sizeof small, EMT_DAY, EMT_UNIT_DAY, EMT_DURATION_FORMAL, 3) == EMT_ENOSPC);
+        CHECK(emt_parse_duration_words("1 centi", &r) == EMT_OK && r == EMT_CENTIDAY);
+        CHECK(emt_parse_duration_words("1 centidays", &r) == EMT_ESYNTAX);
+        CHECK(emt_parse_duration_words("2 centiday", &r) == EMT_ESYNTAX);
+        CHECK(emt_parse_duration_words("1.0 day", &r) == EMT_ESYNTAX);
+        CHECK(emt_parse_duration_words("1.0 days", &r) == EMT_OK && r == EMT_DAY);
+        CHECK(emt_parse_duration_words("-1 microday", &r) == EMT_OK && r == -EMT_MICRODAY);
+        CHECK(emt_parse_duration_words("2 Centi", &r) == EMT_ESYNTAX);
+        CHECK(emt_parse_duration_words("2 centis", &r) == EMT_ESYNTAX);
+        CHECK(emt_parse_duration_words("2cd", &r) == EMT_ESYNTAX);
+        CHECK(emt_parse_duration_words("99999999999999999999 days", &r) == EMT_ERANGE);
+        CHECK(emt_parse_duration_words(NULL, &r) == EMT_EINVAL);
+        /* moons */
+        CHECK(emt_fields_from_unix_ns(t, &f) == EMT_OK && f.moon == 13 && f.day_of_moon == 11);
+        emt_format_words(b, sizeof b, t, EMT_WORDS_MOON);
+        STR_EQ(b, "moon 13, day 11, 2026");
+        CHECK(emt_words(b, sizeof b, 2026, 94, EMT_WORDS_MOON) > 0);
+        STR_EQ(b, "moon 4, day 11, 2026");
+        CHECK(emt_words(b, sizeof b, 2026, 366, EMT_WORDS_MOON) > 0);
+        STR_EQ(b, "leap Wednesday 2026");
+        CHECK(emt_parse_words("moon 13, day 28, 2026", &py, &pd) == EMT_OK && pd == 363);
+        CHECK(emt_parse_words("moon 13, day 29, 2026", &py, &pd) == EMT_ESYNTAX);
+        CHECK(emt_parse_words("moon 01, day 1, 2026", &py, &pd) == EMT_ESYNTAX);
+        CHECK(emt_parse_words("moon 1, day 1, 1000000000", &py, &pd) == EMT_ERANGE);
     }
 
     printf("test_api: %d checks, %d failures\n", checks, failures);

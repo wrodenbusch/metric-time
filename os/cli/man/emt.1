@@ -23,7 +23,8 @@ fraction of the day elapsed since 00:00 UTC.
 \(em "2026 at day 346.534"
 .RE
 .PP
-There are no time zones, no daylight saving and no months. The first three
+There are no time zones and no daylight saving; quarters of 13 weeks (and,
+optionally, 13 four-week moons) take the place of months. The first three
 digits after the point are
 .IR millidays ;
 .B 534emt
@@ -65,7 +66,8 @@ or a date in words:
 .BR words\-season " (the 11th Thursday of Fall 2026),"
 .BR words\-year " (the 50th Thursday of 2026),"
 .BR words\-week " (Thursday of week 50, 2026),"
-.BR words\-day " (2026 day 346) or"
+.BR words\-day " (2026 day 346),"
+.BR words\-moon " (moon 13, day 11, 2026) or"
 .BR words\-display " (Thursday \[pc] week 50 \[pc] Q4)."
 In the leap week the quarter and season forms are
 .BR "leap Thursday 2026" .
@@ -261,8 +263,8 @@ a UTC offset as stamps:
 .BR "emt is" " [" \-d " \fIWHEN\fR] \fICONDITION\fR..."
 Exit 0 if every condition holds. Counted from 1, as people say them:
 .BR iso\-week= " (1\(en53), " iso\-weekday= " (1 = Monday), " quarter\-number= " (1\(en4), "
-.BR week\-of\-quarter= " (1\(en13);"
-the last two never match in the leap week. Counted from 0, as the arithmetic fields are:
+.BR week\-of\-quarter= " (1\(en13), " moon= " (1\(en13), " day\-of\-moon= " (1\(en28);"
+the last four never match in the leap week. Counted from 0, as the arithmetic fields are:
 .BR day= ", " weekday= ", " week= ", " quarter= " (4 = leap week);"
 and
 .BR week\-year= .
@@ -271,12 +273,27 @@ Each takes a list such as
 Also
 .BR leap\-week ", " long\-year .
 .TP
-.BR "emt diff" " [" \-u " \fIUNIT\fR] [" \-p " \fIN\fR] \fIWHEN\fR [\fIWHEN\fR]"
-The duration from the first instant to the second (default: now).
+.BR "emt diff" " [" \-u " \fIUNIT\fR] [" \-p " \fIN\fR] [" \-w " | " \-\-formal "] \fIWHEN\fR [\fIWHEN\fR]"
+The duration from the first instant to the second (default: now), in
+.IR UNIT :
+.BR d " (default), " dd " (decidays), " cd " (centidays), " md " or " ud .
+.B \-w
+writes it in words with the everyday names
+.RB ( "2 centi" ", " "1 deci" ", " "3 days" ),
+.B \-\-formal
+with the formal ones
+.RB ( "2 centidays" );
+in words the unit defaults to the largest one holding a whole
+.RB ( "\-u auto" )
+and the precision to 0.
 .TP
 .BR "emt add" " [" \-p " \fIN\fR] [" \-f " \fIFORM\fR] \fIWHEN\fR \fIDURATION\fR..."
-An instant plus one or more durations:
-.BR "emt add 2026@346.534 62.5md" .
+An instant plus one or more durations, each written with a unit
+.RB ( d ", " dd ", " cd ", " md ", " ud )
+or in words, quoted as one argument:
+.BR "emt add 2026@346.534 62.5md" ,
+.BR "emt add now 2cd" ,
+.BR "emt add now \(dq2 centi\(dq" .
 .SH SCHEDULES
 .nf
 every day at 250emt

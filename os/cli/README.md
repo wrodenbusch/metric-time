@@ -47,6 +47,17 @@ arithmetic.
     $ emt next third Monday of the quarter     # 2027@014  the 3rd Monday of Q1 2027
     $ emt is quarter-number=4 week-of-quarter=13 && echo "last week of the year"
 
+Optional four-week moons (draft 7) are a month-sized label: `emt -f words-moon` prints
+`moon 13, day 11, 2026`, `moon` and `day_of_moon` appear in `fields`/`json`, `emt is moon=1
+day-of-moon=1` is the first of each moon, and moon dates are read back like the other forms.
+
+## Durations: d, dd, cd, md, ud, and in words
+
+    $ emt add now 2cd                          # two centidays (28 min 48 s) from now
+    $ emt add now "2 centi" "1 deciday"        # durations in words, one quoted argument each
+    $ emt diff -u cd 2026@346 2026@346.021     # 2.100cd
+    $ emt diff -w 2026@346 2026@346.021        # 2 centi      (--formal: 2 centidays)
+
 `emt next` understands exactly "[every] ORDINAL WEEKDAY of the quarter", with ordinals first …
 thirteenth, 1st … 13th or last, and the weekday capitalised; nothing freer.
 

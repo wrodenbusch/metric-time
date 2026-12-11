@@ -54,7 +54,7 @@ extern "C" {
 #define EMT_VERSION_STRING "0.1.0"
 /* major * 10000 + minor * 100 + patch, for #if */
 #define EMT_VERSION_NUMBER (EMT_VERSION_MAJOR * 10000 + EMT_VERSION_MINOR * 100 + EMT_VERSION_PATCH)
-#define EMT_SPEC_VERSION "1.0-draft6"
+#define EMT_SPEC_VERSION "1.0-draft7"
 
 #define EMT_NS_PER_DAY INT64_C(86400000000000)
 #define EMT_MJD_UNIX_EPOCH 40587 /* MJD of 1970-01-01 */
@@ -107,6 +107,8 @@ typedef struct emt_fields_t {
     int iso_weekday;     /* weekday + 1: 1 = Monday .. 7 = Sunday */
     int quarter_number;  /* quarter + 1: 1..4; 0 in the leap week, which has no quarter */
     int week_of_quarter; /* 1..13; 0 in the leap week */
+    int moon;            /* draft 7: day / 28 + 1, 1..13; 0 in the leap week */
+    int day_of_moon;     /* day % 28 + 1, 1..28; 0 in the leap week */
 } emt_fields_t;
 
 /* ---- instants ---------------------------------------------------------- */
@@ -238,26 +240,54 @@ int emt_parse_time_n(const char *s, size_t len, int64_t *ns_of_day);
 
 /* ---- durations ---------------------------------------------------------- */
 
+/* The five units of duration (SPEC section 3b), in integer nanoseconds. */
+#define EMT_DAY INT64_C(86400000000000)    /* d   24 h */
+#define EMT_DECIDAY INT64_C(8640000000000) /* dd  2 h 24 min ("deci") */
+#define EMT_CENTIDAY INT64_C(864000000000) /* cd  14 min 24 s ("centi") */
+#define EMT_MILLIDAY INT64_C(86400000000)  /* md  86.4 s ("milli") */
+#define EMT_MICRODAY INT64_C(86400000)     /* ud  0.0864 s ("micro"); also written µd */
+
+/* Values are stable: DECIDAY and CENTIDAY were added in draft 7 after MICRODAY. */
 typedef enum emt_unit {
-    EMT_UNIT_DAY = 0,  /* "d"  */
-    EMT_UNIT_MILLIDAY, /* "md" */
-    EMT_UNIT_MICRODAY  /* "ud" (always written in ASCII) */
+    EMT_UNIT_AUTO = -1, /* only for emt_duration_words: the largest unit holding one whole */
+    EMT_UNIT_DAY = 0,   /* "d"  */
+    EMT_UNIT_MILLIDAY,  /* "md" */
+    EMT_UNIT_MICRODAY,  /* "ud" (always written in ASCII) */
+    EMT_UNIT_DECIDAY,   /* "dd" */
+    EMT_UNIT_CENTIDAY   /* "cd" */
 } emt_unit;
 
-#define EMT_NS_PER_MILLIDAY INT64_C(86400000000)
-#define EMT_NS_PER_MICRODAY INT64_C(86400000)
+#define EMT_NS_PER_DECIDAY EMT_DECIDAY
+#define EMT_NS_PER_CENTIDAY EMT_CENTIDAY
+#define EMT_NS_PER_MILLIDAY EMT_MILLIDAY
+#define EMT_NS_PER_MICRODAY EMT_MICRODAY
 
-/* "0.062d", "62.5md", "62500ud".  Truncated toward zero.  precision 0..18.
+/* "0.062d", "2cd", "62.5md", "62500ud".  Truncated toward zero.  precision 0..18.
  * The longest result is 40 characters; EMT_BUFSIZE is enough. */
 int emt_format_duration(char *buf, size_t size, int64_t ns, emt_unit unit, int precision);
 
-/* -?DIGITS[.DIGITS{1,18}](d|md|ud|µd), strict: no whitespace, no leading zeros beyond a
+/* -?DIGITS[.DIGITS{1,18}](d|dd|cd|md|ud|µd), strict: no whitespace, no leading zeros beyond a
  * single 0.  Signed nanoseconds by the same rule as for instants, applied to the
  * magnitude: the smallest magnitude inside the written interval, else truncated toward
  * zero.  So format(parse(s)) == s and 14 fraction digits of a day are exact.
  * EMT_ERANGE if the result does not fit int64 nanoseconds (about +-106 751 days). */
 int emt_parse_duration(const char *s, int64_t *ns);
 int emt_parse_duration_n(const char *s, size_t len, int64_t *ns);
+
+/* Durations in words (SPEC section 3b).  The number is exactly emt_format_duration's
+ * (truncated toward zero, `precision` decimals), then a space and the unit's name:
+ *   EMT_DURATION_SHORT   day/days, deci, centi, milli, micro (no plural): "2 centi"
+ *   EMT_DURATION_FORMAL  day/days, deciday/decidays, ... microday/microdays: "2 centidays"
+ * The singular is used only when the number is exactly 1 or -1 ("1.0 days").
+ * unit EMT_UNIT_AUTO picks the largest unit of which |ns| holds at least one whole
+ * (d, dd, cd, md, else ud): 30 minutes is "2 centi".  Every result fits EMT_BUFSIZE. */
+typedef enum emt_duration_style { EMT_DURATION_SHORT = 0, EMT_DURATION_FORMAL } emt_duration_style;
+int emt_duration_words(char *buf, size_t size, int64_t ns, emt_unit unit, emt_duration_style style, int precision);
+/* Strict inverse of emt_duration_words, both styles: exact lower case and one space;
+ * a singular name only with the number 1 or -1, a plural name never with them.  The
+ * number follows emt_parse_duration's rules and the result its earliest-instant rule. */
+int emt_parse_duration_words(const char *s, int64_t *ns);
+int emt_parse_duration_words_n(const char *s, size_t len, int64_t *ns);
 
 /* ---- spoken English (SPEC section 3) ------------------------------------- */
 
@@ -275,6 +305,8 @@ typedef struct emt_labels_t {
     int iso_weekday;          /* 1 = Monday .. 7 = Sunday */
     int quarter_number;       /* 1..4; 0 in the leap week ("none") */
     int week_of_quarter;      /* 1..13; 0 in the leap week ("none") */
+    int moon;                 /* 1..13; 0 in the leap week ("none") */
+    int day_of_moon;          /* 1..28; 0 in the leap week ("none") */
     int leap_week;            /* 1 for days 364..370 */
     const char *weekday_name; /* "Monday" .. "Sunday" */
 } emt_labels_t;
@@ -293,6 +325,9 @@ int emt_ordinal(char *buf, size_t size, int n);
  *   EMT_WORDS_YEAR     "the 50th Thursday of 2026"
  *   EMT_WORDS_WEEK     "Thursday of week 50, 2026"
  *   EMT_WORDS_DISPLAY  "Thursday \u00b7 week 50 \u00b7 Q4"  leap week: "Thursday \u00b7 leap week"
+ *   EMT_WORDS_MOON     "moon 13, day 11, 2026"               leap week: "leap Thursday 2026"
+ * Moons (draft 7, optional) are 13 four-week labels: moon = day / 28 + 1, and every moon
+ * begins on a Monday.  Quarters stay the primary division; never mix the two in one date.
  * The display line contains U+00B7 MIDDLE DOT, written as UTF-8 (2 bytes).  Every result
  * fits EMT_BUFSIZE.  Season names are for casual use; schedules and software use Q1-Q4. */
 typedef enum emt_words_style {
@@ -301,14 +336,15 @@ typedef enum emt_words_style {
     EMT_WORDS_SEASON,
     EMT_WORDS_YEAR,
     EMT_WORDS_WEEK,
-    EMT_WORDS_DISPLAY
+    EMT_WORDS_DISPLAY,
+    EMT_WORDS_MOON /* draft 7: "moon 13, day 11, 2026"; leap week: "leap Thursday 2026" */
 } emt_words_style;
 
 int emt_words(char *buf, size_t size, int64_t week_year, int day, emt_words_style style);
 int emt_format_words(char *buf, size_t size, int64_t unix_ns, emt_words_style style);
 int emt_format_words_wide(char *buf, size_t size, emt_wide_t t, emt_words_style style);
 
-/* Strict inverse of emt_words for the day, quarter, season, year, week and leap forms
+/* Strict inverse of emt_words for the day, quarter, season, year, week, moon and leap forms
  * ("Autumn" is accepted as well as "Fall"; the display line is not a date and is not
  * read).  Exact casing and single spaces; the ordinal suffix must be the right one.
  * EMT_ESYNTAX if it is not one of those forms, EMT_ENODAY if the day does not exist in
