@@ -1,8 +1,8 @@
 # Earth Metric Time for SQL databases
 
 Earth Metric Time (EMT) writes any instant as a week-year, a day number and the decimal fraction of
-the UTC day elapsed, as in `2026@346.534`. These scripts (emt-sql 0.1.0, specification 1.0 draft 6)
-add EMT formatting, fields, strict parsing, dates in words and quarterly recurrences to PostgreSQL,
+the UTC day elapsed, as in `2026@346.534`. These scripts (emt-sql 0.1.0, specification 1.0 draft 7)
+add EMT formatting, fields, strict parsing, durations (also in words), dates in words, moons and quarterly recurrences to PostgreSQL,
 MySQL/MariaDB and SQL Server, and a formatting view to SQLite.
 
 | Database | Install | What you get |
@@ -23,6 +23,15 @@ SELECT emt.time(now()), emt.mjd(now(), 3);           -- 534emt   mjd61384.534
 SELECT emt.parse('2026@346.534');                    -- 2026-12-10 12:48:57.6+00 (shown in a UTC session; earliest instant in the interval)
 SELECT emt.words(now()), emt.words(now(), 'display'); -- the 11th Thursday of Q4 2026   Thursday · week 50 · Q4
 CREATE INDEX ON events (emt.week_year(created_at), emt.day(created_at));
+```
+
+Durations and moons:
+
+```sql
+SELECT emt.duration(interval '30 minutes', 'cd', 0);        -- 2cd
+SELECT emt.duration_words(interval '30 minutes');           -- 2 centi   ('formal' style: 2 centidays)
+SELECT emt.parse_duration_words_ns('1 deciday');            -- 8640000000000 (= emt.unit_ns('DECIDAY'))
+SELECT emt.words(2026, 346, 'moon'), emt.moon(now());       -- moon 13, day 11, 2026   13
 ```
 
 Generated column and constraint:
@@ -59,6 +68,15 @@ leap week) for arithmetic, and the 1-based display labels `iso_week` (1–53, th
 `iso_weekday` (1 = Monday … 7 = Sunday), `quarter_number` (1–4) and `week_of_quarter` (1–13). The leap
 week (days 364–370 of a long year) has no quarter number and no week of quarter: it is "the leap week".
 Anything shown to people uses the labels: `Thursday · week 50 · Q4`, never "week 49 · quarter 3".
+The optional four-week moons are labels too: `moon` (1–13) and `day_of_moon` (1–28), so 2026@346 is
+"moon 13, day 11, 2026"; the leap week belongs to no moon.
+
+### Units of duration
+
+A day divides decimally: a deciday (`dd`, 2 h 24 min), a centiday (`cd`, 14 min 24 s), a milliday
+(`md`, 86.4 s) and a microday (`ud`, 0.0864 s). In everyday speech they are deci, centi, milli and micro
+("a meeting of 2 centi"). Each engine exposes the five as integer nanoseconds (`emt.unit_ns('CENTIDAY')`,
+`emt.units()`, `emt_unit_ns('cd')`, SQLite's `emt_units` table), never as floating-point numbers.
 
 ### Functions (PostgreSQL)
 
@@ -76,8 +94,8 @@ Each formatter and field exists twice: `emt.x(timestamptz, …)` for the native 
 | Restricted `2026emt346.534` | `emt.restricted(ts, digits)` | `emt.restricted_ns` |
 | URL `2026%40346.534` | `emt.url(ts, digits)` | `emt.url_ns` |
 | Fields (0-based) | `emt.week_year`, `emt.day`, `emt.ns_of_day`, `emt.weekday`, `emt.week`, `emt.quarter`, `emt.leap_week`, `emt.long_year`, `emt.mjd_day`, all at once `emt.fields(ts)` | `emt.fields_ns(ns)` |
-| Display labels (1-based) | `emt.iso_week`, `emt.iso_weekday`, `emt.quarter_number`, `emt.week_of_quarter`, `emt.weekday_name`, all at once `emt.labels(ts)` | `emt.labels_ns(ns)`; `emt.labels(week_year, day)` |
-| Date in words (styles `day`, `quarter` (default), `season`, `year`, `week`, `display`) | `emt.words(ts, style)` | `emt.words_ns(ns, style)`; `emt.words(week_year, day, style)`; `emt.ordinal(n)` |
+| Display labels (1-based) | `emt.iso_week`, `emt.iso_weekday`, `emt.quarter_number`, `emt.week_of_quarter`, `emt.weekday_name`, `emt.moon`, `emt.day_of_moon`, all at once `emt.labels(ts)` | `emt.labels_ns(ns)`; `emt.labels(week_year, day)` |
+| Date in words (styles `day`, `quarter` (default), `season`, `year`, `week`, `display`, `moon`) | `emt.words(ts, style)` | `emt.words_ns(ns, style)`; `emt.words(week_year, day, style)`; `emt.ordinal(n)` |
 | Read a date in words → `(week_year, day)` | `emt.parse_words(text)`, `emt.is_valid_words(text)` | |
 | Recurrences | `emt.next_quarterly(ts, n, iso_weekday)` (00:00 UTC of the next nth weekday of a quarter strictly after `ts`) | `emt.next_quarterly_ns`; `emt.nth_weekday_of_quarter(week_year, quarter_number, n, iso_weekday)`, `emt.nth_weekday_of_year(week_year, n, iso_weekday)` → day number |
 | Parse stamp / restricted / `mjd…` | `emt.parse(text)` | `emt.parse_ns(text)` |
@@ -86,8 +104,10 @@ Each formatter and field exists twice: `emt.x(timestamptz, …)` for the native 
 | Validate without raising | `emt.is_valid(text)`, `emt.is_stamp(text)` (shape only) | |
 | Build from fields | `emt.make(week_year, day, ns_of_day)` | `emt.make_ns(…)` |
 | N week-years later (clamps to day 363, or raises if `strict`) | `emt.plus_years(ts, n, strict)` | `emt.plus_years_ns` |
-| Durations `0.062d`, `62.5md`, `62500ud` | `emt.duration(interval, unit, digits)` | `emt.duration_ns(ns, unit, digits)` |
-| Parse a duration (`62.5md`, `-1.5d`) | `emt.parse_duration(text)` → `interval` of hours/minutes/seconds, at microsecond resolution | `emt.parse_duration_ns(text)` → exact signed nanoseconds (`emt.duration_ns(…, 'd', 14)` or more digits is lossless) |
+| Durations `0.062d`, `2cd`, `62.5md`, `62500ud` (units `d`, `dd`, `cd`, `md`, `ud`) | `emt.duration(interval, unit, digits)` | `emt.duration_ns(ns, unit, digits)` |
+| Durations in words `2 centi` / `2 centidays` (unit `auto` or a symbol; style `short` or `formal`) | `emt.duration_words(interval, unit, style, digits)`; read back `emt.parse_duration_words(text)` → `interval` | `emt.duration_words_ns(ns, unit, style, digits)`; `emt.parse_duration_words_ns(text)` |
+| Unit constants (integer nanoseconds) | `emt.units()` (name, symbol, ns) | `emt.unit_ns('cd')`, `emt.unit_ns('CENTIDAY')` |
+| Parse a duration (`62.5md`, `2cd`, `-1.5d`) | `emt.parse_duration(text)` → `interval` of hours/minutes/seconds, at microsecond resolution | `emt.parse_duration_ns(text)` → exact signed nanoseconds (`emt.duration_ns(…, 'd', 14)` or more digits is lossless) |
 | Spoken English `five thirty-four E M T` | `emt.spoken_time(ts)` | `emt.spoken(millidays)` |
 | Year table | `emt.year_start(week_year)` (a Unix day), `emt.year_length`, `emt.is_long_year` | |
 | Conversions | `emt.unix_ns(ts)` | `emt.to_timestamptz(ns)` (floors to the microsecond) |
@@ -95,7 +115,7 @@ Each formatter and field exists twice: `emt.x(timestamptz, …)` for the native 
 
 Dates in words, for 2026@346: `2026 day 346` (`day`), `the 11th Thursday of Q4 2026` (`quarter`),
 `the 11th Thursday of Fall 2026` (`season`; "Autumn" is read as well as "Fall"), `the 50th Thursday of 2026`
-(`year`), `Thursday of week 50, 2026` (`week`), `Thursday · week 50 · Q4` (`display`, not readable back);
+(`year`), `Thursday of week 50, 2026` (`week`), `moon 13, day 11, 2026` (`moon`), `Thursday · week 50 · Q4` (`display`, not readable back);
 a leap-week day is `leap Thursday 2026`. Reading is strict: exact casing and spacing and the right ordinal
 suffix; free-form text is refused. In recurrences `n` is 1…13 (or −1…−13 from the end) for a quarter and
 1…52/53 (or negative) for a year; "every third Monday of the quarter" is
@@ -126,12 +146,13 @@ to install into a pre-existing schema `emt` owned by another role. It grants `US
 Same functions with an `emt_` prefix, no defaults and no overloads: `emt_stamp(unix_ns, p)`,
 `emt_date`, `emt_time`, `emt_clock`, `emt_short`, `emt_mjd`, `emt_restricted`, `emt_url`, the nine field
 functions (`emt_week_year`, …), the display labels `emt_iso_week`, `emt_iso_weekday`, `emt_quarter_number`,
-`emt_week_of_quarter`, `emt_weekday_name` (all taking `unix_ns`), `emt_words(unix_ns, style)`, `emt_ordinal`,
+`emt_week_of_quarter`, `emt_weekday_name`, `emt_moon`, `emt_day_of_moon` (all taking `unix_ns`), `emt_words(unix_ns, style)`, `emt_ordinal`,
 `emt_parse_words` / `emt_try_parse_words` (a date in words → `unix_ns` of 00:00 UTC that day),
 `emt_nth_weekday_of_quarter(week_year, quarter_number, n, iso_weekday)`, `emt_nth_weekday_of_year`,
 `emt_next_quarterly(unix_ns, n, iso_weekday)`, `emt_parse`, `emt_try_parse` (NULL instead of an error),
 `emt_parse_url`, `emt_parse_time`, `emt_is_valid`, `emt_is_stamp`, `emt_make`, `emt_plus_years`, `emt_duration`,
-`emt_parse_duration`, `emt_spoken`, `emt_year_start`, `emt_year_length`, `emt_is_long_year`.
+`emt_parse_duration` (units `d`, `dd`, `cd`, `md`, `ud`), `emt_duration_words(ns, unit, style, p)`,
+`emt_parse_duration_words` / `emt_try_parse_duration_words`, `emt_unit_ns('cd' or 'CENTIDAY')`, `emt_spoken`, `emt_year_start`, `emt_year_length`, `emt_is_long_year`.
 
 | MySQL type | To EMT | From EMT |
 |---|---|---|
@@ -162,10 +183,11 @@ SELECT emt_words(emt_from_utc(UTC_TIMESTAMP(6)), 'display'); -- Thursday · week
 The PostgreSQL function set under the same names, in a schema `emt`: `emt.stamp(t, digits)`, `emt.date`,
 `emt.time`, `emt.clock`, `emt.short`, `emt.mjd`, `emt.restricted`, `emt.url`, `emt.spoken_time`, the nine field
 functions, the display labels `emt.iso_week`, `emt.iso_weekday`, `emt.quarter_number`, `emt.week_of_quarter`,
-`emt.weekday_name`, `emt.words(t, style)`, `emt.parse_words` (→ `datetimeoffset` at 00:00 UTC that day),
+`emt.weekday_name`, `emt.moon`, `emt.day_of_moon`, `emt.words(t, style)`, `emt.parse_words` (→ `datetimeoffset` at 00:00 UTC that day),
 `emt.next_quarterly(t, n, iso_weekday)`, `emt.parse`, `emt.parse_url`, `emt.make`, `emt.plus_years`, each with an
 exact-nanosecond twin ending in `_ns` over `decimal(38,0)`; plus `emt.ordinal`, `emt.nth_weekday_of_quarter`,
-`emt.nth_weekday_of_year`, `emt.parse_time`, `emt.parse_duration_ns`, `emt.duration_ns`, `emt.spoken`,
+`emt.nth_weekday_of_year`, `emt.parse_time`, `emt.parse_duration_ns`, `emt.duration_ns` (units `d`, `dd`, `cd`, `md`, `ud`),
+`emt.duration_words_ns(ns, unit, style, digits)`, `emt.parse_duration_words_ns`, `emt.unit_ns`, `emt.units()`, `emt.spoken`,
 `emt.is_valid`, `emt.is_stamp`, `emt.year_start`, `emt.year_length`, `emt.is_long_year`, `emt.unix_ns(t)`,
 `emt.to_datetimeoffset(ns)` and `emt.now(digits)`. T-SQL has no overloading or usable default
 arguments, so the number of digits and the words style are always passed.
@@ -191,7 +213,7 @@ Things that differ from PostgreSQL:
   string: …' to data type int`). Outside `TRY…CATCH` that error aborts the **whole batch**, not just the
   statement. Every strict parser has a twin that returns NULL instead: `emt.try_parse`, `emt.try_parse_ns`,
   `emt.try_parse_url`, `emt.try_parse_url_ns`, `emt.try_parse_time`, `emt.try_parse_duration_ns`,
-  `emt.try_parse_words`, `emt.try_parse_words_ns`, `emt.try_to_datetimeoffset`.
+  `emt.try_parse_words`, `emt.try_parse_words_ns`, `emt.try_parse_duration_words_ns`, `emt.try_to_datetimeoffset`.
 - **Resolution.** `datetimeoffset(7)` holds 100 ns and years 1–9999. `emt.parse` applies the specification's
   rule at that resolution (the earliest 100 ns tick inside the interval the string names, else the floor of its
   start), so `emt.parse(emt.stamp(t, 12)) = t` for every value of the type. `emt.parse_ns` is exact to the nanosecond.
@@ -218,7 +240,9 @@ Partial: a formatting view, **not a conforming library** under SPEC §5 (that ne
 quarter, leap_week, long_year, mjd_day, unix_day, date, stamp3, stamp5, stamp9, restricted3,
 restricted5, url3, url5, short3, time3, time5, clock3, clock5, mjd0, mjd3, mjd5`, the display labels
 `iso_week, iso_weekday, quarter_number, week_of_quarter, weekday_name`, and the dates in words
-`words_day, words_quarter, words_season, words_year, words_week, words_display`. SQLite integers are
+`words_day, words_quarter, words_season, words_year, words_week, words_display`, and the moons `moon,
+day_of_moon, words_moon`. The script also creates a table `emt_units(name, symbol, ns)` with the five
+units of duration (`CENTIDAY`, `cd`, 864000000000 …). SQLite integers are
 64-bit, so only 1677-09-21 … 2262-04-11 can be represented. SQLite has no stored functions, so there is
 no parser (neither for stamps, words nor durations), no year arithmetic and no recurrences.
 

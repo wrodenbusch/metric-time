@@ -1,13 +1,13 @@
 # Status — libs/sql
 
-emt-sql 0.1.0 implements specification 1.0 draft 6 in PostgreSQL, MySQL/MariaDB and SQL Server, and all
-three pass the whole of `vectors/vectors.json`, including the draft-6 sections for dates in words and
-recurrences: PostgreSQL 14, 15, 16, 17 and 18 (as a plain script and as an extension), MySQL 8.0, MariaDB
+emt-sql 0.1.0 implements specification 1.0 draft 7 in PostgreSQL, MySQL/MariaDB and SQL Server, and all
+three pass the whole of `vectors/vectors.json`, including the draft-7 sections for decidays and centidays,
+durations in words and moons: PostgreSQL 14, 15, 16, 17 and 18 (as a plain script and as an extension), MySQL 8.0, MariaDB
 11.4 and SQL Server 2022. SQLite is a partial formatting view, not a conforming library: no parsing.
 Nothing is published to any registry yet.
 
 All tests run in throwaway containers from official images: each has a unique name, publishes no port
-and is removed afterwards. Last run 2026-12-10/11.
+and is removed afterwards. Last run 2026-12-11.
 
 ## PostgreSQL (`postgres/`) — tested on 14, 15, 16, 17 and 18
 
@@ -15,7 +15,7 @@ Command: `postgres/test/run.sh 17 14 18 16 15`. Per version it checks that the e
 `sql/emt--0.1.0.sql` matches what `gen-extension.sh` makes from `emt.sql`, then:
 
 1. the plain script refuses a pre-existing schema `emt` owned by another role and leaves nothing behind;
-2. the plain script installs, `test/test.sql` passes (82 checks), the script installs again over itself
+2. the plain script installs, `test/test.sql` passes (104 checks), the script installs again over itself
    and the suite passes again;
 3. a role without superuser can call `emt.stamp` and `emt.words` (the script grants `USAGE` on the schema);
 4. the extension: `CREATE EXTENSION emt` in a fresh database, the full suite passes there, drop and
@@ -35,8 +35,12 @@ All of this passed on every version. What the suite covers:
   back (**1885**), "Autumn" read as "Fall" on all **93** Q4 rows; `words_bad` **17** rejected (by
   `parse_words` and `is_valid_words`); `recur_quarter` **60**; `recur_year` **25**; `next_quarterly` **60**
   (also all 60 through `timestamptz`).
+- Draft 7: `units` **5**; `duration_units` **52 rows × 6 forms (312)**, formatted and parsed, also through
+  `interval`; `duration_words` **50 rows × 14 forms (700)**, each also read back (700); `duration_words_ok`
+  **19**; `duration_words_bad` **24** rejected; `moons` **377** (labels, the moon words form, read back, also
+  through `timestamptz`); `moons_bad` **14** rejected; the changed `duration_ok` **27** and `duration_bad` **26**.
 - `parse_ok` 29, `parse_bad` 41, `parse_url_ok` 3, `time_ok` 9, `time_bad` 17, `years` 863, `plus_years` 9,
-  `durations` 9, `duration_ok` 17, `duration_bad` 20, `duration_roundtrip` 200 × 5 forms (also as `interval`),
+  `durations` 9, `duration_roundtrip` 200 × 5 forms (also as `interval`),
   `spoken` 1000.
 - Regression tests for the pre-release review: formatting an instant beyond week-year ±999 999 999 raises a
   clean `emt:` error (before, `stamp_ns(5e25, 3)` returned a stamp the parser rejected and `1e30` failed
@@ -54,7 +58,7 @@ the reviewer at about 27–40 µs per call (PL/pgSQL, not tuned); the README say
 ## MySQL and MariaDB (`mysql/emt.sql`) — tested on MySQL 8.0.46 and MariaDB 11.4.14
 
 Command: `mysql/test/run.sh` (the `mysql:8.0` and `mariadb:11.4` images in turn). The same script and test
-file run on both servers: 66 checks each, all pass. The script is installed twice (idempotent), and a second
+file run on both servers: 83 checks each, all pass. The script is installed twice (idempotent), and a second
 database is installed under `sql_mode = 'NO_BACKSLASH_ESCAPES,ANSI_QUOTES'` by a throwaway account that is
 then dropped; the whole suite runs again there, and an EXECUTE-only caller still gets correct answers.
 
@@ -63,10 +67,13 @@ then dropped; the whole suite runs again there, and an EXECUTE-only caller still
   `YEARWEEK(utc, 3)`/`WEEKDAY`, unchanged under session `time_zone = '+13:00'`.
 - Draft 6: `words` **377** (labels, six styles, five forms read back), Autumn on **93** Q4 rows, `words_bad`
   **17**, `recur_quarter` **60**, `recur_year` **25**, `next_quarterly` **60**.
+- Draft 7: `units` **5** (through `emt_unit_ns`, by name and by symbol); `duration_units` **52 × 6 (312)**;
+  `duration_words` **50 × 14 (700)** written and all read back; `duration_words_ok` **19**;
+  `duration_words_bad` **24** rejected; `moons` **377**; `moons_bad` **14** rejected; `duration_ok` **27**,
+  `duration_bad` **26**.
 - `roundtrip` 407 × 3; `emt_parse_utc` on the 957 roundtrip cases inside the `DATETIME` range with
   `unix_ns >= 0`; `parse_ok` 29, `parse_bad` 41, `parse_url_ok` 3, `time_ok` 9, `time_bad` 17, `years` 863,
-  `plus_years` 9, `durations` 9, `duration_ok` 17, `duration_bad` 20, `duration_roundtrip` 200 × 5,
-  `spoken` 1000; a trigger-maintained indexed column.
+  `plus_years` 9, `durations` 9, `duration_roundtrip` 200 × 5, `spoken` 1000; a trigger-maintained indexed column.
 - Review regressions: every routine is `SQL SECURITY INVOKER` and was created under the script's own
   `sql_mode` (catalogue checks); a NULL precision gives NULL; instants beyond week-year ±999 999 999 raise.
 
@@ -75,7 +82,7 @@ Not verified: MySQL 8.4/9.x, MariaDB other than 11.4, replication with binary lo
 
 ## SQL Server (`sqlserver/emt.sql`) — tested on 2022 (16.0.4335.5, Developer Edition, Linux container)
 
-Command: `sqlserver/test/run.sh` (`mcr.microsoft.com/mssql/server:2022-latest`). It installs, runs 88
+Command: `sqlserver/test/run.sh` (`mcr.microsoft.com/mssql/server:2022-latest`). It installs, runs 109
 checks, installs again over itself and runs them again; all pass.
 
 - `instants` through the exact `*_ns` functions: **6576 of 6576**. Through `datetimeoffset(7)`/`datetime2(7)`:
@@ -85,14 +92,18 @@ checks, installs again over itself and runs them again; all pass.
   `datetimeoffset`, 2 are outside years 1–9999), Autumn on **93** Q4 rows, `words_bad` **17** (NULL from the
   `try_` forms, error from the strict ones), `recur_quarter` **60**, `recur_year` **25**, `next_quarterly`
   **60** (also through `datetimeoffset`).
+- Draft 7: `units` **5** (`emt.unit_ns` and `emt.units()`); `duration_units` **52 × 6 (312)**;
+  `duration_words` **50 × 14 (700)** written and read back; `duration_words_ok` **19**; `duration_words_bad`
+  **24** rejected; `moons` **377** (375 also through `datetimeoffset`); `moons_bad` **14** rejected;
+  `duration_ok` **27**, `duration_bad` **26**.
 - `roundtrip` 407 × 3 at nanosecond resolution and 1164 cases through `emt.parse` at 100 ns; `parse_ok` 29,
   `parse_bad` 41, `parse_url_ok` 3, `time_ok` 9, `time_bad` 17, `years` 863, `plus_years` 9, `durations` 9,
-  `duration_ok` 17, `duration_bad` 20, `duration_roundtrip` 200 × 5, `spoken` 1000.
-- Review regressions: the installer's list names exactly the 110 functions it creates; a user's own function
+  `duration_roundtrip` 200 × 5, `spoken` 1000.
+- Review regressions: the installer's list names exactly the 119 functions it creates; a user's own function
   in schema `emt` survives two installs; install refuses, dropping nothing, while a computed column depends
   on `emt`; a low-privilege user is refused until `GRANT EXECUTE ON SCHEMA::emt`; error 245 is shown to abort
   the whole batch.
-- Determinism: all 109 functions other than `emt.now` are deterministic, precise and schema-bound; persisted
+- Determinism: all 117 functions other than `emt.now` and the table function `emt.units()` are deterministic, precise and schema-bound; persisted
   computed columns, indexes on them and a CHECK constraint work; identical results under `SET DATEFIRST 3`,
   `LANGUAGE German`, `DATEFORMAT dmy`.
 
@@ -103,10 +114,11 @@ measured (multi-statement scalar functions are not inlined).
 ## SQLite (`sqlite/emt.sql`) — tested on 3.45.1
 
 Partial: a formatting view, not SPEC §5 conforming. Command: `python3 sqlite/test/test_sqlite.py` (Python's
-bundled SQLite, in memory): **5297 instants rows × 23 columns** and the five label columns on those rows,
+bundled SQLite, in memory): **5297 instants rows × 23 columns** and the seven label columns (draft 6 labels and moons) on those rows,
 0 mismatches; **1279 rows skipped** because their `unix_ns` does not fit a 64-bit integer. Draft 6 `words`:
 **374 of 377 rows × 14 columns**, 0 mismatches; 3 skipped (week-years −1, 0 and 9999 lie outside 64-bit
-nanoseconds). There is no parser of any kind, no duration formatting, no year arithmetic and no recurrences.
+nanoseconds). Draft 7 `moons`: **374 of 377 rows** (moon, day of moon, `words_moon`), 0 mismatches, the same
+3 skipped; the `emt_units` table equals the `units` section. There is no parser of any kind, no duration formatting, no year arithmetic and no recurrences.
 
 ## Notes
 
