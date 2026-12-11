@@ -115,7 +115,7 @@ func TestRecurrenceRanges(t *testing.T) {
 func FuzzParseWords(f *testing.F) {
 	for _, s := range []string{"2026 day 346", "the 11th Thursday of Q4 2026", "the 11th Thursday of Autumn 2026",
 		"the 50th Thursday of 2026", "Thursday of week 50, 2026", "leap Thursday 2026", "-0001 day 000",
-		"the 11st Thursday of Q4 2026", "2026 day 371"} {
+		"the 11st Thursday of Q4 2026", "2026 day 371", "moon 13, day 11, 2026", "moon 14, day 1, 2026"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
@@ -124,7 +124,7 @@ func FuzzParseWords(f *testing.F) {
 			return
 		}
 		canon := strings.Replace(s, " of Autumn ", " of Fall ", 1)
-		for _, st := range []Style{StyleDay, StyleQuarter, StyleSeason, StyleYear, StyleWeek} {
+		for _, st := range []Style{StyleDay, StyleQuarter, StyleSeason, StyleYear, StyleWeek, StyleMoon} {
 			if w, _ := Words(y, d, st); w == canon {
 				return
 			}
