@@ -11,6 +11,10 @@
 public enum EMT {
     /// Every EMT day is exactly 86 400 SI seconds.
     public static let nanosecondsPerDay: Int64 = 86_400_000_000_000
+    /// One deciday (`dd`, "deci") is exactly 2 h 24 min.
+    public static let nanosecondsPerDeciday: Int64 = 8_640_000_000_000
+    /// One centiday (`cd`, "centi") is exactly 14 min 24 s.
+    public static let nanosecondsPerCentiday: Int64 = 864_000_000_000
     /// One milliday (the unit of the three-digit clock reading) is exactly 86.4 s.
     public static let nanosecondsPerMilliday: Int64 = 86_400_000_000
     /// One microday is exactly 86.4 ms.

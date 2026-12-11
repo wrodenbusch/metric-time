@@ -160,10 +160,10 @@ extension EMTInstant {
 }
 
 extension EMTDuration {
-    /// Parses a written duration: `0.0625d`, `62.5md`, `10ud`, `-1.5d` (and `10µd`, with the
-    /// micro sign U+00B5, which is the same unit as `ud`).
+    /// Parses a written duration: `0.0625d`, `1dd`, `2cd`, `62.5md`, `10ud`, `-1.5d` (and
+    /// `10µd`, with the micro sign U+00B5, which is the same unit as `ud`).
     ///
-    /// Strict, as SPEC §3 requires: `-?DIGITS[.DIGITS](d|md|ud|µd)` with no white space, no
+    /// Strict, as SPEC §3 requires: `-?DIGITS[.DIGITS](d|dd|cd|md|ud|µd)` with no white space, no
     /// `+`, no leading zeros beyond a single `0`, and at most 18 fraction digits.
     ///
     /// The result follows the same rule as for instants, applied to the magnitude: the
@@ -186,6 +186,10 @@ extension EMTDuration {
             unit = .millidays
         } else if cursor.eat("ud") || cursor.eat("\u{00B5}d") {
             unit = .microdays
+        } else if cursor.eat("dd") {
+            unit = .decidays
+        } else if cursor.eat("cd") {
+            unit = .centidays
         } else if cursor.eat("d") {
             unit = .days
         } else {
