@@ -1,8 +1,9 @@
 # Status — libs/kotlin
 
-Implements spec draft 6 and passes all of `vectors/vectors.json` (`1.0-draft6`, every section including
-dates in words and recurrences) on the JVM and on JavaScript: 46 tests on the JVM and 9 on Node.js, 0
-failures, built in Docker (`gradle:9.9.3-jdk21`, Kotlin 2.5.0) on 2026-12-10. Version 0.1.0 is prepared
+Implements spec draft 7 and passes all of `vectors/vectors.json` (`1.0-draft7`, every section including
+dates in words, recurrences, the deciday and centiday units, durations in words and moons) on the JVM
+and on JavaScript: 52 tests on the JVM and 13 on Node.js, 0 failures, built in Docker
+(`gradle:9.9.3-jdk21`, Kotlin 2.5.0) on 2026-12-11. Version 0.1.0 is prepared
 for Maven Central (POM, sources and javadoc jars, signing from environment variables) and has been
 published only to a local test repository; nothing is on Maven Central yet.
 
@@ -20,20 +21,25 @@ Command (from `apps/android`): `tools/dgradle -p ../../libs/kotlin build`
 | · `parse_bad` 41, `time_bad` 17 | all rejected |
 | · `years` 863, `plus_years` 9 (clamp and throw modes), `durations` 9 | all pass |
 | · `roundtrip` 407 (stamp, MJD and time at 12, 14 and 18 digits) | all pass |
-| · `duration_ok` 17, `duration_roundtrip` 200 (five written forms each) | all pass |
-| · `duration_bad` 20 | all rejected |
+| · `duration_ok` 27 (including `1dd`, `2cd`), `duration_roundtrip` 200 (five written forms each) | all pass |
+| · `duration_bad` 26 | all rejected |
 | · `spoken` 1 000 | all pass |
 | · on every instant row, for p = 0, 1, 3, 5, 9, 11, 12, 13, 14, 18: `parse(format(t,p)) ≤ t`, `format(parse(s),p) = s`, exact for p ≥ 14, and `nextReadingChange` | pass |
-| `CommonVectorsTest` (common API only) — every section, including the draft-6 ones, on the **JVM** | 9 tests, all pass |
-| `CommonVectorsTest` on **JavaScript** (Kotlin/JS IR, Node.js) | 9 tests, all pass |
+| `CommonVectorsTest` (common API only) — every section, including the draft-6 and draft-7 ones, on the **JVM** | 13 tests, all pass |
+| `CommonVectorsTest` on **JavaScript** (Kotlin/JS IR, Node.js) | 13 tests, all pass |
 | · `words` 377 rows: all six labels, all six styles written, the five readable styles parsed back to the same day (and "Autumn" for "Fall") | all pass |
 | · `words_bad` 17 | all rejected |
 | · `recur_quarter` 60, `recur_year` 25, `next_quarterly` 60 | all pass |
-| `LibraryTest` (JVM) — adapters, arithmetic, limits, SPEC §4 guard, 1-based labels and recurrence argument checks, and one regression test per bug from the 2026-12-10 review | 21 tests, all pass |
+| · `units` 5 (names, symbols, constants), `duration_units` 52 (`dd` and `cd` at 0/3/13 and 0/2/12 digits, formatted and parsed back) | all pass |
+| · `duration_words` 50 rows × 14 forms (auto and explicit units, both styles, each also read back), `duration_words_ok` 19 | all pass |
+| · `duration_words_bad` 24 | all rejected |
+| · `moons` 377 (labels, `MOON` words written and read back), `moons_bad` 14 | all pass / all rejected |
+| · `spec_version` equals the library's `SPEC_VERSION` | pass |
+| `LibraryTest` (JVM) — adapters, arithmetic, limits, SPEC §4 guard, 1-based labels and recurrence argument checks, and one regression test per bug from the 2026-12-10 review, durations in words and moon examples | 23 tests, all pass |
 | `emt-kotlinx-datetime` `KotlinxDatetimeTest` (kotlinx-datetime 0.8.0) | 2 tests, all pass |
 | Public API recorded in `emt/api/` and `emt-kotlinx-datetime/api/`; `checkKotlinAbi` runs in `check` | passes |
 
-Total: 46 tests on the JVM and 9 on JavaScript, 0 failures.
+Total: 52 tests on the JVM and 13 on JavaScript, 0 failures.
 
 ## Publishing (prepared, not done)
 

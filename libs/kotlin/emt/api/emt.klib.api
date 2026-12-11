@@ -5,7 +5,7 @@
 // - Show manifest properties: true
 // - Show declarations: true
 
-// Library unique name: <com.earthmetrictime:emt>
+// Library unique name: <org.earthmetrictime:emt>
 final enum class org.earthmetrictime/DurationWordsStyle : kotlin/Enum<org.earthmetrictime/DurationWordsStyle> { // org.earthmetrictime/DurationWordsStyle|null[0]
     enum entry FORMAL // org.earthmetrictime/DurationWordsStyle.FORMAL|null[0]
     enum entry SHORT // org.earthmetrictime/DurationWordsStyle.SHORT|null[0]

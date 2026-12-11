@@ -50,6 +50,9 @@ val t = EmtInstant.parse("2026@346.534")                 // strict; start of the
 println(t.formatTime())                                  // 534emt
 println(t.words(WordsStyle.DISPLAY))                     // Thursday · week 50 · Q4
 println(t.words())                                       // the 11th Thursday of Q4 2026
+println(t.words(WordsStyle.MOON))                        // moon 13, day 11, 2026
+println(EmtDuration.words(30 * 60_000_000_000L))         // 2 centi  (half an hour)
+println(EmtDuration.parse("2cd").toNanos() == 2 * EmtDuration.CENTIDAY) // true
 println(t.plusDays(7).plusMillidays(250).formatStamp(3)) // 2026@353.784
 println(EmtInstant.now().formatStamp(3))                 // the current stamp
 ```
@@ -66,11 +69,29 @@ println(EmtInstant.now().formatStamp(3))                 // the current stamp
 | Day count `mjd61384.534` | `formatMjd(precision = 5)` | `EmtInstant.parse` |
 | Restricted `2026emt346.534` | `formatRestricted(precision = 5)` | `EmtInstant.parse` |
 | URL `2026%40346.534` | `formatUrl(precision = 5)` | `EmtInstant.parseUrl` |
-| Duration `62.5md` | `EmtDuration.format(ns, EmtUnit.MILLIDAY, 1)`, `Duration.toEmtString()` | `EmtDuration.parse` → `EmtSpan` (`toNanos()`, `toDuration()`) |
+| Duration `2cd`, `62.5md` | `EmtDuration.format(ns, EmtUnit.CENTIDAY, 0)`, `Duration.toEmtString()` | `EmtDuration.parse` → `EmtSpan` (`toNanos()`, `toDuration()`) |
+| Duration in words "2 centi", "2 centidays" | `EmtDuration.words(ns, unit, style, precision)`, `EmtSpan.words(...)` | `EmtDuration.parseWords` → `EmtSpan` |
 | Spoken "five thirty-four E M T" | `spokenTime()`, `EmtInstant.spokenTime(millidays)` | — |
 | In words "the 11th Thursday of Q4 2026" | `words(style)`, `EmtWords.format(weekYear, day, style)` | `EmtInstant.parseWords`, `EmtWords.parse` → start of that day |
 
-## Weeks, quarters and dates in words (SPEC §3a)
+## Units of duration (SPEC §3b)
+
+| `EmtUnit` | Symbol | Constant (ns) | Formal / everyday name | In old units |
+|---|---|---|---|---|
+| `DAY` | `d` | `EmtDuration.DAY` = 86 400 000 000 000 | day / day | 24 h |
+| `DECIDAY` | `dd` | `EmtDuration.DECIDAY` = 8 640 000 000 000 | deciday / deci | 2 h 24 min |
+| `CENTIDAY` | `cd` | `EmtDuration.CENTIDAY` = 864 000 000 000 | centiday / centi | 14 min 24 s |
+| `MILLIDAY` | `md` | `EmtDuration.MILLIDAY` = 86 400 000 000 | milliday / milli | 86.4 s |
+| `MICRODAY` | `ud` (`µd` read too) | `EmtDuration.MICRODAY` = 86 400 000 | microday / micro | 0.0864 s |
+
+Each `EmtUnit` also has `nanos` and `duration` (a `kotlin.time.Duration`). Read a clock digit by digit:
+`.534` is 5 deci, 3 centi, 4 milli. `EmtDuration.words` writes the number exactly as `format` does,
+then the name: `SHORT` (default) has no plural except days ("1 centi", "2 centi", "3 days"); `FORMAL`
+does ("2 centidays"); the singular is used only for exactly `1`/`-1` ("1.0 days"). With no unit it
+picks the largest unit holding one whole: 30 minutes is "2 centi", 3 hours "1 deci", 36 hours "1 day".
+The default `format` output (days, 3 digits) is unchanged.
+
+## Weeks, quarters, moons and dates in words (SPEC §3a)
 
 Day numbers count from 0 (they measure days elapsed). Weeks, weekdays and quarters are *labels*, and
 for display they count from 1, as on every calendar. The 0-based `week`, `weekday` and `quarter`
@@ -84,6 +105,8 @@ fields stay for arithmetic; show people these:
 | `weekOfQuarter` (1–13) | 11 | `null` |
 | `weekdayName` | Thursday | Thursday |
 | `isLeapWeek` | false | true |
+| `moon` (1–13, four-week moons, optional) | 13 | `null` |
+| `dayOfMoon` (1–28) | 11 | `null` |
 
 `labels()` returns them together as an `EmtLabels`. `words(style)` writes, with the reference's
 exact English wording:
@@ -96,6 +119,10 @@ exact English wording:
 | `YEAR` | the 50th Thursday of 2026 | the 53rd Thursday of 2026 |
 | `WEEK` | Thursday of week 50, 2026 | Thursday of week 53, 2026 |
 | `DISPLAY` | Thursday · week 50 · Q4 | Thursday · leap week |
+| `MOON` | moon 13, day 11, 2026 | leap Thursday 2026 |
+
+Moons are an optional month-sized label: 13 moons of 28 days, each beginning on a Monday; quarters
+stay the primary division, and the two never mix in one written date.
 
 `EmtWords.parse` reads every form except `DISPLAY` strictly (exact casing and spacing, the right
 ordinal suffix; "Autumn" is accepted for "Fall") and rejects anything else. Season names are
