@@ -1,23 +1,24 @@
 # Status: libs/python (`earthmetrictime` 0.1.0)
 
-The Python library implements specification draft 6 in full, including the 1-based week and
-quarter labels, dates in words, strict reading of them, and recurrences, and passes every section
-of `vectors/vectors.json`: 151 tests passed, none skipped, on Python 3.9 with the oldest supported
+The Python library implements specification draft 7 in full: decidays and centidays, the five
+unit constants, durations in words, moons, and everything from draft 6 (1-based week and quarter
+labels, dates in words and their strict reading, recurrences). It passes every section of
+`vectors/vectors.json`: 167 tests passed, none skipped, on Python 3.9 with the oldest supported
 versions of every integration, on 3.12, and on 3.14 with the newest. The sdist and wheel build
 cleanly and pass `twine check --strict`; nothing has been uploaded to PyPI.
 
-Everything below was run on the build machine (Linux x86-64) on 2026-12-10 against specification
-draft 6 (`SPEC_VERSION = "1.0-draft6"`).
+Everything below was run on the build machine (Linux x86-64) on 2026-12-11 against specification
+draft 7 (`SPEC_VERSION = "1.0-draft7"`).
 
 ## What was run, and what passed
 
 | Environment | Result |
 |---|---|
-| Python 3.12.3, fresh venv, the built wheel installed as `earthmetrictime[all,test]` (current releases of every integration) | **151 passed, 0 skipped** |
-| Python 3.9.25 (`python:3.9-slim`), the built wheel, oldest claimed versions of everything: numpy 1.21.6, pandas 1.5.3, arrow 1.0.3, dateutil 2.8.2, pendulum 3.2.0, Django 4.2.30, DRF 3.14.0, pydantic 2.4.2, SQLAlchemy 2.0.59, Jinja2 3.0.3 | **151 passed, 0 skipped** |
-| Python 3.12.16 (`python:3.12-slim`), the built wheel, frameworks only, Django 5.1.15 (the last line that accepts stamps as e-mail) | **119 passed**, 10 skipped (numpy, pandas, arrow, pendulum, dateutil not installed) |
-| Python 3.14.11 (`python:3.14-slim`), the built wheel as `earthmetrictime[all,test]` | **151 passed, 0 skipped** |
-| Python 3.9 and 3.14, the built wheel, core only, no optional dependency installed | **91 passed**, 29 skipped on each (the integration tests) |
+| Python 3.12.3, fresh venv, the built wheel installed as `earthmetrictime[all,test]` (current releases of every integration) | **167 passed, 0 skipped** |
+| Python 3.9.25 (`python:3.9-slim`), the built wheel, oldest claimed versions of everything: numpy 1.21.6, pandas 1.5.3, arrow 1.0.3, dateutil 2.8.2, pendulum 3.2.0, Django 4.2.30, DRF 3.14.0, pydantic 2.4.2, SQLAlchemy 2.0.59, Jinja2 3.0.3 | **167 passed, 0 skipped** |
+| Python 3.12.16 (`python:3.12-slim`), the built wheel, frameworks only, Django 5.1.15 (the last line that accepts stamps as e-mail) | **135 passed**, 10 skipped (numpy, pandas, arrow, pendulum, dateutil not installed) |
+| Python 3.14.11 (`python:3.14-slim`), the built wheel as `earthmetrictime[all,test]` | **167 passed, 0 skipped** |
+| Python 3.9 and 3.14, the built wheel, core only, no optional dependency installed | **107 passed**, 29 skipped on each (the integration tests) |
 | `mypy --strict` over `src/earthmetrictime` (22 files), Python 3.12 | no issues. pandas, arrow, pendulum, dateutil, Django and DRF are treated as untyped; for `earthmetrictime.django.*` the rules against subclassing and decorating with untyped objects are switched off |
 
 Every run installs the wheel built from a clean copy of this directory (so the `py.typed` marker
@@ -40,13 +41,18 @@ installed copy. `pip install ".[all,test]"` installs everything the suite needs:
 
 - `instants`: all 6 576 rows, all 9 fields and all 14 written forms, through the functions and
   through the `EMT` class; plus the round-trip law on the 9 parseable forms of each row.
+- Draft 7 (SPEC sections 3a and 3b): `units` 5 (the constants, by name, symbol and value),
+  `duration_units` 52 rows × 6 forms (formatted in `dd` and `cd` and parsed back), `duration_words`
+  50 rows × 14 forms (both styles, `auto` and fixed units, through the functions and `Duration`,
+  each read back), `duration_words_ok` 19, `duration_words_bad` 24 (all rejected), `moons` 377
+  (labels, words and reading back), `moons_bad` 14 (all rejected).
 - Draft 6 (SPEC section 3a): `words` 377 rows (all six labels and all six written styles, through
   the functions and the `EMT` class, and every style but `display` read back), `words_bad` 17
   (all rejected), `recur_quarter` 60, `recur_year` 25, `next_quarterly` 60.
 - `parse_ok` 29, `parse_bad` 41 (all rejected), `parse_url_ok` 3, `time_ok` 9, `time_bad` 17
   (all rejected), `years` 863, `plus_years` 9 (clamp and raise), `durations` 9,
-  `roundtrip` 407 (12, 14 and 18 digits, stamp and MJD, `time18`), `duration_ok` 17,
-  `duration_bad` 20 (all rejected), `duration_roundtrip` 200, `spoken` 1 000.
+  `roundtrip` 407 (12, 14 and 18 digits, stamp and MJD, `time18`), `duration_ok` 27,
+  `duration_bad` 26 (all rejected), `duration_roundtrip` 200, `spoken` 1 000.
 - Adapters with a narrower range test the rows they can hold and assert the count:
   - `datetime`, arrow, pendulum (microseconds, years 1–9999): 6 208 rows, compared after
     flooring to the microsecond; 368 rows are out of range.
@@ -70,8 +76,8 @@ installed copy. `pip install ".[all,test]"` installs everything the suite needs:
 - **SQLAlchemy 2** (`EMTDateTime`, `EMTNanoseconds`) on in-memory SQLite: 5 297 vector rows
   through both types, comparisons and ordering in queries, literal rendering.
   **PostgreSQL and other dialects were not run.** SQLAlchemy 1.4 is not supported.
-- **Jinja2** filters (including `emt_words`), with autoescape on. Flask itself was not run.
-- **pandas** `.emt` accessor: `iso_week`, `iso_weekday`, `quarter_number`, `week_of_quarter`
+- **Jinja2** filters (including `emt_words` and `emt_duration_words`), with autoescape on. Flask itself was not run.
+- **pandas** `.emt` accessor: `iso_week`, `iso_weekday`, `quarter_number`, `week_of_quarter`, `moon`, `day_of_moon`
   (nullable `Int64`, `<NA>` in the leap week), `weekday_name` and `words(style)` compared with the
   scalar core on all 5 297 representable vector instants.
 - **`logging`**: `EMTFormatter` and `EMTJsonFormatter` keep ISO 8601 UTC as the primary timestamp
@@ -100,6 +106,9 @@ stamp on every version; `is_stamp()` is the framework-free guard.
   this parser and the reference must accept or reject together.
 - The vectorised numpy formatter is compared with the scalar core at all 19 precisions; the bulk
   parser is compared with the scalar parser on valid columns and on 1 500 corrupted ones.
+- Draft 7 against the reference: `duration_words` on 5 000 random durations, units and styles;
+  `parse_duration_words` on 20 000 mutated valid forms, accepting and rejecting together with the
+  reference; labels including moons and the `moon` style on 2 000 random days.
 - Draft 6 against the reference: labels and all six styles on 3 000 random days in years
   −3000…12000; the three recurrence functions on 3 000 random cases; `parse_words` on 20 000
   randomly mutated valid forms, accepting and rejecting together with the reference.

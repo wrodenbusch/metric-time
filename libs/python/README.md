@@ -68,8 +68,12 @@ has both:
 | `weekday` 0–6, 0 = Monday | `iso_weekday` 1–7, 1 = Monday; `weekday_name` |
 | `week` 0–52 | `iso_week` 1–53 (the ISO 8601 week number) |
 | `quarter` 0–3, 4 = the leap week | `quarter_number` 1–4, `week_of_quarter` 1–13; both `None` in the leap week |
+| `day` 0–370 | `moon` 1–13, `day_of_moon` 1–28: optional four-week moons; both `None` in the leap week |
 
-The leap week (days 364–370 of a long year) belongs to no quarter; it is "the leap week".
+The leap week (days 364–370 of a long year) belongs to no quarter and no moon; it is "the leap
+week". Quarters are the primary division; moons are an alternative month-sized label that always
+begins on a Monday. There are no Gregorian months in EMT; show the Gregorian date alongside if
+you need it, converted through the instant (`t.to_date()`).
 
 ```pycon
 >>> t = emt.EMT.parse("2026@346.534")
@@ -83,6 +87,8 @@ The leap week (days 364–370 of a long year) belongs to no quarter; it is "the 
 ['2026 day 346', 'the 11th Thursday of Q4 2026', 'the 11th Thursday of Fall 2026', 'the 50th Thursday of 2026', 'Thursday of week 50, 2026']
 >>> emt.EMT.parse("2026@367").words(), emt.EMT.parse("2026@367").quarter_number
 ('leap Thursday 2026', None)
+>>> t.moon, t.day_of_moon, t.words("moon")             # moons
+(13, 11, 'moon 13, day 11, 2026')
 ```
 
 Reading them back is strict: exactly these forms, with the right casing, spacing and ordinal
@@ -93,6 +99,8 @@ suffix ("Autumn" is accepted as well as "Fall"). Free-form text is out of scope.
 '2026@094'
 >>> emt.parse_words("Thursday of week 50, 2026")       # -> (week_year, day)
 (2026, 346)
+>>> emt.parse_words("moon 4, day 11, 2026")
+(2026, 94)
 >>> emt.parse_words("the 11st Thursday of Q4 2026")
 Traceback (most recent call last):
     ...
@@ -172,6 +180,30 @@ ValueError: day 370 does not exist in week-year 2027
 >>> t.lossless(), EMT.parse(EMT(1796906947968000001).lossless()).unix_ns   # exact text
 ('2026@346.53412', 1796906947968000001)
 ```
+
+### Units of duration
+
+Five constants, each an exact `Duration` (integer nanoseconds; `emt.UNITS` lists them with their
+symbols): `DAY` (d), `DECIDAY` (dd, 2 h 24 min), `CENTIDAY` (cd, 14 min 24 s), `MILLIDAY`
+(md, 86.4 s) and `MICRODAY` (ud, 0.0864 s). A clock reading `.534` is 5 deci, 3 centi, 4 milli.
+Every symbol parses, and any of them can be asked for when formatting; the default output stays
+in days.
+
+```pycon
+>>> from earthmetrictime import CENTIDAY, DECIDAY
+>>> Duration.parse("2cd") == 2 * CENTIDAY, Duration.parse("1dd") == DECIDAY
+(True, True)
+>>> half_hour = Duration.from_timedelta(dt.timedelta(minutes=30))
+>>> half_hour.format("cd", 2), str(half_hour)
+('2.08cd', '0.020d')
+>>> half_hour.words(), half_hour.words(style="formal")   # everyday and formal names
+('2 centi', '2 centidays')
+>>> Duration.parse_words("1 deci") == DECIDAY, Duration.parse_words("0.5 days").format("dd", 0)
+(True, '5dd')
+```
+
+In words, `unit="auto"` picks the largest unit holding one whole; the everyday names (deci, centi,
+milli, micro) have no plural, and the singular is used only for exactly 1 or -1.
 
 There are no floats anywhere: `EMT(1.5)`, `Duration.of(days=0.5)` and `EMT.from_unix_seconds(time.time())`
 raise `TypeError`. Use `time.time_ns()` (that is what `emt.now()` does).
@@ -260,7 +292,7 @@ Optional extras, each in its own submodule; nothing here is imported unless you 
 | Django | `[django]` | `earthmetrictime.django.fields.EMTField` (UTC date-time column), `EMTStampField` (lossless text column), `forms.EMTFormField`, template filters via `{% load emt %}` |
 | Django REST framework | `[drf]` | `earthmetrictime.django.rest.EMTSerializerField` (also picked up by `ModelSerializer`) |
 | SQLAlchemy 2 | `[sqlalchemy]` | `earthmetrictime.sqlalchemy.EMTDateTime` (timestamptz), `EMTNanoseconds` (BIGINT, lossless) |
-| Jinja2 / Flask | `[jinja2]` | `earthmetrictime.jinja2.install(env)`: `emt`, `emt_time`, `emt_date`, `emt_short`, `emt_spoken`, `emt_words`, `emt_html` |
+| Jinja2 / Flask | `[jinja2]` | `earthmetrictime.jinja2.install(env)`: `emt`, `emt_time`, `emt_date`, `emt_short`, `emt_spoken`, `emt_words`, `emt_duration_words`, `emt_html` |
 | `logging` | none | `earthmetrictime.logging.EMTFormatter`, `EMTJsonFormatter`, `EMTFilter` |
 
 ```pycon
@@ -293,7 +325,7 @@ class Event(models.Model):
 
 Event.objects.filter(seen__gte=EMT.parse("2026@346"))
 # template:  {% load emt %}  {{ event.seen|emt:3 }}  {{ event.seen|emt_time }}  {{ event.seen|emt_html }}
-#            {{ event.seen|emt_words }}  {{ event.seen|emt_words:"display" }}
+#            {{ event.seen|emt_words }}  {{ event.seen|emt_words:"moon" }}  {{ event.took|emt_duration_words }}
 ```
 
 The database columns hold ordinary values (a UTC timestamp, an integer, or a fixed-width stamp),
@@ -337,6 +369,7 @@ $ emt-py explain 2026@346.534
   weekday     Thursday  (ISO weekday 4; field weekday = 3, from 0)
   week        50 · Q4, week 11 of the quarter  (fields week = 49, quarter = 3, from 0)
   in words    the 11th Thursday of Q4 2026  /  the 50th Thursday of 2026
+  moon        13, day 11  (moon 13, day 11, 2026)
   ...
 $ emt-py convert "the 11th Thursday of Q4 2026"
 2026-12-10T00:00:00Z
@@ -351,7 +384,7 @@ Everything is also available as plain functions on integer nanoseconds, mirrorin
 implementation: `from_unix_ns`, `to_unix_ns`, `year_start`, `year_length`, `is_long_year`,
 `plus_years`, `format_stamp`, `format_date`, `format_restricted`, `format_url`, `format_short`,
 `format_time`, `format_clock`, `format_mjd`, `format_duration`, `parse`, `parse_url`,
-`parse_time`, `parse_duration`, `spoken`, `labels`, `ordinal`, `words`, `parse_words`,
+`parse_time`, `parse_duration`, `duration_words`, `parse_duration_words`, `auto_unit`, `spoken`, `labels`, `ordinal`, `words`, `parse_words`,
 `nth_weekday_of_quarter`, `nth_weekday_of_year`, `next_quarterly`, plus `format_iso` /
 `parse_iso`, `parse_datetime` and `is_stamp`.
 
