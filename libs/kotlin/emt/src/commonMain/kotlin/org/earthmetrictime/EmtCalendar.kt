@@ -6,6 +6,9 @@ public const val NS_PER_DAY: Long = 86_400_000_000_000L
 /** Modified Julian Date of 1970-01-01. */
 public const val MJD_UNIX_EPOCH: Long = 40_587L
 
+/** The version of the specification and test vectors this library implements. */
+public const val SPEC_VERSION: String = "1.0-draft7"
+
 /** The most fraction digits a stamp may carry. */
 public const val MAX_FRACTION_DIGITS: Int = 18
 

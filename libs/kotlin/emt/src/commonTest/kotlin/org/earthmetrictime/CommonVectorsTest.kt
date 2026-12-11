@@ -37,7 +37,8 @@ class CommonVectorsTest {
         assertEquals(
             setOf("spec_version", "notes", "instants", "parse_ok", "parse_bad", "parse_url_ok", "time_ok", "time_bad",
                 "years", "plus_years", "durations", "roundtrip", "duration_ok", "duration_bad", "duration_roundtrip",
-                "words", "words_bad", "recur_quarter", "recur_year", "next_quarterly", "spoken"),
+                "words", "words_bad", "recur_quarter", "recur_year", "next_quarterly", "spoken",
+                "units", "duration_units", "duration_words", "duration_words_ok", "duration_words_bad", "moons", "moons_bad"),
             vectors.keys,
         )
     }
@@ -143,7 +144,8 @@ class CommonVectorsTest {
             assertFailsWith<IllegalArgumentException>("should reject \"$s\"") { EmtDuration.parse(s) }
             assertNull(EmtDuration.parseOrNull(s))
         }
-        assertEquals(20, strings("duration_bad").size)
+        assertEquals(27, rows("duration_ok").size)
+        assertEquals(26, strings("duration_bad").size)
         val forms = listOf("d18" to (EmtUnit.DAY to 18), "d14" to (EmtUnit.DAY to 14), "md15" to (EmtUnit.MILLIDAY to 15),
             "ud12" to (EmtUnit.MICRODAY to 12), "d6" to (EmtUnit.DAY to 6))
         val roundtrip = rows("duration_roundtrip")
@@ -231,6 +233,94 @@ class CommonVectorsTest {
         for (r in next) {
             val after = EmtInstant.ofUnixNanosString(r.s("after_unix_ns"))
             assertEquals(r.s("next_unix_ns"), after.nextQuarterly(r.i("n"), r.i("iso_weekday")).toUnixNanosString(), r.toString())
+        }
+    }
+
+    // ---------- draft 7 ----------
+
+    @Test
+    fun specVersion() {
+        assertEquals(SPEC_VERSION, vectors.getValue("spec_version").jsonPrimitive.content)
+    }
+
+    @Test
+    fun unitsOfDuration() {
+        val units = rows("units")
+        assertEquals(5, units.size)
+        val consts = mapOf("DAY" to EmtDuration.DAY, "DECIDAY" to EmtDuration.DECIDAY, "CENTIDAY" to EmtDuration.CENTIDAY,
+            "MILLIDAY" to EmtDuration.MILLIDAY, "MICRODAY" to EmtDuration.MICRODAY)
+        assertEquals(units.map { it.s("name") }, EmtUnit.entries.map { it.name })
+        for ((r, u) in units.zip(EmtUnit.entries)) {
+            assertEquals(r.s("symbol"), u.suffix)
+            assertEquals(r.s("ns"), u.nanos.toString())
+            assertEquals(r.s("ns"), consts.getValue(r.s("name")).toString())
+            assertEquals(u.nanos, u.duration.inWholeNanoseconds)
+        }
+        val rows = rows("duration_units")
+        assertEquals(52, rows.size)
+        for (r in rows) {
+            val ns = r.s("ns").toLong()
+            for ((key, form) in listOf("dd0" to (EmtUnit.DECIDAY to 0), "dd3" to (EmtUnit.DECIDAY to 3),
+                "dd13" to (EmtUnit.DECIDAY to 13), "cd0" to (EmtUnit.CENTIDAY to 0), "cd2" to (EmtUnit.CENTIDAY to 2),
+                "cd12" to (EmtUnit.CENTIDAY to 12))) {
+                assertEquals(r.s(key), EmtDuration.format(ns, form.first, form.second), "${r.s("ns")} $key")
+                assertEquals(r.s("parsed_$key"), EmtDuration.parse(r.s(key)).toNanosString(), r.s(key))
+            }
+        }
+    }
+
+    @Test
+    fun durationsInWords() {
+        val rows = rows("duration_words")
+        assertEquals(50, rows.size)
+        val forms = listOf("cd0" to (EmtUnit.CENTIDAY to 0), "cd2" to (EmtUnit.CENTIDAY to 2), "dd1" to (EmtUnit.DECIDAY to 1),
+            "d3" to (EmtUnit.DAY to 3), "md0" to (EmtUnit.MILLIDAY to 0), "ud0" to (EmtUnit.MICRODAY to 0))
+        for (r in rows) {
+            val ns = r.s("ns").toLong()
+            assertEquals(r.s("auto_short"), EmtDuration.words(ns), r.s("ns"))
+            assertEquals(r.s("auto_formal"), EmtDuration.words(ns, style = DurationWordsStyle.FORMAL), r.s("ns"))
+            for ((key, form) in forms) {
+                for ((prefix, style) in listOf("short" to DurationWordsStyle.SHORT, "formal" to DurationWordsStyle.FORMAL)) {
+                    val text = r.s("${prefix}_$key")
+                    assertEquals(text, EmtDuration.words(ns, form.first, style, form.second), "${r.s("ns")} ${prefix}_$key")
+                    // reading back gives the earliest value of the interval, as parsing the symbol form does
+                    assertEquals(EmtDuration.parse(EmtDuration.format(ns, form.first, form.second)), EmtDuration.parseWords(text), text)
+                }
+            }
+        }
+        val ok = rows("duration_words_ok")
+        assertEquals(19, ok.size)
+        for (r in ok) assertEquals(r.s("ns"), EmtDuration.parseWords(r.s("input")).toNanosString(), r.s("input"))
+        val bad = strings("duration_words_bad")
+        assertEquals(24, bad.size)
+        for (s in bad) {
+            assertFailsWith<IllegalArgumentException>("should reject \"$s\"") { EmtDuration.parseWords(s) }
+            assertNull(EmtDuration.parseWordsOrNull(s), s)
+        }
+    }
+
+    @Test
+    fun moons() {
+        val rows = rows("moons")
+        assertEquals(377, rows.size)
+        for (r in rows) {
+            val y = r.i("week_year")
+            val d = r.i("day")
+            val id = "$y@$d"
+            val l = EmtWords.labels(y, d)
+            assertEquals(r.getValue("moon").jsonPrimitive.intOrNull, l.moon, id)
+            assertEquals(r.getValue("day_of_moon").jsonPrimitive.intOrNull, l.dayOfMoon, id)
+            val t = EmtInstant.of(y, d, 1L)
+            assertEquals(l.moon, t.moon, id)
+            assertEquals(l.dayOfMoon, t.dayOfMoon, id)
+            assertEquals(r.s("words"), t.words(WordsStyle.MOON), id)
+            assertEquals(EmtInstant.of(y, d), EmtWords.parse(r.s("words")), id)
+        }
+        val bad = strings("moons_bad")
+        assertEquals(14, bad.size)
+        for (s in bad) {
+            assertFailsWith<IllegalArgumentException>("should reject \"$s\"") { EmtWords.parse(s) }
+            assertNull(EmtWords.parseOrNull(s), s)
         }
     }
 }

@@ -297,4 +297,36 @@ class LibraryTest {
             assertFalse(EmtInstant.parse(s).formatRestricted().contains('@'))
         }
     }
+
+    // ---------- draft 7 (SPEC §3b, moons) ----------
+
+    @Test
+    fun durationUnitsAndWords() {
+        assertEquals(864_000_000_000L, EmtDuration.CENTIDAY)
+        assertEquals(EmtDuration.CENTIDAY, EmtUnit.CENTIDAY.nanos)
+        val halfHour = 30 * 60 * 1_000_000_000L
+        assertEquals("2.08cd", EmtDuration.format(halfHour, EmtUnit.CENTIDAY, 2))
+        assertEquals("2 centi", EmtDuration.words(halfHour))
+        assertEquals("2 centidays", EmtDuration.words(halfHour, style = DurationWordsStyle.FORMAL))
+        assertEquals("1 deci", EmtDuration.words(3 * 3_600_000_000_000L))
+        assertEquals("1 day", EmtDuration.words(36 * 3_600_000_000_000L))
+        assertEquals("1.5 days", EmtDuration.words(36 * 3_600_000_000_000L, EmtUnit.DAY, precision = 1))
+        assertEquals("1.0 days", EmtDuration.words(NS_PER_DAY, EmtUnit.DAY, precision = 1))
+        assertEquals("-1 deciday", EmtDuration.words(-EmtDuration.DECIDAY, style = DurationWordsStyle.FORMAL))
+        assertEquals(EmtSpan.ofNanos(2 * EmtDuration.CENTIDAY), EmtDuration.parse("2cd"))
+        assertEquals(EmtSpan.ofNanos(2 * EmtDuration.CENTIDAY), EmtDuration.parseWords("2 centi"))
+        // spans beyond 64 bits are written in words too
+        assertEquals("999999999999999 days", EmtDuration.parse("999999999999999d").words())
+    }
+
+    @Test
+    fun moonLabels() {
+        assertEquals(13, t.moon)
+        assertEquals(11, t.dayOfMoon)
+        assertEquals("moon 13, day 11, 2026", t.words(WordsStyle.MOON))
+        assertEquals("moon 4, day 11, 2026", EmtInstant.parse("2026@094").words(WordsStyle.MOON))
+        assertEquals("leap Thursday 2026", EmtInstant.parse("2026@367").words(WordsStyle.MOON))
+        assertNull(EmtInstant.parse("2026@367").moon)
+        assertEquals(EmtInstant.parse("2026@346"), EmtWords.parse("moon 13, day 11, 2026"))
+    }
 }

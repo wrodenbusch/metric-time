@@ -64,6 +64,12 @@ public class EmtInstant private constructor(
     /** Week of the quarter 1–13, or null in the leap week. */
     public val weekOfQuarter: Int? get() = day.let { if (it >= 364) null else (it % 91) / 7 + 1 }
 
+    /** Four-week moon 1–13 (an optional label, SPEC §3a), or null in the leap week. */
+    public val moon: Int? get() = day.let { if (it >= 364) null else it / 28 + 1 }
+
+    /** Day of the moon 1–28, or null in the leap week. */
+    public val dayOfMoon: Int? get() = day.let { if (it >= 364) null else it % 28 + 1 }
+
     /** "Monday" … "Sunday". */
     public val weekdayName: String get() = EmtWords.WEEKDAYS[weekday]
 

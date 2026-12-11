@@ -99,7 +99,7 @@ internal object Parser {
         return Decimal.fracToNs(s.substring(0, 3) + frac)
     }
 
-    // \A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|md|ud|µd)\Z
+    // \A(-?)([0-9]+)(?:\.([0-9]{1,18}))?(d|dd|cd|md|ud|µd)\Z
     fun parseDuration(s: String): EmtSpan {
         fun bad(): Nothing = throw EmtFormatException("not an Earth Metric Time duration: \"$s\"")
         var i = 0
@@ -118,6 +118,8 @@ internal object Parser {
         }
         val zeros = when (s.substring(i)) {
             "d" -> 0
+            "dd" -> 1
+            "cd" -> 2
             "md" -> 3
             "ud", "µd" -> 6
             else -> bad()
@@ -129,5 +131,33 @@ internal object Parser {
         if (wholeDigits.length > 15) throw EmtRangeException("duration out of range: \"$s\"")
         val dayFraction = padded.substring(padded.length - zeros) + frac
         return EmtSpan.of(negative, wholeDigits.toLong(), Decimal.fracToNs(dayFraction))
+    }
+
+    private val DURATION_WORDS = Regex("(-?[0-9]+(?:\\.[0-9]{1,18})?) ([a-z]+)")
+
+    /** Word → (unit, number): ONE = singular (needs exactly 1), MANY = plural (never 1), ANY = no plural. */
+    private val UNIT_WORDS: Map<String, Pair<EmtUnit, Int>> = buildMap {
+        for (u in EmtUnit.entries) {
+            if (u == EmtUnit.DAY) {
+                put("day", u to ONE); put("days", u to MANY)
+            } else {
+                put(u.formalName, u to ONE); put(u.formalName + "s", u to MANY); put(u.shortName, u to ANY)
+            }
+        }
+    }
+    private const val ONE = 1
+    private const val MANY = 2
+    private const val ANY = 0
+
+    // \A(-?[0-9]+(?:\.[0-9]{1,18})?) ([a-z]+)\Z, then the unit name
+    fun parseDurationWords(s: String): EmtSpan {
+        val m = DURATION_WORDS.matchEntire(s)
+        val entry = m?.let { UNIT_WORDS[it.groupValues[2]] }
+            ?: throw EmtFormatException("not an Earth Metric Time duration in words: \"$s\"")
+        val number = m.groupValues[1]
+        val isOne = number.removePrefix("-") == "1"
+        if (entry.second == ONE && !isOne) throw EmtFormatException("singular unit name needs the number 1: \"$s\"")
+        if (entry.second == MANY && isOne) throw EmtFormatException("plural unit name with the number 1: \"$s\"")
+        return parseDuration(number + entry.first.suffix)
     }
 }
