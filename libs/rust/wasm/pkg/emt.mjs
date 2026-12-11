@@ -10,6 +10,9 @@
 //   emt.words(ns)                                // "the 11th Thursday of Q4 2026"
 //   emt.words(ns, { style: "display" })          // "Thursday · week 50 · Q4"
 //   emt.parseWords("leap Thursday 2026")         // { weekYear: 2026, day: 367 }
+//   emt.words(ns, { style: "moon" })             // "moon 13, day 11, 2026"
+//   emt.durationWords(1800000000000n)            // "2 centi"   (30 minutes)
+//   emt.parseDuration("2cd") === 2n * emt.CENTIDAY
 //
 // Instants are BigInt nanoseconds since the Unix epoch: a JavaScript number cannot hold
 // them (2^53 ns is 104 days). Errors are thrown as EmtError with a `code` of "syntax",
@@ -19,9 +22,10 @@
 // passes the shared vectors natively, not a port.
 
 const FORMS = { stamp: 0, date: 1, restricted: 2, url: 3, short: 4, time: 5, clock: 6, mjd: 7 };
-const UNITS = { d: 0, md: 1, ud: 2 };
+const UNITS = { d: 0, md: 1, ud: 2, dd: 3, cd: 4 };
+const DURATION_STYLES = { short: 0, formal: 1 };
 const CODES = { "-1": "syntax", "-2": "range", "-3": "precision", "-4": "no_such_day", "-5": "argument" };
-const STYLES = { day: 0, quarter: 1, season: 2, year: 3, week: 4, display: 5 };
+const STYLES = { day: 0, quarter: 1, season: 2, year: 3, week: 4, display: 5, moon: 6 };
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const SCRATCH = 256;
 
@@ -115,7 +119,8 @@ export function wrap(instance) {
      * Every field. `weekYear` is the ISO week-numbering year, not the Gregorian year. `day`,
      * `weekday`, `week` and `quarter` count from 0 (for arithmetic); `isoWeek` (1-53),
      * `isoWeekday` (1 = Monday), `quarterNumber` (1-4) and `weekOfQuarter` (1-13) count from 1
-     * (for display); the last two are null in the leap week.
+     * (for display); `moon` (1-13) and `dayOfMoon` (1-28) are the four-week moons. The quarter
+     * and moon labels are null in the leap week.
      */
     fields(ns) {
       const [lo, hi] = halves(bigint(ns, "ns"));
@@ -137,6 +142,8 @@ export function wrap(instance) {
         quarterNumber: at(11) === 0n ? null : Number(at(11)),
         weekOfQuarter: at(12) === 0n ? null : Number(at(12)),
         weekdayName: WEEKDAY_NAMES[Number(at(3))],
+        moon: at(13) === 0n ? null : Number(at(13)),
+        dayOfMoon: at(14) === 0n ? null : Number(at(14)),
       };
     },
     /** The same day number `years` week-years on; a leap-week day clamps to day 363 unless `strict`. */
@@ -146,13 +153,29 @@ export function wrap(instance) {
       check(x.emt_plus_years(lo, hi, BigInt(years), strict ? 1 : 0), String(ns));
       return readI128();
     },
-    /** Writes a duration in nanoseconds (BigInt) as `0.062d`, `62.5md` or `62500ud`. */
+    /** Writes a duration in nanoseconds (BigInt) as `0.062d`, `0.6dd`, `6.25cd`, `62.5md` or `62500ud`. */
     formatDuration(ns, { unit = "d", precision = 3 } = {}) {
       if (!(unit in UNITS)) throw new EmtError("argument", unit);
       const [lo, hi] = halves(bigint(ns, "ns"));
       return readText(check(x.emt_format_duration(lo, hi, UNITS[unit], small(precision, "precision")), String(ns)));
     },
-    /** Parses `62.5md`, `0.0625d`, `10ud`; returns signed nanoseconds (BigInt). */
+    /**
+     * A duration in words: "2 centi" (style short, the default) or "2 centidays" (formal).
+     * `unit`: auto (default: the largest unit holding one whole), d, dd, cd, md or ud.
+     */
+    durationWords(ns, { unit = "auto", style = "short", precision = 0 } = {}) {
+      if (unit !== "auto" && !(unit in UNITS)) throw new EmtError("argument", unit);
+      if (!(style in DURATION_STYLES)) throw new EmtError("argument", style);
+      const [lo, hi] = halves(bigint(ns, "ns"));
+      const u = unit === "auto" ? 5 : UNITS[unit];
+      return readText(check(x.emt_duration_words(lo, hi, u, DURATION_STYLES[style], small(precision, "precision")), String(ns)));
+    },
+    /** Strictly reads "2 centi", "1 deciday", "0.5 days"; returns signed nanoseconds (BigInt). */
+    parseDurationWords(s) {
+      check(x.emt_parse_duration_words(writeText(s)), s);
+      return readI128();
+    },
+    /** Parses `62.5md`, `0.0625d`, `2cd`, `1.5dd`, `10ud`; returns signed nanoseconds (BigInt). */
     parseDuration(s) {
       check(x.emt_parse_duration(writeText(s)), s);
       return readI128();
@@ -214,6 +237,13 @@ export function wrap(instance) {
       return BigInt(Date.now()) * 1000000n;
     },
   };
+  // The units of duration (SPEC 3b), in nanoseconds.
+  api.DAY = 86400000000000n;
+  api.DECIDAY = 8640000000000n;
+  api.CENTIDAY = 864000000000n;
+  api.MILLIDAY = 86400000000n;
+  api.MICRODAY = 86400000n;
+  api.SPEC_VERSION = "1.0-draft7";
   x.emt_range();
   api.MIN = readI128(0);
   api.MAX = readI128(16);

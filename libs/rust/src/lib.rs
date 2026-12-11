@@ -36,6 +36,7 @@
 //! assert_eq!(t.words(WordStyle::Quarter), "the 11th Thursday of Q4 2026");
 //! assert_eq!(parse_words("Thursday of week 50, 2026")?, (2026, 346));
 //! assert_eq!(nth_weekday_of_quarter(2026, 4, -1, 5)?, 361);   // the last Friday of Q4
+//! assert_eq!(t.words(WordStyle::Moon), "moon 13, day 11, 2026");
 //! # Ok::<(), earthmetrictime::Error>(())
 //! ```
 //!
@@ -65,6 +66,12 @@
 //! | `cli` | the `emt` binary |
 //!
 //! Without `std` the crate is `#![no_std]` and does not allocate.
+//!
+//! # Units of duration
+//!
+//! [`DAY`], [`DECIDAY`] (`dd`), [`CENTIDAY`] (`cd`), [`MILLIDAY`] (`md`) and [`MICRODAY`]
+//! (`ud`) in nanoseconds; [`Duration`] parses and formats all five and writes them in words
+//! ("2 centi", "2 centidays") with [`Duration::words`].
 //!
 //! # A stamp is not an e-mail address
 //!
@@ -96,7 +103,7 @@ mod parse;
 pub mod serde;
 mod words;
 
-pub use duration::{Duration, Unit};
+pub use duration::{Duration, DurationStyle, Unit};
 pub use format::{spoken, Form, Formatted};
 pub use parse::{is_stamp, parse_time_of_day};
 pub use words::{
@@ -105,6 +112,20 @@ pub use words::{
 };
 
 use core::fmt;
+
+/// The version of the specification and shared test vectors this crate implements.
+pub const SPEC_VERSION: &str = "1.0-draft7";
+
+/// One day (`d`) in nanoseconds: 86 400 s. See also [`Duration::DAY`].
+pub const DAY: u64 = NANOS_PER_DAY;
+/// One deciday (`dd`) in nanoseconds: 2 h 24 min.
+pub const DECIDAY: u64 = NANOS_PER_DAY / 10;
+/// One centiday (`cd`) in nanoseconds: 14 min 24 s.
+pub const CENTIDAY: u64 = NANOS_PER_DAY / 100;
+/// One milliday (`md`) in nanoseconds: 86.4 s.
+pub const MILLIDAY: u64 = NANOS_PER_DAY / 1_000;
+/// One microday (`ud`) in nanoseconds: 86.4 ms.
+pub const MICRODAY: u64 = NANOS_PER_DAY / 1_000_000;
 
 /// The length of every EMT day in nanoseconds: exactly 86 400 SI seconds.
 pub const NANOS_PER_DAY: u64 = 86_400_000_000_000;

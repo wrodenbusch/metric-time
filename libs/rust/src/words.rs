@@ -47,6 +47,10 @@ pub struct Labels {
     pub weekday_name: &'static str,
     /// Whether the day is in the leap week (days 364–370).
     pub leap_week: bool,
+    /// The four-week moon, 1–13; `None` in the leap week (SPEC §3a, draft 7).
+    pub moon: Option<u8>,
+    /// The day of the moon, 1–28; `None` in the leap week.
+    pub day_of_moon: Option<u8>,
 }
 
 const fn labels_raw(day: u16) -> Labels {
@@ -66,6 +70,16 @@ const fn labels_raw(day: u16) -> Labels {
         },
         weekday_name: WEEKDAY_NAMES[(day % 7) as usize],
         leap_week: leap,
+        moon: if leap {
+            None
+        } else {
+            Some((day / 28 + 1) as u8)
+        },
+        day_of_moon: if leap {
+            None
+        } else {
+            Some((day % 28 + 1) as u8)
+        },
     }
 }
 
@@ -105,6 +119,8 @@ pub enum WordStyle {
     Week,
     /// The display line `Thursday · week 50 · Q4`, or `Thursday · leap week`.
     Display,
+    /// `moon 13, day 11, 2026`; in the leap week `leap Thursday 2026`.
+    Moon,
 }
 
 /// The ordinal of a positive number: `1st`, `2nd`, `3rd`, `4th`, `11th`, `21st`, `112th`.
@@ -184,7 +200,15 @@ pub fn words(week_year: i32, day: u16, style: WordStyle) -> Result<Formatted, Er
             out.push(b' ');
             push_year(&mut out, week_year);
         }
-        (WordStyle::Quarter | WordStyle::Season, _, _) => {
+        (WordStyle::Moon, Some(_), _) => {
+            out.push_str("moon ");
+            out.push_uint(l.moon.unwrap_or(0) as u128, 1);
+            out.push_str(", day ");
+            out.push_uint(l.day_of_moon.unwrap_or(0) as u128, 1);
+            out.push_str(", ");
+            push_year(&mut out, week_year);
+        }
+        (WordStyle::Quarter | WordStyle::Season | WordStyle::Moon, _, _) => {
             out.push_str("leap ");
             out.push_str(wd);
             out.push(b' ');
@@ -290,7 +314,7 @@ impl<'a> Cursor<'a> {
 }
 
 /// Reads a date in words written in exactly one of the forms [`words`] produces (styles
-/// `Day`, `Quarter`, `Season`, `Year`, `Week` and the leap-week form), returning
+/// `Day`, `Quarter`, `Season`, `Year`, `Week`, `Moon` and the leap-week form), returning
 /// `(week_year, day)`. Strict: exact casing and spacing, the correct ordinal suffix, a
 /// canonical year. "Autumn" is accepted as well as "Fall".
 ///
@@ -302,6 +326,7 @@ impl<'a> Cursor<'a> {
 /// use earthmetrictime::{parse_words, Error};
 /// assert_eq!(parse_words("the 11th Thursday of Q4 2026"), Ok((2026, 346)));
 /// assert_eq!(parse_words("the 1st Thursday of Spring 2026"), Ok((2026, 94)));
+/// assert_eq!(parse_words("moon 4, day 11, 2026"), Ok((2026, 94)));
 /// assert_eq!(parse_words("the 11st Thursday of Q4 2026"), Err(Error::Syntax));
 /// assert_eq!(parse_words("leap Thursday 2025"), Err(Error::Range)); // 2025 is short
 /// ```
@@ -331,6 +356,16 @@ pub fn parse_words(s: &str) -> Result<(i32, u16), Error> {
             Some(q) => (y, q * 91 + (n - 1) * 7 + wd),
             None => (y, (n - 1) * 7 + wd),
         }
+    } else if c.lit("moon ").is_ok() {
+        let moon = c.small()?;
+        c.lit(", day ")?;
+        let dm = c.small()?;
+        c.lit(", ")?;
+        let y = c.year_to_end()?;
+        if !(1..=13).contains(&moon) || !(1..=28).contains(&dm) {
+            return Err(Error::Range); // a year has 13 moons of 28 days
+        }
+        (y, (moon - 1) * 28 + dm - 1)
     } else if c.lit("leap ").is_ok() {
         let wd = c.weekday()? as u32;
         c.lit(" ")?;

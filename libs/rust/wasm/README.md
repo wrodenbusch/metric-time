@@ -2,7 +2,7 @@
 
 Earth Metric Time writes any instant as plain decimal numbers that read the same everywhere on
 Earth: `2026@346.534` is week-year 2026, day 346, 53.4 % of the UTC day elapsed. This is the Rust
-library `earthmetrictime` compiled to a 21 kB WebAssembly module with a thin JavaScript wrapper: a
+library `earthmetrictime` compiled to a 24 kB WebAssembly module with a thin JavaScript wrapper: a
 second implementation for the web that shares no code with the hand-written JavaScript library, so
 the two can check each other.
 
@@ -21,6 +21,9 @@ emt.format(ns, { form: "time" });                     // "534emt"
 const { weekYear, day, isoWeek, quarterNumber } = emt.fields(ns);   // 2026, 346, 50, 4
 emt.words(ns, { style: "display" });                  // "Thursday · week 50 · Q4"
 emt.words(ns);                                        // "the 11th Thursday of Q4 2026"
+emt.words(ns, { style: "moon" });                     // "moon 13, day 11, 2026"
+emt.parseDuration("2cd") === 2n * emt.CENTIDAY;       // true: 2 centidays, 28 min 48 s
+emt.durationWords(1800000000000n);                    // "2 centi" (30 minutes)
 emt.format(emt.fromDate(new Date()), { precision: 3 });   // now
 ```
 
@@ -32,13 +35,15 @@ them (2^53 ns is 104 days); passing a number is a `TypeError`. Errors are thrown
 |---|---|
 | `parse(s)`, `parseUrl(s)`, `parseTime(s)`, `isStamp(s)` | strict parsing; `parseTime` gives nanoseconds of the day |
 | `format(ns, { form, precision })` | forms `stamp`, `date`, `restricted`, `url`, `short`, `time`, `clock`, `mjd`; fractions truncated, 0–18 digits |
-| `fields(ns)` | `weekYear`, `day`, `nsOfDay`, `weekday`, `week`, `quarter`, `leapWeek`, `longYear`, `mjdDay` (counting from 0, for arithmetic) and `isoWeek` (1–53), `isoWeekday` (1 = Monday), `quarterNumber` (1–4), `weekOfQuarter` (1–13), `weekdayName` (for display; the quarter labels are `null` in the leap week) |
-| `words(ns, { style })`, `wordsOfDay(weekYear, day, { style })` | dates in words, styles `quarter` (default), `season`, `year`, `week`, `day`, `display` |
+| `fields(ns)` | `weekYear`, `day`, `nsOfDay`, `weekday`, `week`, `quarter`, `leapWeek`, `longYear`, `mjdDay` (counting from 0, for arithmetic) and `isoWeek` (1–53), `isoWeekday` (1 = Monday), `quarterNumber` (1–4), `weekOfQuarter` (1–13), `weekdayName`, `moon` (1–13), `dayOfMoon` (1–28) (for display; the quarter and moon labels are `null` in the leap week) |
+| `words(ns, { style })`, `wordsOfDay(weekYear, day, { style })` | dates in words, styles `quarter` (default), `season`, `year`, `week`, `moon`, `day`, `display` |
 | `parseWords(s)` | strict reading of those forms → `{ weekYear, day }` |
 | `nthWeekdayOfQuarter(weekYear, quarterNumber, n, isoWeekday)`, `nthWeekdayOfYear(weekYear, n, isoWeekday)` | recurrences: day numbers; `n` negative counts from the end |
 | `nextQuarterly(ns, n, isoWeekday)` | start of the next nth-weekday-of-the-quarter after `ns` |
 | `plusYears(ns, years, { strict })` | same day number some week-years on |
-| `formatDuration(ns, { unit, precision })`, `parseDuration(s)` | `d`, `md`, `ud` |
+| `formatDuration(ns, { unit, precision })`, `parseDuration(s)` | `d`, `dd`, `cd`, `md`, `ud` |
+| `durationWords(ns, { unit, style, precision })`, `parseDurationWords(s)` | "2 centi" (style `short`) or "2 centidays" (`formal`); `unit` `auto` picks the largest unit holding one whole |
+| `DAY`, `DECIDAY`, `CENTIDAY`, `MILLIDAY`, `MICRODAY` | the units of duration as BigInt nanoseconds |
 | `spoken(millidays)` | "five thirty-four E M T" |
 | `fromDate(date)`, `toDate(ns)`, `now()` | the `Date` adapter: exact in, floored to the millisecond out |
 | `MIN`, `MAX` | the representable range |
