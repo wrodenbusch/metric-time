@@ -1,7 +1,7 @@
 # Status: libs/java
 
-Version 0.1.0, spec 1.0-draft6. Everything here was compiled and tested on Linux x86-64 in the official
-Maven Docker images: 46 tests pass on JDK 17 and JDK 21, and 42 on JDK 8 (the Jackson 3 module needs
+Version 0.1.0, spec 1.0-draft7. Everything here was compiled and tested on Linux x86-64 in the official
+Maven Docker images: 53 tests pass on JDK 17 and JDK 21, and 49 on JDK 8 (the Jackson 3 module needs
 Java 17). The tests read every section of the shared `vectors/vectors.json`. Release packaging (sources
 and javadoc jars, licence texts in every jar) was dry-run with GPG signing skipped. Nothing has been
 published.
@@ -14,11 +14,11 @@ Command, from the repository root (the root is mounted so the tests can read `ve
       -v /tmp/d6-java-m2:/tmp/.m2 -v "$PWD":/w -w /w/libs/java \
       maven:3.9-eclipse-temurin-17 mvn -B -Dmaven.repo.local=/tmp/.m2/repository clean verify
 
-Last run on 2026-12-10 against spec **1.0-draft6**. BUILD SUCCESS, 0 failures, 0 errors, 0 skipped:
+Last run on 2026-12-11 against spec **1.0-draft7**. BUILD SUCCESS, 0 failures, 0 errors, 0 skipped:
 
-- **JDK 17 and JDK 21: 46 tests**: core 36 (`VectorsTest` 16, `Draft6VectorsTest` 6, `AdapterTest` 7,
+- **JDK 17 and JDK 21: 53 tests**: core 43 (`VectorsTest` 16, `Draft7VectorsTest` 7, `Draft6VectorsTest` 6, `AdapterTest` 7,
   `InteropGuardTest` 3, `ReviewFixesTest` 3, `CalendarRangeTest` 1), Jackson 2: 4, Jackson 3: 4, Joda 2.
-- **JDK 8: 42 tests** (core 36, Jackson 2: 4, Joda 2). The Jackson 3 module needs Java 17, so a Maven
+- **JDK 8: 49 tests** (core 43, Jackson 2: 4, Joda 2). The Jackson 3 module needs Java 17, so a Maven
   profile leaves it out of the build on older JDKs; it was not built or run on JDK 8.
 - **Release dry run, JDK 17:** `mvn -Prelease -Dgpg.skip clean install`: BUILD SUCCESS. It builds the jar,
   `-sources.jar` and `-javadoc.jar` for all four modules. Javadoc runs with doclint and fails on any
@@ -50,8 +50,8 @@ The tests assert the row counts, so a short or missing file fails rather than pa
 | `years` | 863 | start day and length, plus first/last-day checks |
 | `plus_years` | 9 | clamp mode; error mode throws exactly on the clamped rows |
 | `durations` | 9 | pass; every written form parses back to a value no larger in magnitude, `format(parse(s))` reproduces it (apart from the sign of a negative zero), and 14 or 18 decimals of a day parse back to the exact nanoseconds |
-| `duration_ok` | 17 | `EmtDuration.parseNanos` (BigInteger) and `EmtDuration.parse` (`java.time.Duration`) both give the row's nanoseconds exactly |
-| `duration_bad` | 20 | all rejected by both |
+| `duration_ok` | 27 (including `dd` and `cd`) | `EmtDuration.parseNanos` (BigInteger) and `EmtDuration.parse` (`java.time.Duration`) both give the row's nanoseconds exactly |
+| `duration_bad` | 26 | all rejected by both |
 | `duration_roundtrip` | 200 | for d18, d14, md15, ud12 and d6: `formatNanos(ns)` gives the string, `parseNanos`/`parse` give `parsed_*`, `format(parse(s))` gives `s`; the first four carry `ns` exactly |
 | `spoken` | 1000 | `EmtTime.spoken(millidays)`, `EmtTime#toSpoken()` and `EmtInstant#toSpoken()` all match |
 | `words` | 377 | `getIsoWeek`, `getIsoWeekday`, `getDayOfWeek`, `getQuarterNumber`, `getWeekOfQuarter`, `getWeekdayName`, `isLeapWeek`; all six styles through `toWords` and `EmtWords.format`; every style except `DISPLAY` read back by `parseWords`/`EmtWords.parse`; "Autumn" read as "Fall" |
@@ -59,6 +59,13 @@ The tests assert the row counts, so a short or missing file fails rather than pa
 | `recur_quarter` | 60 | `EmtCalendar.nthWeekdayOfQuarter` (int and `DayOfWeek` forms) |
 | `recur_year` | 25 | `EmtCalendar.nthWeekdayOfYear` (both forms) |
 | `next_quarterly` | 60 | `EmtInstant.nextQuarterly` (both forms) |
+| `units` | 5 | `EmtDuration.DAY` … `MICRODAY`, `Unit.nanos()`, `Unit.duration()`, `Unit.ofSuffix` |
+| `duration_units` | 52 | `formatNanos`/`format` in `dd` and `cd` at 0, 3, 13 and 0, 2, 12 decimals; each parses back to `parsed_*` |
+| `duration_words` | 50 | `formatWordsNanos`/`formatWords`, auto unit and six fixed unit/precision forms, `SHORT` and `FORMAL`; each written form reads back like its symbol form |
+| `duration_words_ok` | 19 | `parseWordsNanos` and `parseWords` give the row's nanoseconds |
+| `duration_words_bad` | 24 | all rejected by both |
+| `moons` | 377 | `getMoon`, `getDayOfMoon` (empty in the leap week), `toWords(MOON)`, read back by `parseWords` |
+| `moons_bad` | 14 | all rejected |
 | `roundtrip` | 407 | at 12, 14 and 18 digits: `formatStamp`/`formatMjd` equal `stampN`/`mjdN`; parsing the stamp, restricted, URL and day-count forms gives `parsedN`; `format(parse(s), p) == s`; `time18` formats and parses to the row's nanoseconds of day |
 
 All 6576 instants (years -5000 to 20000) fit in `java.time.Instant`, so nothing is skipped for range.

@@ -1,6 +1,6 @@
 # Status — libs/scala (emt-scala_3 0.1.0)
 
-Version 0.1.0, spec 1.0-draft6. Built and tested with Scala 3.3.6 on JDK 17 and JDK 21: 19 tests pass,
+Version 0.1.0, spec 1.0-draft7. Built and tested with Scala 3.3.6 on JDK 17 and JDK 21: 24 tests pass,
 reading every section of the shared `vectors/vectors.json`. Release packaging was dry-run with GPG
 signing skipped. Not published anywhere.
 
@@ -15,7 +15,7 @@ first installed into a private local repository:
     docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e MAVEN_CONFIG=/tmp/.m2 -v /tmp/d6-java-m2:/tmp/.m2 \
       -v "$PWD":/w -w /w/libs/scala maven:3.9-eclipse-temurin-17 mvn -B -Dmaven.repo.local=/tmp/.m2/repository clean verify
 
-Result on 2026-12-10, on JDK 17 and on JDK 21: **19 tests, 0 failures, 0 skipped**. The code compiles with `-Werror`.
+Result on 2026-12-11, on JDK 17 and on JDK 21: **24 tests, 0 failures, 0 skipped**. The code compiles with `-Werror`.
 The suite reads the whole of `vectors/vectors.json` (from the repository root, or `$EMT_VECTORS`) and checks each section's row count:
 
 - `instants`: all **6576 rows, none skipped**. Covered: every field accessor, all fourteen written forms, `toEmt` /
@@ -24,7 +24,7 @@ The suite reads the whole of `vectors/vectors.json` (from the repository root, o
   extractor, and `Ordering[EmtInstant]`.
 - `parse_ok` 29; `parse_bad` 41 (each gives a `Left`/`None`, and the throwing variants throw); `parse_url_ok` 3;
   `time_ok` 9; `time_bad` 17; `years` 863; `plus_years` 9 (clamp and `plusYearsStrict`); `durations` 9 (formatted from
-  `FiniteDuration`); `duration_ok` 17; `duration_bad` 20; `duration_roundtrip` 200 × 5 forms; `roundtrip` 407 at
+  `FiniteDuration`); `duration_ok` 27; `duration_bad` 26; `duration_roundtrip` 200 × 5 forms; `roundtrip` 407 at
   12/14/18 digits; `spoken` 1000.
 - Draft 6, all of each section:
   - `words` 377: `isoWeek`, `isoWeekday`, `dayOfWeek`, `quarterNumber` / `weekOfQuarter` (`None` in the leap week), `weekdayName`.
@@ -32,6 +32,10 @@ The suite reads the whole of `vectors/vectors.json` (from the repository root, o
   - `words_bad` 17: each gives a `Left`, and the extractor does not match.
   - `recur_quarter` 60 and `recur_year` 25 through `Emt.nthWeekdayOfQuarter` / `nthWeekdayOfYear`.
   - `next_quarterly` 60.
+- Draft 7, all of each section: `units` 5 (`EmtDurations.Day` … `Microday`); `duration_units` 52 (`emtFormat` in `dd`
+  and `cd`, parsed back); `duration_words` 50 (`EmtDurations.words` and `emtWords`, auto and fixed units, both styles);
+  `duration_words_ok` 19 (`parseEmtDurationWords`, `parseWordsFinite`); `duration_words_bad` 24 (each a `Left`);
+  `moons` 377 (`moon`, `dayOfMoon`, `words(MOON)`, read back by `parseEmtWords`); `moons_bad` 14 (each a `Left`).
 - One `duration_ok` row (`123456789.123456789d`) is beyond `FiniteDuration`. `parseEmtDuration` returns it as a
   `BigInt`. The test asserts that `parseFinite` is a `Left` and `toFinite` is `None` for exactly that row.
 

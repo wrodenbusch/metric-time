@@ -35,6 +35,9 @@ Clojure 1.11 or later. Tested on JDK 8, 11 and 21.
 (emt/fields (emt/parse "2026@346.534"))        ;=> {:week-year 2026, :day 346, :ns-of-day 46137600000000, ...}
 (emt/time-alone #emt/instant "2026@346.534")   ;=> "534emt"
 (emt/words (emt/parse "2026@346") :display)    ;=> "Thursday · week 50 · Q4"
+(emt/words (emt/parse "2026@346") :moon)       ;=> "moon 13, day 11, 2026"
+(emt/parse-duration "2cd")                     ;=> 1728000000000N  (2 centidays, in ns)
+(emt/duration-words (* 2 emt/CENTIDAY))        ;=> "2 centi"   ({:style :formal} gives "2 centidays")
 (sort [(emt/emt 2027 0) (emt/emt 2026 346)])   ; EmtInstant is Comparable
 ```
 
@@ -65,17 +68,19 @@ Every function taking an instant accepts anything that satisfies `ToEmt`:
 |---|---|
 | Convert | `to-emt`, `to-instant`, `unix-nanos` (a BigInt), `of-epoch-millis`, `of-unix-nanos`, `of-mjd-day`, `emt` (`week-year day [ns-of-day]`), `now` |
 | Fields | `fields` → `{:week-year :day :ns-of-day :weekday :week :quarter :leap-week? :long-year? :mjd-day}`; also `week-year`, `day`, `ns-of-day`, `weekday`, `week`, `quarter`, `leap-week?`, `long-year?`, `mjd-day` |
-| Display labels (from 1) | `labels`; also `iso-week`, `iso-weekday`, `weekday-name`, `quarter-number`, `week-of-quarter` (the last two nil in the leap week) |
-| Dates in words | `words` (`x [style]`, style `:quarter` default, `:season`, `:year`, `:week`, `:day`, `:display`), `parse-words`, `try-parse-words` |
+| Display labels (from 1) | `labels`; also `iso-week`, `iso-weekday`, `weekday-name`, `quarter-number`, `week-of-quarter`, `moon` (1–13), `day-of-moon` (1–28) (the last four nil in the leap week) |
+| Dates in words | `words` (`x [style]`, style `:quarter` default, `:season`, `:year`, `:week`, `:day`, `:moon`, `:display`), `parse-words`, `try-parse-words` |
 | Recurrences | `nth-weekday-of-quarter` (`week-year quarter-number n iso-weekday`; n 1–13 or −1…−13), `nth-weekday-of-year` (`week-year n iso-weekday`), `next-quarterly` (`x n iso-weekday`); iso-weekday is 1–7 or a `java.time.DayOfWeek` |
 | Written forms | `stamp` (digits 0–18, default 5), `date`, `time-alone` (default 3), `mjd`, `restricted`, `url-form`, `short-form`, `clock`, `spoken` |
 | Parse | `parse`, `try-parse` (nil instead of an exception, for any CharSequence; nil for a non-string), `parse-url`, `parse-time` (→ nanoseconds of day) |
 | Arithmetic | `plus-days`, `plus-weeks`, `plus-nanos`, `plus-years` (`:clamp` default, or `:error`), `nanos-between`, `before?`, `after?`, and `compare`/`sort` directly |
-| Durations | `format-duration` (`nanos [unit :d/:md/:ud] [digits]`), `parse-duration` (→ BigInt nanoseconds) |
+| Durations | `format-duration` (`nanos [unit :d/:dd/:cd/:md/:ud] [digits]`), `parse-duration` (→ BigInt nanoseconds); constants `DAY`, `DECIDAY` (2 h 24 min), `CENTIDAY` (14 min 24 s), `MILLIDAY` (86.4 s), `MICRODAY` (86.4 ms) in integer nanoseconds |
+| Durations in words | `duration-words` (`nanos [{:unit :auto :style :short :digits 0}]`): "2 centi" (short; no plural except days) or "2 centidays" (`:formal`), singular only for exactly 1/−1, `:auto` = the largest unit holding one whole; `parse-duration-words` (strict, → BigInt) |
 
 Styles of `words` for 2026@346: `:day` "2026 day 346", `:quarter` "the 11th Thursday of Q4 2026", `:season`
 "the 11th Thursday of Fall 2026", `:year` "the 50th Thursday of 2026", `:week` "Thursday of week 50, 2026",
-`:display` "Thursday · week 50 · Q4". In the leap week `:quarter` and `:season` write "leap Thursday 2026".
+`:display` "Thursday · week 50 · Q4", `:moon` "moon 13, day 11, 2026" (13 optional moons of 28 days, each
+starting on a Monday). In the leap week `:quarter`, `:season` and `:moon` write "leap Thursday 2026".
 `parse-words` reads every style but `:display` strictly and returns 00:00 UTC of that day. English only.
 
 ## The `#emt/instant` tag
