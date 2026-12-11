@@ -102,8 +102,8 @@ final class org.earthmetrictime/EmtInstant : kotlin/Comparable<org.earthmetricti
     final fun formatUrl(kotlin/Int = ...): kotlin/String // org.earthmetrictime/EmtInstant.formatUrl|formatUrl(kotlin.Int){}[0]
     final fun hashCode(): kotlin/Int // org.earthmetrictime/EmtInstant.hashCode|hashCode(){}[0]
     final fun labels(): org.earthmetrictime/EmtLabels // org.earthmetrictime/EmtInstant.labels|labels(){}[0]
-    final fun minus(org.earthmetrictime/EmtInstant): kotlin.time/Duration // org.earthmetrictime/EmtInstant.minus|minus(org.earthmetrictime.EmtInstant){}[0]
     final fun minus(kotlin.time/Duration): org.earthmetrictime/EmtInstant // org.earthmetrictime/EmtInstant.minus|minus(kotlin.time.Duration){}[0]
+    final fun minus(org.earthmetrictime/EmtInstant): kotlin.time/Duration // org.earthmetrictime/EmtInstant.minus|minus(org.earthmetrictime.EmtInstant){}[0]
     final fun nanosUntil(org.earthmetrictime/EmtInstant): kotlin/Long // org.earthmetrictime/EmtInstant.nanosUntil|nanosUntil(org.earthmetrictime.EmtInstant){}[0]
     final fun nextQuarterly(kotlin/Int, kotlin/Int): org.earthmetrictime/EmtInstant // org.earthmetrictime/EmtInstant.nextQuarterly|nextQuarterly(kotlin.Int;kotlin.Int){}[0]
     final fun nextReadingChange(kotlin/Int): org.earthmetrictime/EmtInstant // org.earthmetrictime/EmtInstant.nextReadingChange|nextReadingChange(kotlin.Int){}[0]
@@ -247,6 +247,6 @@ final const val org.earthmetrictime/MJD_UNIX_EPOCH // org.earthmetrictime/MJD_UN
 final const val org.earthmetrictime/NS_PER_DAY // org.earthmetrictime/NS_PER_DAY|{}NS_PER_DAY[0]
     final fun <get-NS_PER_DAY>(): kotlin/Long // org.earthmetrictime/NS_PER_DAY.<get-NS_PER_DAY>|<get-NS_PER_DAY>(){}[0]
 
-final fun (org.earthmetrictime/EmtInstant).org.earthmetrictime/toKotlinInstant(): kotlin.time/Instant // org.earthmetrictime/toKotlinInstant|toKotlinInstant@org.earthmetrictime.EmtInstant(){}[0]
 final fun (kotlin.time/Duration).org.earthmetrictime/toEmtString(org.earthmetrictime/EmtUnit = ..., kotlin/Int = ...): kotlin/String // org.earthmetrictime/toEmtString|toEmtString@kotlin.time.Duration(org.earthmetrictime.EmtUnit;kotlin.Int){}[0]
 final fun (kotlin.time/Instant).org.earthmetrictime/toEmtInstant(): org.earthmetrictime/EmtInstant // org.earthmetrictime/toEmtInstant|toEmtInstant@kotlin.time.Instant(){}[0]
+final fun (org.earthmetrictime/EmtInstant).org.earthmetrictime/toKotlinInstant(): kotlin.time/Instant // org.earthmetrictime/toKotlinInstant|toKotlinInstant@org.earthmetrictime.EmtInstant(){}[0]

@@ -40,8 +40,8 @@ public final class org/earthmetrictime/EmtInstant : java/lang/Comparable {
 	public static final field Companion Lorg/earthmetrictime/EmtInstant$Companion;
 	public static final field NS_PER_MILLIDAY J
 	public final fun atStartOfDay ()Lorg/earthmetrictime/EmtInstant;
-	public fun compareTo (Lorg/earthmetrictime/EmtInstant;)I
 	public synthetic fun compareTo (Ljava/lang/Object;)I
+	public fun compareTo (Lorg/earthmetrictime/EmtInstant;)I
 	public final fun daysUntil (Lorg/earthmetrictime/EmtInstant;)J
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun formatClock (I)Ljava/lang/String;
@@ -185,8 +185,8 @@ public final class org/earthmetrictime/EmtRangeException : java/lang/IllegalArgu
 
 public final class org/earthmetrictime/EmtSpan : java/lang/Comparable {
 	public static final field Companion Lorg/earthmetrictime/EmtSpan$Companion;
-	public fun compareTo (Lorg/earthmetrictime/EmtSpan;)I
 	public synthetic fun compareTo (Ljava/lang/Object;)I
+	public fun compareTo (Lorg/earthmetrictime/EmtSpan;)I
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun format (Lorg/earthmetrictime/EmtUnit;I)Ljava/lang/String;
 	public static synthetic fun format$default (Lorg/earthmetrictime/EmtSpan;Lorg/earthmetrictime/EmtUnit;IILjava/lang/Object;)Ljava/lang/String;
