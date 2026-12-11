@@ -44,7 +44,9 @@ Days count from 0 (`t:day()` is days elapsed in the week-year). For arithmetic, 
 `t:weekday()` (0 = Monday) and `t:quarter()` count from 0 too. For display use the labels, which
 count from 1 like every calendar's: `t:iso_week()` (1–53, the ISO week number), `t:iso_weekday()`
 (1 = Monday), `t:quarter_number()` (1–4) and `t:week_of_quarter()` (1–13), plus `t:weekday_name()`.
-The leap week (days 364–370) belongs to no quarter, so the last two return `nil` there.
+For a month-sized unit there are optional four-week **moons**: `t:moon()` (1–13) and `t:day_of_moon()`
+(1–28); every moon starts on a Monday. The leap week (days 364–370) belongs to no quarter and no moon,
+so those four return `nil` there.
 
 ```lua
 local t = emt.parse("2026@346")
@@ -53,6 +55,7 @@ t:words("quarter")   --> the 11th Thursday of Q4 2026     (the default)
 t:words("season")    --> the 11th Thursday of Fall 2026   (casual; Q1-Q4 = Winter, Spring, Summer, Fall)
 t:words("year")      --> the 50th Thursday of 2026
 t:words("week")      --> Thursday of week 50, 2026
+t:words("moon")      --> moon 13, day 11, 2026
 t:words("display")   --> Thursday · week 50 · Q4
 emt.parse_words("the 1st Thursday of Spring 2026")   --> 2026  94   (strict: exact wording only)
 emt.nth_weekday_of_quarter(2026, 4, -1, 5)           --> 361  (the last Friday of Q4)
@@ -61,6 +64,23 @@ emt.next_quarterly(t, 3, 1)                          --> the next "third Monday 
 
 `emt.words(week_year, day, style)`, `emt.labels(week_year, day)` and `emt.nth_weekday_of_year(week_year,
 n, iso_weekday)` work without an instant.
+
+## Durations
+
+Durations use the decimal units of SPEC §3b, exposed as integer nanoseconds: `emt.DAY` (d),
+`emt.DECIDAY` (dd, 2 h 24 min), `emt.CENTIDAY` (cd, 14 min 24 s), `emt.MILLIDAY` (md, 86.4 s) and
+`emt.MICRODAY` (ud, 0.0864 s), also listed in `emt.UNITS`.
+
+```lua
+emt.parse_duration("2cd")                         --> "1728000000000"  1728000000000
+emt.format_duration(1800000000000, "cd", 2)       --> 2.08cd           (30 minutes, truncated)
+emt.duration_words(1800000000000)                 --> 2 centi          (unit "auto", style "short")
+emt.duration_words(1800000000000, "cd", "formal") --> 2 centidays
+emt.parse_duration_words("1 deci")                --> "8640000000000"  8640000000000
+```
+
+The everyday names deci, centi, milli and micro have no plural ("2 centi"); the formal names do
+("2 centidays"), and the singular goes only with exactly 1 or -1.
 
 ## Errors
 
@@ -78,7 +98,7 @@ week-year, a result out of range — returns `nil` and a message, so `local t, e
 | Unix nanoseconds as a number | — | `emt.from_unix_ns(n)` | Only whole numbers up to 2^53; an error beyond, never a rounded value. |
 | dates in words | `t:words(style)`, `emt.words(week_year, day, style)` | `emt.parse_words(s)` → week_year, day | English only; the reference's exact wording. |
 | strings | `tostring(t)`, `t:stamp(p)`, `t:date()`, `t:restricted(p)`, `t:url(p)`, `t:short(p)`, `t:time(p)`, `t:clock(p)`, `t:mjd(p)`, `t:spoken()` | `emt.parse`, `emt.parse_url`, `emt.parse_time` | Fractions truncated, 0–18 digits; 18-digit stamps round-trip exactly. |
-| durations | `emt.format_duration(ns, "md", 1)`, `a:diff_ns(b)` (string) | `emt.parse_duration("62.5md")` → string, number-or-nil | Nanoseconds as exact decimal strings; also as a number when a double can hold them. |
+| durations | `emt.format_duration(ns, "cd", 2)`, `emt.duration_words(ns)`, `a:diff_ns(b)` (string) | `emt.parse_duration("2cd")`, `emt.parse_duration_words("2 centi")` → string, number-or-nil | Units d, dd, cd, md, ud; nanoseconds as exact decimal strings, also as a number when a double can hold them. |
 | `==`, `<`, `<=` | yes | — | Metamethods; exact to the nanosecond. |
 
 ## Numbers, and LuaJIT

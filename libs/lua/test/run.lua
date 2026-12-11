@@ -174,13 +174,13 @@ for _, c in ipairs(rows("durations", 9)) do
   eq(emt.format_duration(c.ns, "ud", 0), c.ud0, "ud0")
   eq(emt.format_duration(tonumber(c.ns), "md", 1), c.md1, "md1 from a number")
 end
-for _, c in ipairs(rows("duration_ok", 17)) do
+for _, c in ipairs(rows("duration_ok", 27)) do
   local text, number = emt.parse_duration(c.input)
   eq(text, c.ns, "parse_duration " .. c.input)
   local small = not text_less("9007199254740992", (c.ns:gsub("^-", "")))
   check((number ~= nil) == small and (number == nil or I(number) == c.ns), "parse_duration number for " .. c.input)
 end
-for _, s in ipairs(rows("duration_bad", 20)) do
+for _, s in ipairs(rows("duration_bad", 26)) do
   check(emt.parse_duration(s) == nil, string.format("duration_bad %q", s))
 end
 
@@ -301,6 +301,84 @@ do
   check(raises(emt.next_quarterly, "2026@100", 3, 1), "next_quarterly needs an instant")
 end
 io.write("words, words_bad, recur_quarter, recur_year, next_quarterly: all rows checked\n")
+
+-- ---------- draft 7: units, durations in words, moons ----------
+eq(emt.SPEC_VERSION, V.spec_version, "spec version")
+for _, u in ipairs(rows("units", 5)) do
+  whole_text(emt[u.name], tonumber(u.ns), "constant " .. u.name)
+  local listed
+  for _, x in ipairs(emt.UNITS) do if x.name == u.name then listed = x end end
+  check(listed and listed.symbol == u.symbol and listed.ns == emt[u.name], "emt.UNITS lists " .. u.name)
+  eq(emt.parse_duration("1" .. u.symbol), u.ns, "1" .. u.symbol)
+end
+eq(#emt.UNITS, 5, "five units")
+for _, c in ipairs(rows("duration_units", 52)) do
+  for _, f in ipairs({ { "dd0", "dd", 0 }, { "dd3", "dd", 3 }, { "dd13", "dd", 13 }, { "cd0", "cd", 0 }, { "cd2", "cd", 2 }, { "cd12", "cd", 12 } }) do
+    local text = c[f[1]]
+    eq(emt.format_duration(c.ns, f[2], f[3]), text, "format " .. f[1] .. " of " .. c.ns)
+    eq((emt.parse_duration(text)), c["parsed_" .. f[1]], "parse_duration " .. text)
+  end
+end
+local DW_KEYS = { { "auto_short", "auto", "short", 0 }, { "auto_formal", "auto", "formal", 0 } }
+for _, u in ipairs({ { "cd", 0 }, { "cd", 2 }, { "dd", 1 }, { "d", 3 }, { "md", 0 }, { "ud", 0 } }) do
+  for _, style in ipairs({ "short", "formal" }) do
+    DW_KEYS[#DW_KEYS + 1] = { style .. "_" .. u[1] .. u[2], u[1], style, u[2] }
+  end
+end
+for _, c in ipairs(rows("duration_words", 50)) do
+  for _, k in ipairs(DW_KEYS) do
+    local text = c[k[1]]
+    eq(emt.duration_words(c.ns, k[2], k[3], k[4]), text, k[1] .. " of " .. c.ns)
+    -- Read back: the same nanoseconds as the digits in symbol form.
+    local unit = text:match(" (%a+)$")
+    local num = text:match("^(%S+) ")
+    local sym = ({ day = "d", days = "d", deci = "dd", deciday = "dd", decidays = "dd", centi = "cd", centiday = "cd",
+      centidays = "cd", milli = "md", milliday = "md", millidays = "md", micro = "ud", microday = "ud", microdays = "ud" })[unit]
+    eq((emt.parse_duration_words(text)), (emt.parse_duration(num .. sym)), "parse_duration_words " .. text)
+  end
+  if tonumber(c.ns) and math.abs(tonumber(c.ns)) <= 9007199254740992 then
+    eq(emt.duration_words(tonumber(c.ns)), c.auto_short, "duration_words of a number " .. c.ns)
+  end
+end
+for _, c in ipairs(rows("duration_words_ok", 19)) do
+  local text, number = emt.parse_duration_words(c.input)
+  eq(text, c.ns, "parse_duration_words " .. c.input)
+  eq(number and I(number), c.ns, "parse_duration_words number " .. c.input)
+end
+for _, s in ipairs(rows("duration_words_bad", 24)) do
+  local got, err = emt.parse_duration_words(s)
+  check(got == nil and type(err) == "string", string.format("duration_words_bad %q", s))
+end
+for _, r in ipairs(rows("moons", 377)) do
+  local L = emt.labels(r.week_year, r.day)
+  check(L.moon == r.moon and L.day_of_moon == r.day_of_moon, r.words .. " labels")
+  local t = emt.from_fields(r.week_year, r.day)
+  check(t:moon() == r.moon and t:day_of_moon() == r.day_of_moon and t:fields().moon == r.moon, r.words .. " instant")
+  if r.moon then whole_text(t:moon(), r.moon, r.words .. " moon as text") end
+  eq(emt.words(r.week_year, r.day, "moon"), r.words, "words moon " .. r.day)
+  eq(t:words("moon"), r.words, "instant:words moon " .. r.day)
+  local y, d = emt.parse_words(r.words)
+  check(y == r.week_year and d == r.day, "parse_words " .. r.words)
+end
+for _, s in ipairs(rows("moons_bad", 14)) do
+  local y, err = emt.parse_words(s)
+  check(y == nil and type(err) == "string", string.format("moons_bad %q", s))
+end
+do
+  eq(emt.words(2026, 94, "moon"), "moon 4, day 11, 2026", "2026@094 in moons")
+  eq(emt.duration_words(1800000000000), "2 centi", "30 minutes is 2 centi")
+  eq(emt.duration_words(3 * 3600 * 10 ^ 9), "1 deci", "3 hours is 1 deci")
+  eq(emt.duration_words(36 * 3600 * 10 ^ 9), "1 day", "36 hours is 1 day")
+  eq(emt.duration_words(1800000000000, "cd", "formal", 2), "2.08 centidays", "formal with decimals")
+  eq(emt.duration_words(emt.DAY, "d", "short", 1), "1.0 days", "1.0 is plural")
+  eq(emt.duration_words(-emt.CENTIDAY, "cd"), "-1 centi", "negative one")
+  eq(emt.duration_words(-emt.DAY), "-1 day", "-1 day is singular")
+  eq(emt.duration_words(string.rep("9", 30)), "11574074074074074 days", "beyond 2^64")
+  eq(emt.format_duration(emt.CENTIDAY, "\194\181d", 0), "10000ud", "the micro sign as an output unit writes ud")
+  check(raises(emt.duration_words, 1, "h") and raises(emt.duration_words, 1, "d", "casual")
+    and raises(emt.duration_words, 1.5) and raises(emt.format_duration, 1, "cdd"), "bad duration arguments raise")
+end
+io.write("units, duration_units, duration_words, duration_words_ok, duration_words_bad, moons, moons_bad: all rows checked\n")
 
 -- ---------- behaviour the vectors do not cover ----------
 do

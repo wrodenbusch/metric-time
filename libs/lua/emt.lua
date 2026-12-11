@@ -31,6 +31,7 @@
 
 local emt = {}
 emt._VERSION = "0.1.0"
+emt.SPEC_VERSION = "1.0-draft7" -- the SPEC.md draft and vectors this file implements
 
 local NS_PER_DAY = 86400000000000
 local MJD_UNIX_EPOCH = 40587
@@ -515,6 +516,9 @@ local function labels(week_year, day)
     quarter_number = (not leap) and toint(div(day, 91) + 1) or nil,
     week_of_quarter = (not leap) and toint(div(mod(day, 91), 7) + 1) or nil,
     weekday_name = WEEKDAYS[mod(day, 7) + 1], leap_week = leap,
+    -- draft 7: optional four-week moons, 1-13, and the day of the moon, 1-28
+    moon = (not leap) and toint(div(day, 28) + 1) or nil,
+    day_of_moon = (not leap) and toint(mod(day, 28) + 1) or nil,
   }
 end
 
@@ -525,15 +529,16 @@ local function check_day(week_year, day)
 end
 
 --- The 1-based display labels of a day of a week-year, as a table: iso_week (1-53),
--- iso_weekday (1 = Monday), quarter_number (1-4) and week_of_quarter (1-13), both nil in
--- the leap week, weekday_name ("Thursday") and leap_week. Returns nil, message if the
+-- iso_weekday (1 = Monday), quarter_number (1-4), week_of_quarter (1-13), moon (1-13) and
+-- day_of_moon (1-28), the last four nil in the leap week, weekday_name ("Thursday") and
+-- leap_week. Returns nil, message if the
 -- day does not exist in that week-year.
 function emt.labels(week_year, day)
   if not check_day(week_year, day) then return nil, "no such day in week_year" end
   return labels(week_year, day)
 end
 
-local STYLES = { day = true, quarter = true, season = true, year = true, week = true, display = true }
+local STYLES = { day = true, quarter = true, season = true, year = true, week = true, display = true, moon = true }
 
 local function words(week_year, day, style)
   local L, y = labels(week_year, day), fmt_week_year(week_year)
@@ -543,7 +548,8 @@ local function words(week_year, day, style)
     if L.leap_week then return wd .. " " .. MIDDLE_DOT .. " leap week" end
     return wd .. " " .. MIDDLE_DOT .. " week " .. int(L.iso_week) .. " " .. MIDDLE_DOT .. " Q" .. int(L.quarter_number)
   end
-  if L.leap_week and (style == "quarter" or style == "season") then return "leap " .. wd .. " " .. y end
+  if L.leap_week and (style == "quarter" or style == "season" or style == "moon") then return "leap " .. wd .. " " .. y end
+  if style == "moon" then return "moon " .. int(L.moon) .. ", day " .. int(L.day_of_moon) .. ", " .. y end
   if style == "quarter" then
     return "the " .. emt.ordinal(L.week_of_quarter) .. " " .. wd .. " of Q" .. int(L.quarter_number) .. " " .. y
   elseif style == "season" then
@@ -556,7 +562,7 @@ end
 
 local function check_style(style)
   style = style or "quarter"
-  if not STYLES[style] then error('style must be "day", "quarter", "season", "year", "week" or "display"', 3) end
+  if not STYLES[style] then error('style must be "day", "quarter", "season", "year", "week", "moon" or "display"', 3) end
   return style
 end
 
@@ -566,8 +572,9 @@ end
 --   "season"   the 11th Thursday of Fall 2026      (casual; Q1-Q4 are Winter, Spring, Summer, Fall)
 --   "year"     the 50th Thursday of 2026
 --   "week"     Thursday of week 50, 2026
+--   "moon"     moon 13, day 11, 2026                (optional four-week moons)
 --   "display"  Thursday · week 50 · Q4
--- In the leap week "quarter" and "season" give "leap Thursday 2026" and "display" gives
+-- In the leap week "quarter", "season" and "moon" give "leap Thursday 2026" and "display" gives
 -- "Thursday · leap week". Returns nil, message if the day does not exist in that week-year.
 function emt.words(week_year, day, style)
   style = check_style(style)
@@ -603,9 +610,15 @@ function emt.parse_words(s)
   if type(s) ~= "string" then return nil, WORDS_BAD end
   local y, d, err
   local ytext, dtext = s:match("^(%-?[0-9]+) day ([0-9][0-9][0-9])$")
+  local mtext, mdtext, mytext = s:match("^moon ([1-9][0-9]?), day ([1-9][0-9]?), (%-?[0-9]+)$")
   if ytext then
     y, err = words_year(ytext)
     d = tonumber(dtext)
+  elseif mtext then
+    local mo, dm = tonumber(mtext), tonumber(mdtext)
+    if mo > 13 or dm > 28 then return nil, "a year has 13 moons of 28 days" end
+    y, err = words_year(mytext)
+    d = (mo - 1) * 28 + dm - 1
   else
     local num, suffix, wd, rest = s:match("^the ([1-9][0-9]?)([a-z][a-z]) ([A-Za-z]+) of (.*)$")
     if num then
@@ -710,6 +723,10 @@ function Instant:iso_weekday() return toint(self:weekday() + 1) end
 function Instant:quarter_number() return self:labels().quarter_number end
 --- The week of the quarter, 1-13; nil in the leap week.
 function Instant:week_of_quarter() return self:labels().week_of_quarter end
+--- The moon (four weeks), 1-13; nil in the leap week.
+function Instant:moon() return self:labels().moon end
+--- The day of the moon, 1-28; nil in the leap week.
+function Instant:day_of_moon() return self:labels().day_of_moon end
 --- "Monday" ... "Sunday".
 function Instant:weekday_name() return WEEKDAYS[self:weekday() + 1] end
 --- This instant's day written out in English; see emt.words. The default style is "quarter".
@@ -890,15 +907,33 @@ local function big_add(a, b)
   return text == "" and "0" or text
 end
 
-local UNIT_E = { d = 11, md = 8, ud = 5 } -- nanoseconds per unit are 864 * 10^e
+-- Nanoseconds per unit are 864 * 10^e. "µd" (the micro sign) is accepted for "ud".
+local UNIT_E = { d = 11, dd = 10, cd = 9, md = 8, ud = 5, ["\194\181d"] = 5 }
+
+--- The units of duration (SPEC section 3b), in nanoseconds (exact whole numbers):
+-- emt.DAY (d), emt.DECIDAY (dd, 2 h 24 min), emt.CENTIDAY (cd, 14 min 24 s),
+-- emt.MILLIDAY (md, 86.4 s) and emt.MICRODAY (ud, 0.0864 s).
+emt.DAY = toint(NS_PER_DAY)
+emt.DECIDAY = toint(NS_PER_DAY / 10)
+emt.CENTIDAY = toint(NS_PER_DAY / 100)
+emt.MILLIDAY = toint(NS_PER_DAY / 1000)
+emt.MICRODAY = toint(NS_PER_DAY / 1000000)
+--- The same, largest first, as { name = "CENTIDAY", symbol = "cd", ns = 864000000000 }.
+emt.UNITS = {
+  { name = "DAY", symbol = "d", ns = emt.DAY }, { name = "DECIDAY", symbol = "dd", ns = emt.DECIDAY },
+  { name = "CENTIDAY", symbol = "cd", ns = emt.CENTIDAY }, { name = "MILLIDAY", symbol = "md", ns = emt.MILLIDAY },
+  { name = "MICRODAY", symbol = "ud", ns = emt.MICRODAY },
+}
 
 --- Writes a duration in nanoseconds (a whole number up to 2^53, or a decimal string of
--- any size) as decimal days ("0.062d"), millidays (unit "md", "62.5md") or microdays
--- (unit "ud", "62500ud"), truncated toward zero. Defaults: unit "d", precision 3.
+-- any size) as decimal days ("0.062d"), decidays (unit "dd", "0.6dd"), centidays ("cd",
+-- "6.25cd"), millidays ("md", "62.5md") or microdays ("ud", "62500ud"), truncated toward
+-- zero. Defaults: unit "d", precision 3.
 function emt.format_duration(ns, unit, precision)
   unit = unit or "d"
   local e = UNIT_E[unit]
-  if not e then error('unit must be "d", "md" or "ud"', 2) end
+  if not e then error('unit must be "d", "dd", "cd", "md" or "ud"', 2) end
+  if e == 5 then unit = "ud" end
   precision = check_precision(precision, 0, 3)
   if type(ns) == "number" then
     if not is_whole(ns) then error("ns must be a whole number no larger than 2^53, or a decimal string", 2) end
@@ -915,8 +950,8 @@ function emt.format_duration(ns, unit, precision)
   return (neg and nonzero and "-" or "") .. whole .. (precision > 0 and ("." .. frac) or "") .. unit
 end
 
---- Parses a duration written in decimal days ("0.0625d"), millidays ("62.5md") or
--- microdays ("10ud", also with the micro sign) into signed nanoseconds. The magnitude
+--- Parses a duration written in decimal days ("0.0625d"), decidays ("1dd"), centidays
+-- ("2cd"), millidays ("62.5md") or microdays ("10ud", also with the micro sign) into signed nanoseconds. The magnitude
 -- is the smallest one inside the interval the digits name (else truncated toward zero),
 -- so a formatted duration parses back to a value that formats identically, and 14
 -- fraction digits of a day carry a nanosecond duration exactly. Returns the nanoseconds as an exact decimal string and, second, as a
@@ -927,7 +962,11 @@ function emt.parse_duration(s)
   local bad = "not an Earth Metric Time duration"
   if type(s) ~= "string" then return nil, bad end
   local body, e
-  if s:sub(-2) == "md" then
+  if s:sub(-2) == "dd" then
+    body, e = s:sub(1, -3), 10
+  elseif s:sub(-2) == "cd" then
+    body, e = s:sub(1, -3), 9
+  elseif s:sub(-2) == "md" then
     body, e = s:sub(1, -3), 8
   elseif s:sub(-2) == "ud" then
     body, e = s:sub(1, -3), 5
@@ -963,6 +1002,82 @@ function emt.parse_duration(s)
     if n <= 9007199254740992 and int(n) == mag then number = (sign == "-" and n ~= 0) and -n or n end
   end
   return text, number
+end
+
+-- ----- durations in words (SPEC section 3b) -----
+
+local DW_NAMES = {
+  short = { d = { "day", "days" }, dd = { "deci", "deci" }, cd = { "centi", "centi" }, md = { "milli", "milli" },
+    ud = { "micro", "micro" } },
+  formal = { d = { "day", "days" }, dd = { "deciday", "decidays" }, cd = { "centiday", "centidays" },
+    md = { "milliday", "millidays" }, ud = { "microday", "microdays" } },
+}
+-- Every unit name -> symbol and which numbers it may follow: "one" (only 1 or -1), "many"
+-- (anything else) or "any" (a short name, which has one form).
+local DW_WORDS = {}
+for _, style in ipairs({ "short", "formal" }) do
+  for sym, pair in pairs(DW_NAMES[style]) do
+    if pair[1] == pair[2] then
+      DW_WORDS[pair[1]] = { sym, "any" }
+    else
+      DW_WORDS[pair[1]] = { sym, "one" }
+      DW_WORDS[pair[2]] = { sym, "many" }
+    end
+  end
+end
+
+local function text_at_least(a, b) -- two non-negative decimal strings: a >= b
+  return #a > #b or (#a == #b and a >= b)
+end
+
+--- A duration in words: emt.duration_words(1800000000000) is "2 centi" (30 minutes).
+-- unit is "auto" (the default: the largest unit of which the duration holds at least one
+-- whole, else microdays) or a symbol ("d", "dd", "cd", "md", "ud"); style is "short"
+-- (the default: "2 centi", "1 deci", "3 days"; deci, centi, milli and micro have no
+-- plural) or "formal" ("2 centidays"); precision is the number of decimals (default 0).
+-- The number is exactly emt.format_duration's, truncated toward zero, and the name is
+-- singular only when that number is exactly 1 or -1 ("1.0 days").
+function emt.duration_words(ns, unit, style, precision)
+  unit, style = unit or "auto", style or "short"
+  local names = DW_NAMES[style]
+  if not names then error('style must be "short" or "formal"', 2) end
+  if precision == nil then precision = 0 end
+  if type(ns) == "number" then
+    if not is_whole(ns) then error("ns must be a whole number no larger than 2^53, or a decimal string", 2) end
+    ns = int(ns)
+  elseif not is_integer_text(ns) then
+    error("ns must be a whole number or a decimal integer string", 2)
+  end
+  if unit == "auto" then
+    local mag = ns:gsub("^%-", "")
+    unit = "ud"
+    for _, u in ipairs(emt.UNITS) do
+      if text_at_least(mag, int(u.ns)) then unit = u.symbol break end
+    end
+  end
+  if unit == "\194\181d" then unit = "ud" end
+  if not names[unit] then error('unit must be "auto", "d", "dd", "cd", "md" or "ud"', 2) end
+  precision = check_precision(precision, 0, 0)
+  local text = emt.format_duration(ns, unit, precision)
+  local num = text:sub(1, -#unit - 1)
+  local pair = names[unit]
+  return num .. " " .. ((num == "1" or num == "-1") and pair[1] or pair[2])
+end
+
+--- The strict inverse of emt.duration_words, for both styles: "2 centi", "1 deciday",
+-- "0.5 days" -> the nanoseconds as emt.parse_duration returns them (an exact decimal
+-- string, then a number or nil). A singular name needs the number 1 or -1 and a plural
+-- name must not have it; exact lower case and a single space. nil, message otherwise.
+function emt.parse_duration_words(s)
+  local bad = "not an Earth Metric Time duration in words"
+  if type(s) ~= "string" then return nil, bad end
+  local num, word = s:match("^(%-?[0-9]+%.?[0-9]*) ([a-z]+)$")
+  local entry = word and DW_WORDS[word]
+  if not entry then return nil, bad end
+  local one = num == "1" or num == "-1"
+  if entry[2] == "one" and not one then return nil, "singular unit name needs the number 1" end
+  if entry[2] == "many" and one then return nil, "plural unit name with the number 1" end
+  return emt.parse_duration(num .. entry[1])
 end
 
 return emt
