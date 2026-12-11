@@ -198,6 +198,24 @@ eq "$($EMT next -d 2026@346 -n 4 'every 3rd Monday of the quarter' | cut -c1-8 |
 eq "$($EMT next -d 2026@346 'last Friday of the quarter')" "2026@361  the 13th Friday of Q4 2026" "next: last"
 eq "$($EMT next -d 2027@014 'third Monday of the quarter' | cut -c1-8)" "2027@105" "next is strictly after"
 rc 2 "next: wrong ordinal suffix" $EMT next '3th Monday of the quarter'
+
+echo "== draft 7: dd and cd, durations in words, moons"
+eq "$($EMT add 2026@346.534 2cd)" "2026@346.554" "add 2cd"
+eq "$($EMT add 2026@346.534 1dd -- -1cd)" "2026@346.624" "add 1dd and -1cd"
+eq "$($EMT add 2026@346.534 '2 centi' '1 deciday')" "2026@346.654" "add durations in words"
+rc 2 "add: plural never with 1" $EMT add 2026@346 '1 decidays'
+eq "$($EMT diff -u cd 2026@346 2026@346.021)" "2.100cd" "diff -u cd"
+eq "$($EMT diff -w 2026@346 2026@346.021)" "2 centi" "diff -w: 30 minutes-ish is 2 centi"
+eq "$($EMT diff --formal 2026@346 2026@347.5)" "1 day" "diff --formal: auto picks days"
+eq "$($EMT diff --formal -p 1 2026@346 2026@347.5)" "1.5 days" "diff --formal -p 1"
+rc 2 "diff: -u auto needs words" $EMT diff -u auto 2026@346 2026@347
+eq "$($EMT -d 2026@346 -f words-moon)" "moon 13, day 11, 2026" "words-moon"
+eq "$($EMT -d 2026@366 -f words-moon)" "leap Wednesday 2026" "words-moon in the leap week"
+eq "$($EMT -d 'moon 4, day 11, 2026' -f date)" "2026@094" "a moon date is read"
+rc 2 "moon 14 does not exist" $EMT -d 'moon 14, day 1, 2026'
+rc 0 "is: moon and day-of-moon" $EMT is -d 2026@346 moon=13 day-of-moon=11
+rc 1 "is: no moon in the leap week" $EMT is -d 2026@366 moon=1-13
+has "$($EMT explain 2026@346.534)" "moon 13, day 11, 2026" "explain shows the moon form"
 rc 2 "next: fourteenth is not a week of a quarter" $EMT next '14th Monday of the quarter'
 rc 2 "next: lower-case weekday is not a reference phrasing" $EMT next 'third monday of the quarter'
 rc 2 "next: of the year is not offered" $EMT next 'third Monday of the year'

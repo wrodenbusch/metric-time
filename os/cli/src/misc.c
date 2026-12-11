@@ -183,6 +183,9 @@ int cmd_explain(int argc, char **argv)
     else
         printf("  day        %03d: %s, week %d, Q%d (week %d of the quarter's 13)\n", f.day, WEEKDAYS[f.weekday],
                f.iso_week, f.quarter_number, f.week_of_quarter);
+    if (!f.leap_week)
+        printf("             moon %d, day %d of the moon (13 four-week moons, an optional label)\n", f.moon,
+               f.day_of_moon);
     printf("             weeks, weekdays and quarters are counted from 1 (week %d is the ISO week);\n"
            "             the day number counts from 0 (days elapsed). 0-based for arithmetic:\n"
            "             weekday %d, week %d, quarter %d%s\n", f.iso_week, f.weekday, f.week, f.quarter,
@@ -192,12 +195,13 @@ int cmd_explain(int argc, char **argv)
             emt_words_style style;
             const char *label;
         } WS[] = {{EMT_WORDS_DISPLAY, "display"}, {EMT_WORDS_QUARTER, "quarter"}, {EMT_WORDS_SEASON, "season"},
-                  {EMT_WORDS_YEAR, "year"}, {EMT_WORDS_WEEK, "week"}, {EMT_WORDS_DAY, "day"}};
+                  {EMT_WORDS_YEAR, "year"}, {EMT_WORDS_WEEK, "week"}, {EMT_WORDS_MOON, "moon"},
+                  {EMT_WORDS_DAY, "day"}};
         size_t k;
         printf("  in words");
         for (k = 0; k < sizeof WS / sizeof *WS; k++) {
-            if (k && (WS[k].style == EMT_WORDS_SEASON) && f.leap_week)
-                continue; /* the leap week has no season: same as the quarter form */
+            if (k && (WS[k].style == EMT_WORDS_SEASON || WS[k].style == EMT_WORDS_MOON) && f.leap_week)
+                continue; /* the leap week has no season or moon: same as the quarter form */
             emt_format_words_wide(b, sizeof b, w.t, WS[k].style);
             printf("%s%-8s %s\n", k ? "             " : "   ", WS[k].label, b);
         }
@@ -217,7 +221,11 @@ int cmd_explain(int argc, char **argv)
                                 span >= EMT_NS_PER_MICRODAY ? 0 : 6);
             printf("  interval   it names the whole of %s up to, not including, %s;\n"
                    "             read back, it gives the earliest nanosecond of that\n", b, b2);
-            printf("             (%s = %s)\n", iso, fmt_seconds(iso2, sizeof iso2, span) + 1);
+            {
+                char words[EMT_BUFSIZE];
+                emt_duration_words(words, sizeof words, span, EMT_UNIT_AUTO, EMT_DURATION_FORMAL, 0);
+                printf("             (%s, %s = %s)\n", iso, words, fmt_seconds(iso2, sizeof iso2, span) + 1);
+            }
         }
     }
 
@@ -241,7 +249,8 @@ int cmd_explain(int argc, char **argv)
     if (w.kind != WHEN_NOW && emt_wide_to_unix_ns(w.t, &ns) == EMT_OK && emt_wide_to_unix_ns(now, &now_ns) == EMT_OK) {
         int64_t d = ns - now_ns;
         emt_format_duration(b, sizeof b, d < 0 ? -d : d, EMT_UNIT_DAY, 3);
-        printf("  from now   %s %s\n", b, d < 0 ? "ago" : "ahead");
+        emt_duration_words(b2, sizeof b2, d < 0 ? -d : d, EMT_UNIT_AUTO, EMT_DURATION_SHORT, 0);
+        printf("  from now   %s %s (%s)\n", b, d < 0 ? "ago" : "ahead", b2);
     }
     return 0;
 }
@@ -386,6 +395,7 @@ static const char IS_USAGE[] =
     "Counted from 1, as people say them (SPEC section 3a):\n"
     "  iso-week=N[,N...]  (1-53)    iso-weekday=N[,N...]  (1 = Monday .. 7 = Sunday)\n"
     "  quarter-number=N[,N...] (1-4)    week-of-quarter=N[,N...] (1-13)\n"
+    "  moon=N[,N...] (1-13)    day-of-moon=N[,N...] (1-28)\n"
     "  (neither quarter-number nor week-of-quarter matches in the leap week)\n"
     "Counted from 0, as the arithmetic fields are:\n"
     "  day=N[,N...] (0-370)  weekday=N[,N...] (0 = Monday)  week=N[,N...] (0-52)\n"
@@ -458,6 +468,10 @@ int cmd_is(int argc, char **argv)
             ok &= in_list(a + 15, f.quarter_number) && !f.leap_week;
         else if (strncmp(a, "week-of-quarter=", 16) == 0)
             ok &= in_list(a + 16, f.week_of_quarter) && !f.leap_week;
+        else if (strncmp(a, "moon=", 5) == 0)
+            ok &= in_list(a + 5, f.moon) && !f.leap_week;
+        else if (strncmp(a, "day-of-moon=", 12) == 0)
+            ok &= in_list(a + 12, f.day_of_moon) && !f.leap_week;
         else if (strncmp(a, "week-year=", 10) == 0)
             ok &= in_list(a + 10, f.week_year);
         else if (strcmp(a, "leap-week") == 0)
@@ -475,39 +489,53 @@ int cmd_is(int argc, char **argv)
 /* ------------------------------------------------------------------ diff */
 
 static const char DIFF_USAGE[] =
-    "Usage: emt diff [-p N] [-u UNIT] WHEN [WHEN]\n"
+    "Usage: emt diff [-p N] [-u UNIT] [-w | --formal] WHEN [WHEN]\n"
     "\n"
     "The duration from the first instant to the second (default: now), as a decimal\n"
-    "duration: 7.000d, 62.500md, 10ud. Negative if the second is earlier.\n"
+    "duration: 7.000d, 2.083cd, 62.500md, 10ud. Negative if the second is earlier.\n"
     "\n"
-    "  -u, --unit=UNIT     d (default), md or ud\n"
-    "  -p, --precision=N   fraction digits (default 3)\n";
+    "  -u, --unit=UNIT     d (default), dd, cd, md or ud; with -w also auto (the default\n"
+    "                      there: the largest unit holding one whole)\n"
+    "  -p, --precision=N   fraction digits (default 3; 0 with -w)\n"
+    "  -w, --words         in words, everyday names: \"2 centi\", \"1 deci\", \"3 days\"\n"
+    "      --formal        in words, formal names: \"2 centidays\", \"1 deciday\"\n";
 
 int cmd_diff(int argc, char **argv)
 {
     static const struct option LONG[] = {{"precision", required_argument, NULL, 'p'},
                                          {"unit", required_argument, NULL, 'u'},
+                                         {"words", no_argument, NULL, 'w'},
+                                         {"formal", no_argument, NULL, 'F'},
                                          {"help", no_argument, NULL, 'h'},
                                          {NULL, 0, NULL, 0}};
-    int precision = 3, c;
+    int precision = -1, c, words = -1, unit_given = 0;
     emt_unit unit = EMT_UNIT_DAY;
     emt_wide_t now = wide_now();
     when_t a, b;
     char err[512], out[EMT_BUFSIZE];
     int64_t x, y, d;
 
-    while ((c = getopt_long(argc, argv, "+p:u:h", LONG, NULL)) != -1) {
+    while ((c = getopt_long(argc, argv, "+p:u:wh", LONG, NULL)) != -1) {
         switch (c) {
         case 'p': precision = parse_precision(optarg); break;
+        case 'w': words = EMT_DURATION_SHORT; break;
+        case 'F': words = EMT_DURATION_FORMAL; break;
         case 'u':
+            unit_given = 1;
             if (strcmp(optarg, "d") == 0)
                 unit = EMT_UNIT_DAY;
+            else if (strcmp(optarg, "dd") == 0)
+                unit = EMT_UNIT_DECIDAY;
+            else if (strcmp(optarg, "cd") == 0)
+                unit = EMT_UNIT_CENTIDAY;
             else if (strcmp(optarg, "md") == 0)
                 unit = EMT_UNIT_MILLIDAY;
             else if (strcmp(optarg, "ud") == 0)
                 unit = EMT_UNIT_MICRODAY;
+            else if (strcmp(optarg, "auto") == 0)
+                unit = EMT_UNIT_AUTO;
             else
-                die(EXIT_USAGE, "unit must be d, md or ud");
+                die(EXIT_USAGE, "unit must be d, dd, cd, md, ud (or auto with -w)");
             break;
         case 'h': fputs(DIFF_USAGE, stdout); return 0;
         default: fputs(DIFF_USAGE, stderr); return EXIT_USAGE;
@@ -536,8 +564,16 @@ int cmd_diff(int argc, char **argv)
     if (emt_add_days(y, x, &d) != EMT_OK)
         die(EXIT_FAIL, "the two instants are more than about 292 years apart (beyond 64-bit nanoseconds): %lld days",
             (long long)x);
-    if (emt_format_duration(out, sizeof out, d, unit, precision) < 0)
-        die(EXIT_FAIL, "cannot format the duration");
+    if (words >= 0) {
+        if (emt_duration_words(out, sizeof out, d, unit_given ? unit : EMT_UNIT_AUTO, (emt_duration_style)words,
+                               precision < 0 ? 0 : precision) < 0)
+            die(EXIT_FAIL, "cannot format the duration");
+    } else {
+        if (unit == EMT_UNIT_AUTO)
+            die(EXIT_USAGE, "-u auto needs -w or --formal");
+        if (emt_format_duration(out, sizeof out, d, unit, precision < 0 ? 3 : precision) < 0)
+            die(EXIT_FAIL, "cannot format the duration");
+    }
     puts(out);
     return 0;
 }
