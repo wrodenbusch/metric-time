@@ -18,6 +18,10 @@ INSTANT_STRINGS = ["date", "stamp3", "stamp5", "stamp9", "restricted3", "url3", 
                    "time3", "time5", "clock3", "clock5", "mjd0", "mjd3", "mjd5"]
 C_WEEK_YEAR_MAX = 999_999_999
 WORD_STYLES = ["day", "quarter", "season", "year", "week", "display"]
+DU_KEYS = ["dd0", "parsed_dd0", "dd3", "parsed_dd3", "dd13", "parsed_dd13", "cd0", "parsed_cd0", "cd2", "parsed_cd2",
+           "cd12", "parsed_cd12"]
+DW_KEYS = ["auto_short", "auto_formal", "short_cd0", "formal_cd0", "short_cd2", "formal_cd2", "short_dd1", "formal_dd1",
+           "short_d3", "formal_d3", "short_md0", "formal_md0", "short_ud0", "formal_ud0"]
 
 
 def hx(s):
@@ -81,6 +85,22 @@ def main():
     for r in v["next_quarterly"]:
         out.append("\t".join(["N"] + [str(r[k]) for k in ("after_unix_ns", "n", "iso_weekday", "next_unix_ns")]))
 
+    # draft 7: units of duration, durations in words, moons
+    for r in v["units"]:
+        out.append(f"u\t{r['name']}\t{r['symbol']}\t{r['ns']}")
+    for r in v["duration_units"]:
+        out.append("\t".join(["e", r["ns"]] + [r[k] for k in DU_KEYS]))
+    for r in v["duration_words"]:
+        out.append("\t".join(["o", r["ns"]] + [hx(r[k]) for k in DW_KEYS]))
+    for r in v["duration_words_ok"]:
+        out.append(f"g\t{hx(r['input'])}\t{r['ns']}")
+    for s in v["duration_words_bad"]:
+        out.append(f"h\t{hx(s)}")
+    for r in v["moons"]:
+        out.append("\t".join(["m", str(r["week_year"]), str(r["day"]), str(r["moon"] or 0), str(r["day_of_moon"] or 0), hx(r["words"])]))
+    for s in v["moons_bad"]:
+        out.append(f"n\t{hx(s)}")
+
     if fuzz_cases:
         sys.path.insert(0, ref_dir)
         import emt_ref
@@ -122,7 +142,7 @@ def main():
                         + digs(rng.choice((1, 2, 5, 6, 8, 11, 12, 13))).lstrip("0" if rng.random() < .8 else "") + frac)
             if kind == 2 and rng.random() < 0.5:
                 return (rng.choice(["", "", "-"]) + digs(rng.choice((1, 1, 2, 4, 6, 9, 12))).lstrip("0" if rng.random() < .8 else "")
-                        + frac + rng.choice(["d", "md", "ud", "µd", "d", "md", "D", "dd"]))
+                        + frac + rng.choice(["d", "md", "ud", "µd", "d", "md", "D", "dd", "cd", "ddd", "c"]))
             return digs(3) + frac[:16] + rng.choice(["emt", " EMT", "emt", "EMT"])
 
         def classify(fn, s, is_time=False):
@@ -150,7 +170,7 @@ def main():
 
         # dates in words: mutated official forms, and what the reference's parse_words says
         wseeds = [r[k] for r in v["words"] for k in WORD_STYLES[:5]] + v["words_bad"]
-        walpha = "0123456789 -,thsnrdQ" + "MondayTuesdayWintrAutumFallSpg" + "leapofweek"
+        walpha = "0123456789 -,.thsnrdQ" + "MondayTuesdayWintrAutumFallSpg" + "leapofweekmoon" + "centimillimicrodecidays"
 
         def wmutate(s):
             s = list(s)
@@ -168,6 +188,18 @@ def main():
                     s[a:a + 1] = s[a:a + 1] * 2
             return "".join(s)
 
+        dseeds = [r["input"] for r in v["duration_words_ok"]] + v["duration_words_bad"] + [
+            r[k] for r in v["duration_words"] for k in DW_KEYS]
+        for _ in range(fuzz_cases // 8):
+            s = wmutate(rng.choice(dseeds))
+            try:
+                d = emt_ref.parse_duration_words(s)
+                res = f"O\t0\t{d}" if -2**63 <= d < 2**63 else "R"
+            except ValueError:
+                res = "E"
+            out.append(f"F\t{hx(s)}\tx\t{res}")
+
+        wseeds += [r["words"] for r in v["moons"]] + v["moons_bad"]
         for _ in range(fuzz_cases // 4):
             s = wmutate(rng.choice(wseeds))
             try:

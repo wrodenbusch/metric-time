@@ -115,7 +115,8 @@ static int split_tabs(char *line, char **f, int max)
 
 static long n_instants, n_i64, n_skipped_i64, n_parse_ok, n_parse_bad, n_url, n_time_ok, n_time_bad,
     n_years, n_plus, n_dur, n_fuzz, n_fuzz_ok, n_fuzz_range, n_round, n_round_i64, n_dur_ok, n_dur_ok_range,
-    n_dur_bad, n_dur_round, n_spoken, n_words, n_words_bad, n_recur_q, n_recur_y, n_next_q, n_fuzz_words;
+    n_dur_bad, n_dur_round, n_spoken, n_words, n_words_bad, n_recur_q, n_recur_y, n_next_q, n_fuzz_words,
+    n_units, n_dur_units, n_dur_words, n_dur_words_ok, n_dur_words_bad, n_moons, n_moons_bad, n_fuzz_dwords;
 
 static const struct {
     emt_form form;
@@ -570,11 +571,139 @@ int main(int argc, char **argv)
             n_next_q++;
             break;
         }
+        case 'u': { /* units: the five constants */
+            static const struct {
+                const char *name, *sym;
+                int64_t ns;
+            } U[5] = {{"DAY", "d", EMT_DAY}, {"DECIDAY", "dd", EMT_DECIDAY}, {"CENTIDAY", "cd", EMT_CENTIDAY},
+                      {"MILLIDAY", "md", EMT_MILLIDAY}, {"MICRODAY", "ud", EMT_MICRODAY}};
+            int k, found = 0;
+            for (k = 0; k < 5; k++)
+                if (strcmp(U[k].name, f[1]) == 0) {
+                    found = 1;
+                    CHECK(strcmp(U[k].sym, f[2]) == 0 && U[k].ns == atoll(f[3]), "unit constant", f[1]);
+                    rc = emt_parse_duration((sprintf(s, "1%s", f[2]), s), &v);
+                    CHECK(rc == EMT_OK && v == U[k].ns, "1<symbol> parses to the constant", s);
+                }
+            CHECK(found, "unknown unit name in vectors", f[1]);
+            n_units++;
+            break;
+        }
+        case 'e': { /* duration_units: dd and cd at three precisions, and what each parses to */
+            static const struct {
+                emt_unit u;
+                int p;
+            } C[6] = {{EMT_UNIT_DECIDAY, 0}, {EMT_UNIT_DECIDAY, 3}, {EMT_UNIT_DECIDAY, 13},
+                      {EMT_UNIT_CENTIDAY, 0}, {EMT_UNIT_CENTIDAY, 2}, {EMT_UNIT_CENTIDAY, 12}};
+            int k;
+            int64_t ns = atoll(f[1]);
+            if (nf != 14) {
+                fail("duration_units row has wrong column count", line);
+                break;
+            }
+            for (k = 0; k < 6; k++) {
+                emt_format_duration(s, sizeof s, ns, C[k].u, C[k].p);
+                check_str(s, f[2 + 2 * k], "duration format dd/cd", f[1]);
+                rc = emt_parse_duration(f[2 + 2 * k], &v);
+                CHECK(rc == EMT_OK && v == atoll(f[3 + 2 * k]), "duration parse dd/cd", f[2 + 2 * k]);
+            }
+            n_dur_units++;
+            break;
+        }
+        case 'o': { /* duration_words: auto, cd0, cd2, dd1, d3, md0, ud0, each short and formal */
+            static const struct {
+                emt_unit u;
+                int p;
+            } C[7] = {{EMT_UNIT_AUTO, 0}, {EMT_UNIT_CENTIDAY, 0}, {EMT_UNIT_CENTIDAY, 2}, {EMT_UNIT_DECIDAY, 1},
+                      {EMT_UNIT_DAY, 3}, {EMT_UNIT_MILLIDAY, 0}, {EMT_UNIT_MICRODAY, 0}};
+            int k, st;
+            int64_t ns = atoll(f[1]), back, direct;
+            char want_s[256];
+            if (nf != 16) {
+                fail("duration_words row has wrong column count", line);
+                break;
+            }
+            for (k = 0; k < 7; k++)
+                for (st = 0; st < 2; st++) {
+                    size_t wl = unhex(f[2 + 2 * k + st], want_s, sizeof want_s);
+                    rc = emt_duration_words(s, EMT_BUFSIZE, ns, C[k].u, (emt_duration_style)st, C[k].p);
+                    CHECK(rc == (int)wl, "duration_words length", f[1]);
+                    check_str(s, want_s, "duration_words", f[1]);
+                    /* it reads back to what the plain duration with the same digits parses to */
+                    if (rc > 0) {
+                        char plain[EMT_BUFSIZE];
+                        const char *sp = strchr(want_s, ' ');
+                        static const char *const SYM[7] = {NULL, "cd", "cd", "dd", "d", "md", "ud"};
+                        const char *sym = SYM[k];
+                        if (!sym) /* auto: the unit is in the name */
+                            sym = strstr(sp, "deci") ? "dd" : strstr(sp, "centi") ? "cd" : strstr(sp, "milli") ? "md"
+                                : strstr(sp, "micro") ? "ud" : "d";
+                        sprintf(plain, "%.*s%s", (int)(sp - want_s), want_s, sym);
+                        CHECK(emt_parse_duration(plain, &direct) == EMT_OK &&
+                                  emt_parse_duration_words_n(want_s, wl, &back) == EMT_OK && back == direct,
+                              "parse_duration_words(duration_words(ns))", want_s);
+                    }
+                }
+            n_dur_words++;
+            break;
+        }
+        case 'g': { /* duration_words_ok */
+            char *end;
+            long long wantns;
+            sl = unhex(f[1], s, sizeof s);
+            errno = 0;
+            wantns = strtoll(f[2], &end, 10);
+            rc = emt_parse_duration_words_n(s, sl, &v);
+            if (errno == ERANGE)
+                CHECK(rc == EMT_ERANGE, "duration words beyond int64 ns must be ERANGE", s);
+            else
+                CHECK(rc == EMT_OK && v == (int64_t)wantns, "duration_words_ok", s);
+            n_dur_words_ok++;
+            break;
+        }
+        case 'h':
+            sl = unhex(f[1], s, sizeof s);
+            CHECK(emt_parse_duration_words_n(s, sl, &v) == EMT_ESYNTAX, "duration_words_bad must be rejected", s);
+            n_dur_words_bad++;
+            break;
+        case 'm': { /* moons: labels and the moon style, read back */
+            emt_labels_t L;
+            emt_fields_t x;
+            emt_wide_t t;
+            int64_t wy = atoll(f[1]), py;
+            int day = atoi(f[2]), pd;
+            char want_s[128];
+            size_t wl = unhex(f[5], want_s, sizeof want_s);
+            rc = emt_labels(wy, day, &L);
+            CHECK(rc == EMT_OK && L.moon == atoi(f[3]) && L.day_of_moon == atoi(f[4]), "moon labels", line + 2);
+            CHECK(emt_fields_to_wide(wy, day, 12345, &t) == EMT_OK && emt_fields_from_wide(t, &x) == EMT_OK &&
+                      x.moon == L.moon && x.day_of_moon == L.day_of_moon,
+                  "moon fields", line + 2);
+            rc = emt_words(s, EMT_BUFSIZE, wy, day, EMT_WORDS_MOON);
+            CHECK(rc == (int)wl, "moon words length", line + 2);
+            check_str(s, want_s, "moon words", line + 2);
+            rc = emt_parse_words_n(want_s, wl, &py, &pd);
+            CHECK(rc == EMT_OK && py == wy && pd == day, "parse_words(moon words)", want_s);
+            n_moons++;
+            break;
+        }
+        case 'n': {
+            int64_t py;
+            int pd;
+            sl = unhex(f[1], s, sizeof s);
+            rc = emt_parse_words_n(s, sl, &py, &pd);
+            CHECK(rc == EMT_ESYNTAX || rc == EMT_ENODAY, "moons_bad must be rejected", s);
+            n_moons_bad++;
+            break;
+        }
         case 'F': { /* differential fuzz against the reference implementation */
             int is_time = f[2][0] == 't' || f[2][0] == 'd';
             sl = unhex(f[1], s, sizeof s);
             w.unix_day = 0;
-            if (f[2][0] == 'w') { /* parse_words: (week_year, day) in the two number columns */
+            if (f[2][0] == 'x') { /* parse_duration_words */
+                rc = emt_parse_duration_words_n(s, sl, &w.ns_of_day);
+                n_fuzz_dwords++;
+            } else if (f[2][0] == 'w') { /* parse_words: (week_year, day) in the two number columns */
                 int pd = 0;
                 rc = emt_parse_words_n(s, sl, &w.unix_day, &pd);
                 w.ns_of_day = pd;
@@ -617,15 +746,19 @@ int main(int argc, char **argv)
     printf("duration_bad %ld  duration_roundtrip %ld  spoken %ld\n", n_dur_bad, n_dur_round, n_spoken);
     printf("words %ld (labels, 6 styles each, read back)  words_bad %ld  recur_quarter %ld  recur_year %ld  "
            "next_quarterly %ld\n", n_words, n_words_bad, n_recur_q, n_recur_y, n_next_q);
+    printf("units %ld  duration_units %ld  duration_words %ld (14 forms each, read back)  duration_words_ok %ld  "
+           "duration_words_bad %ld  moons %ld  moons_bad %ld\n", n_units, n_dur_units, n_dur_words, n_dur_words_ok,
+           n_dur_words_bad, n_moons, n_moons_bad);
     if (n_fuzz)
         printf("differential fuzz vs reference: %ld cases (%ld accepted, %ld beyond C range, %ld rejected)\n", n_fuzz,
                n_fuzz_ok, n_fuzz_range, n_fuzz - n_fuzz_ok - n_fuzz_range);
     if (n_fuzz_words)
-        printf("  of which parse_words: %ld cases\n", n_fuzz_words);
+        printf("  of which parse_words: %ld cases, parse_duration_words: %ld cases\n", n_fuzz_words, n_fuzz_dwords);
     printf("%ld checks, %ld failures\n", checks, failures);
     if (n_instants == 0 || n_parse_ok == 0 || n_years == 0 || n_round == 0 || n_dur_ok == 0 || n_dur_bad == 0 ||
         n_dur_round == 0 || n_spoken == 0 || n_words == 0 || n_words_bad == 0 || n_recur_q == 0 || n_recur_y == 0 ||
-        n_next_q == 0) {
+        n_next_q == 0 || n_units == 0 || n_dur_units == 0 || n_dur_words == 0 || n_dur_words_ok == 0 ||
+        n_dur_words_bad == 0 || n_moons == 0 || n_moons_bad == 0) {
         fprintf(stderr, "vector file looks empty\n");
         return 1;
     }
