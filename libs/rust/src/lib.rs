@@ -36,6 +36,7 @@
 //! assert_eq!(t.words(WordStyle::Quarter), "the 11th Thursday of Q4 2026");
 //! assert_eq!(parse_words("Thursday of week 50, 2026")?, (2026, 346));
 //! assert_eq!(nth_weekday_of_quarter(2026, 4, -1, 5)?, 361);   // the last Friday of Q4
+//! assert_eq!(t.words(WordStyle::Moon), "moon 13, day 11, 2026");
 //! # Ok::<(), earthmetrictime::Error>(())
 //! ```
 //!
@@ -65,6 +66,12 @@
 //! | `cli` | the `emt` binary |
 //!
 //! Without `std` the crate is `#![no_std]` and does not allocate.
+//!
+//! # Units of duration
+//!
+//! [`DAY`], [`DECIDAY`] (`dd`), [`CENTIDAY`] (`cd`), [`MILLIDAY`] (`md`) and [`MICRODAY`]
+//! (`ud`) in nanoseconds; [`Duration`] parses and formats all five and writes them in words
+//! ("2 centi", "2 centidays") with [`Duration::words`].
 //!
 //! # A stamp is not an e-mail address
 //!

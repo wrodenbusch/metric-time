@@ -53,6 +53,22 @@ The day number is a measurement and counts from 0. The `week()`, `weekday()` (`0
 (1–13); the last two are `None` in the leap week (days 364–370), which belongs to no quarter.
 `2026@346` is shown as `Thursday · week 50 · Q4`.
 
+The optional four-week **moons** are labels too: `moon` (1–13) and `day_of_moon` (1–28), `None` in the
+leap week. Every moon begins on a Monday.
+
+```rust
+use earthmetrictime::{parse_words, Emt, WordStyle};
+
+fn main() -> Result<(), earthmetrictime::Error> {
+    let t: Emt = "2026@346".parse()?;
+    let l = t.labels();
+    assert_eq!((l.moon, l.day_of_moon), (Some(13), Some(11)));
+    assert_eq!(t.words(WordStyle::Moon), "moon 13, day 11, 2026");
+    assert_eq!(parse_words("moon 13, day 11, 2026")?, (2026, 346));
+    Ok(())
+}
+```
+
 ## Dates in words and recurrences
 
 | `WordStyle` | `t.words(style)` for `2026@346` |
@@ -62,6 +78,7 @@ The day number is a measurement and counts from 0. The `week()`, `weekday()` (`0
 | `Season` | the 11th Thursday of Fall 2026 (casual use only) |
 | `Year` | the 50th Thursday of 2026 |
 | `Week` | Thursday of week 50, 2026 |
+| `Moon` | moon 13, day 11, 2026 (leap week: leap Thursday 2026) |
 | `Display` | Thursday · week 50 · Q4 |
 
 `parse_words(s)` reads every form but `Display` back to `(week_year, day)`, strictly: exact casing
@@ -70,6 +87,31 @@ and spacing, the correct ordinal suffix, a canonical year; "Autumn" is accepted 
 numbers (`n` negative counts from the end: −1 is the last), and `t.next_quarterly(n, iso_weekday)` is
 the start of the next such day after `t` — "every third Monday of the quarter" is days 014, 105, 196
 and 287 in every year. English only in this version.
+
+## Durations: deci, centi, milli, micro
+
+A day divides into 10 deci (`dd`, 2 h 24 min), 100 centi (`cd`, 14 min 24 s), 1000 milli (`md`, 86.4 s)
+and a million micro (`ud`, 86.4 ms); read a clock digit by digit, `.534` is 5 deci, 3 centi, 4 milli.
+The units are the constants `DAY`, `DECIDAY`, `CENTIDAY`, `MILLIDAY` and `MICRODAY` (integer
+nanoseconds, `u64`), the same as `Duration::DAY` … `Duration::MICRODAY`, and the `Unit` enum.
+
+```rust
+use earthmetrictime::{Duration, DurationStyle, Unit};
+
+fn main() -> Result<(), earthmetrictime::Error> {
+    let d = Duration::parse("2cd")?;                       // 2 centidays = 28 min 48 s
+    assert_eq!(d, Duration::CENTIDAY * 2);
+    assert_eq!(d.format(Unit::Millidays, 0)?, "20md");
+    let half_hour = Duration::from_nanos(1_800_000_000_000);
+    assert_eq!(half_hour.words(None, DurationStyle::Short, 0)?, "2 centi");      // auto unit
+    assert_eq!(half_hour.words(None, DurationStyle::Formal, 0)?, "2 centidays");
+    assert_eq!(Duration::parse_words("1 deciday")?, Duration::DECIDAY);
+    Ok(())
+}
+```
+
+`Duration::words` writes the number exactly as `format` would (truncated, `precision` decimals) and
+uses the singular only for exactly `1` or `-1`; `Duration::parse_words` reads both styles back strictly.
 
 ## Adapters
 
@@ -86,7 +128,7 @@ and 287 in every year. English only in this version.
 | `diesel` 2 (PostgreSQL) | `diesel-postgres` | `ToSql`/`FromSql` for `Timestamptz` and `Timestamp` | same | microseconds (floored); `db::UnixNanos` for `BigInt`. Needs libpq. |
 | `serde` | `serde` | stamp string, 18 digits | strict parse | exact round trip |
 | `Display` / `FromStr` | — | `{}`, `{:.3}`, `{:.0}` | `"…".parse()` | |
-| `Duration` text | — | `d.format(Unit::Millidays, 1)` → `62.5md` | `Duration::parse("62.5md")` | `i128` nanoseconds |
+| `Duration` text | — | `d.format(Unit::Centidays, 2)` → `6.25cd`, `d.words(None, DurationStyle::Short, 0)` → `6 centi` | `Duration::parse("6.25cd")`, `Duration::parse_words("6 centi")` | `i128` nanoseconds |
 
 Every conversion goes through the instant; time zones and offsets are irrelevant.
 
