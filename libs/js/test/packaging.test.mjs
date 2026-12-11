@@ -13,7 +13,7 @@ const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 test("the tarball ships both licence texts, README and STATUS (npm pack --dry-run)", () => {
   const out = execFileSync(npm, ["pack", "--dry-run", "--json", "--ignore-scripts"], { cwd: pkgRoot, encoding: "utf8" });
   const files = JSON.parse(out)[0].files.map((f) => f.path);
-  for (const f of ["LICENSE-MIT", "LICENSE-APACHE", "README.md", "STATUS.md", "package.json", "dist/emt.min.js",
+  for (const f of ["LICENSE-MIT", "LICENSE-APACHE", "README.md", "STATUS.md", "CHANGELOG.md", "package.json", "dist/emt.min.js",
     "dist/esm/index.js", "dist/cjs/index.js", "dist/cjs/cli.js"]) {
     assert.ok(files.includes(f), `${f} missing from the tarball`);
   }
