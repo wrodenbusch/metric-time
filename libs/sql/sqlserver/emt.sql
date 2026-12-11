@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT OR Apache-2.0
 -- emt-sql 0.1.0 -- Earth Metric Time for Microsoft SQL Server (2016 or later; tested on 2022).
--- Implements specification 1.0 draft 6. https://earthmetrictime.org
+-- Implements specification 1.0 draft 7. https://earthmetrictime.org
 --
 --   sqlcmd -b -I -d mydb -i emt.sql
 --
@@ -23,6 +23,10 @@
 --   'emt: <reason>' to data type int". Outside TRY...CATCH that error aborts the whole batch,
 --   not just the statement. Every strict parser has a try_ twin that returns NULL.
 -- * NULL in, NULL out.
+-- * Draft 7: durations also in decidays (dd) and centidays (cd); the unit sizes as
+--   emt.unit_ns('cd' or 'CENTIDAY') and the table emt.units(); durations in words
+--   (emt.duration_words_ns: '2 centi', '2 centidays'; emt.parse_duration_words_ns); moons
+--   (emt.moon, emt.day_of_moon, words style 'moon': 'moon 13, day 11, 2026').
 --
 -- Re-running the script drops and recreates its own functions -- only the names in the list
 -- below; anything else in schema emt is left alone (SQL Server does not allow altering a
@@ -151,6 +155,15 @@ INSERT @own (name) VALUES
     (N'try_parse_words'),
     (N'parse_words'),
     (N'next_quarterly'),
+    (N'moon_ns'),
+    (N'day_of_moon_ns'),
+    (N'moon'),
+    (N'day_of_moon'),
+    (N'unit_ns'),
+    (N'units'),
+    (N'duration_words_ns'),
+    (N'try_parse_duration_words_ns'),
+    (N'parse_duration_words_ns'),
     (N'now');
 -- refuse before dropping anything if an object that is not one of these functions depends on one
 -- (a computed column, CHECK constraint, view or function of yours)
@@ -564,7 +577,8 @@ BEGIN
 END;
 GO
 
--- Decimal days ('0.062d'), millidays ('62.500md') or microdays ('ud'); truncated toward zero.
+-- Decimal days ('0.062d'), decidays ('dd'), centidays ('cd'), millidays ('62.500md') or microdays
+-- ('ud'); truncated toward zero.
 CREATE FUNCTION emt.duration_ns(@ns decimal(38, 0), @unit nvarchar(2), @digits int) RETURNS varchar(80)
 WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
 BEGIN
@@ -574,13 +588,15 @@ BEGIN
     -- collation would accept 'D' or 'MD'
     DECLARE @ulen int = DATALENGTH(@unit) / 2, @c1 int = UNICODE(SUBSTRING(@unit, 1, 1)), @c2 int = UNICODE(SUBSTRING(@unit, 2, 1));
     DECLARE @shift int = CASE WHEN @ulen = 1 AND @c1 = 100 THEN 0
+                              WHEN @ulen = 2 AND @c1 = 100 AND @c2 = 100 THEN 1
+                              WHEN @ulen = 2 AND @c1 = 99 AND @c2 = 100 THEN 2
                               WHEN @ulen = 2 AND @c1 = 109 AND @c2 = 100 THEN 3
                               WHEN @ulen = 2 AND (@c1 = 117 OR @c1 = 181) AND @c2 = 100 THEN 6 END;
     DECLARE @a decimal(38, 0) = ABS(@ns);
     DECLARE @r decimal(38, 0) = @a % @per_day;
     DECLARE @digs varchar(40), @whole varchar(60), @frac varchar(40);
     IF @shift IS NULL
-        RETURN emt._fail(N'emt: unknown duration unit (use d, md or ud): ' + @unit);
+        RETURN emt._fail(N'emt: unknown duration unit (use d, dd, cd, md or ud): ' + @unit);
     -- the decimal expansion of the part-day; its first @shift digits belong to the whole part
     SET @digs = emt._frac_digits(CAST(@r AS bigint), @den, @shift + @p);
     SET @whole = CAST(CAST((@a - @r) / @per_day AS decimal(38, 0)) AS varchar(40)) + LEFT(@digs, @shift);
@@ -588,7 +604,7 @@ BEGIN
     SET @frac = SUBSTRING(@digs, @shift + 1, 40);
     RETURN CASE WHEN @ns < 0 AND (@whole + @frac) LIKE '%[1-9]%' THEN '-' ELSE '' END + @whole
          + CASE WHEN @p > 0 THEN '.' + @frac ELSE '' END
-         + CASE @shift WHEN 0 THEN 'd' WHEN 3 THEN 'md' ELSE 'ud' END;
+         + CASE @shift WHEN 0 THEN 'd' WHEN 1 THEN 'dd' WHEN 2 THEN 'cd' WHEN 3 THEN 'md' ELSE 'ud' END;
 END;
 GO
 
@@ -823,7 +839,7 @@ BEGIN
 END;
 GO
 
--- '0.0625d', '62.5md', '10ud', '-1.5d' -> signed nanoseconds. The same rule as for instants on
+-- '0.0625d', '2cd', '1dd', '62.5md', '10ud', '-1.5d' -> signed nanoseconds. The same rule as for instants on
 -- the magnitude (smallest magnitude inside the written interval, else truncated toward zero),
 -- then the sign; so emt.duration_ns(emt.parse_duration_ns(s), ...) gives s back and 14 fraction
 -- digits of a day carry a nanosecond duration exactly. The whole part is limited to 20 digits.
@@ -849,8 +865,10 @@ BEGIN
     SET @rest = @len - @i + 1;
     SET @c1 = UNICODE(SUBSTRING(@s, @i, 1));
     SET @c2 = UNICODE(SUBSTRING(@s, @i + 1, 1));
-    -- nanoseconds in one unit: d, md, ud or U+00B5 d
+    -- nanoseconds in one unit: d, dd, cd, md, ud or U+00B5 d
     SET @per_unit = CASE WHEN @rest = 1 AND @c1 = 100 THEN CAST(86400000000000 AS bigint)
+                         WHEN @rest = 2 AND @c1 = 100 AND @c2 = 100 THEN CAST(8640000000000 AS bigint)
+                         WHEN @rest = 2 AND @c1 = 99 AND @c2 = 100 THEN CAST(864000000000 AS bigint)
                          WHEN @rest = 2 AND @c1 = 109 AND @c2 = 100 THEN CAST(86400000000 AS bigint)
                          WHEN @rest = 2 AND (@c1 = 117 OR @c1 = 181) AND @c2 = 100 THEN CAST(86400000 AS bigint) END;
     IF @per_unit IS NULL RETURN NULL;
@@ -866,6 +884,7 @@ BEGIN
     RETURN @r;
 END;
 GO
+
 
 -- ---------------------------------------------------------------------------
 -- the native instant type: datetimeoffset(7), 100 ns resolution, years 0001-9999.
@@ -1093,6 +1112,22 @@ BEGIN
     RETURN emt._weekday_name(emt.weekday_ns(@unix_ns));
 END;
 GO
+-- draft 7: four-week moons. Moon 1-13; NULL in the leap week
+CREATE FUNCTION emt.moon_ns(@unix_ns decimal(38, 0)) RETURNS int
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    DECLARE @d int = emt.day_ns(@unix_ns);
+    RETURN CASE WHEN @d >= 364 THEN NULL ELSE @d / 28 + 1 END;
+END;
+GO
+-- day of the moon 1-28; NULL in the leap week
+CREATE FUNCTION emt.day_of_moon_ns(@unix_ns decimal(38, 0)) RETURNS int
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    DECLARE @d int = emt.day_ns(@unix_ns);
+    RETURN CASE WHEN @d >= 364 THEN NULL ELSE @d % 28 + 1 END;
+END;
+GO
 
 -- English written-out form of a day of a week-year (SPEC section 3a, exactly the reference's words)
 CREATE FUNCTION emt._words(@week_year bigint, @day int, @style nvarchar(20)) RETURNS nvarchar(100)
@@ -1110,7 +1145,7 @@ BEGIN
     IF emt._is(@style, N'display') = 1
         RETURN CASE WHEN @day >= 364 THEN @wd + N' ' + NCHAR(183) + N' leap week'
                     ELSE @wd + N' ' + NCHAR(183) + N' week ' + CAST(@w AS nvarchar(2)) + N' ' + NCHAR(183) + N' Q' + @q END;
-    IF @day >= 364 AND (emt._is(@style, N'quarter') = 1 OR emt._is(@style, N'season') = 1)
+    IF @day >= 364 AND (emt._is(@style, N'quarter') = 1 OR emt._is(@style, N'season') = 1 OR emt._is(@style, N'moon') = 1)
         RETURN N'leap ' + @wd + N' ' + @y;
     IF emt._is(@style, N'quarter') = 1
         RETURN N'the ' + emt.ordinal(@wq) + N' ' + @wd + N' of Q' + @q + N' ' + @y;
@@ -1121,10 +1156,12 @@ BEGIN
         RETURN N'the ' + emt.ordinal(@w) + N' ' + @wd + N' of ' + @y;
     IF emt._is(@style, N'week') = 1
         RETURN @wd + N' of week ' + CAST(@w AS nvarchar(2)) + N', ' + @y;
-    RETURN CAST(emt._fail(N'emt: unknown style (use day, quarter, season, year, week or display): ' + @style) AS nvarchar(100));
+    IF emt._is(@style, N'moon') = 1
+        RETURN N'moon ' + CAST(@day / 28 + 1 AS nvarchar(2)) + N', day ' + CAST(@day % 28 + 1 AS nvarchar(2)) + N', ' + @y;
+    RETURN CAST(emt._fail(N'emt: unknown style (use day, quarter, season, year, week, display or moon): ' + @style) AS nvarchar(100));
 END;
 GO
--- @style: day | quarter | season | year | week | display
+-- @style: day | quarter | season | year | week | display | moon
 CREATE FUNCTION emt.words_ns(@unix_ns decimal(38, 0), @style nvarchar(20)) RETURNS nvarchar(100)
 WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
 BEGIN
@@ -1206,6 +1243,26 @@ BEGIN
             IF @n > 13 RETURN NULL;                         -- a quarter has 13 weeks
             SET @d = @q * 91 + (@n - 1) * 7 + @w;
         END;
+    END
+    ELSE IF emt._lit(@s, 1, N'moon ') = 1
+    BEGIN
+        -- moon {1-13}, day {1-28}, {week_year}   (no leading zeros)
+        SET @i = 6;
+        SET @nd = emt._ndigits(@s, @i);
+        IF @nd < 1 OR @nd > 2 OR UNICODE(SUBSTRING(@s, @i, 1)) = 48 RETURN NULL;
+        SET @n = CAST(CAST(SUBSTRING(@s, @i, @nd) AS varchar(2)) AS int);
+        SET @i += @nd;
+        IF emt._lit(@s, @i, N', day ') = 0 RETURN NULL;
+        SET @i += 6;
+        SET @nd = emt._ndigits(@s, @i);
+        IF @nd < 1 OR @nd > 2 OR UNICODE(SUBSTRING(@s, @i, 1)) = 48 RETURN NULL;
+        SET @w = CAST(CAST(SUBSTRING(@s, @i, @nd) AS varchar(2)) AS int);
+        SET @i += @nd;
+        IF emt._lit(@s, @i, N', ') = 0 RETURN NULL;
+        IF @n > 13 OR @w > 28 RETURN NULL;                  -- 13 moons of 28 days
+        SET @y = emt._year_tail(@s, @i + 2);
+        IF @y IS NULL RETURN NULL;
+        SET @d = (@n - 1) * 28 + @w - 1;
     END
     ELSE IF emt._lit(@s, 1, N'leap ') = 1
     BEGIN
@@ -1331,6 +1388,12 @@ GO
 CREATE FUNCTION emt.weekday_name(@t datetimeoffset(7)) RETURNS nvarchar(9)
 WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS BEGIN RETURN emt.weekday_name_ns(emt.unix_ns(@t)); END;
 GO
+CREATE FUNCTION emt.moon(@t datetimeoffset(7)) RETURNS int
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS BEGIN RETURN emt.moon_ns(emt.unix_ns(@t)); END;
+GO
+CREATE FUNCTION emt.day_of_moon(@t datetimeoffset(7)) RETURNS int
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS BEGIN RETURN emt.day_of_moon_ns(emt.unix_ns(@t)); END;
+GO
 CREATE FUNCTION emt.words(@t datetimeoffset(7), @style nvarchar(20)) RETURNS nvarchar(100)
 WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS BEGIN RETURN emt.words_ns(emt.unix_ns(@t), @style); END;
 GO
@@ -1348,6 +1411,105 @@ BEGIN
 END;
 GO
 
+-- ---------------------------------------------------------------------------
+-- draft 7 (SPEC section 3b): units of duration and durations in words
+-- ---------------------------------------------------------------------------
+
+-- Units of duration (SPEC section 3b) in nanoseconds. @x is a symbol ('d', 'dd', 'cd', 'md',
+-- 'ud' or U+00B5 'd') or a constant name ('DAY', 'DECIDAY', 'CENTIDAY', 'MILLIDAY', 'MICRODAY'),
+-- compared by code point; anything else fails.
+CREATE FUNCTION emt.unit_ns(@x nvarchar(20)) RETURNS bigint
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    IF emt._is(@x, N'd') = 1 OR emt._is(@x, N'DAY') = 1 RETURN 86400000000000;
+    IF emt._is(@x, N'dd') = 1 OR emt._is(@x, N'DECIDAY') = 1 RETURN 8640000000000;
+    IF emt._is(@x, N'cd') = 1 OR emt._is(@x, N'CENTIDAY') = 1 RETURN 864000000000;
+    IF emt._is(@x, N'md') = 1 OR emt._is(@x, N'MILLIDAY') = 1 RETURN 86400000000;
+    IF emt._is(@x, N'ud') = 1 OR emt._is(@x, NCHAR(181) + N'd') = 1 OR emt._is(@x, N'MICRODAY') = 1 RETURN 86400000;
+    RETURN emt._fail(N'emt: unknown unit (use d, dd, cd, md, ud or DAY, DECIDAY, CENTIDAY, MILLIDAY, MICRODAY): ' + @x);
+END;
+GO
+-- The five units as a table: SELECT * FROM emt.units()
+CREATE FUNCTION emt.units() RETURNS TABLE
+WITH SCHEMABINDING AS
+RETURN SELECT u.name, u.symbol, u.ns FROM (VALUES
+    (CAST('DAY' AS varchar(8)), CAST('d' AS varchar(2)), CAST(86400000000000 AS bigint)),
+    ('DECIDAY', 'dd', 8640000000000),
+    ('CENTIDAY', 'cd', 864000000000),
+    ('MILLIDAY', 'md', 86400000000),
+    ('MICRODAY', 'ud', 86400000)) u(name, symbol, ns);
+GO
+
+-- Durations in words (SPEC section 3b): '2 centi' (style 'short') or '2 centidays' ('formal').
+-- The number is exactly emt.duration_ns's number for @unit and @digits (truncated toward zero);
+-- the name is singular only when that number is exactly '1' or '-1'. @unit 'auto' picks the
+-- largest unit holding at least one whole (30 minutes -> '2 centi'), microdays below that.
+CREATE FUNCTION emt.duration_words_ns(@ns decimal(38, 0), @unit nvarchar(4), @style nvarchar(10), @digits int) RETURNS nvarchar(120)
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    DECLARE @a decimal(38, 0) = ABS(@ns), @sym nvarchar(2), @short bit, @num varchar(80), @k int;
+    IF emt._is(@style, N'short') = 1 SET @short = 1;
+    ELSE IF emt._is(@style, N'formal') = 1 SET @short = 0;
+    ELSE RETURN CAST(emt._fail(N'emt: unknown duration words style (use short or formal): ' + @style) AS nvarchar(120));
+    IF emt._is(@unit, N'auto') = 1
+        SET @sym = CASE WHEN @a >= 86400000000000 THEN N'd' WHEN @a >= 8640000000000 THEN N'dd'
+                        WHEN @a >= 864000000000 THEN N'cd' WHEN @a >= 86400000000 THEN N'md' ELSE N'ud' END;
+    ELSE IF emt._is(@unit, NCHAR(181) + N'd') = 1 SET @sym = N'ud';
+    ELSE IF emt._is(@unit, N'd') = 1 OR emt._is(@unit, N'dd') = 1 OR emt._is(@unit, N'cd') = 1
+         OR emt._is(@unit, N'md') = 1 OR emt._is(@unit, N'ud') = 1 SET @sym = @unit;
+    ELSE RETURN CAST(emt._fail(N'emt: unknown duration unit (use auto, d, dd, cd, md or ud): ' + @unit) AS nvarchar(120));
+    SET @num = emt.duration_ns(@ns, @sym, @digits);
+    SET @num = LEFT(@num, LEN(@num) - LEN(@sym));
+    SET @k = CASE WHEN @num = '1' OR @num = '-1' THEN 1 ELSE 2 END;
+    RETURN CAST(@num AS nvarchar(80)) + N' ' + CASE
+        WHEN @sym = N'd' THEN CHOOSE(@k, N'day', N'days')
+        WHEN @short = 1 THEN CASE @sym WHEN N'dd' THEN N'deci' WHEN N'cd' THEN N'centi' WHEN N'md' THEN N'milli' ELSE N'micro' END
+        ELSE CASE @sym WHEN N'dd' THEN N'deciday' WHEN N'cd' THEN N'centiday' WHEN N'md' THEN N'milliday' ELSE N'microday' END
+             + CASE WHEN @k = 2 THEN N's' ELSE N'' END END;
+END;
+GO
+-- Strict inverse of emt.duration_words_ns: '2 centi', '1 deciday', '0.5 days' -> signed
+-- nanoseconds by the rule of emt.parse_duration_ns. One space; a singular name only with the
+-- number exactly 1 or -1, a plural name never with it; the short names (deci, centi, milli,
+-- micro) with any number. NULL when not valid.
+CREATE FUNCTION emt.try_parse_duration_words_ns(@s nvarchar(200)) RETURNS decimal(38, 0)
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    DECLARE @len int = DATALENGTH(@s) / 2, @sp int = 1, @c int, @num nvarchar(200), @word nvarchar(200), @sym nvarchar(2), @n int, @one bit;
+    -- the number part may hold only ASCII digits, '-' and '.' (its exact shape is checked by the
+    -- duration parser below); it ends at the first space, found by code point
+    WHILE @sp <= @len
+    BEGIN
+        SET @c = UNICODE(SUBSTRING(@s, @sp, 1));
+        IF @c = 32 BREAK;
+        IF NOT ((@c >= 48 AND @c <= 57) OR @c = 45 OR @c = 46) RETURN NULL;
+        SET @sp += 1;
+    END;
+    IF @sp < 2 OR @sp > @len RETURN NULL;
+    SET @num = SUBSTRING(@s, 1, @sp - 1);
+    SET @word = SUBSTRING(@s, @sp + 1, 200);
+    SET @one = CASE WHEN emt._is(@num, N'1') = 1 OR emt._is(@num, N'-1') = 1 THEN 1 ELSE 0 END;
+    -- @n: 1 = singular name, 2 = plural name, 0 = the same for both
+    SELECT @sym = w.sym, @n = w.n FROM (VALUES
+        (N'day', N'd', 1), (N'days', N'd', 2),
+        (N'deciday', N'dd', 1), (N'decidays', N'dd', 2), (N'deci', N'dd', 0),
+        (N'centiday', N'cd', 1), (N'centidays', N'cd', 2), (N'centi', N'cd', 0),
+        (N'milliday', N'md', 1), (N'millidays', N'md', 2), (N'milli', N'md', 0),
+        (N'microday', N'ud', 1), (N'microdays', N'ud', 2), (N'micro', N'ud', 0)) w(word, sym, n)
+    WHERE emt._is(w.word, @word) = 1;
+    IF @sym IS NULL OR (@n = 1 AND @one = 0) OR (@n = 2 AND @one = 1) RETURN NULL;
+    RETURN emt.try_parse_duration_ns(@num + @sym);
+END;
+GO
+CREATE FUNCTION emt.parse_duration_words_ns(@s nvarchar(200)) RETURNS decimal(38, 0)
+WITH SCHEMABINDING, RETURNS NULL ON NULL INPUT AS
+BEGIN
+    DECLARE @r decimal(38, 0) = emt.try_parse_duration_words_ns(@s);
+    IF @r IS NULL RETURN emt._fail(N'emt: not an Earth Metric Time duration in words: ' + @s);
+    RETURN @r;
+END;
+GO
+
 -- The current time as a stamp. Not deterministic: it reads the clock.
 CREATE FUNCTION emt.now(@digits int) RETURNS varchar(64)
 WITH SCHEMABINDING AS
@@ -1355,5 +1517,5 @@ BEGIN
     RETURN emt.stamp(SYSUTCDATETIME(), @digits);
 END;
 GO
-PRINT 'emt: installed (emt-sql 0.1.0, Earth Metric Time 1.0-draft6)';
+PRINT 'emt: installed (emt-sql 0.1.0, Earth Metric Time 1.0-draft7)';
 GO
