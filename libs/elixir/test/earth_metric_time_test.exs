@@ -214,4 +214,13 @@ defmodule EarthMetricTimeTest do
     assert E.next_quarterly(t, 0, 1) == {:error, :out_of_range}
     assert E.next_quarterly(E.max(), 1, 1) == {:error, :out_of_range}
   end
+
+  test "duration_words rejects unknown options, styles and units" do
+    assert_raise ArgumentError, fn -> E.duration_words(1, styel: :short) end
+    assert_raise ArgumentError, fn -> E.duration_words(1, style: :casual) end
+    assert_raise ArgumentError, fn -> E.duration_words(1, unit: :h) end
+    assert E.duration_words(-E.day_ns(), style: :formal) == "-1 day"
+    assert E.parse_words("moon 14, day 1, 2026") == {:error, :out_of_range}
+    assert E.words({2026, 367}, :moon) == "leap Thursday 2026"
+  end
 end

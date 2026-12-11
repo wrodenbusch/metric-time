@@ -92,7 +92,7 @@ defmodule EarthMetricTime.CLI do
     )
   end
 
-  defp request(["duration", unit, p, ns]) when unit in ["d", "md", "ud"],
+  defp request(["duration", unit, p, ns]) when unit in ["d", "dd", "cd", "md", "ud"],
     do: E.format_duration(integer(ns), String.to_existing_atom(unit), integer(p))
 
   defp request(["parseduration", s]) do

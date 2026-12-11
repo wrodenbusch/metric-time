@@ -178,8 +178,8 @@ defmodule EarthMetricTime.VectorsTest do
       assert E.format_duration(ns, :ud, 0) == c["ud0"]
     end
 
-    for c <- rows("duration_ok", 17), do: assert(E.parse_duration(c["input"]) == {:ok, int(c["ns"])}, c["input"])
-    for s <- rows("duration_bad", 20), do: assert(E.parse_duration(s) == {:error, :invalid_format}, inspect(s))
+    for c <- rows("duration_ok", 27), do: assert(E.parse_duration(c["input"]) == {:ok, int(c["ns"])}, c["input"])
+    for s <- rows("duration_bad", 26), do: assert(E.parse_duration(s) == {:error, :invalid_format}, inspect(s))
   end
 
   test "duration_roundtrip: the smallest magnitude in the named interval" do
@@ -247,9 +247,9 @@ defmodule EarthMetricTime.VectorsTest do
           &{&1, r[Atom.to_string(&1)]}
         )
 
-      assert E.labels({y, d}) == want_labels, r["day"]
+      assert Map.drop(E.labels({y, d}), [:moon, :day_of_moon]) == want_labels, r["day"]
       t = E.new!(y, d, 46_137_600_000_000)
-      assert E.labels(t) == want_labels
+      assert Map.drop(E.labels(t), [:moon, :day_of_moon]) == want_labels
 
       assert {E.iso_week(t), E.iso_weekday(t), E.quarter_number(t), E.week_of_quarter(t), E.weekday_name(t),
               E.leap_week?(t)} ==
@@ -317,6 +317,113 @@ defmodule EarthMetricTime.VectorsTest do
       want = E.from_unix_ns!(int(c["next_unix_ns"]))
       assert E.next_quarterly(after_t, c["n"], c["iso_weekday"]) == {:ok, want}, inspect(c)
       assert E.next_quarterly!(after_t, c["n"], c["iso_weekday"]) == want
+    end
+  end
+
+  # ---------- draft 7: units of duration, durations in words, moons ----------
+
+  test "spec version" do
+    assert E.spec_version() == @vectors["spec_version"]
+  end
+
+  test "units: the five constants" do
+    consts = %{
+      "DAY" => E.day_ns(),
+      "DECIDAY" => E.deciday_ns(),
+      "CENTIDAY" => E.centiday_ns(),
+      "MILLIDAY" => E.milliday_ns(),
+      "MICRODAY" => E.microday_ns()
+    }
+
+    rows = rows("units", 5)
+
+    assert Enum.map(rows, &{&1["name"], &1["symbol"], int(&1["ns"])}) ==
+             Enum.map(E.units(), fn {name, sym, ns} ->
+               {String.upcase(Atom.to_string(name)), Atom.to_string(sym), ns}
+             end)
+
+    for r <- rows, do: assert(consts[r["name"]] == int(r["ns"]), r["name"])
+    assert E.add(E.from_unix_ns!(0), 2, :centiday).unix_ns == 2 * E.centiday_ns()
+    assert E.add(E.from_unix_ns!(0), 1, :deciday).unix_ns == E.deciday_ns()
+  end
+
+  test "duration_units: formatting and parsing in dd and cd" do
+    for c <- rows("duration_units", 52) do
+      ns = int(c["ns"])
+
+      for {key, unit, p} <- [
+            {"dd0", :dd, 0},
+            {"dd3", :dd, 3},
+            {"dd13", :dd, 13},
+            {"cd0", :cd, 0},
+            {"cd2", :cd, 2},
+            {"cd12", :cd, 12}
+          ] do
+        assert E.format_duration(ns, unit, p) == c[key], "#{key} of #{ns}"
+        assert E.parse_duration(c[key]) == {:ok, int(c["parsed_" <> key])}, c[key]
+      end
+    end
+  end
+
+  test "duration_words: every unit, style and precision" do
+    for c <- rows("duration_words", 50) do
+      ns = int(c["ns"])
+      keys = Map.keys(c) -- ["ns"]
+      assert length(keys) == 14
+
+      for key <- keys do
+        opts =
+          case Regex.run(~r/\A(short|formal)_(d|dd|cd|md|ud)([0-9]+)\z/, key) do
+            [_, style, unit, p] ->
+              [style: String.to_existing_atom(style), unit: String.to_existing_atom(unit), precision: int(p)]
+
+            nil ->
+              ["auto", style] = String.split(key, "_")
+              [style: String.to_existing_atom(style)]
+          end
+
+        text = c[key]
+        assert E.duration_words(ns, opts) == text, "#{key} of #{ns}"
+        # Reading it back gives what parse_duration gives for the same digits and unit.
+        [num, _] = String.split(text, " ")
+        sym = if opts[:unit], do: Atom.to_string(opts[:unit]), else: nil
+
+        if sym do
+          assert E.parse_duration_words(text) == E.parse_duration(num <> sym), text
+        else
+          assert {:ok, _} = E.parse_duration_words(text)
+        end
+      end
+    end
+  end
+
+  test "duration_words_ok and duration_words_bad" do
+    for c <- rows("duration_words_ok", 19) do
+      assert E.parse_duration_words(c["input"]) == {:ok, int(c["ns"])}, c["input"]
+      assert E.parse_duration_words!(c["input"]) == int(c["ns"])
+    end
+
+    for s <- rows("duration_words_bad", 24) do
+      assert E.parse_duration_words(s) == {:error, :invalid_format}, inspect(s)
+      assert_raise ArgumentError, fn -> E.parse_duration_words!(s) end
+    end
+  end
+
+  test "moons and moons_bad" do
+    for r <- rows("moons", 377) do
+      {y, d} = {r["week_year"], r["day"]}
+      l = E.labels({y, d})
+      assert {l.moon, l.day_of_moon} == {r["moon"], r["day_of_moon"]}, "#{y}@#{d}"
+      t = E.new!(y, d, 1)
+      assert {E.moon(t), E.day_of_moon(t)} == {r["moon"], r["day_of_moon"]}
+      assert E.words({y, d}, :moon) == r["words"]
+      assert E.words(t, :moon) == r["words"]
+      assert E.parse_words(r["words"]) == {:ok, {y, d}}, r["words"]
+    end
+
+    for s <- rows("moons_bad", 14) do
+      assert {:error, reason} = E.parse_words(s)
+      assert reason in [:invalid_format, :out_of_range], inspect(s)
     end
   end
 end
