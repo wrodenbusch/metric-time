@@ -38,9 +38,11 @@ END $$;
 -- section sizes are pinned so that a partly loaded file cannot pass
 SELECT emt_test.check('vectors: ' || k, jsonb_array_length(j->k)::bigint, n)
 FROM emt_test.doc, (VALUES ('instants', 6576), ('parse_ok', 29), ('parse_bad', 41), ('parse_url_ok', 3), ('time_ok', 9),
-                           ('time_bad', 17), ('years', 863), ('plus_years', 9), ('durations', 9), ('roundtrip', 407), ('duration_ok', 17), ('duration_bad', 20), ('duration_roundtrip', 200), ('spoken', 1000),
-                           ('words', 377), ('words_bad', 17), ('recur_quarter', 60), ('recur_year', 25), ('next_quarterly', 60)) v(k, n);
-SELECT emt_test.check('vectors: spec_version is 1.0-draft6', (j->>'spec_version' = '1.0-draft6')::int, 1) FROM emt_test.doc;
+                           ('time_bad', 17), ('years', 863), ('plus_years', 9), ('durations', 9), ('roundtrip', 407), ('duration_ok', 27), ('duration_bad', 26), ('duration_roundtrip', 200), ('spoken', 1000),
+                           ('words', 377), ('words_bad', 17), ('recur_quarter', 60), ('recur_year', 25), ('next_quarterly', 60),
+                           ('units', 5), ('duration_units', 52), ('duration_words', 50), ('duration_words_ok', 19), ('duration_words_bad', 24),
+                           ('moons', 377), ('moons_bad', 14)) v(k, n);
+SELECT emt_test.check('vectors: spec_version is 1.0-draft7', (j->>'spec_version' = '1.0-draft7')::int, 1) FROM emt_test.doc;
 
 -- 1. every instants row, field for field, through the exact (numeric nanosecond) functions
 SELECT emt_test.check('instants via *_ns: rows matching on all 23 values', count(*), 6576)
@@ -214,15 +216,15 @@ SELECT emt_test.check('durations', count(*) FILTER (WHERE
 FROM emt_test.doc, jsonb_array_elements(j->'durations') c;
 
 -- 4b. draft 3: duration parsing
-SELECT emt_test.check('duration_ok', count(*) FILTER (WHERE emt.parse_duration_ns(c->>'input') = (c->>'ns')::numeric), 17)
+SELECT emt_test.check('duration_ok', count(*) FILTER (WHERE emt.parse_duration_ns(c->>'input') = (c->>'ns')::numeric), 27)
 FROM emt_test.doc, jsonb_array_elements(j->'duration_ok') c;
 SELECT emt_test.check('duration_bad: rejected by parse_duration_ns and parse_duration',
-       count(*) FILTER (WHERE emt_test.raises(format('SELECT emt.parse_duration_ns(%L)', s)) AND emt_test.raises(format('SELECT emt.parse_duration(%L)', s))), 20)
+       count(*) FILTER (WHERE emt_test.raises(format('SELECT emt.parse_duration_ns(%L)', s)) AND emt_test.raises(format('SELECT emt.parse_duration(%L)', s))), 26)
 FROM emt_test.doc, jsonb_array_elements_text(j->'duration_bad') s;
 -- An interval made of hours only tops out at 2^31 hours (about 245 000 years): one row is beyond it and must raise.
-SELECT emt_test.check('duration_ok as interval: equals the nanoseconds to the microsecond (16 rows fit; all are whole microseconds or below one)',
+SELECT emt_test.check('duration_ok as interval: equals the nanoseconds to the microsecond (26 rows fit; all are whole microseconds or below one)',
        count(*) FILTER (WHERE trunc(extract(epoch FROM emt.parse_duration(c->>'input')) * 1000000) = trunc((c->>'ns')::numeric / 1000)
-                          AND extract(day FROM emt.parse_duration(c->>'input')) = 0 AND extract(month FROM emt.parse_duration(c->>'input')) = 0), 16)
+                          AND extract(day FROM emt.parse_duration(c->>'input')) = 0 AND extract(month FROM emt.parse_duration(c->>'input')) = 0), 26)
 FROM emt_test.doc, jsonb_array_elements(j->'duration_ok') c WHERE c->>'input' <> '123456789.123456789d';
 SELECT emt_test.check('duration_ok as interval: 123456789.123456789d is out of range and raises', emt_test.raises($q$SELECT emt.parse_duration('123456789.123456789d')$q$)::int, 1);
 -- draft 5: the earliest rule on the magnitude; draft 4: spoken
@@ -329,6 +331,86 @@ BEGIN
     RAISE NOTICE 'ok   draft 6 spot checks';
 END $$;
 
+-- 4d. draft 7: units of duration, durations in words, moons
+SELECT emt_test.check('units: the five constants (name, symbol, nanoseconds) and unit_ns by symbol and by name',
+       count(*) FILTER (WHERE u.name = c->>'name' AND u.ns = (c->>'ns')::numeric AND emt.unit_ns(c->>'symbol') = (c->>'ns')::numeric
+                          AND emt.unit_ns(c->>'name') = (c->>'ns')::numeric), 5)
+FROM emt_test.doc, jsonb_array_elements(j->'units') c JOIN emt.units() u ON u.symbol = c->>'symbol';
+SELECT emt_test.check('units: emt.units() has exactly five rows', count(*), 5) FROM emt.units();
+
+CREATE TABLE emt_test.dur_units AS
+SELECT (r->>'ns')::numeric AS ns, f.k, f.unit, f.p, r->>f.k AS str, (r->>('parsed_' || f.k))::numeric AS parsed
+FROM emt_test.doc, jsonb_array_elements(j->'duration_units') r,
+     (VALUES ('dd0', 'dd', 0), ('dd3', 'dd', 3), ('dd13', 'dd', 13), ('cd0', 'cd', 0), ('cd2', 'cd', 2), ('cd12', 'cd', 12)) f(k, unit, p);
+SELECT emt_test.check('duration_units: format, parse and format(parse) in dd and cd (52 rows x 6 forms)', count(*), 312)
+FROM emt_test.dur_units t
+WHERE emt.duration_ns(t.ns, t.unit, t.p) = t.str AND emt.parse_duration_ns(t.str) = t.parsed
+  AND emt.duration_ns(emt.parse_duration_ns(t.str), t.unit, t.p) = t.str;
+SELECT emt_test.check('duration_units: parse_duration (interval) agrees to the microsecond where it fits', count(*) FILTER (WHERE
+        abs(trunc(extract(epoch FROM emt.parse_duration(t.str)) * 1000000)) = div(abs(t.parsed), 1000) OR abs(t.parsed) % 1000 <> 0), count(*))
+FROM emt_test.dur_units t WHERE abs(t.parsed) < 7000000000000000000000;
+
+CREATE TABLE emt_test.dur_words AS
+SELECT (r->>'ns')::numeric AS ns, f.k, f.unit, f.style, f.p, r->>f.k AS str
+FROM emt_test.doc, jsonb_array_elements(j->'duration_words') r,
+     (VALUES ('auto_short', 'auto', 'short', 0), ('auto_formal', 'auto', 'formal', 0),
+             ('short_cd0', 'cd', 'short', 0), ('formal_cd0', 'cd', 'formal', 0), ('short_cd2', 'cd', 'short', 2), ('formal_cd2', 'cd', 'formal', 2),
+             ('short_dd1', 'dd', 'short', 1), ('formal_dd1', 'dd', 'formal', 1), ('short_d3', 'd', 'short', 3), ('formal_d3', 'd', 'formal', 3),
+             ('short_md0', 'md', 'short', 0), ('formal_md0', 'md', 'formal', 0), ('short_ud0', 'ud', 'short', 0), ('formal_ud0', 'ud', 'formal', 0)) f(k, unit, style, p);
+SELECT emt_test.check('duration_words: every row in all 14 forms (50 rows x 14)', count(*) FILTER (WHERE emt.duration_words_ns(t.ns, t.unit, t.style, t.p) = t.str), 700)
+FROM emt_test.dur_words t;
+SELECT emt_test.check('duration_words: the defaults are auto and short, and µd means ud', count(*) FILTER (WHERE
+        emt.duration_words_ns(t.ns) = t.str AND emt.duration_words_ns(t.ns, U&'\00B5d', t.style) = emt.duration_words_ns(t.ns, 'ud', t.style)), 50)
+FROM emt_test.dur_words t WHERE t.k = 'auto_short';
+SELECT emt_test.check('duration_words: each string reads back as its number with the unit symbol (700)', count(*) FILTER (WHERE
+        emt.parse_duration_words_ns(t.str) = emt.parse_duration_ns(split_part(t.str, ' ', 1)
+            || CASE WHEN t.unit <> 'auto' THEN t.unit
+                    ELSE CASE WHEN abs(t.ns) >= 86400000000000 THEN 'd' WHEN abs(t.ns) >= 8640000000000 THEN 'dd'
+                              WHEN abs(t.ns) >= 864000000000 THEN 'cd' WHEN abs(t.ns) >= 86400000000 THEN 'md' ELSE 'ud' END END)), 700)
+FROM emt_test.dur_words t;
+SELECT emt_test.check('duration_words through interval (whole-microsecond rows)', count(*) FILTER (WHERE
+        emt.duration_words(make_interval(secs => 0) + (t.ns / 1000)::bigint * interval '1 microsecond', t.unit, t.style, t.p) = t.str),
+       count(*))
+FROM emt_test.dur_words t WHERE t.ns % 1000 = 0 AND abs(t.ns) < 1000000000000000000;
+SELECT emt_test.check('duration_words_ok', count(*) FILTER (WHERE emt.parse_duration_words_ns(c->>'input') = (c->>'ns')::numeric
+        AND trunc(extract(epoch FROM emt.parse_duration_words(c->>'input')) * 1000000) * 1000 = (c->>'ns')::numeric), 19)
+FROM emt_test.doc, jsonb_array_elements(j->'duration_words_ok') c;
+SELECT emt_test.check('duration_words_bad: rejected by parse_duration_words_ns and parse_duration_words',
+       count(*) FILTER (WHERE emt_test.raises(format('SELECT emt.parse_duration_words_ns(%L)', s))
+                          AND emt_test.raises(format('SELECT emt.parse_duration_words(%L)', s))), 24)
+FROM emt_test.doc, jsonb_array_elements_text(j->'duration_words_bad') s;
+
+SELECT emt_test.check('moons: moon and day_of_moon labels (null in the leap week) for every row', count(*), 377)
+FROM emt_test.doc, jsonb_array_elements(j->'moons') c, LATERAL emt.labels((c->>'week_year')::int, (c->>'day')::int) l
+WHERE l.moon IS NOT DISTINCT FROM (c->>'moon')::int AND l.day_of_moon IS NOT DISTINCT FROM (c->>'day_of_moon')::int;
+SELECT emt_test.check('moons: the moon style written exactly, and read back', count(*), 377)
+FROM emt_test.doc, jsonb_array_elements(j->'moons') c, LATERAL emt.parse_words(c->>'words') p
+WHERE emt.words((c->>'week_year')::int, (c->>'day')::int, 'moon') = c->>'words'
+  AND p.week_year = (c->>'week_year')::int AND p.day = (c->>'day')::int AND emt.is_valid_words(c->>'words');
+SELECT emt_test.check('moons: through timestamptz and labels_ns', count(*), 377)
+FROM emt_test.doc, jsonb_array_elements(j->'moons') c,
+     LATERAL emt.labels_ns(emt.make_ns((c->>'week_year')::int, (c->>'day')::int, 43200000000000)) l
+WHERE emt.moon(emt.make((c->>'week_year')::int, (c->>'day')::int)) IS NOT DISTINCT FROM (c->>'moon')::int
+  AND emt.day_of_moon(emt.make((c->>'week_year')::int, (c->>'day')::int)) IS NOT DISTINCT FROM (c->>'day_of_moon')::int
+  AND (emt.labels(emt.make((c->>'week_year')::int, (c->>'day')::int))).moon IS NOT DISTINCT FROM (c->>'moon')::int
+  AND l.day_of_moon IS NOT DISTINCT FROM (c->>'day_of_moon')::int
+  AND emt.words(emt.make((c->>'week_year')::int, (c->>'day')::int), 'moon') = c->>'words';
+SELECT emt_test.check('moons_bad: rejected by parse_words and is_valid_words',
+       count(*) FILTER (WHERE emt_test.raises(format('SELECT emt.parse_words(%L)', s)) AND NOT emt.is_valid_words(s)), 14)
+FROM emt_test.doc, jsonb_array_elements_text(j->'moons_bad') s;
+DO $$
+BEGIN
+    ASSERT emt.duration_words(interval '30 minutes') = '2 centi' AND emt.duration_words(interval '30 minutes', 'auto', 'formal') = '2 centidays';
+    ASSERT emt.duration_ns(1728000000000, 'cd', 0) = '2cd' AND emt.parse_duration('2cd') = interval '28 minutes 48 seconds';
+    ASSERT emt.duration(interval '90 minutes') = '0.062d', 'the default output is unchanged';
+    ASSERT emt.words(2026, 346, 'moon') = 'moon 13, day 11, 2026' AND emt.words(2026, 367, 'moon') = 'leap Thursday 2026';
+    ASSERT emt.unit_ns('CENTIDAY') * 2 = emt.parse_duration_ns('2cd');
+    ASSERT emt_test.raises($q$SELECT emt.unit_ns('centiday')$q$) AND emt_test.raises($q$SELECT emt.duration_words_ns(1, 'auto', 'long')$q$)
+       AND emt_test.raises($q$SELECT emt.duration_words_ns(1, 'xd')$q$) AND emt_test.raises($q$SELECT emt.duration_words(interval '1 month')$q$);
+    ASSERT emt.duration_words_ns(NULL) IS NULL AND emt.parse_duration_words_ns(NULL) IS NULL;
+    RAISE NOTICE 'ok   draft 7 spot checks';
+END $$;
+
 -- 5. spot checks, error paths, NULLs
 DO $$
 BEGIN
@@ -372,7 +454,7 @@ BEGIN
     ASSERT emt_test.raises($q$SELECT emt.stamp_ns(1.5)$q$), 'unix_ns must be an integer';
     ASSERT emt_test.raises($q$SELECT emt.stamp_ns('NaN')$q$);
     ASSERT emt_test.raises($q$SELECT emt.duration(interval '1 month')$q$), 'a month has no fixed length';
-    ASSERT emt_test.raises($q$SELECT emt.duration_ns(1, 'cd')$q$);
+    ASSERT emt_test.raises($q$SELECT emt.duration_ns(1, 'xd')$q$) AND emt_test.raises($q$SELECT emt.duration_ns(1, 'DD')$q$);
     ASSERT emt_test.raises($q$SELECT emt.parse('1234567890@000')$q$), 'ten-digit years are out of range (documented limit)';
     -- review should-fix 4: formatting stops at the same +-999 999 999 week-years as parsing
     ASSERT emt_test.raises($q$SELECT emt.stamp_ns(5e25, 3)$q$) AND emt_test.raises($q$SELECT emt.stamp_ns(1e30, 3)$q$)
