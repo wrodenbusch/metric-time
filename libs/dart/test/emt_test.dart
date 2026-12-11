@@ -36,8 +36,8 @@ void main() {
   final v = loadVectors();
   final day = BigInt.from(emtNanosPerDay);
 
-  test('vectors are draft 6 ($platformName)', () {
-    expect(v['spec_version'], '1.0-draft6');
+  test('vectors are draft 7 ($platformName)', () {
+    expect(v['spec_version'], '1.0-draft7');
     expect(
         v.keys,
         containsAll([
@@ -50,7 +50,14 @@ void main() {
           'words_bad',
           'recur_quarter',
           'recur_year',
-          'next_quarterly'
+          'next_quarterly',
+          'units',
+          'duration_units',
+          'duration_words',
+          'duration_words_ok',
+          'duration_words_bad',
+          'moons',
+          'moons_bad'
         ]));
   });
 
@@ -199,11 +206,11 @@ void main() {
           emtFormatDuration(ns, unit: EmtDurationUnit.microdays, precision: 0),
           c['ud0']);
     }
-    for (final c in rows(v, 'duration_ok', 17)) {
+    for (final c in rows(v, 'duration_ok', 27)) {
       expect(emtParseDuration(c['input'] as String), big(c['ns']),
           reason: '${c['input']}');
     }
-    for (final s in strings(v, 'duration_bad', 20)) {
+    for (final s in strings(v, 'duration_bad', 26)) {
       expect(() => emtParseDuration(s), throwsA(isA<EmtFormatException>()),
           reason: jsonEncode(s));
     }
@@ -386,6 +393,115 @@ void main() {
     }
     expect(emtNthWeekdayOfYear(2026, 53, 1), 364);
     expect(emtNthWeekdayOfYear(2026, -53, 1), 0);
+  });
+
+  test('units and duration_units (dd, cd)', () {
+    final byName = {
+      'DAY': emtDay,
+      'DECIDAY': emtDeciday,
+      'CENTIDAY': emtCentiday,
+      'MILLIDAY': emtMilliday,
+      'MICRODAY': emtMicroday,
+    };
+    final units = rows(v, 'units', 5);
+    for (final (k, r) in units.indexed) {
+      final u = EmtDurationUnit.values[k];
+      expect(BigInt.from(byName[r['name']]!), big(r['ns']), reason: '$r');
+      expect(u.suffix, r['symbol']);
+      expect(BigInt.from(u.nanoseconds), big(r['ns']));
+      expect(emtDurationToNanoseconds(u.duration), big(r['ns']));
+      expect(EmtDurationUnit.fromSymbol(r['symbol'] as String), u);
+    }
+    expect(EmtDurationUnit.fromSymbol('µd'), EmtDurationUnit.microdays);
+    expect(EmtDurationUnit.fromSymbol('h'), isNull);
+    for (final c in rows(v, 'duration_units', 52)) {
+      final ns = big(c['ns']);
+      for (final (key, unit, p) in [
+        ('dd0', EmtDurationUnit.decidays, 0),
+        ('dd3', EmtDurationUnit.decidays, 3),
+        ('dd13', EmtDurationUnit.decidays, 13),
+        ('cd0', EmtDurationUnit.centidays, 0),
+        ('cd2', EmtDurationUnit.centidays, 2),
+        ('cd12', EmtDurationUnit.centidays, 12),
+      ]) {
+        final text = c[key] as String;
+        expect(emtFormatDuration(ns, unit: unit, precision: p), text,
+            reason: '${c['ns']} $key');
+        expect(emtParseDuration(text), big(c['parsed_$key']), reason: text);
+      }
+    }
+    // The default output is unchanged.
+    expect(emtFormatDuration(BigInt.from(emtCentiday) * BigInt.two), '0.020d');
+  });
+
+  test('duration_words, duration_words_ok, duration_words_bad', () {
+    for (final c in rows(v, 'duration_words', 50)) {
+      final ns = big(c['ns']);
+      expect(emtDurationWords(ns), c['auto_short'], reason: '${c['ns']}');
+      expect(emtDurationWords(ns, style: EmtDurationStyle.formal),
+          c['auto_formal'],
+          reason: '${c['ns']}');
+      for (final (sym, unit, p) in [
+        ('cd0', EmtDurationUnit.centidays, 0),
+        ('cd2', EmtDurationUnit.centidays, 2),
+        ('dd1', EmtDurationUnit.decidays, 1),
+        ('d3', EmtDurationUnit.days, 3),
+        ('md0', EmtDurationUnit.millidays, 0),
+        ('ud0', EmtDurationUnit.microdays, 0),
+      ]) {
+        for (final (name, style) in [
+          ('short', EmtDurationStyle.short),
+          ('formal', EmtDurationStyle.formal)
+        ]) {
+          final text = c['${name}_$sym'] as String;
+          expect(emtDurationWords(ns, unit: unit, style: style, precision: p),
+              text,
+              reason: '${c['ns']} ${name}_$sym');
+          // Reading back gives the earliest instant of the interval, as for symbols.
+          expect(emtParseDurationWords(text),
+              emtParseDuration(emtFormatDuration(ns, unit: unit, precision: p)),
+              reason: text);
+        }
+      }
+    }
+    for (final c in rows(v, 'duration_words_ok', 19)) {
+      expect(emtParseDurationWords(c['input'] as String), big(c['ns']),
+          reason: '${c['input']}');
+    }
+    for (final s in strings(v, 'duration_words_bad', 24)) {
+      expect(() => emtParseDurationWords(s), throwsA(isA<EmtFormatException>()),
+          reason: jsonEncode(s));
+    }
+    // SPEC 3b examples: 30 minutes, 3 hours, 36 hours.
+    final minute = BigInt.from(60000000000);
+    expect(emtDurationWords(minute * BigInt.from(30)), '2 centi');
+    expect(emtDurationWords(minute * BigInt.from(180)), '1 deci');
+    expect(emtDurationWords(minute * BigInt.from(36 * 60)), '1 day');
+    expect(
+        emtDurationWords(BigInt.from(emtDay),
+            style: EmtDurationStyle.formal, precision: 1),
+        '1.0 days');
+  });
+
+  test('moons and moons_bad', () {
+    for (final r in rows(v, 'moons', 377)) {
+      final y = r['week_year'] as int, d = r['day'] as int;
+      final why = '$y@$d';
+      final l = emtLabels(y, d);
+      expect([l.moon, l.dayOfMoon], [r['moon'], r['day_of_moon']], reason: why);
+      final t = EmtInstant.fromWeekYearDay(y, d, 1);
+      expect([t.moon, t.dayOfMoon], [r['moon'], r['day_of_moon']], reason: why);
+      expect(emtWords(y, d, EmtWordsStyle.moon), r['words'], reason: why);
+      expect(t.words(EmtWordsStyle.moon), r['words'], reason: why);
+      expect(emtParseWords(r['words'] as String), (weekYear: y, day: d),
+          reason: why);
+    }
+    for (final s in strings(v, 'moons_bad', 14)) {
+      expect(() => emtParseWords(s), throwsA(isA<EmtFormatException>()),
+          reason: jsonEncode(s));
+    }
+    expect(emtWords(2026, 346, EmtWordsStyle.moon), 'moon 13, day 11, 2026');
+    expect(emtWords(2026, 94, EmtWordsStyle.moon), 'moon 4, day 11, 2026');
   });
 
   test('spoken', () {
