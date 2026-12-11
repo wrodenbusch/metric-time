@@ -175,14 +175,14 @@ def test_roundtrip(vectors):
 
 
 def test_duration_ok(vectors):
-    assert len(vectors["duration_ok"]) == 17
+    assert len(vectors["duration_ok"]) == 27  # draft 7 appended 10 cases (dd, cd)
     for case in vectors["duration_ok"]:
         assert emt.parse_duration(case["input"]) == int(case["ns"]), case
         assert Duration.parse(case["input"]).ns == int(case["ns"]), case
 
 
 def test_duration_bad(vectors):
-    assert len(vectors["duration_bad"]) == 20
+    assert len(vectors["duration_bad"]) == 26  # draft 7: 1dd and 1cd removed, 8 added
     for text in vectors["duration_bad"]:
         with pytest.raises(emt.ParseError):
             emt.parse_duration(text)

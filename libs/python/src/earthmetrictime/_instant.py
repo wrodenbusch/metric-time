@@ -48,9 +48,17 @@ class Duration:
         return (Duration, (self._ns,))
 
     @classmethod
-    def of(cls, days: int = 0, millidays: int = 0, microdays: int = 0, ns: int = 0) -> "Duration":
-        """Build from whole days, millidays (86.4 s), microdays (86.4 ms) and nanoseconds."""
-        return cls(_int(days, "days") * NS_PER_DAY + _int(millidays, "millidays") * c.NS_PER_MILLIDAY
+    def of(cls, days: int = 0, millidays: int = 0, microdays: int = 0, ns: int = 0, *,
+           decidays: int = 0, centidays: int = 0) -> "Duration":
+        """Build from whole days, decidays (2 h 24 min), centidays (14 min 24 s), millidays
+        (86.4 s), microdays (86.4 ms) and nanoseconds.
+
+        >>> Duration.of(centidays=2) == 2 * CENTIDAY
+        True
+        """
+        return cls(_int(days, "days") * NS_PER_DAY + _int(decidays, "decidays") * c.NS_PER_DECIDAY
+                   + _int(centidays, "centidays") * c.NS_PER_CENTIDAY
+                   + _int(millidays, "millidays") * c.NS_PER_MILLIDAY
                    + _int(microdays, "microdays") * c.NS_PER_MICRODAY + _int(ns, "ns"))
 
     @classmethod
@@ -62,6 +70,15 @@ class Duration:
         True
         """
         return cls(c.parse_duration(text))
+
+    @classmethod
+    def parse_words(cls, text: str) -> "Duration":
+        """Strictly read a duration in words: ``'2 centi'``, ``'1 deciday'``, ``'0.5 days'``.
+
+        >>> Duration.parse_words("2 centi") == Duration.parse("2cd") == 2 * CENTIDAY
+        True
+        """
+        return cls(c.parse_duration_words(text))
 
     @classmethod
     def from_timedelta(cls, td: _dt.timedelta) -> "Duration":
@@ -94,6 +111,17 @@ class Duration:
     def format(self, unit: str = "d", precision: int = 3) -> str:
         """``'0.062d'``, ``'62.5md'`` or ``'62500ud'``. Truncated toward zero."""
         return c.format_duration(self._ns, unit, precision)
+
+    def words(self, unit: str = "auto", style: str = "short", precision: int = 0) -> str:
+        """In words (SPEC section 3b): ``style`` ``short`` gives the everyday ``'2 centi'``,
+        ``formal`` gives ``'2 centidays'``. ``unit`` is ``auto`` (the largest unit holding one
+        whole) or a symbol; the number is truncated toward zero to ``precision`` decimals.
+
+        >>> half_hour = Duration.of(ns=30 * 60 * 10**9)
+        >>> half_hour.words(), half_hour.words(style="formal"), half_hour.words("cd", precision=2)
+        ('2 centi', '2 centidays', '2.08 centi')
+        """
+        return c.duration_words(self._ns, unit, style, precision)
 
     def __str__(self) -> str:
         return c.format_duration(self._ns)
@@ -182,6 +210,8 @@ def _td_ns(td: _dt.timedelta) -> int:
 #: One day, one week, one milliday (86.4 s) and one microday (86.4 ms).
 DAY = Duration(NS_PER_DAY)
 WEEK = Duration(7 * NS_PER_DAY)
+DECIDAY = Duration(c.NS_PER_DECIDAY)
+CENTIDAY = Duration(c.NS_PER_CENTIDAY)
 MILLIDAY = Duration(c.NS_PER_MILLIDAY)
 MICRODAY = Duration(c.NS_PER_MICRODAY)
 
@@ -451,11 +481,23 @@ class EMT:
         return None if f.leap_week else (f.day % 91) // 7 + 1
 
     @property
+    def moon(self) -> Optional[int]:
+        """Four-week moon, 1-13 (SPEC section 3a, draft 7); ``None`` in the leap week."""
+        f = self.fields
+        return None if f.leap_week else f.day // 28 + 1
+
+    @property
+    def day_of_moon(self) -> Optional[int]:
+        """Day of the moon, 1-28; ``None`` in the leap week. Every moon begins on a Monday."""
+        f = self.fields
+        return None if f.leap_week else f.day % 28 + 1
+
+    @property
     def labels(self) -> c.Labels:
         """All 1-based display labels (SPEC section 3a) as a named tuple.
 
         >>> EMT.parse("2026@346").labels
-        Labels(iso_week=50, iso_weekday=4, quarter_number=4, week_of_quarter=11, weekday_name='Thursday', leap_week=False)
+        Labels(iso_week=50, iso_weekday=4, quarter_number=4, week_of_quarter=11, weekday_name='Thursday', leap_week=False, moon=13, day_of_moon=11)
         """
         f = self.fields
         return c.labels(f.week_year, f.day)
@@ -516,8 +558,8 @@ class EMT:
         ('the 11th Thursday of Q4 2026', 'the 50th Thursday of 2026', 'Thursday of week 50, 2026')
         >>> t.words("season"), t.words("day"), t.words("display")
         ('the 11th Thursday of Fall 2026', '2026 day 346', 'Thursday · week 50 · Q4')
-        >>> EMT.parse("2026@367").words()
-        'leap Thursday 2026'
+        >>> t.words("moon"), EMT.parse("2026@367").words()
+        ('moon 13, day 11, 2026', 'leap Thursday 2026')
         """
         f = self.fields
         return c.words(f.week_year, f.day, style)
