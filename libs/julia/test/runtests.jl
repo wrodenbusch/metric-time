@@ -5,7 +5,7 @@ import TimesDates
 # The shared test suite, read from the repository (never copied).
 const VECTORS = JSON.parsefile(joinpath(@__DIR__, "..", "..", "..", "vectors", "vectors.json"))
 big128(s) = parse(Int128, s)
-const DAY = Int128(NANOS_PER_DAY)
+const DAYNS = Int128(NANOS_PER_DAY)
 
 @testset "EarthMetricTime" begin
 
@@ -35,7 +35,7 @@ const DAY = Int128(NANOS_PER_DAY)
         for (key, p) in ("date" => 0, "stamp3" => 3, "stamp5" => 5, "stamp9" => 9, "restricted3" => 3,
                          "mjd0" => 0, "mjd3" => 3, "mjd5" => 5)
             diff = nsbetween(t, parse(EMTInstant, r[key]))
-            ok &= 0 <= diff && diff * Int128(10)^p < DAY
+            ok &= 0 <= diff && diff * Int128(10)^p < DAYNS
         end
         ok &= tryparse(EMTInstant, r["url3"]) === nothing && parseurl(r["url3"]) == parse(EMTInstant, r["stamp3"])
         ok &= parsetime(r["time5"]) <= t.ns_of_day
@@ -51,7 +51,7 @@ const DAY = Int128(NANOS_PER_DAY)
             isoweeks += 1
         end
         ok &= Dates.year(Date(dt) + Day(3 - t.weekday)) == t.week_year   # the Thursday of the week
-        ok &= EMTInstant(Date(t)) == EMTInstant(unix_ns=Int128(t.unix_day) * DAY) && Date(t) == Date(dt)
+        ok &= EMTInstant(Date(t)) == EMTInstant(unix_ns=Int128(t.unix_day) * DAYNS) && Date(t) == Date(dt)
         td = TimesDates.TimeDate(t)
         ok &= EMTInstant(td) == t
         viadatetime += 1
@@ -123,11 +123,11 @@ end
         @test formatduration(ns; unit=:ud, precision=0) == c["ud0"]
     end
     @test formatduration(Minute(90); precision=4) == "0.0625d"
-    @test length(VECTORS["duration_ok"]) == 17
+    @test length(VECTORS["duration_ok"]) == 27
     for c in VECTORS["duration_ok"]
         @test parseduration(c["input"]) == big128(c["ns"])
     end
-    @test length(VECTORS["duration_bad"]) == 20
+    @test length(VECTORS["duration_bad"]) == 26
     for s in VECTORS["duration_bad"]
         @test_throws EMTFormatError parseduration(s)
     end
@@ -167,7 +167,7 @@ end
 @testset "spoken" begin
     @test length(VECTORS["spoken"]) == 1000
     @test all(spoken(c["millidays"]) == c["text"] for c in VECTORS["spoken"])
-    @test all(spoken(EMTInstant(unix_ns=Int128(20000) * DAY + Int128(c["millidays"]) * 86400000000 + 86399999999)) == c["text"]
+    @test all(spoken(EMTInstant(unix_ns=Int128(20000) * DAYNS + Int128(c["millidays"]) * 86400000000 + 86399999999)) == c["text"]
               for c in VECTORS["spoken"])
     @test_throws DomainError spoken(-1)
     @test_throws DomainError spoken(1000)
@@ -188,10 +188,10 @@ end
         kind = below(4)
         ns = kind == 0 ? Int128(1_700_000_000_000_000_000) + below(200_000_000_000_000_000) :
              kind == 1 ? Int128(-219) * 10^18 * 1000 + below(Int128(780) * 10^18 * 1000) :
-             kind == 2 ? (below(2) == 0 ? Int128(0) : -40587 * DAY) + below(6 * DAY) - 3 * DAY :
+             kind == 2 ? (below(2) == 0 ? Int128(0) : -40587 * DAYNS) + below(6 * DAYNS) - 3 * DAYNS :
              lo + below(hi - lo + 1)
         snap = below(5)
-        ns = snap == 0 ? fld(ns, DAY) * DAY : snap == 1 ? fld(ns, DAY) * DAY + DAY - 1 :
+        ns = snap == 0 ? fld(ns, DAYNS) * DAYNS : snap == 1 ? fld(ns, DAYNS) * DAYNS + DAYNS - 1 :
              snap == 2 ? fld(ns, Int128(10)^9) * Int128(10)^9 : ns
         t = EMTInstant(unix_ns=clamp(ns, lo, hi))
         p = Int(below(19))
@@ -282,7 +282,7 @@ end
         want = (iso_week=r["iso_week"], iso_weekday=r["iso_weekday"], quarter_number=r["quarter_number"],
                 week_of_quarter=r["week_of_quarter"], weekday_name=r["weekday_name"], leap_week=r["leap_week"])
         t = EMTInstant(y, d, 12345)
-        ok = labels(y, d) == want && labels(t) == want
+        ok = NamedTuple{keys(want)}(labels(y, d)) == want && NamedTuple{keys(want)}(labels(t)) == want
         ok &= (t.iso_week, t.iso_weekday, t.quarter_number, t.week_of_quarter, t.weekday_name, t.leap_week) == Tuple(want)
         ok &= t.iso_week == t.week + 1 && t.iso_weekday == t.weekday + 1
         for style in (:day, :quarter, :season, :year, :week, :display)
@@ -320,6 +320,92 @@ end
     ny = EMTInstant(DateTime(2027, 1, 1))
     @test ny.quarter_number === nothing && ny.week_of_quarter === nothing && words(ny) == "leap Friday 2026"
     @test all(p in propertynames(t) for p in (:iso_week, :iso_weekday, :quarter_number, :week_of_quarter, :weekday_name))
+end
+
+@testset "moons, moons_bad" begin
+    @test length(VECTORS["moons"]) == 377
+    bad = 0
+    for r in VECTORS["moons"]
+        y, d = r["week_year"], r["day"]
+        t = EMTInstant(y, d, NANOS_PER_DAY - 1)
+        L = labels(y, d)
+        ok = L.moon == r["moon"] && L.day_of_moon == r["day_of_moon"] && (t.moon, t.day_of_moon) == (r["moon"], r["day_of_moon"])
+        ok &= words(y, d; style=:moon) == r["words"] && words(t; style=:moon) == r["words"]
+        ok &= parsewords(r["words"]) == (week_year=y, day=d)
+        ok || (bad += 1; bad <= 5 && @error "moons row failed" r)
+    end
+    @test bad == 0
+    @test length(VECTORS["moons_bad"]) == 14
+    for s in VECTORS["moons_bad"]
+        @test_throws EMTFormatError parsewords(s)
+        @test tryparsewords(s) === nothing
+    end
+    @test words(2026, 94; style=:moon) == "moon 4, day 11, 2026"
+    @test labels(2026, 364).moon === nothing && words(2026, 364; style=:moon) == "leap Monday 2026"
+    # Every moon begins on a Monday, so the 13th of every moon is a Saturday.
+    @test all(labels(2026, (m - 1) * 28 + 12).weekday_name == "Saturday" for m in 1:13)
+    @test tryparsewords("moon 13, day 28, 1000000000") === nothing
+end
+
+@testset "units, duration_units" begin
+    @test VECTORS["spec_version"] == SPEC_VERSION == "1.0-draft7"
+    @test length(VECTORS["units"]) == 5
+    consts = Dict("DAY" => DAY, "DECIDAY" => DECIDAY, "CENTIDAY" => CENTIDAY, "MILLIDAY" => MILLIDAY, "MICRODAY" => MICRODAY)
+    for (c, u) in zip(VECTORS["units"], UNITS)
+        @test consts[c["name"]] == Nanosecond(big128(c["ns"])) && u.name == c["name"] && String(u.symbol) == c["symbol"]
+        @test u.size == consts[c["name"]] && parseduration("1" * c["symbol"]) == big128(c["ns"])
+    end
+    t = parse(EMTInstant, "2026@346.534")
+    @test stamp(t + 2CENTIDAY, 3) == "2026@346.554" && formatduration(CENTIDAY; unit=:cd, precision=0) == "1cd"
+    @test length(VECTORS["duration_units"]) == 52
+    ok = true
+    for c in VECTORS["duration_units"]
+        ns = big128(c["ns"])
+        for (key, unit, p) in (("dd0", :dd, 0), ("dd3", :dd, 3), ("dd13", :dd, 13), ("cd0", :cd, 0), ("cd2", :cd, 2), ("cd12", :cd, 12))
+            haskey(c, key) || continue
+            ok &= formatduration(ns; unit=unit, precision=p) == c[key] && parseduration(c[key]) == big128(c["parsed_"*key])
+        end
+    end
+    @test ok
+    @test formatduration(MICRODAY; unit=:µd, precision=0) == "1ud"
+    @test_throws ArgumentError formatduration(1; unit=:h)
+end
+
+@testset "duration_words, duration_words_ok, duration_words_bad" begin
+    @test length(VECTORS["duration_words"]) == 50
+    ok = true
+    for c in VECTORS["duration_words"]
+        ns = big128(c["ns"])
+        ok &= durationwords(ns) == c["auto_short"] && durationwords(ns; style=:formal) == c["auto_formal"]
+        for (key, unit, p) in (("cd0", :cd, 0), ("cd2", :cd, 2), ("dd1", :dd, 1), ("d3", :d, 3), ("md0", :md, 0), ("ud0", :ud, 0))
+            for style in (:short, :formal)
+                text = c["$(style)_$key"]
+                ok &= durationwords(ns; unit=unit, style=style, precision=p) == text
+                # Reading back gives the earliest instant of the interval, as parseduration does.
+                ok &= parsedurationwords(text) == parseduration(formatduration(ns; unit=unit, precision=p))
+            end
+        end
+        ok || (@error "duration_words row failed" c; break)
+    end
+    @test ok
+    @test length(VECTORS["duration_words_ok"]) == 19
+    for c in VECTORS["duration_words_ok"]
+        @test parsedurationwords(c["input"]) == big128(c["ns"])
+        @test tryparsedurationwords(c["input"]) == big128(c["ns"])
+    end
+    @test length(VECTORS["duration_words_bad"]) == 24
+    for s in VECTORS["duration_words_bad"]
+        @test_throws EMTFormatError parsedurationwords(s)
+        @test tryparsedurationwords(s) === nothing
+    end
+    # SPEC section 3b examples.
+    @test durationwords(Minute(30)) == "2 centi" && durationwords(Hour(3)) == "1 deci" && durationwords(Hour(36)) == "1 day"
+    @test durationwords(Minute(30); style=:formal) == "2 centidays" && durationwords(Day(1); precision=1) == "1.0 days"
+    @test durationwords(-DAY) == "-1 day" && durationwords(Hour(12); unit=:d, precision=1) == "0.5 days"
+    @test durationwords(MICRODAY; unit=:µd, style=:formal) == "1 microday"
+    @test_throws ArgumentError durationwords(1; style=:casual)
+    @test_throws ArgumentError durationwords(1; unit=:h)
+    @test tryparsedurationwords("2 centi\xff") === nothing
 end
 
 @testset "recur_quarter, recur_year, next_quarterly" begin

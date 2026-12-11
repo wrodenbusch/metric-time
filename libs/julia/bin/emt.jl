@@ -3,7 +3,7 @@
 #   julia --project=libs/julia libs/julia/bin/emt.jl now|format|parse|time|words|batch [-p N] [-form F] [-style S] [ARG]
 #
 # Forms: stamp, date, restricted, url, short, time, clock, mjd. `words` writes a stamp (or
-# `now`) in words; styles: quarter (default), season, year, week, day, display. `batch` answers the
+# `now`) in words; styles: quarter (default), season, year, week, moon, day, display. `batch` answers the
 # tab-separated protocol shared by every language's tool, one request per line.
 using EarthMetricTime
 
@@ -36,7 +36,7 @@ function request(line)
         f = fields(EMTInstant(unix_ns=integer(p[2])))
         return join((f.week_year, f.day, f.ns_of_day, f.weekday, f.week, f.quarter, Int(f.leap_week), Int(f.long_year), f.mjd_day), ' ')
     elseif op == "duration" && length(p) == 4
-        return formatduration(integer(p[4]); unit=Dict("d" => :d, "md" => :md, "ud" => :ud)[p[2]], precision=integer(p[3]))
+        return formatduration(integer(p[4]); unit=Dict("d" => :d, "dd" => :dd, "cd" => :cd, "md" => :md, "ud" => :ud)[p[2]], precision=integer(p[3]))
     elseif op == "parseduration" && length(p) == 2
         return string(Int64(parseduration(p[2])))   # the shared protocol answers in int64 nanoseconds
     elseif op == "spoken" && length(p) == 2

@@ -62,8 +62,12 @@ in the leap week (days 364–370), which belongs to no quarter — and `t.weekda
 | `:year` | `the 50th Thursday of 2026` |
 | `:week` | `Thursday of week 50, 2026` |
 | `:display` | `Thursday · week 50 · Q4` |
+| `:moon` | `moon 13, day 11, 2026` |
 
-In the leap week the quarter and season styles give `leap Friday 2026`. `parsewords(s)` reads every
+Moons are an optional month-sized label: thirteen four-week moons per week-year, each starting on a
+Monday, as `t.moon` (1–13) and `t.day_of_moon` (1–28), `nothing` in the leap week. 2026@094 is
+`moon 4, day 11, 2026`. Quarters stay the primary division; moons and quarters never mix in one
+date. In the leap week the quarter, season and moon styles give `leap Friday 2026`. `parsewords(s)` reads every
 form but `:display` back strictly (exact casing and spacing, the correct ordinal suffix, "Autumn"
 accepted for "Fall") and returns `(week_year, day)`; `tryparsewords` returns `nothing` instead of
 throwing.
@@ -84,7 +88,8 @@ year), and `nextquarterly(t, n, iso_weekday)` gives the start of the next such d
 | `Int128` Unix nanoseconds | `t.unix_ns` | `EMTInstant(unix_ns=n)` | the representation itself |
 | `String` | `string(t)`, `stamp`, `datestamp`, `restricted`, `urlstamp`, `shortstamp`, `timeofday`, `clockface`, `mjd`, `spoken` | `parse(EMTInstant, s)`, `tryparse`, `parseurl`, `parsetime` | fractions truncated, 0–18 digits; 18-digit stamps round-trip exactly |
 | dates in words | `words(t; style=:quarter)`, `labels(t)` | `parsewords(s)`, `tryparsewords(s)` → `(week_year, day)` | English only; exactly the reference's wording |
-| durations as text | `formatduration(ns; unit=:md, precision=1)` | `parseduration("62.5md")` → `Int128` ns | also accepts a `Dates.Period` |
+| durations as text | `formatduration(ns; unit=:cd, precision=0)` (`:d`, `:dd`, `:cd`, `:md`, `:ud`) | `parseduration("2cd")` → `Int128` ns | also accepts a `Dates.Period` |
+| durations in words | `durationwords(ns; unit=:auto, style=:short)` → `"2 centi"` | `parsedurationwords("2 centidays")` | English only |
 | `isless`, `==`, `hash`, broadcasting | yes | — | sorts, works in `Set`/`Dict`, `stamp.(ts, 3)` |
 
 ## Representation and range
@@ -101,10 +106,37 @@ classifying text as an address, host or mention, never auto-link a stamp, and in
 `urlstamp(t, 3)` (`2026%40346.534`) in the path or query — never directly after `//`. Where `@` is
 forbidden use `restricted(t, 3)` (`2026emt346.534`) and nothing else.
 
+## Units of duration
+
+A day divides decimally, and a clock reads digit by digit: `.534` is 5 deci, 3 centi, 4 milli.
+The five units are exported as `Dates.Nanosecond` constants, so they work directly with instants:
+
+| Constant | Symbol | Formal / everyday name | Length |
+|---|---|---|---|
+| `DAY` | `d` | day | 24 h |
+| `DECIDAY` | `dd` | deciday / deci | 2 h 24 min |
+| `CENTIDAY` | `cd` | centiday / centi | 14 min 24 s |
+| `MILLIDAY` | `md` | milliday / milli | 86.4 s |
+| `MICRODAY` | `ud` (`µd`) | microday / micro | 0.0864 s |
+
+```julia
+t + 2CENTIDAY                                 # two centi later
+formatduration(Minute(30); unit=:cd, precision=2)   # "2.08cd"
+parseduration("2cd")                          # 1728000000000 (ns)
+durationwords(Minute(30))                     # "2 centi"   (unit=:auto: largest unit with one whole)
+durationwords(Minute(30); style=:formal)      # "2 centidays"
+parsedurationwords("1 deciday")               # 8640000000000
+```
+
+The number is written exactly as `formatduration` writes it (truncated toward zero, `precision`
+decimals, default 0); the singular is used only for exactly `1` or `-1` ("1 day", "1.0 days"); the
+everyday names have no plural ("2 centi"). `UNITS` lists all five as `(name, symbol, size)`.
+
 ## Command line
 
 `julia --project=libs/julia libs/julia/bin/emt.jl now -p 3` prints the current stamp;
-`… emt.jl words -style display now` prints `Thursday · week 50 · Q4`-style lines.
+`… emt.jl words -style display now` prints `Thursday · week 50 · Q4`-style lines, and
+`-style moon` prints `moon 13, day 11, 2026`.
 
 ## Licence
 
