@@ -26,6 +26,7 @@ test("instants: every row, field for field", () => {
       isoWeek: r.week + 1, isoWeekday: r.weekday + 1, quarterNumber: r.leap_week ? null : r.quarter + 1,
       weekOfQuarter: r.leap_week ? null : Math.floor((r.day % 91) / 7) + 1,
       weekdayName: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][r.weekday],
+      moon: r.leap_week ? null : Math.floor(r.day / 28) + 1, dayOfMoon: r.leap_week ? null : (r.day % 28) + 1,
     }, r.unix_ns);
     const got = {
       date: emt.format(ns, { form: "date" }),
@@ -99,8 +100,8 @@ test("durations, duration_ok, duration_bad, duration_roundtrip", () => {
     assert.equal(emt.formatDuration(ns, { unit: "md", precision: 0 }), c.md0);
     assert.equal(emt.formatDuration(ns, { unit: "ud", precision: 0 }), c.ud0);
   }
-  for (const c of rows("duration_ok", 17)) assert.equal(emt.parseDuration(c.input), BigInt(c.ns), c.input);
-  for (const s of rows("duration_bad", 20)) throwsCode(() => emt.parseDuration(s), "syntax");
+  for (const c of rows("duration_ok", 27)) assert.equal(emt.parseDuration(c.input), BigInt(c.ns), c.input);
+  for (const s of rows("duration_bad", 26)) throwsCode(() => emt.parseDuration(s), "syntax");
   for (const c of rows("duration_roundtrip", 200)) {
     const ns = BigInt(c.ns);
     for (const [key, unit, precision] of [["d18", "d", 18], ["d14", "d", 14], ["md15", "md", 15], ["ud12", "ud", 12], ["d6", "d", 6]]) {
@@ -204,4 +205,41 @@ test("recurrences: recur_quarter, recur_year, next_quarterly", () => {
     assert.equal(emt.nextQuarterly(BigInt(c.after_unix_ns), c.n, c.iso_weekday), BigInt(c.next_unix_ns), JSON.stringify(c));
   throwsCode(() => emt.nthWeekdayOfQuarter(2026, 4, 14, 1), "range");
   throwsCode(() => emt.nthWeekdayOfYear(2025, 53, 1), "range");
+});
+
+test("draft 7: spec version, units, duration_units", () => {
+  assert.equal(v.spec_version, emt.SPEC_VERSION);
+  for (const c of rows("units", 5)) assert.equal(emt[c.name], BigInt(c.ns), c.name);
+  for (const c of rows("duration_units", 52)) {
+    for (const [key, unit, precision] of [["dd0", "dd", 0], ["dd3", "dd", 3], ["dd13", "dd", 13], ["cd0", "cd", 0], ["cd2", "cd", 2], ["cd12", "cd", 12]]) {
+      assert.equal(emt.formatDuration(BigInt(c.ns), { unit, precision }), c[key], `${key} ${c.ns}`);
+      assert.equal(emt.parseDuration(c[key]), BigInt(c[`parsed_${key}`]), c[key]);
+    }
+  }
+});
+
+test("draft 7: duration_words, duration_words_ok, duration_words_bad", () => {
+  for (const c of rows("duration_words", 50)) {
+    for (const key of Object.keys(c)) {
+      if (key === "ns") continue;
+      const [first, second] = key.split("_");
+      const opts = first === "auto"
+        ? { style: second }
+        : { style: first, unit: second.replace(/[0-9]+$/, ""), precision: Number(second.match(/[0-9]+$/)[0]) };
+      assert.equal(emt.durationWords(BigInt(c.ns), opts), c[key], `${key} ${c.ns}`);
+      emt.parseDurationWords(c[key]);
+    }
+  }
+  for (const c of rows("duration_words_ok", 19)) assert.equal(emt.parseDurationWords(c.input), BigInt(c.ns), c.input);
+  for (const s of rows("duration_words_bad", 24)) throwsCode(() => emt.parseDurationWords(s), ["syntax", "range"]);
+});
+
+test("draft 7: moons, moons_bad", () => {
+  for (const c of rows("moons", 377)) {
+    assert.equal(emt.wordsOfDay(c.week_year, c.day, { style: "moon" }), c.words);
+    assert.deepEqual(emt.parseWords(c.words), { weekYear: c.week_year, day: c.day }, c.words);
+    const f = emt.fields(emt.parse(`${c.week_year < 0 ? "-" : ""}${String(Math.abs(c.week_year)).padStart(4, "0")}@${String(c.day).padStart(3, "0")}`));
+    assert.deepEqual([f.moon, f.dayOfMoon], [c.moon, c.day_of_moon], c.words);
+  }
+  for (const s of rows("moons_bad", 14)) throwsCode(() => emt.parseWords(s), ["syntax", "range"]);
 });

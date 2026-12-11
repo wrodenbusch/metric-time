@@ -11,7 +11,7 @@
 use core::cell::UnsafeCell;
 use earthmetrictime::{
     nth_weekday_of_quarter, nth_weekday_of_year, parse_time_of_day, parse_words, spoken, words,
-    Duration, Emt, Error, Form, Overflow, Unit, WordStyle,
+    Duration, DurationStyle, Emt, Error, Form, Overflow, Unit, WordStyle,
 };
 
 const SIZE: usize = 256;
@@ -128,15 +128,16 @@ pub extern "C" fn emt_parse_time(len: u32) -> i32 {
     )
 }
 
-/// Writes thirteen little-endian `i64` fields into the buffer: week_year, day, ns_of_day,
+/// Writes fifteen little-endian `i64` fields into the buffer: week_year, day, ns_of_day,
 /// weekday, week, quarter, leap_week, long_year, mjd_day, then the 1-based labels
-/// iso_week, iso_weekday, quarter_number and week_of_quarter (0 in the leap week).
+/// iso_week, iso_weekday, quarter_number, week_of_quarter, moon and day_of_moon (the last
+/// four 0 in the leap week).
 #[no_mangle]
 pub extern "C" fn emt_fields(lo: u64, hi: i64) -> i32 {
     done(instant(lo, hi).map(|t| {
         let f = t.fields();
         let l = f.labels();
-        let values: [i64; 13] = [
+        let values: [i64; 15] = [
             f.week_year.into(),
             f.day.into(),
             f.ns_of_day as i64,
@@ -150,6 +151,8 @@ pub extern "C" fn emt_fields(lo: u64, hi: i64) -> i32 {
             l.iso_weekday.into(),
             l.quarter_number.unwrap_or(0).into(),
             l.week_of_quarter.unwrap_or(0).into(),
+            l.moon.unwrap_or(0).into(),
+            l.day_of_moon.unwrap_or(0).into(),
         ];
         for (k, v) in values.iter().enumerate() {
             buf()[k * 8..k * 8 + 8].copy_from_slice(&v.to_le_bytes());
@@ -177,14 +180,23 @@ pub extern "C" fn emt_plus_years(lo: u64, hi: i64, years: i64, strict: u32) -> i
     )
 }
 
-/// Formats a duration in nanoseconds. `unit`: 0 days, 1 millidays, 2 microdays.
-#[no_mangle]
-pub extern "C" fn emt_format_duration(lo: u64, hi: i64, unit: u32, precision: u32) -> i32 {
-    let unit = match unit {
+fn unit_of(code: u32) -> Option<Unit> {
+    Some(match code {
         0 => Unit::Days,
         1 => Unit::Millidays,
         2 => Unit::Microdays,
-        _ => return -5,
+        3 => Unit::Decidays,
+        4 => Unit::Centidays,
+        _ => return None,
+    })
+}
+
+/// Formats a duration in nanoseconds. `unit`: 0 days, 1 millidays, 2 microdays,
+/// 3 decidays, 4 centidays.
+#[no_mangle]
+pub extern "C" fn emt_format_duration(lo: u64, hi: i64, unit: u32, precision: u32) -> i32 {
+    let Some(unit) = unit_of(unit) else {
+        return -5;
     };
     let precision = u8::try_from(precision).unwrap_or(u8::MAX);
     done(
@@ -229,12 +241,13 @@ fn style(n: u32) -> Option<WordStyle> {
         3 => WordStyle::Year,
         4 => WordStyle::Week,
         5 => WordStyle::Display,
+        6 => WordStyle::Moon,
         _ => return None,
     })
 }
 
 /// A day of a week-year in words. `style`: 0 day, 1 quarter, 2 season, 3 year, 4 week,
-/// 5 display. Returns the length of the UTF-8 text now in the buffer.
+/// 5 display, 6 moon. Returns the length of the UTF-8 text now in the buffer.
 #[no_mangle]
 pub extern "C" fn emt_words(week_year: i32, day: u32, style_code: u32) -> i32 {
     let (Some(st), Ok(day)) = (style(style_code), u16::try_from(day)) else {
@@ -291,5 +304,45 @@ pub extern "C" fn emt_next_quarterly(lo: u64, hi: i64, n: i32, weekday: u32) -> 
         instant(lo, hi)
             .and_then(|t| t.next_quarterly(n, wd))
             .map(|t| put_i128(t.unix_nanos())),
+    )
+}
+
+/// A duration in words. `unit` as in `emt_format_duration`, or 5 for auto; `style` 0 short,
+/// 1 formal. Returns the length of the text now in the buffer.
+#[no_mangle]
+pub extern "C" fn emt_duration_words(
+    lo: u64,
+    hi: i64,
+    unit: u32,
+    style: u32,
+    precision: u32,
+) -> i32 {
+    let unit = match unit {
+        5 => None,
+        u => match unit_of(u) {
+            Some(u) => Some(u),
+            None => return -5,
+        },
+    };
+    let style = match style {
+        0 => DurationStyle::Short,
+        1 => DurationStyle::Formal,
+        _ => return -5,
+    };
+    let precision = u8::try_from(precision).unwrap_or(u8::MAX);
+    done(
+        Duration::from_nanos(ns(lo, hi))
+            .words(unit, style, precision)
+            .map(|s| put_text(&s)),
+    )
+}
+
+/// Reads a duration in words; on success the buffer holds the signed nanoseconds.
+#[no_mangle]
+pub extern "C" fn emt_parse_duration_words(len: u32) -> i32 {
+    done(
+        text(len)
+            .and_then(Duration::parse_words)
+            .map(|d| put_i128(d.as_nanos())),
     )
 }

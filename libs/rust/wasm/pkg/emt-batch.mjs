@@ -40,6 +40,10 @@ function request(line) {
       return String(emt.plusYears(int(p[1]), Number(int(p[2])), { strict: p[3] === "error" }));
     case "words/4":
       return emt.wordsOfDay(Number(int(p[2])), Number(int(p[3])), { style: p[1] });
+    case "durationwords/5":
+      return emt.durationWords(int(p[4]), { unit: p[1] === "µd" ? "ud" : p[1], style: p[2], precision: Number(int(p[3])) });
+    case "parsedurationwords/2":
+      return String(emt.parseDurationWords(p[1]));
     case "parsewords/2": {
       const w = emt.parseWords(p[1]);
       return `${w.weekYear} ${w.day}`;
